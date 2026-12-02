@@ -1,0 +1,71 @@
+# Workspace contract (v1)
+
+The workspace is the only interface between **spain-fetch** (writer) and **spain-tiler** (reader).
+Three things are versioned together: the file layout below, `manifest.json`
+([manifest.schema.json](manifest.schema.json), `schema_version` 1.x) and the database schema.
+spain-tiler refuses a workspace whose `schema_version` major is not `1`.
+
+```
+ws/<name>/
+├── aoi.geojson            # FeatureCollection: role=original (input AOI) + role=buffered (WGS84)
+├── manifest.json          # files, checksums, vintages, failures, build reports (schema: manifest.schema.json)
+├── classes.yaml           # canonical land-cover classes + material properties + source mappings
+├── classes.json           # JSON mirror of classes.yaml, written by spain-fetch (the C++ tiler reads this)
+├── raw/
+│   ├── mdt/<chunk>.tif        # MDT05 Float32 5 m, as served (EPSG:3042 tag = EPSG:25830 coordinates)
+│   ├── pnoa/<chunk>.tif       # RGB JPEG-compressed GeoTIFF, EPSG:25830, 0.5 m by default
+│   ├── osm/<region>-latest.osm.pbf  + geofabrik-index-v1.json
+│   ├── siose/<chunk>.gpkg     # layer landcover: local_id, codiige, dominant_pct, obs_date (EPSG:25830)
+│   ├── worldcover/<tile>.tif  # uint8 WorldCover codes, window of the 3x3 deg tile covering the AOI
+│   └── geoid/es_ign_egm08-rednap.tif
+├── norm/
+│   ├── dem_orthometric.tif    # COG Float32, EPSG:25830, 5 m, nodata -9999, REDNAP heights
+│   ├── dem_ellipsoidal.tif    # COG Float32, EPSG:25830, 5 m, nodata -9999, WGS84/ETRS89 ellipsoidal heights
+│   ├── ortho.tif              # COG RGB JPEG + overviews, same extent as the DEM
+│   └── landcover.tif          # COG uint8 class ids, 1 m, same extent as the DEM, mode overviews
+└── db/ws_<name>.gpkg          # stands in for the PostGIS schema ws_<name> (see journal.md)
+```
+
+Chunk ids are the lower-left corner of a 2500 m cell in EPSG:25830: `E{x}_N{y}`, e.g. `E425000_N4507500`.
+All normalized rasters share one grid: the union of the chunk cells, so their extents are identical.
+
+## Database (GeoPackage, EPSG:25830)
+
+| layer | geometry | fields |
+|---|---|---|
+| `osm_buildings` | MultiPolygon | osm_id (prefixed: n…, w…, r…), building, name, height (m, NaN if untagged), levels, min_height, roof_shape, area_m2, **ground_min, ground_max, ground_mean** (ellipsoidal, sampled from dem_ellipsoidal.tif) |
+| `osm_roads` | LineString | osm_id, highway, name, width (m, from tags or class default), lanes, surface |
+| `osm_waterways` | LineString | osm_id, waterway, name, width |
+| `osm_land` | MultiPolygon | osm_id, class_id, grp (water / road / land: rasterization priority group), tag, name, area_m2 |
+| `osm_trees` | Point | osm_id, leaf_type, species, height |
+| `landcover` | MultiPolygon | class_id, source (siose / osm_land), vintage |
+
+Missing numeric values are stored as NaN (pyogrio writes NaN, not NULL); readers must treat both as missing.
+
+## Land-cover fusion
+
+Paint order (later overwrites earlier): WorldCover → OSM other land polygons → SIOSE AR → OSM buildings →
+OSM roads buffered to width → OSM water polygons + buffered waterways. Then a 3×3 majority filter that never
+changes a pixel with water in its 3×3 window. The per-class area and per-source share are in
+`manifest.json` → `build.landcover`.
+
+## Tileset output (spain-tiler)
+
+```
+tiles/<name>/
+├── tileset.json              # asset.version 1.1, refs the three layers, asset.extras = source summary
+├── landcover_classes.json    # class id -> name, colour, material properties (plain fallback)
+├── source_manifest.json      # manifest summary copied from the workspace
+├── terrain/tileset.json + sub/12_<x>_<y>.json (external) + {z}/{x}/{y}.glb
+├── buildings/tileset.json + {z}/{x}/{y}.glb
+├── trees/tileset.json + {z}/{x}/{y}.glb
+├── ATTRIBUTION.txt
+├── validation_report.json    # 3d-tiles-validator output
+└── viewer/index.html
+```
+
+Terrain glb: one primitive (POSITION, NORMAL, TEXCOORD_0) with RTC centre in the node translation (glTF y-up),
+`textures[0]` = JPEG colour (linear), `textures[1]` = 8-bit PNG class map (nearest, same UVs), declared as an
+`EXT_mesh_features` feature ID texture (label `landcover`) linked to an `EXT_structural_metadata` property table
+(`class_id, name, color, friction, roughness, is_water, tree_density_per_ha`). `material.extras.landcover_class_texture`
+and `extras.class_texture` give the class texture index to loaders that ignore the extensions.

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://spain-digital-twin.local/contract/manifest.schema.json",
+  "title": "spain-fetch workspace manifest",
+  "description": "ws/<name>/manifest.json: the contract between spain-fetch (writer) and spain-tiler (reader). Major version changes break readers.",
+  "type": "object",
+  "required": ["schema_version", "workspace", "chunks", "files", "failures", "vintages", "build", "attribution"],
+  "properties": {
+    "schema_version": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
+    "generator": { "type": "string" },
+    "workspace": {
+      "type": "object",
+      "required": ["name", "crs", "chunk_size_m", "buffer_m"],
+      "properties": {
+        "name": { "type": "string" },
+        "crs": { "const": "EPSG:25830" },
+        "chunk_size_m": { "type": "number", "exclusiveMinimum": 0 },
+        "buffer_m": { "type": "number", "minimum": 0 },
+        "pnoa_res_m": { "type": "number" },
+        "aoi_area_km2": { "type": "number" },
+        "created": { "type": "string" },
+        "updated": { "type": "string" }
+      }
+    },
+    "chunks": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^E\\d+_N\\d+$" }
+    },
+    "files": {
+      "description": "One entry per downloaded file, keyed by its path relative to the workspace.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["source", "url", "chunk", "crs", "bytes", "sha256", "fetched_at", "vintage"],
+        "properties": {
+          "source": { "enum": ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid"] },
+          "url": { "type": ["string", "null"] },
+          "chunk": { "type": ["string", "null"] },
+          "crs": { "type": ["string", "null"] },
+          "bytes": { "type": "integer", "minimum": 0 },
+          "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "fetched_at": { "type": "string" },
+          "vintage": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "failures": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["source", "error", "at"],
+        "properties": { "source": { "type": "string" }, "chunk": { "type": ["string", "null"] },
+                        "error": { "type": "string" }, "at": { "type": "string" } }
+      }
+    },
+    "vintages": { "type": "object" },
+    "build": {
+      "description": "One report per build step (dem, ortho, osm, landcover, heights).",
+      "type": "object",
+      "additionalProperties": { "type": "object", "required": ["built_at"] }
+    },
+    "attribution": { "type": "array", "items": { "type": "string" } },
+    "fetch_log": { "type": "array" }
+  }
+}

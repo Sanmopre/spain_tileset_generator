@@ -1,0 +1,14 @@
+{
+  "type": "FeatureCollection",
+  "name": "manzanares-el-real",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Manzanares el Real test AOI (Santillana reservoir, town, La Pedriza, forest edge)"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-3.895, 40.705], [-3.836, 40.705], [-3.836, 40.750], [-3.895, 40.750], [-3.895, 40.705]]]
+      }
+    }
+  ]
+}

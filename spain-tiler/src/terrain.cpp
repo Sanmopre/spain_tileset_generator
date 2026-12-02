@@ -1,0 +1,395 @@
+// spain-tiler terrain: textured terrain tiles with baked PNOA imagery and land-cover class maps.
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <mutex>
+#include <set>
+
+#include "commands.hpp"
+#include "common.hpp"
+#include "gltf.hpp"
+#include "rtin.hpp"
+#include "workspace.hpp"
+
+namespace st {
+
+namespace {
+
+constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
+
+double meshError(int z, int geomLevel) { return z >= geomLevel ? 0.5 : 0.5 * double(1 << (geomLevel - z)); }
+
+int gridSize(int z, int geomLevel) {
+    if (z <= geomLevel) return 257;
+    return std::max(17, (256 >> (z - geomLevel)) + 1);
+}
+
+// Error of rendering this tile instead of its children: the larger of mesh error and texel size.
+double geometricError(int z, int geomLevel, int tex, double lat) {
+    const double texel = std::max(tileHeightM(z), tileWidthM(z, lat)) / tex;
+    return std::max(meshError(z, geomLevel), texel);
+}
+
+double skirtDepth(int z, int geomLevel) { return std::clamp(2.0 * meshError(z, geomLevel) + 5.0, 5.0, 20.0); }
+
+struct TileResult {
+    bool ok = false;
+    Region region;
+    size_t vertices = 0, triangles = 0, bytes = 0;
+};
+
+// Fill NaN samples with a value far below the valid ones: RTIN then refines down to the data border
+// (any triangle touching a hole has a huge error) and those triangles are dropped afterwards.
+void markHoles(std::vector<float>& h, std::vector<uint8_t>& valid) {
+    float lo = std::numeric_limits<float>::max();
+    valid.resize(h.size());
+    for (size_t i = 0; i < h.size(); ++i) {
+        valid[i] = std::isfinite(h[i]);
+        if (valid[i]) lo = std::min(lo, h[i]);
+    }
+    for (size_t i = 0; i < h.size(); ++i)
+        if (!valid[i]) h[i] = lo - 10000.f;
+}
+
+json classPropertyTable(GltfBuilder& g, const Workspace& ws) {
+    std::vector<std::string> names;
+    std::vector<float> fr, ro, td;
+    std::vector<bool> wat;
+    std::vector<uint8_t> ids, col;
+    for (auto& c : ws.classes) {
+        names.push_back(c.name);
+        fr.push_back(c.friction);
+        ro.push_back(c.roughness);
+        td.push_back(c.treeDensity);
+        wat.push_back(c.isWater);
+        ids.push_back(uint8_t(c.id));
+        col.insert(col.end(), c.color.begin(), c.color.end());
+    }
+    json schema = {{"id", "spain_landcover"},
+                   {"classes",
+                    {{"landcover",
+                      {{"name", "Land cover class"},
+                       {"properties",
+                        {{"class_id", {{"type", "SCALAR"}, {"componentType", "UINT8"}}},
+                         {"name", {{"type", "STRING"}}},
+                         {"color", {{"type", "VEC3"}, {"componentType", "UINT8"}}},
+                         {"friction", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},
+                         {"roughness", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},
+                         {"is_water", {{"type", "BOOLEAN"}}},
+                         {"tree_density_per_ha", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}}}}}}}}};
+    json table = {{"name", "landcover_classes"},
+                  {"class", "landcover"},
+                  {"count", ws.classes.size()},
+                  {"properties",
+                   {{"class_id", g.uint8Column(ids)},
+                    {"name", g.stringColumn(names)},
+                    {"color", g.uint8Column(col)},
+                    {"friction", g.floatColumn(fr)},
+                    {"roughness", g.floatColumn(ro)},
+                    {"is_water", g.boolColumn(wat)},
+                    {"tree_density_per_ha", g.floatColumn(td)}}}};
+    return {{"schema", schema}, {"propertyTables", json::array({table})}};
+}
+
+TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler,
+                     std::map<int, Rtin>& rtins, const fs::path& outDir) {
+    TileResult res;
+    const GeoRect r = tileRect(t);
+    const int n = gridSize(t.z, o.geomLevel);
+    std::vector<float> h;
+    if (!sampler.heights(r, n, h)) return res;
+    std::vector<uint8_t> valid;
+    markHoles(h, valid);
+    auto it = rtins.find(n);
+    if (it == rtins.end()) it = rtins.emplace(n, Rtin(n)).first;
+    const Rtin::Mesh mesh = it->second.build(h, float(meshError(t.z, o.geomLevel)));
+
+    // Keep triangles whose three vertices are valid samples.
+    const size_t nv = mesh.vertices.size() / 2;
+    std::vector<uint32_t> tris;
+    tris.reserve(mesh.triangles.size());
+    auto vIdx = [&](uint32_t v) { return size_t(mesh.vertices[2 * v + 1]) * n + mesh.vertices[2 * v]; };
+    for (size_t i = 0; i < mesh.triangles.size(); i += 3) {
+        const uint32_t a = mesh.triangles[i], b = mesh.triangles[i + 1], c = mesh.triangles[i + 2];
+        if (valid[vIdx(a)] && valid[vIdx(b)] && valid[vIdx(c)]) tris.insert(tris.end(), {a, b, c});
+    }
+    if (tris.empty()) return res;
+
+    // Compact the vertex list to used vertices.
+    std::vector<int64_t> remap(nv, -1);
+    std::vector<uint32_t> used;
+    for (auto& v : tris) {
+        if (remap[v] < 0) { remap[v] = int64_t(used.size()); used.push_back(v); }
+        v = uint32_t(remap[v]);
+    }
+
+    const double cLon = (r.west + r.east) / 2, cLat = (r.south + r.north) / 2;
+    double hMin = 1e9, hMax = -1e9;
+    for (auto v : used) { hMin = std::min(hMin, double(h[vIdx(v)])); hMax = std::max(hMax, double(h[vIdx(v)])); }
+    const Vec3 center = geodeticToEcef(cLon, cLat, (hMin + hMax) / 2);
+
+    std::vector<float> pos, nrm, uv;
+    std::vector<double> lons, lats, hs;
+    auto pushVertex = [&](double lon, double lat, double hh, float u, float vv) {
+        const Vec3 p = toYUp(geodeticToEcef(lon, lat, hh) - center);
+        const Vec3 nn = toYUp(ellipsoidNormal(lon, lat));
+        pos.insert(pos.end(), {float(p[0]), float(p[1]), float(p[2])});
+        nrm.insert(nrm.end(), {float(nn[0]), float(nn[1]), float(nn[2])});
+        uv.insert(uv.end(), {u, vv});
+    };
+    const double dLon = r.width() / (n - 1), dLat = r.height() / (n - 1);
+    std::vector<std::array<int, 2>> gridXY;
+    for (auto v : used) {
+        const int gx = mesh.vertices[2 * v], gy = mesh.vertices[2 * v + 1];
+        gridXY.push_back({gx, gy});
+        pushVertex(r.west + gx * dLon, r.north - gy * dLat, h[size_t(gy) * n + gx], float(gx) / (n - 1),
+                   float(gy) / (n - 1));
+    }
+
+    // Wind every triangle counter-clockwise seen from above (normal along the ellipsoid up).
+    const Vec3 up = toYUp(ellipsoidNormal(cLon, cLat));
+    auto P = [&](uint32_t i) { return Vec3{pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]}; };
+    for (size_t i = 0; i < tris.size(); i += 3) {
+        const Vec3 nn = cross(P(tris[i + 1]) - P(tris[i]), P(tris[i + 2]) - P(tris[i]));
+        if (dot(nn, up) < 0) std::swap(tris[i + 1], tris[i + 2]);
+    }
+
+    // Skirts: along each tile edge, connect consecutive edge vertices to copies lowered by `depth`.
+    const double depth = skirtDepth(t.z, o.geomLevel);
+    const int max = n - 1;
+    const uint32_t baseCount = uint32_t(used.size());
+    for (int edge = 0; edge < 4; ++edge) {
+        std::vector<std::pair<int, uint32_t>> ev;  // (position along edge, vertex)
+        for (uint32_t i = 0; i < baseCount; ++i) {
+            const auto [gx, gy] = gridXY[i];
+            if (edge == 0 && gy == 0) ev.push_back({gx, i});
+            if (edge == 1 && gy == max) ev.push_back({gx, i});
+            if (edge == 2 && gx == 0) ev.push_back({gy, i});
+            if (edge == 3 && gx == max) ev.push_back({gy, i});
+        }
+        std::sort(ev.begin(), ev.end());
+        std::vector<uint32_t> low(ev.size());
+        for (size_t k = 0; k < ev.size(); ++k) {
+            const auto [gx, gy] = gridXY[ev[k].second];
+            low[k] = uint32_t(pos.size() / 3);
+            pushVertex(r.west + gx * dLon, r.north - gy * dLat, h[size_t(gy) * n + gx] - depth, float(gx) / max,
+                       float(gy) / max);
+        }
+        for (size_t k = 0; k + 1 < ev.size(); ++k) {
+            // only skirt edges that belong to the surface (adjacent samples, both valid)
+            if (ev[k + 1].first - ev[k].first <= 0) continue;
+            uint32_t a = ev[k].second, b = ev[k + 1].second, al = low[k], bl = low[k + 1];
+            std::array<uint32_t, 6> q{a, b, bl, a, bl, al};
+            const Vec3 mid = (P(a) + P(b)) * 0.5;
+            const Vec3 nn = cross(P(b) - P(a), P(bl) - P(a));
+            if (dot(nn, mid) < 0) q = {a, bl, b, a, al, bl};  // face outwards (away from the tile centre)
+            tris.insert(tris.end(), q.begin(), q.end());
+        }
+    }
+    hMin -= depth;
+
+    // Textures
+    std::vector<uint8_t> rgb, cls;
+    sampler.ortho(r, o.tex, rgb);
+    const bool coarse = (tileHeightM(t.z) / o.classTex) > 2.0;  // texel much larger than the 1 m class raster
+    sampler.classes(r, o.classTex, coarse, cls);
+
+    GltfBuilder g;
+    const int posAcc = g.addVec3(pos, true);
+    const int nrmAcc = g.addVec3(nrm, false);
+    const int uvAcc = g.addVec2(uv);
+    const int idxAcc = g.addIndices(tris, uint32_t(pos.size() / 3));
+    const int colorImg = g.addImage(encodeJpeg(rgb, o.tex, o.tex, o.jpegQuality), "image/jpeg");
+    const int classImg = g.addImage(encodePng(cls, o.classTex, o.classTex), "image/png");
+    const int linear = g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR);
+    const int nearest = g.addSampler(gl::NEAREST, gl::NEAREST);
+    const int colorTex = g.addTexture(colorImg, linear);
+    const int classTex = g.addTexture(classImg, nearest);
+    json mat = {{"name", "terrain"},
+                {"pbrMetallicRoughness",
+                 {{"baseColorTexture", {{"index", colorTex}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 1.0}}},
+                {"extras", {{"landcover_class_texture", classTex}}}};
+    if (o.unlit) {
+        mat["extensions"] = {{"KHR_materials_unlit", json::object()}};
+        g.useExtension("KHR_materials_unlit");
+    }
+    const int matIdx = g.addMaterial(mat);
+    json prim = {{"attributes", {{"POSITION", posAcc}, {"NORMAL", nrmAcc}, {"TEXCOORD_0", uvAcc}}},
+                 {"indices", idxAcc},
+                 {"material", matIdx},
+                 {"mode", 4}};
+    if (o.metadata) {
+        prim["extensions"] = {{"EXT_mesh_features",
+                               {{"featureIds", json::array({{{"featureCount", ws.classes.size()},
+                                                             {"label", "landcover"},
+                                                             {"propertyTable", 0},
+                                                             {"texture", {{"index", classTex}, {"texCoord", 0}, {"channels", {0}}}}}})}}}};
+        g.doc()["extensions"]["EXT_structural_metadata"] = classPropertyTable(g, ws);
+        g.useExtension("EXT_mesh_features");
+        g.useExtension("EXT_structural_metadata");
+    }
+    const int mesh_ = g.addMesh({{"name", "terrain " + t.path()}, {"primitives", json::array({prim})}});
+    const Vec3 c = toYUp(center);
+    g.addNode({{"name", t.path()}, {"mesh", mesh_}, {"translation", {c[0], c[1], c[2]}}});
+    g.doc()["extras"] = {{"tile", {t.z, t.x, t.y}}, {"class_texture", classTex}};
+
+    const auto glb = g.toGlb();
+    writeFile(outDir / (t.path() + ".glb"), glb);
+
+    res.ok = true;
+    res.region.addRect(r);
+    res.region.addHeight(hMin);
+    res.region.addHeight(hMax);
+    res.vertices = pos.size() / 3;
+    res.triangles = tris.size() / 3;
+    res.bytes = glb.size();
+    return res;
+}
+
+}  // namespace
+
+int runTerrain(const TerrainOptions& o) {
+    Timer timer;
+    const Workspace ws = Workspace::load(o.ws);
+    const fs::path out = fs::absolute(o.out);
+    const fs::path tdir = out / "terrain";
+    fs::remove_all(tdir);  // a layer is always rebuilt whole: no stale tiles
+    fs::create_directories(tdir);
+    if (o.implicit || o.ktx2 || o.meshopt)
+        std::printf("warning: --implicit / --ktx2 / --meshopt are planned for M7 and not implemented yet; "
+                    "writing the default explicit tileset with plain glb\n");
+
+    const GeoRect aoiR = ws.aoiBuffered.bounds();
+    const double lat = (aoiR.south + aoiR.north) / 2;
+
+    // Root level: the deepest level at which the AOI is covered by at most 4 tiles.
+    int rootLevel = o.minLevel;
+    if (rootLevel < 0) {
+        rootLevel = 0;
+        for (int z = 1; z <= o.geomLevel; ++z) {
+            size_t cnt = 0;
+            for (auto& tt : tilesCovering(z, aoiR))
+                if (ws.aoiBuffered.intersects(tileRect(tt))) ++cnt;
+            if (cnt <= 4) rootLevel = z;
+            else break;
+        }
+    }
+    std::printf("terrain: AOI %.4f,%.4f .. %.4f,%.4f  root level %d, geometry to level %d, imagery to level %d\n",
+                aoiR.west, aoiR.south, aoiR.east, aoiR.north, rootLevel, o.geomLevel, o.leafLevel);
+
+    // Enumerate tiles level by level (children only below kept parents).
+    std::vector<std::vector<TileId>> levels;
+    std::vector<TileId> cur;
+    for (auto& tt : tilesCovering(rootLevel, aoiR))
+        if (ws.aoiBuffered.intersects(tileRect(tt))) cur.push_back(tt);
+    for (int z = rootLevel; z <= o.leafLevel; ++z) {
+        levels.push_back(cur);
+        std::vector<TileId> next;
+        if (z < o.leafLevel)
+            for (auto& p : cur)
+                for (auto& c : p.children())
+                    if (ws.aoiBuffered.intersects(tileRect(c))) next.push_back(c);
+        cur = std::move(next);
+    }
+    std::vector<TileId> all;
+    for (auto& l : levels) all.insert(all.end(), l.begin(), l.end());
+    std::printf("terrain: %zu candidate tiles\n", all.size());
+
+    // Generate in parallel. One Sampler (GDAL handles) per thread.
+    const unsigned threads = o.threads ? o.threads : defaultThreads();
+    std::vector<std::unique_ptr<Sampler>> samplers;
+    std::vector<std::map<int, Rtin>> rtins(threads);
+    for (unsigned i = 0; i < threads; ++i) samplers.push_back(std::make_unique<Sampler>(ws));
+    std::vector<TileResult> results(all.size());
+    Progress prog("terrain tiles", all.size());
+    parallelFor(all.size(), threads, [&](size_t i, unsigned t) {
+        try {
+            results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], tdir);
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "tile %s failed: %s\n", all[i].path().c_str(), e.what());
+        }
+        prog.tick();
+    });
+    samplers.clear();
+
+    std::map<TileId, TileResult> done;
+    size_t verts = 0, tris = 0, bytes = 0;
+    for (size_t i = 0; i < all.size(); ++i)
+        if (results[i].ok) {
+            done[all[i]] = results[i];
+            verts += results[i].vertices;
+            tris += results[i].triangles;
+            bytes += results[i].bytes;
+        }
+    if (done.empty()) throw std::runtime_error("no terrain tile had elevation data");
+
+    // Bottom-up union of bounding regions so every parent contains its children.
+    for (int z = o.leafLevel; z > rootLevel; --z)
+        for (auto& [id, r] : done)
+            if (id.z == z) {
+                auto p = done.find(id.parent());
+                if (p != done.end()) p->second.region.add(r.region);
+            }
+
+    // Build the JSON tree, splitting into external tilesets at the split level.
+    std::function<json(const TileId&)> node = [&](const TileId& id) -> json {
+        const auto& r = done.at(id);
+        const double ge = geometricError(id.z, o.geomLevel, o.tex, lat);
+        json j = {{"boundingVolume", r.region.toJson()}, {"geometricError", id.z == o.leafLevel ? 0.0 : ge},
+                  {"refine", "REPLACE"}, {"content", {{"uri", id.path() + ".glb"}}}};
+        json kids = json::array();
+        for (auto& c : id.children())
+            if (done.count(c)) kids.push_back(node(c));
+        if (kids.empty()) return j;
+        if (id.z == o.splitLevel) {
+            // external tileset holding this tile's subtree; paths stay relative to terrain/
+            json sub = j;
+            sub["children"] = kids;
+            json subDoc = tilesetDoc(sub, ge);
+            const std::string uri = "sub/" + id.key() + ".json";
+            // content URIs inside the external tileset are relative to its own folder
+            std::function<void(json&)> fix = [&](json& n) {
+                if (n.contains("content")) n["content"]["uri"] = "../" + n["content"]["uri"].get<std::string>();
+                if (n.contains("children"))
+                    for (auto& c : n["children"]) fix(c);
+            };
+            fix(subDoc["root"]);
+            writeJson(tdir / uri, subDoc);
+            // In the parent file this tile references the external tileset instead of its glb.
+            json ref = {{"boundingVolume", r.region.toJson()}, {"geometricError", ge}, {"refine", "REPLACE"},
+                        {"content", {{"uri", uri}}}};
+            return ref;
+        }
+        j["children"] = kids;
+        return j;
+    };
+    Region total;
+    json roots = json::array();
+    for (auto& id : levels[0])
+        if (done.count(id)) {
+            roots.push_back(node(id));
+            total.add(done.at(id).region);
+        }
+    const double rootErr = geometricError(rootLevel, o.geomLevel, o.tex, lat) * 2;
+    json root = roots.size() == 1 ? roots[0]
+                                  : json{{"boundingVolume", total.toJson()}, {"geometricError", rootErr},
+                                         {"refine", "REPLACE"}, {"children", roots}};
+    json extras = {{"layer", "terrain"},
+                   {"root_level", rootLevel},
+                   {"geometry_level", o.geomLevel},
+                   {"leaf_level", o.leafLevel},
+                   {"texture_px", o.tex},
+                   {"class_texture_px", o.classTex},
+                   {"landcover_classes", "../landcover_classes.json"}};
+    writeJson(tdir / "tileset.json", tilesetDoc(root, rootErr, extras), 1);
+
+    // Contract outputs shared by all layers.
+    writeJson(out / "landcover_classes.json", ws.landcoverClassesJson(), 1);
+    writeJson(out / "source_manifest.json", ws.manifestSummary(), 1);
+
+    std::printf("terrain: %zu tiles written (%zu vertices, %zu triangles, %.1f MB) in %.1fs\n", done.size(), verts,
+                tris, bytes / 1e6, timer.seconds());
+    return 0;
+}
+
+}  // namespace st

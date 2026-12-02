@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spain-fetch"
+version = "0.1.0"
+description = "Spain Digital Twin source downloader: MDT05, PNOA, OSM, SIOSE AR, WorldCover -> workspace"
+requires-python = ">=3.12"
+dependencies = [
+    "typer>=0.12",
+    "httpx>=0.27",
+    "tenacity>=8.2",
+    "rasterio>=1.4",
+    "pyproj>=3.6",
+    "numpy>=1.26",
+    "shapely>=2.0",
+    "pyogrio>=0.9",
+    "pyyaml>=6",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "jsonschema>=4"]
+
+[project.scripts]
+spain-fetch = "spain_fetch.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+spain_fetch = ["data/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

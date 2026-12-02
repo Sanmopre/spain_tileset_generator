@@ -1,0 +1,3 @@
+Implement the pdf document present in this repo, both of the applications, do not stop until you have a working prototype.
+install eny needed dependencies.
+Document all the decisionm that differ from the document, roadblocks, dependencies or complications you may encounter in a journal.md

@@ -1,0 +1,177 @@
+# Implementation journal
+
+This journal records where the prototype departs from the plan PDF, plus the roadblocks, dependencies and
+complications hit while building it. The work was done on 2026-12-02, on one Windows 10 machine with 8 cores and 32 GB of RAM.
+
+## 1. Environment and installed dependencies
+
+The machine had Python 3.13, CMake 4.0, Visual Studio 2026 (MSVC 14.50) and OSGeo4W (GDAL 3.10 CLI, unused).
+It had **no** Docker, PostgreSQL/PostGIS, osmium, osm2pgsql or Node.js.
+
+| what | how | notes |
+|---|---|---|
+| Python venv `.venv` (Python **3.13.4**) | `python -m venv` + pip | typer, httpx, tenacity, rasterio 1.5.2 (bundles GDAL 3.12.2), pyogrio 0.13 (bundles GDAL 3.12.4, with the OSM and GPKG drivers), pyproj 3.8, shapely 2, numpy, pyyaml, pytest, jsonschema |
+| C++ dependencies | vcpkg **bundled with VS 2026** (manifest mode, baseline `d7174ea7`) | gdal 3.12.4 `[core,jpeg,png,sqlite3,zstd,lerc]`, cli11, nlohmann-json, earcut-hpp, gtest. The first build took 16 min. |
+| Ninja | the copy shipped with VS (via `vcvars64`) | `spain-tiler/build.cmd` wraps vcvars + presets |
+| Node.js **v26.14.0** LTS | `winget install OpenJS.NodeJS.LTS` | only for 3d-tiles-validator |
+| 3d-tiles-validator | `tools/` via `npm install --ignore-scripts` then `npm rebuild sharp` | see roadblock R6 |
+| Google Chrome (already installed) | headless `--screenshot` with SwiftShader | visual checks of the CesiumJS viewer |
+
+**Roadblock R0:** cloning a standalone vcpkg to `C:\vcpkg` was blocked by the session's permission policy,
+because it is outside the project. I used the vcpkg that ships with Visual Studio instead, in manifest mode,
+with `vcpkg-configuration.json` pinning the registry baseline. Its output goes to `spain-tiler/vcpkg_installed/` (git-ignored).
+
+## 2. Decisions that differ from the plan
+
+### Architecture and contract
+1. **The workspace database is a GeoPackage, not PostGIS** (`ws/<name>/db/ws_<name>.gpkg`). There is no Docker or
+   PostgreSQL here, and installing them means admin installers plus StackBuilder for PostGIS. The layer
+   names and fields mirror the planned schema (`osm_*`, `landcover`, buildings with `ground_min/max/mean`); see
+   [contract/workspace.md](contract/workspace.md). Consequences:
+   * the tiler reads it through GDAL/OGR, so **libpqxx and psycopg are not used**;
+   * a GeoPackage is a single file, so the workspace stays copyable;
+   * moving to PostGIS later means swapping the writer in `build/osm.py`, `build/landcover.py` and `build/heights.py`
+     and the OGR open string in the tiler (`PG:` connection strings work with the same OGR code).
+2. **No Docker Compose.** Docker isn't installed, so I couldn't build or test `db/fetch/tiler` images, and I didn't
+   ship untested files. Docker Compose is still to do.
+3. **classes.json**: `spain-fetch` writes a JSON mirror of `classes.yaml` into the workspace, so the C++ tiler needs no
+   YAML library. `classes.yaml` stays the source of truth.
+4. **Python 3.13** instead of 3.12 (the installed interpreter). Nothing depends on 3.13-only features; `requires-python >= 3.12`.
+
+### spain-fetch
+5. **The MDT05 coverage format is `f=COG`, not `f=GTiff`.** The API answers `Invalid format: GTiff`; the collection's
+   links list `f=COG` and `f=json`. Subset syntax `subset=x(a:b),y(c:d)` works as planned (axis names `E`/`N` are rejected).
+6. **MDT05 chunks are tagged EPSG:3042** (ETRS89 / UTM 30N with northing-first axis order), not 25830. Same
+   projection and coordinates, so validation accepts both. They are also **501×501 px on a grid offset by about 0.6 m**
+   (origin 424999.399, 4510000.07), so the planned `gdalbuildvrt` mosaic would mis-register by a fraction of a cell. Instead each chunk is
+   **resampled bilinearly onto the workspace 5 m grid** (rasterio `reproject`). Nodata is −32767 in the source and −9999 in `norm/`.
+7. **GDAL CLI tools are replaced by rasterio equivalents**: `reproject` stands in for gdalbuildvrt/gdalwarp,
+   `rasterio.fill.fillnodata` for gdal_fillnodata, and the GDAL COG driver builds overviews instead of gdaladdo. The ortho mosaic
+   uses a hand-written VRT (`build/rasters.py`), streamed into the COG. This avoids depending on a second GDAL install
+   (OSGeo4W) with its own environment variables.
+8. **Geoid → ellipsoid**: the EGM08-REDNAP grid (`es_ign_egm08-rednap.tif`) is downloaded once from cdn.proj.org into
+   `raw/geoid/` and bilinearly reprojected onto the DEM grid; `h_ell = H + N`. As an independent check, the same
+   grid is applied through a PROJ `vgridshift` pipeline at the AOI centre. **Difference: −0.4 mm.** N = 52.16 to 53.05 m.
+   The source datum (EPSG:5782, Alicante/REDNAP) comes from IGN documentation; I did not parse it from the CSW metadata.
+9. **OSM: there is no osmium or osm2pgsql.** The Geofabrik index (`index-v1.json`) picks the smallest region whose polygon contains the
+   buffered AOI (here `madrid`, 86 MB). The region `.osm.pbf` is kept in `raw/osm/`. In `build`, the
+   **GDAL OSM driver** (via pyogrio) reads it with a bbox filter. **Whole features that intersect the buffered AOI**
+   are kept, like `osmium extract -p`; they are not clipped. So `raw/osm/aoi.osm.pbf` does not exist. The once-a-day rule is enforced by file
+   age plus a `Last-Modified` check.
+10. **PNOA**: `GetMap` at 0.5 m, with 2500 px requests (2×2 per 2.5 km chunk) under the 4096 px limit that
+    GetCapabilities reports. **Roadblock:** some 2500 px requests over the town returned **HTTP 502/504 repeatedly**, even
+    with 6 retries and exponential backoff. I added an **adaptive fallback**: after 3 failed attempts a request is split into
+    2×2 smaller ones, recursively, down to about 600 px. The **flight date** comes from `GetFeatureInfo` on `OI.MosaicElement`
+    (JSON: `Fecha: 2023-07`, `Resolucion: 0.25`), is recorded per chunk, and is retried on cached chunks that lack it.
+11. **SIOSE AR source**: the WFS that works is `https://servicios.idee.es/wfs-inspire/ocupacion-suelo`, type
+    `lcv:LandCoverUnit` (INSPIRE). It carries CODIIGE codes (`xlink:href=.../CODIIGEValue/312`) and observation date
+    2016. GDAL cannot flatten the nested INSPIRE GML (class plus mosaic percentages), so it is parsed with ElementTree
+    into `raw/siose/<chunk>.gpkg`. Paging uses `STARTINDEX`, 1000 features per page. Polygons crossing chunk edges are
+    de-duplicated by INSPIRE `localId` during fusion.
+12. **CODIIGE → class mapping uses longest-prefix rules** in `classes.yaml`. **Roadblock:** the IDEE code-list registry
+    (`registro.idee.es`) could not be reached, so code meanings come from the CODIIGE hierarchy
+    (1 artificial, 2 agricultural, 3 forest/natural, 4 wetlands, 5 water). I checked them against ESA WorldCover over the test AOI.
+    This **changed two mappings**: `24x` (67 % WorldCover grassland) and `26x` (51 % grass, 35 % tree: wooded pasture,
+    dehesa) now map to **grass**, not cropland. Cropland had come out at 28 km² in a pasture landscape, and is now 0.26 km².
+    The exact SIOSE AR data model is still to be checked, as the plan's open question says.
+13. **Land-cover rasterization runs per chunk** (2.5 km at 1 m with a 1 px margin), so memory stays flat at province
+    scale. The **3×3 majority filter** replaces a pixel only when another class strictly outnumbers it, and never when there is
+    water anywhere in its window. Water edges stay exact.
+14. Missing numeric OSM values are stored as **NaN rather than NULL** (pyogrio behaviour); the contract says readers
+    treat both as missing.
+15. The cache is **per workspace**. Re-running `init` with a bigger AOI on the same workspace reuses every existing chunk, and chunk ids
+    are global. But two *different* workspaces do not share downloaded files yet (a shared `--cache` dir is easy to add).
+
+### spain-tiler
+16. **Root level** is the deepest level at which the buffered AOI is covered by at most 4 tiles, rather than the single
+    smallest covering tile. A small AOI that straddles a tile edge would otherwise get a root many levels too coarse.
+    For the test AOI that is level 12, with 4 roots. Each level-12 subtree is an **external tileset**
+    (`terrain/sub/12_x_y.json`); the level-12 tile itself is referenced through that file.
+17. **Geometry per level**: a 257×257 grid up to level 14. Levels 15 to 17 sample the DEM at 129/65/33 points, the same spacing as
+    level 14, which is equivalent to subdividing and clipping the level-14 mesh. RTIN max error is
+    `0.5 m × 2^(14−z)` (8 m at level 10, 0.5 m at level 14+). **geometricError** = max(mesh error, texel size) so that
+    imagery-only levels still refine; leaves are 0. Skirt depth = clamp(2·err + 5, 5, 20) m.
+18. **DEM holes** (outside data): samples are set 10 km below the lowest valid sample. RTIN therefore refines right up to the data
+    border, and every triangle touching a hole is dropped. Tiles with no valid sample are not written.
+19. **Edge sharing**: heights come from `GDALWarp` into a MEM dataset whose pixel centres sit exactly on the tile edges, with
+    `-et 0` (exact transformer). Neighbours at the same level sample identical points with identical overviews.
+20. **Textures are encoded with GDAL's JPEG and PNG drivers** into `/vsimem/`. These are backed by vcpkg libjpeg-turbo and libpng, instead of calling
+    the libjpeg-turbo API directly.
+21. **glTF writer**: a small in-house GLB writer on nlohmann/json (`src/gltf.cpp`) instead of fastgltf/tinygltf. It needs
+    full control of `EXT_mesh_features` / `EXT_structural_metadata` buffer views (8-byte alignment, string offsets,
+    boolean bitstreams). meshoptimizer is not used.
+22. **Opt-in flags `--implicit`, `--ktx2`, `--meshopt` exist but are not implemented** (they print a warning). They are M7
+    items. `--unlit` (KHR_materials_unlit) and `--no-metadata` are implemented.
+23. **Terrain metadata**: the feature ID set is labelled `landcover`. **Roadblock found with the viewer:** CesiumJS exposes a
+    labelled feature ID set in custom shaders *only* as `fsInput.featureIds.landcover`; `featureId_0` doesn't exist.
+    The shader failed silently and the terrain disappeared in class mode. The viewer now uses the label.
+    For loaders without extensions, the class texture index is also in `material.extras.landcover_class_texture`.
+24. **Buildings: native writer from the start, with no pg2b3dm** (it needs PostGIS). Differences from the plan:
+    * Refinement is **REPLACE** from the level-13 boxes to the level-15 detail (the plan says ADD). With ADD, large buildings would be drawn
+      twice, once as a box and once in full detail.
+    * "Boxes" are the minimum-area oriented rectangle of the footprint.
+    * Base = `ground_min − 1 m`, sunk to absorb the terrain mesh's 0.5 m error. Roof = `max(ground_mean + height, ground_max + 1)`, so buildings
+      on slopes are not shorter than their tag on the uphill side.
+    * Colour is per vertex (`COLOR_0`) by `building=*` type.
+    * Metadata: `osm_id, building, name, height, levels (noData −1), ground_height`. **Roadblock:** a string column whose
+      values are all empty needs a zero-length buffer view, which glTF forbids. One byte of padding then fails the
+      metadata length check instead, so all-empty optional columns are left out of the table.
+    * **Roadblock:** the vcpkg GDAL has no GEOS, so `OGRGeometry::Centroid()` failed and put every building in tile 0/0.
+      The area-weighted centroid is now computed in-house.
+25. **Trees**: Bridson Poisson-disc sampling in EPSG:25830 per level-15 tile. A point is kept with probability
+    `density(class)/generated density`, which hits `tree_density_per_ha` from `classes.yaml`. Forest is 50/50 conifer/broadleaf, and
+    shrub land is 85 % shrub models (Mapa Forestal species is v2). There are 3 procedural low-poly models. Instances use
+    `EXT_mesh_gpu_instancing` with a node matrix for the tile's ENU frame (local x east, y up, z south), so trees stand along the
+    local vertical. Grouping nodes at level 13 have no content, and refinement is ADD.
+26. **Viewer**: CesiumJS 1.120 is loaded from jsDelivr. Only the *viewer page* uses the network; the tileset has no
+    network references (checked: the only URL in any JSON is the OSM copyright link in the attribution text). Opening it from
+    disk needs an HTTP server (`python -m http.server`), because browsers block `fetch` on `file://`. There's no base imagery and no
+    ion token. The terrain is unlit by default, since the orthos already contain shadows (a "lit" toggle answers the plan's open question).
+    URL parameters `?lon&lat&h&heading&pitch&classes=1` support scripted screenshots.
+
+## 3. Roadblocks and complications (chronological)
+
+| # | problem | resolution |
+|---|---|---|
+| R0 | vcpkg clone outside the project blocked by permissions | used VS-bundled vcpkg (manifest mode) |
+| R1 | `f=GTiff` rejected by API-Coverages | `f=COG` |
+| R2 | MDT chunks in EPSG:3042, offset grid, 501 px | accept 3042; bilinear resample onto the workspace grid |
+| R3 | PNOA WMS 502/504 on some 2500 px requests | adaptive 2×2 split after 3 attempts |
+| R4 | CODIIGE registry unreachable, so code meanings uncertain | prefix map, cross-tab with WorldCover, two codes remapped |
+| R5 | circular import in the fetchers package; pyogrio's `write` lives in `pyogrio.raw` | fixed module layout |
+| R6 | `npm install 3d-tiles-validator` fails: `better-sqlite3` has no prebuilt binary for Node 26, and node-gyp is not set up for VS 2026 | `--ignore-scripts` (sqlite is only used for packaged tilesets), then `npm rebuild sharp` for the image checks |
+| R7 | GDAL without GEOS: `Centroid()` fails | own centroid |
+| R8 | validator: zero-length buffer view for an all-empty `name` column | omit all-empty optional string columns |
+| R9 | CesiumJS custom shader: `featureId_0` undefined for a labelled set | use `featureIds.landcover` |
+| R10 | CMake 4.0 has no generator for Visual Studio 2026 | Ninja inside `vcvars64` (`build.cmd`) |
+| R11 | SIOSE vintages counted again on every re-run | per-file years in the manifest, aggregated |
+| R12 | stale glbs from an earlier run stayed in the layer folders (not referenced, but shipped) | each tiler layer command deletes its own folder first |
+| R13 | GDAL's OSM driver gives relation ids in `osm_id` and closed-way ids in `osm_way_id` (ambiguous numbers) | ids are stored prefixed by type: `n…`, `w…`, `r…` |
+
+## 4. Milestone status (test AOI: Manzanares el Real, 5 × 5 km + 1 km buffer)
+
+| milestone | status |
+|---|---|
+| M0 skeleton | **done**, except Docker Compose (no Docker). `init` writes the buffered AOI and 12 chunks; manifest JSON Schema in `contract/` |
+| M1 fetch everything | **done.** All 6 sources, cache and retries. A second run makes 0 requests; deleting one MDT and one SIOSE chunk re-downloads exactly those 2 files |
+| M2 normalize | **done, partly verified.** DEM mosaic, geoid correction (PROJ cross-check 0.4 mm), ortho COG with overviews, OSM in the DB with ground heights. *Not done:* comparison against a published IGN geodetic vertex; no vertex dataset was fetched |
+| M3 land-cover fusion | **done.** Visual overlay against the ortho checked (water, forest, roads, town and La Pedriza rock line up; the reservoir polygon is larger than the 2023 drought water line). WorldCover fallback share reported: 0 % here |
+| M4 untextured terrain | **done for CesiumJS and the validator** (0 errors). No visible cracks in the screenshots. *Not checked:* Cesium World Terrain overlay (needs an ion token) and the Godot loader (not available here) |
+| M5 imagery + class maps | **done in CesiumJS.** Sharp PNOA at about 80 m above ground with no visible seams, fully offline tiles, and class-colour debug shader working. *Not checked:* Unreal and Godot debug shaders |
+| M6 buildings + trees | **done (native writer).** Bases are sunk 1 m below the lowest DEM point. Per-building metadata (`osm_id` such as `w255481357`, `building`, `height`…) was checked by decoding the glb property tables and passes the validator. The viewer's click handler prints `getPropertyIds()`, but clicking in a real browser was not automated |
+| M7 scale and polish | **not done:** implicit tiling, KTX2, meshopt, resumable tiler, province run |
+| M8 extras | not started (v2) |
+
+Timings on the test AOI: fetch about 10 min from cold (PNOA dominates; Geofabrik 85 s), build about 60 s, terrain 47 s for
+3,867 tiles on 8 threads, buildings 0.1 s, trees 1.1 s (258 k instances), validation about 35 s. Output: 199 MB, 4,061 glb files.
+
+## 5. Known limitations and next steps
+
+* **OSM buildings are sparse here**: 358 footprints in and around Manzanares el Real, against many more houses visible in the orthophoto.
+  This is OSM coverage, not a pipeline fault. The Catastro INSPIRE Buildings WFS would be a natural v2 source.
+* The tiler regenerates every tile on each run; it is not resumable yet (M7).
+* Overlapping workspaces do not share downloads (decision 15).
+* RTIN neighbours at the same level can simplify a shared edge differently (T-junctions). Skirts hide this, as the plan
+  accepts; no crack was visible in the checks.
+* Large AOIs: `spain-fetch build dem` and `heights` hold the 5 m DEM in memory (8,000 km² ≈ 1.3 GB), which is fine. The ortho and land cover
+  are streamed or chunked.

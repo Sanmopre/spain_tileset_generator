@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+ws/
+tiles/
+spain-tiler/build/
+spain-tiler/vcpkg_installed/
+node_modules/
+.pytest_cache/

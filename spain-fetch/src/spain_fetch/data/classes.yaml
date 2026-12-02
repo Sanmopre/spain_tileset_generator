@@ -1,0 +1,91 @@
+# Canonical land-cover classes: the contract between spain-fetch, spain-tiler and every engine.
+# Version this file together with manifest.schema.json.
+version: 1
+
+classes:
+  - {id: 0,  name: unknown,  color: [128, 128, 128], roughness: 1.0, friction: 0.6,  is_water: false, tree_density_per_ha: 0,   extras: {}}
+  - {id: 1,  name: water,    color: [ 40,  90, 170], roughness: 0.05, friction: 0.05, is_water: true,  tree_density_per_ha: 0,   extras: {thermal_emissivity: 0.98, lidar_reflectivity: 0.02}}
+  - {id: 2,  name: wetland,  color: [ 90, 140, 130], roughness: 0.6, friction: 0.3,  is_water: false, tree_density_per_ha: 20,  extras: {thermal_emissivity: 0.96}}
+  - {id: 3,  name: forest,   color: [ 30, 100,  40], roughness: 0.9, friction: 0.6,  is_water: false, tree_density_per_ha: 300, extras: {thermal_emissivity: 0.97, lidar_reflectivity: 0.3}}
+  - {id: 4,  name: shrub,    color: [110, 130,  60], roughness: 0.9, friction: 0.55, is_water: false, tree_density_per_ha: 60,  extras: {thermal_emissivity: 0.96}}
+  - {id: 5,  name: grass,    color: [140, 180,  80], roughness: 0.9, friction: 0.5,  is_water: false, tree_density_per_ha: 0,   extras: {thermal_emissivity: 0.96}}
+  - {id: 6,  name: cropland, color: [210, 190, 110], roughness: 0.9, friction: 0.5,  is_water: false, tree_density_per_ha: 0,   extras: {thermal_emissivity: 0.95}}
+  - {id: 7,  name: built_up, color: [180,  80,  70], roughness: 0.8, friction: 0.7,  is_water: false, tree_density_per_ha: 0,   extras: {thermal_emissivity: 0.92}}
+  - {id: 8,  name: road,     color: [ 60,  60,  60], roughness: 0.7, friction: 0.8,  is_water: false, tree_density_per_ha: 0,   extras: {thermal_emissivity: 0.93, lidar_reflectivity: 0.1}}
+  - {id: 9,  name: bare_rock, color: [150, 140, 130], roughness: 0.95, friction: 0.7, is_water: false, tree_density_per_ha: 0,  extras: {thermal_emissivity: 0.9}}
+  - {id: 10, name: sand,     color: [225, 210, 160], roughness: 1.0, friction: 0.4,  is_water: false, tree_density_per_ha: 0,   extras: {thermal_emissivity: 0.9}}
+  - {id: 11, name: snow_ice, color: [240, 245, 250], roughness: 0.3, friction: 0.1,  is_water: false, tree_density_per_ha: 0,   extras: {thermal_emissivity: 0.99}}
+
+# ESA WorldCover 2021 v200 codes -> class id
+worldcover:
+  10: 3    # tree cover
+  20: 4    # shrubland
+  30: 5    # grassland
+  40: 6    # cropland
+  50: 7    # built-up
+  60: 9    # bare / sparse vegetation
+  70: 11   # snow and ice
+  80: 1    # permanent water bodies
+  90: 2    # herbaceous wetland
+  95: 2    # mangroves
+  100: 5   # moss and lichen
+
+# SIOSE AR / IGN land cover (INSPIRE LandCoverUnit, CODIIGE code list).
+# Longest matching prefix of the 3-digit CODIIGE code wins.
+siose_codiige_prefix:
+  "1": 7     # artificial surfaces
+  "2": 6     # agricultural
+  "23": 5    # meadows (prados)
+  "24": 5    # pasture-dominated mosaics (WorldCover: 67% grassland in the test AOI)
+  "26": 5    # agroforestry / dehesa: wooded pasture (WorldCover: 51% grass, 35% tree)
+  "31": 3    # forest (311 broadleaf, 312 conifer, 313 mixed)
+  "32": 5    # grassland / pasture (pastizal)
+  "33": 4    # shrubland (matorral)
+  "34": 4    # vegetation mosaics
+  "351": 10  # beaches, dunes, sand
+  "352": 9   # rock outcrops
+  "353": 9   # bare soil
+  "354": 9   # burnt areas
+  "355": 11  # glaciers and permanent snow
+  "4": 2     # wetlands
+  "5": 1     # water bodies
+
+# OSM polygon rules, evaluated top to bottom; first match wins.
+# 'group' sets the rasterization priority (see contract/workspace.md).
+osm_polygons:
+  - {class: 1,  group: water, tags: {natural: [water], landuse: [reservoir, basin], waterway: [riverbank, dock], water: "*"}}
+  - {class: 2,  group: land,  tags: {natural: [wetland]}}
+  - {class: 3,  group: land,  tags: {landuse: [forest], natural: [wood]}}
+  - {class: 4,  group: land,  tags: {natural: [scrub, heath]}}
+  - {class: 5,  group: land,  tags: {natural: [grassland], landuse: [meadow, grass, recreation_ground, village_green], leisure: [park, pitch, golf_course]}}
+  - {class: 6,  group: land,  tags: {landuse: [farmland, orchard, vineyard, allotments, olive_grove, plant_nursery, farmyard]}}
+  - {class: 7,  group: land,  tags: {landuse: [residential, industrial, commercial, retail, construction, garages, railway]}}
+  - {class: 8,  group: road,  tags: {amenity: [parking], highway: [pedestrian], "area:highway": "*"}}
+  - {class: 9,  group: land,  tags: {natural: [bare_rock, scree, cliff, rock, stone]}}
+  - {class: 10, group: land,  tags: {natural: [sand, beach, dune]}}
+  - {class: 11, group: land,  tags: {natural: [glacier]}}
+
+# OSM highway=* lines are buffered to width (metres, full width) into class 8.
+osm_road_widths:
+  motorway: 22
+  trunk: 18
+  primary: 12
+  secondary: 9
+  tertiary: 7
+  unclassified: 5
+  residential: 6
+  service: 4
+  living_street: 5
+  pedestrian: 5
+  track: 3
+  default: 3
+  # skipped entirely (not paved ground):
+  _skip: [path, footway, bridleway, steps, cycleway, proposed, construction, via_ferrata, corridor, elevator, platform]
+
+# OSM waterway=* lines are buffered to width into class 1.
+osm_waterway_widths:
+  river: 15
+  canal: 8
+  stream: 3
+  default: 2
+  _skip: [dam, weir, lock_gate, waterfall, ditch, drain]

@@ -1,0 +1,298 @@
+#include "workspace.hpp"
+
+#include <atomic>
+#include <cmath>
+#include <fstream>
+#include <limits>
+#include <sstream>
+#include <stdexcept>
+
+#include <cpl_conv.h>
+#include <cpl_string.h>
+#include <cpl_vsi.h>
+#include <gdal_priv.h>
+#include <gdal_utils.h>
+#include <ogr_spatialref.h>
+
+namespace st {
+
+static json readJson(const fs::path& p) {
+    std::ifstream f(p);
+    if (!f) throw std::runtime_error("cannot open " + p.string());
+    return json::parse(f);
+}
+
+static MultiPolygon parseGeom(const json& g) {
+    MultiPolygon mp;
+    auto ring = [](const json& r) {
+        std::vector<std::array<double, 2>> out;
+        for (auto& p : r) out.push_back({p[0].get<double>(), p[1].get<double>()});
+        return out;
+    };
+    auto poly = [&](const json& rings) {
+        Polygon p;
+        for (auto& r : rings) p.rings.push_back(ring(r));
+        return p;
+    };
+    if (g["type"] == "Polygon") mp.polys.push_back(poly(g["coordinates"]));
+    else if (g["type"] == "MultiPolygon")
+        for (auto& c : g["coordinates"]) mp.polys.push_back(poly(c));
+    return mp;
+}
+
+Workspace Workspace::load(const fs::path& root) {
+    Workspace ws;
+    ws.root = fs::absolute(root);
+    ws.manifest = readJson(ws.root / "manifest.json");
+    const std::string ver = ws.manifest.value("schema_version", "0");
+    if (ver.substr(0, 2) != "1.") throw std::runtime_error("unsupported workspace schema_version " + ver);
+    ws.classesDoc = readJson(ws.root / "classes.json");
+    for (auto& c : ws.classesDoc["classes"]) {
+        LandClass lc;
+        lc.id = c["id"];
+        lc.name = c["name"];
+        lc.color = {uint8_t(c["color"][0].get<int>()), uint8_t(c["color"][1].get<int>()), uint8_t(c["color"][2].get<int>())};
+        lc.roughness = c.value("roughness", 1.0f);
+        lc.friction = c.value("friction", 0.5f);
+        lc.treeDensity = c.value("tree_density_per_ha", 0.0f);
+        lc.isWater = c.value("is_water", false);
+        lc.extras = c.value("extras", json::object());
+        ws.classes.push_back(lc);
+    }
+    std::sort(ws.classes.begin(), ws.classes.end(), [](auto& a, auto& b) { return a.id < b.id; });
+    auto aoi = readJson(ws.root / "aoi.geojson");
+    for (auto& f : aoi["features"]) {
+        const std::string role = f["properties"].value("role", "");
+        if (role == "buffered") ws.aoiBuffered = parseGeom(f["geometry"]);
+        else if (role == "original") ws.aoi = parseGeom(f["geometry"]);
+    }
+    if (ws.aoiBuffered.polys.empty()) throw std::runtime_error("aoi.geojson has no buffered polygon");
+    return ws;
+}
+
+fs::path Workspace::db() const {
+    std::string n = root.filename().string();
+    std::replace(n.begin(), n.end(), '-', '_');
+    return root / "db" / ("ws_" + n + ".gpkg");
+}
+
+json Workspace::landcoverClassesJson() const {
+    json arr = json::array();
+    for (auto& c : classes)
+        arr.push_back({{"id", c.id}, {"name", c.name}, {"color", c.color}, {"roughness", c.roughness},
+                       {"friction", c.friction}, {"is_water", c.isWater}, {"tree_density_per_ha", c.treeDensity},
+                       {"extras", c.extras}});
+    return {{"version", classesDoc.value("version", 1)},
+            {"description", "Land-cover class id -> material properties. The class map texture of each terrain tile "
+                            "stores these ids (8-bit, nearest sampled, same UVs as the colour texture)."},
+            {"classes", arr}};
+}
+
+json Workspace::manifestSummary() const {
+    json files = json::object();
+    for (auto& [k, v] : manifest["files"].items()) {
+        const std::string s = v.value("source", "?");
+        files[s] = files.value(s, 0) + 1;
+    }
+    json s = {{"workspace", manifest["workspace"]},
+              {"vintages", manifest.value("vintages", json::object())},
+              {"files_per_source", files},
+              {"attribution", manifest.value("attribution", json::array())}};
+    if (manifest.contains("build")) {
+        json b = json::object();
+        for (auto& [k, v] : manifest["build"].items()) {
+            json e = {{"built_at", v.value("built_at", "")}};
+            if (k == "landcover") {
+                e["source_share"] = v.value("source_share", json::object());
+                e["class_area_km2"] = v.value("class_area_km2", json::object());
+            }
+            if (k == "dem") e["geoid"] = v.value("geoid", json::object());
+            b[k] = e;
+        }
+        s["build"] = b;
+    }
+    return s;
+}
+
+// ---------------------------------------------------------------------------------------------
+void initGdal(const char* argv0) {
+    // Make the PROJ / GDAL data next to the executable discoverable (copied there by CMake).
+    fs::path exe = fs::absolute(argv0 ? argv0 : ".").parent_path();
+    if (!std::getenv("PROJ_DATA") && fs::exists(exe / "proj" / "proj.db")) {
+        const std::string p = (exe / "proj").string();
+        CPLSetConfigOption("PROJ_DATA", p.c_str());
+        const char* paths[] = {p.c_str(), nullptr};
+        OSRSetPROJSearchPaths(paths);
+    }
+    if (!std::getenv("GDAL_DATA") && fs::exists(exe / "gdal-data"))
+        CPLSetConfigOption("GDAL_DATA", (exe / "gdal-data").string().c_str());
+    CPLSetConfigOption("GDAL_NUM_THREADS", "1");
+    CPLSetConfigOption("GDAL_CACHEMAX", "1024");
+    GDALAllRegister();
+}
+
+Projector::Projector() {
+    OGRSpatialReference utm, geo;
+    utm.importFromEPSG(25830);
+    geo.importFromEPSG(4326);
+    utm.SetAxisMappingStrategy(OAMS_TRADITIONAL_GIS_ORDER);
+    geo.SetAxisMappingStrategy(OAMS_TRADITIONAL_GIS_ORDER);
+    toGeo_ = OGRCreateCoordinateTransformation(&utm, &geo);
+    toUtm_ = OGRCreateCoordinateTransformation(&geo, &utm);
+    if (!toGeo_ || !toUtm_) throw std::runtime_error("cannot create EPSG:25830 <-> EPSG:4326 transform (PROJ data?)");
+}
+Projector::~Projector() {
+    OGRCoordinateTransformation::DestroyCT(toGeo_);
+    OGRCoordinateTransformation::DestroyCT(toUtm_);
+}
+bool Projector::toGeo(double& x, double& y) const { return toGeo_->Transform(1, &x, &y) == TRUE; }
+bool Projector::toUtm(double& x, double& y) const { return toUtm_->Transform(1, &x, &y) == TRUE; }
+
+// ---------------------------------------------------------------------------------------------
+static GDALDataset* openRaster(const fs::path& p) {
+    if (!fs::exists(p)) return nullptr;
+    return GDALDataset::FromHandle(GDALOpenEx(p.string().c_str(), GDAL_OF_RASTER | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+}
+
+Sampler::Sampler(const Workspace& ws) : ws_(ws) {
+    dem_ = openRaster(ws.dem());
+    ortho_ = openRaster(ws.ortho());
+    lc_ = openRaster(ws.landcover());
+    if (!dem_) throw std::runtime_error("cannot open " + ws.dem().string());
+}
+Sampler::~Sampler() {
+    if (dem_) GDALClose(dem_);
+    if (ortho_) GDALClose(ortho_);
+    if (lc_) GDALClose(lc_);
+}
+
+bool Sampler::warp(GDALDataset* src, const GeoRect& te, int w, int h, const char* resampling, const char* dstNodata,
+                   int bands, int gdalType, void* out) {
+    if (!src) return false;
+    auto num = [](double v) { std::ostringstream s; s.precision(17); s << v; return s.str(); };
+    CPLStringList args;
+    for (const char* a : {"-of", "MEM", "-t_srs", "EPSG:4326", "-r", resampling, "-et", "0", "-wo", "NUM_THREADS=1"})
+        args.AddString(a);
+    args.AddString("-te");
+    for (double v : {te.west, te.south, te.east, te.north}) args.AddString(num(v).c_str());
+    args.AddString("-ts");
+    args.AddString(std::to_string(w).c_str());
+    args.AddString(std::to_string(h).c_str());
+    if (dstNodata) {
+        args.AddString("-dstnodata");
+        args.AddString(dstNodata);
+    }
+    GDALWarpAppOptions* opt = GDALWarpAppOptionsNew(args.List(), nullptr);
+    GDALDatasetH srcH = GDALDataset::ToHandle(src);
+    int usageError = 0;
+    GDALDatasetH dst = GDALWarp("", nullptr, 1, &srcH, opt, &usageError);
+    GDALWarpAppOptionsFree(opt);
+    if (!dst) return false;
+    auto* d = GDALDataset::FromHandle(dst);
+    const int dtSize = GDALGetDataTypeSizeBytes(GDALDataType(gdalType));
+    int bandMap[4] = {1, 2, 3, 4};
+    const CPLErr e = d->RasterIO(GF_Read, 0, 0, w, h, out, w, h, GDALDataType(gdalType), bands, bandMap,
+                                 GSpacing(dtSize) * bands, GSpacing(dtSize) * bands * w, dtSize, nullptr);
+    GDALClose(dst);
+    return e == CE_None;
+}
+
+bool Sampler::heights(const GeoRect& r, int n, std::vector<float>& out) {
+    // n samples edge to edge: expand by half a sample so pixel centres fall exactly on the edges.
+    const double dx = r.width() / (n - 1), dy = r.height() / (n - 1);
+    const GeoRect te{r.west - dx / 2, r.south - dy / 2, r.east + dx / 2, r.north + dy / 2};
+    out.assign(size_t(n) * n, 0.f);
+    if (!warp(dem_, te, n, n, "bilinear", "-9999", 1, GDT_Float32, out.data())) return false;
+    bool any = false;
+    for (auto& v : out) {
+        if (v <= -9000.f || !std::isfinite(v)) v = std::numeric_limits<float>::quiet_NaN();
+        else any = true;
+    }
+    return any;
+}
+
+bool Sampler::ortho(const GeoRect& r, int px, std::vector<uint8_t>& rgb) {
+    rgb.assign(size_t(px) * px * 3, 0);
+    return warp(ortho_, r, px, px, "bilinear", nullptr, 3, GDT_Byte, rgb.data());
+}
+
+bool Sampler::classes(const GeoRect& r, int px, bool mode, std::vector<uint8_t>& cls) {
+    cls.assign(size_t(px) * px, 0);
+    return warp(lc_, r, px, px, mode ? "mode" : "near", nullptr, 1, GDT_Byte, cls.data());
+}
+
+bool Sampler::readNative(GDALDataset* src, double x0, double y0, double x1, double y1, Window& out) {
+    if (!src) return false;
+    double gt[6];
+    src->GetGeoTransform(gt);
+    const int W = src->GetRasterXSize(), H = src->GetRasterYSize();
+    int c0 = int(std::floor((x0 - gt[0]) / gt[1])), c1 = int(std::ceil((x1 - gt[0]) / gt[1]));
+    int r0 = int(std::floor((y1 - gt[3]) / gt[5])), r1 = int(std::ceil((y0 - gt[3]) / gt[5]));
+    c0 = std::clamp(c0, 0, W); c1 = std::clamp(c1, 0, W);
+    r0 = std::clamp(r0, 0, H); r1 = std::clamp(r1, 0, H);
+    out.w = c1 - c0;
+    out.h = r1 - r0;
+    out.res = gt[1];
+    out.x0 = gt[0] + c0 * gt[1];
+    out.y1 = gt[3] + r0 * gt[5];
+    out.data.assign(size_t(std::max(out.w, 0)) * std::max(out.h, 0), 0.f);
+    if (out.w <= 0 || out.h <= 0) return false;
+    return src->GetRasterBand(1)->RasterIO(GF_Read, c0, r0, out.w, out.h, out.data.data(), out.w, out.h, GDT_Float32,
+                                           0, 0, nullptr) == CE_None;
+}
+bool Sampler::readDem(double x0, double y0, double x1, double y1, Window& out) { return readNative(dem_, x0, y0, x1, y1, out); }
+bool Sampler::readClasses(double x0, double y0, double x1, double y1, Window& out) { return readNative(lc_, x0, y0, x1, y1, out); }
+
+float Sampler::Window::at(double x, double y, float fallback) const {
+    const int c = int(std::floor((x - x0) / res)), r = int(std::floor((y1 - y) / res));
+    if (c < 0 || r < 0 || c >= w || r >= h) return fallback;
+    return data[size_t(r) * w + c];
+}
+float Sampler::Window::bilinear(double x, double y, float fallback) const {
+    const double fc = (x - x0) / res - 0.5, fr = (y1 - y) / res - 0.5;
+    const int c = int(std::floor(fc)), r = int(std::floor(fr));
+    if (c < 0 || r < 0 || c + 1 >= w || r + 1 >= h) return at(x, y, fallback);
+    const double tx = fc - c, ty = fr - r;
+    const float v00 = data[size_t(r) * w + c], v01 = data[size_t(r) * w + c + 1];
+    const float v10 = data[size_t(r + 1) * w + c], v11 = data[size_t(r + 1) * w + c + 1];
+    if (v00 < -9000 || v01 < -9000 || v10 < -9000 || v11 < -9000) return at(x, y, fallback);
+    return float((v00 * (1 - tx) + v01 * tx) * (1 - ty) + (v10 * (1 - tx) + v11 * tx) * ty);
+}
+
+// ---------------------------------------------------------------------------------------------
+static std::atomic<uint64_t> gMemCounter{0};
+
+static std::vector<uint8_t> encode(const char* driver, const std::vector<uint8_t>& px, int w, int h, int bands,
+                                   const char* const* options) {
+    GDALDriver* mem = GetGDALDriverManager()->GetDriverByName("MEM");
+    GDALDriver* drv = GetGDALDriverManager()->GetDriverByName(driver);
+    if (!mem || !drv) throw std::runtime_error(std::string("GDAL driver missing: ") + driver);
+    GDALDataset* ds = mem->Create("", w, h, bands, GDT_Byte, nullptr);
+    int bandMap[3] = {1, 2, 3};
+    ds->RasterIO(GF_Write, 0, 0, w, h, const_cast<uint8_t*>(px.data()), w, h, GDT_Byte, bands, bandMap, bands,
+                 GSpacing(bands) * w, 1, nullptr);
+    const std::string path = "/vsimem/st_" + std::to_string(gMemCounter++) + (bands == 3 ? ".jpg" : ".png");
+    GDALDataset* out = drv->CreateCopy(path.c_str(), ds, FALSE, const_cast<char**>(options), nullptr, nullptr);
+    GDALClose(ds);
+    if (!out) throw std::runtime_error(std::string("encode failed: ") + driver);
+    GDALClose(out);
+    vsi_l_offset len = 0;
+    GByte* buf = VSIGetMemFileBuffer(path.c_str(), &len, TRUE);
+    std::vector<uint8_t> bytes(buf, buf + len);
+    CPLFree(buf);
+    VSIUnlink((path + ".aux.xml").c_str());
+    return bytes;
+}
+
+std::vector<uint8_t> encodeJpeg(const std::vector<uint8_t>& rgb, int w, int h, int quality) {
+    const std::string q = "QUALITY=" + std::to_string(quality);
+    const char* opts[] = {q.c_str(), "WRITE_EXIF_METADATA=NO", nullptr};
+    return encode("JPEG", rgb, w, h, 3, opts);
+}
+
+std::vector<uint8_t> encodePng(const std::vector<uint8_t>& gray, int w, int h) {
+    const char* opts[] = {"ZLEVEL=9", "WORLDFILE=NO", nullptr};
+    return encode("PNG", gray, w, h, 1, opts);
+}
+
+}  // namespace st

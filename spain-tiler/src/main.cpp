@@ -1,0 +1,67 @@
+// spain-tiler: workspace (spain-fetch) -> self-contained 3D Tiles 1.1 folder.
+#include <cstdio>
+#include <exception>
+
+#include <CLI/CLI.hpp>
+
+#include "commands.hpp"
+#include "common.hpp"
+#include "workspace.hpp"
+
+int main(int argc, char** argv) {
+    using namespace st;
+    CLI::App app{"spain-tiler: turn a spain-fetch workspace into a 3D Tiles 1.1 folder"};
+    app.require_subcommand(1);
+
+    TerrainOptions to;
+    auto* terrain = app.add_subcommand("terrain", "textured terrain with baked imagery and land-cover class maps");
+    terrain->add_option("--ws", to.ws, "workspace directory")->required();
+    terrain->add_option("--out", to.out, "output tileset directory")->required();
+    terrain->add_option("--leaf-level", to.leafLevel, "deepest (imagery) level")->capture_default_str();
+    terrain->add_option("--geom-level", to.geomLevel, "level where geometry stops gaining detail")->capture_default_str();
+    terrain->add_option("--min-level", to.minLevel, "root level (default: auto from the AOI)");
+    terrain->add_option("--split-level", to.splitLevel, "external sub-tileset level")->capture_default_str();
+    terrain->add_option("--tex", to.tex, "colour texture size (px)")->capture_default_str();
+    terrain->add_option("--class-tex", to.classTex, "class map size (px, default = --tex)");
+    terrain->add_option("--jpeg-quality", to.jpegQuality)->capture_default_str();
+    terrain->add_option("--threads", to.threads, "worker threads (default: all cores)");
+    terrain->add_flag("--unlit", to.unlit, "add KHR_materials_unlit (orthos already contain shadows)");
+    terrain->add_flag("!--no-metadata", to.metadata, "omit EXT_mesh_features / EXT_structural_metadata");
+    terrain->add_flag("--implicit", to.implicit, "implicit tiling (M7, not implemented)");
+    terrain->add_flag("--ktx2", to.ktx2, "KTX2/Basis textures (M7, not implemented)");
+    terrain->add_flag("--meshopt", to.meshopt, "EXT_meshopt_compression (M7, not implemented)");
+
+    BuildingsOptions bo;
+    auto* buildings = app.add_subcommand("buildings", "extruded OSM building footprints with metadata");
+    buildings->add_option("--ws", bo.ws, "workspace directory")->required();
+    buildings->add_option("--out", bo.out, "output tileset directory")->required();
+    buildings->add_option("--threads", bo.threads);
+
+    TreesOptions tro;
+    auto* trees = app.add_subcommand("trees", "trees from OSM points and forest/shrub land cover");
+    trees->add_option("--ws", tro.ws, "workspace directory")->required();
+    trees->add_option("--out", tro.out, "output tileset directory")->required();
+    trees->add_flag("!--no-instancing", tro.instancing, "write merged meshes instead of EXT_mesh_gpu_instancing");
+    trees->add_option("--density-scale", tro.densityScale, "multiply classes.yaml densities")->capture_default_str();
+    trees->add_option("--seed", tro.seed)->capture_default_str();
+    trees->add_option("--threads", tro.threads);
+
+    AssembleOptions ao;
+    auto* assemble = app.add_subcommand("assemble", "root tileset.json + attribution + viewer + validation");
+    assemble->add_option("--out", ao.out, "output tileset directory")->required();
+    assemble->add_option("--validator", ao.validator, "validator command (default: npx --yes 3d-tiles-validator)");
+    assemble->add_flag("!--no-validate", ao.validate, "skip 3d-tiles-validator");
+
+    CLI11_PARSE(app, argc, argv);
+    try {
+        initGdal(argv[0]);
+        if (*terrain) return runTerrain(to.classTex ? to : [&] { auto c = to; c.classTex = c.tex; return c; }());
+        if (*buildings) return runBuildings(bo);
+        if (*trees) return runTrees(tro);
+        if (*assemble) return runAssemble(ao);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "error: %s\n", e.what());
+        return 1;
+    }
+    return 0;
+}

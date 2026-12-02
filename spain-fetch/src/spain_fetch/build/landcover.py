@@ -1,0 +1,207 @@
+"""Land-cover fusion: SIOSE AR base, OSM overlay, ESA WorldCover gap filler -> norm/landcover.tif.
+
+Paint order (lowest priority first, later layers overwrite):
+  WorldCover -> OSM other land polygons -> SIOSE AR -> OSM buildings -> OSM roads (buffered) -> OSM water
+Processed per chunk (with a 1 px margin for the majority filter) so memory stays flat at province scale.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pyogrio
+import pyogrio.raw as R
+import rasterio
+import shapely
+from rasterio.crs import CRS
+from rasterio.features import rasterize
+from rasterio.transform import Affine
+from rasterio.warp import Resampling, reproject
+from rasterio.windows import Window
+
+from .. import config
+from ..classes import ClassMap
+from .rasters import workspace_grid, write_cog
+
+RES = 1.0
+SOURCES = {0: "none", 1: "worldcover", 2: "osm_land", 3: "siose", 4: "osm_building", 5: "osm_road", 6: "osm_water"}
+NCLASSES = 12
+WATER = 1
+
+
+def majority_filter(cls: np.ndarray, nclasses: int = NCLASSES, water: int = WATER) -> np.ndarray:
+    """3x3 majority on the interior of `cls` (the 1 px border is context only). Pixels with water
+    anywhere in their 3x3 window are never changed, so water edges stay exact."""
+    h, w = cls.shape
+    counts = np.zeros((nclasses, h - 2, w - 2), dtype=np.uint8)
+    for c in range(nclasses):
+        m = (cls == c).astype(np.uint8)
+        acc = np.zeros((h - 2, w - 2), dtype=np.uint8)
+        for dy in range(3):
+            for dx in range(3):
+                acc += m[dy:dy + h - 2, dx:dx + w - 2]
+        counts[c] = acc
+    inner = cls[1:-1, 1:-1]
+    best = counts.max(axis=0)
+    mode = counts.argmax(axis=0).astype(np.uint8)
+    own = np.take_along_axis(counts, inner[None].astype(np.intp), axis=0)[0]
+    change = (counts[water] == 0) & (best > own)
+    return np.where(change, mode, inner).astype(np.uint8)
+
+
+def _load(path, layer):
+    if not path.exists() or layer not in {l[0] for l in pyogrio.list_layers(path)}:
+        return np.array([], dtype=object), {}
+    meta, _, geoms, data = R.read(path, layer=layer)
+    return shapely.from_wkb(geoms), {f: data[i] for i, f in enumerate(meta["fields"])}
+
+
+def collect(ws, cm: ClassMap, log):
+    """Returns paint groups [(source_id, geoms, class_ids)] in paint order, plus the vintage per source."""
+    db = ws.db_path
+    groups = []
+    # OSM land polygons (group 'land'), large first so small ones paint on top
+    g, f = _load(db, "osm_land")
+    if len(g):
+        grp = np.asarray(f["grp"])
+        land = grp == "land"
+        order = np.argsort(-np.asarray(f["area_m2"])[land])
+        groups.append((2, g[land][order], np.asarray(f["class_id"])[land][order]))
+    # SIOSE AR, deduplicated across chunks by INSPIRE localId
+    seen, sg, sc, svint = set(), [], [], set()
+    for p in sorted(ws.p("raw", "siose").glob("E*_N*.gpkg")):
+        gg, ff = _load(p, "landcover")
+        for i in range(len(gg)):
+            lid = ff["local_id"][i]
+            if lid in seen:
+                continue
+            seen.add(lid)
+            c = cm.siose_class(ff["codiige"][i])
+            if c:
+                sg.append(gg[i])
+                sc.append(c)
+                svint.add(str(ff["obs_date"][i])[:4])
+    if sg:
+        groups.append((3, np.array(sg, dtype=object), np.array(sc)))
+    log(f"  SIOSE AR polygons: {len(sg)} (years {sorted(svint)})")
+    # Buildings
+    g, f = _load(db, "osm_buildings")
+    if len(g):
+        groups.append((4, g, np.full(len(g), 7)))
+    # Roads: lines buffered to width + parking/pedestrian areas
+    rg, rc = [], []
+    g, f = _load(db, "osm_roads")
+    if len(g):
+        rg.extend(shapely.buffer(g, np.asarray(f["width"], dtype=float) / 2, cap_style="flat"))
+        rc.extend([8] * len(g))
+    g, f = _load(db, "osm_land")
+    if len(g):
+        m = np.asarray(f["grp"]) == "road"
+        rg.extend(g[m])
+        rc.extend(np.asarray(f["class_id"])[m])
+    if rg:
+        groups.append((5, np.array(rg, dtype=object), np.array(rc)))
+    # Water: polygons + buffered waterways
+    wg, wc = [], []
+    g, f = _load(db, "osm_land")
+    if len(g):
+        m = np.asarray(f["grp"]) == "water"
+        wg.extend(g[m])
+        wc.extend(np.asarray(f["class_id"])[m])
+    g, f = _load(db, "osm_waterways")
+    if len(g):
+        wg.extend(shapely.buffer(g, np.asarray(f["width"], dtype=float) / 2))
+        wc.extend([1] * len(g))
+    if wg:
+        groups.append((6, np.array(wg, dtype=object), np.array(wc)))
+    return groups, sorted(svint)
+
+
+def write_polygon_table(ws, groups, siose_years):
+    """The plan's PostGIS `landcover` table (geom, class_id, source, vintage): SIOSE + OSM land polygons."""
+    osm_v = (ws.manifest["vintages"].get("osm") or {}).get("extract_date")
+    geoms, cls, src, vint = [], [], [], []
+    for sid, g, c in groups:
+        if sid not in (2, 3):
+            continue
+        geoms.extend(shapely.to_wkb(g))
+        cls.extend(int(x) for x in c)
+        src.extend([SOURCES[sid]] * len(g))
+        vint.extend([(",".join(siose_years) if sid == 3 else osm_v) or ""] * len(g))
+    R.write(ws.db_path, geometry=np.array(geoms, dtype=object),
+            field_data=[np.array(cls, dtype=np.int32), np.array(src, dtype=object), np.array(vint, dtype=object)],
+            fields=["class_id", "source", "vintage"], layer="landcover", driver="GPKG",
+            geometry_type="MultiPolygon", crs=config.WORK_CRS, promote_to_multi=True)
+
+
+def run(ws, log) -> dict:
+    cm = ClassMap(ws.classes())
+    groups, siose_years = collect(ws, cm, log)
+    write_polygon_table(ws, groups, siose_years)
+    trees = [(sid, shapely.STRtree(g), g, c) for sid, g, c in groups]
+    wc_lut = np.zeros(256, dtype=np.uint8)
+    for k, v in cm.worldcover.items():
+        wc_lut[k] = v
+    wc_files = sorted(ws.p("raw", "worldcover").glob("*.tif"))
+
+    transform, W, H, bounds = workspace_grid(ws, RES)
+    crs = CRS.from_string(config.WORK_CRS)
+    tmp = ws.norm("landcover.tmp.tif")
+    class_px = np.zeros(NCLASSES, dtype=np.int64)
+    source_px = np.zeros(len(SOURCES), dtype=np.int64)
+    prof = dict(driver="GTiff", width=W, height=H, count=1, dtype="uint8", crs=crs, transform=transform,
+                tiled=True, blockxsize=512, blockysize=512, compress="DEFLATE", nodata=None, BIGTIFF="IF_SAFER")
+    size = int(config.CHUNK_SIZE_M / RES)
+    with rasterio.open(tmp, "w", **prof) as dst:
+        for ch in ws.chunks:
+            x0, y0, x1, y1 = ch.bounds()
+            # window with a 1 px margin
+            ct = Affine(RES, 0, x0 - RES, 0, -RES, y1 + RES)
+            n = size + 2
+            cls = np.zeros((n, n), dtype=np.uint8)
+            src = np.zeros((n, n), dtype=np.uint8)
+            # 1. WorldCover
+            for wf in wc_files:
+                with rasterio.open(wf) as s:
+                    tmpwc = np.zeros((n, n), dtype=np.uint8)
+                    reproject(rasterio.band(s, 1), tmpwc, dst_transform=ct, dst_crs=crs,
+                              resampling=Resampling.nearest, src_nodata=0, dst_nodata=0)
+                m = tmpwc > 0
+                cls[m] = wc_lut[tmpwc[m]]
+                src[m] = 1
+            # 2..6 vector groups
+            box = shapely.box(x0 - RES, y0 - RES, x1 + RES, y1 + RES)
+            for sid, tree, g, c in trees:
+                idx = tree.query(box, predicate="intersects")
+                if len(idx) == 0:
+                    continue
+                idx = np.sort(idx)  # keep the paint order inside the group
+                burn = rasterize(((g[i], int(c[i]) + 1) for i in idx), out_shape=(n, n), transform=ct,
+                                 fill=0, dtype="uint8")
+                m = burn > 0
+                cls[m] = burn[m] - 1
+                src[m] = sid
+            out = majority_filter(cls)
+            srci = src[1:-1, 1:-1]
+            class_px += np.bincount(out.ravel(), minlength=NCLASSES)[:NCLASSES]
+            source_px += np.bincount(srci.ravel(), minlength=len(SOURCES))[:len(SOURCES)]
+            col = int(round((x0 - transform.c) / RES))
+            row = int(round((transform.f - y1) / RES))
+            dst.write(out, 1, window=Window(col, row, size, size))
+    log("  landcover raster -> COG")
+    write_cog(tmp, ws.norm("landcover.tif"), compress="DEFLATE", blocksize=512,
+              overview_resampling="mode", BIGTIFF="IF_SAFER")
+    tmp.unlink(missing_ok=True)
+
+    total = class_px.sum()
+    names = {c["id"]: c["name"] for c in cm.doc["classes"]}
+    report = {
+        "res_m": RES,
+        "class_area_km2": {names[i]: round(float(class_px[i]) * RES * RES / 1e6, 4) for i in range(NCLASSES) if class_px[i]},
+        "source_share": {SOURCES[i]: round(float(source_px[i] / total), 4) for i in range(len(SOURCES)) if source_px[i]},
+        "worldcover_fallback_share": round(float(source_px[1] / total), 4),
+        "siose_observation_years": siose_years,
+        "priority": ["osm_water", "osm_road", "osm_building", "siose", "osm_land", "worldcover"],
+        "outputs": ["norm/landcover.tif", f"{ws.rel(ws.db_path)}#landcover"],
+    }
+    log(f"  classes: {report['class_area_km2']}")
+    log(f"  sources: {report['source_share']}")
+    return report
