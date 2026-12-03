@@ -3,7 +3,15 @@
 Today the trees are three procedural low-poly shapes (cone, sphere crown, shrub) with vertex colours. Buildings are
 flat-roofed extrusions with one vertex colour per OSM `building=*` type. This note proposes an `assets/` folder of tree
 models and a `textures/` set for building walls and roofs. It covers what the tiler, the tileset and the Godot loader
-would each need. **Nothing here is implemented yet.**
+would each need.
+
+**Status (journal decision 29):** trees are implemented: §1 as `assets/trees` with `trees.json`, written by
+`tools/import_tree_assets.py`; §2.1 option 1 (REPLACE); §2.4 shared assets by external URI, verified in Godot.
+Building textures (§3.1) are implemented too (journal decision 30): `assets/textures/textures.json`, written by
+`tools/import_building_textures.py`, shared by external URI.
+Pitched roofs (§3.2) as well (decision 31): a plane envelope over the minimum-area rectangle, not a straight skeleton.
+Still open: species from MFE (§2.2), LiDAR positions, `_TINT` (§2.3), impostors, straight-skeleton roofs for complex
+footprints, roof overhangs, Catastro (§3.3).
 
 ## 1. Assets folder (input to `spain-tiler`)
 

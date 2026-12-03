@@ -77,3 +77,31 @@ quick to diagnose.
 
 The tileset now has a water layer (`water/tileset.json`). How to give it a water shader, either with no extension change or with three small ones, is in [water.md](water.md).
 
+### 6. Textured tree models
+
+The trees layer now uses textured models close up (level-17 tiles, `EXT_mesh_gpu_instancing`, external `.bin` and `.png`
+files shared by every tile through relative URIs; see journal decision 29). They load and render with the extension as it is:
+the external URIs resolve, and forest views run at 60 fps. Suggested improvements, none required:
+
+* **MultiMesh for `EXT_mesh_gpu_instancing`.** `build_tile_data` copies the mesh once per instance. A level-17 tile has about 185
+  trees of 1,600 to 4,000 triangles, so it becomes one mesh of about 0.5 M triangles, built on the CPU. A `MultiMeshInstance3D` per
+  instanced mesh would cut tile load time and memory by roughly the instance count.
+* **Share textures between tiles.** Every tile references the same 4 images. If the loader creates an `ImageTexture` per tile, the
+  same texture is uploaded once per loaded tile (about 30 to 60 copies close up). A cache keyed by the image URI (or by the
+  `CesiumGltf::Image` shared-asset pointer) would keep one copy.
+* **Leaf-card lighting.** Leaves are double-sided alpha-masked cards (`alphaMode: MASK`, `doubleSided: true`). Seen from the
+  back, Godot flips the normal, so back-lit cards go almost black when the camera is under a crown. Foliage usually uses
+  `diffuse_mode = DIFFUSE_LAMBERT_WRAP`, a little `backlight`, or `SUBSURFACE_SCATTERING` for MASK materials whose name starts with
+  `leaves`.
+* **Vertex colours.** Bark carries baked AO in `COLOR_0` (normalized bytes). The sRGB issue in §2 makes trunks look a bit lighter.
+
+### 7. Building textures
+
+Buildings now use textured facades and roofs (journal decision 30): 10 JPEGs in `buildings/assets/`, referenced by relative
+URI from every building tile, with sampler `REPEAT` and `LINEAR_MIPMAP_LINEAR`. They render with the extension as it is.
+Possible improvements:
+
+* **Shared textures** (`multimesh.md` §3.3 in the extension repo): today each tile uploads its own copy of the facade images.
+* **Mipmaps:** check that `to_godot_image` / `ImageTexture` generates them. Window rows alias without them at grazing angles.
+* **Anisotropic filtering** (`texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC`) for repeated wall and roof
+  textures seen at grazing angles.

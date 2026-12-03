@@ -42,6 +42,11 @@ public:
     int addIndices(const std::vector<uint32_t>& idx, uint32_t vertexCount);
 
     int addImage(const std::vector<uint8_t>& bytes, const std::string& mime);
+
+    // External resources, shared between tiles (resolved relative to the .glb, like any glTF URI).
+    int addExternalBuffer(const std::string& uri, size_t byteLength);  // returns the buffer index (>= 1)
+    int addExternalBufferView(int buffer, size_t byteOffset, size_t byteLength, std::optional<int> target = std::nullopt);
+    int addImageUri(const std::string& uri);
     int addSampler(int mag, int min, int wrapS = gl::CLAMP_TO_EDGE, int wrapT = gl::CLAMP_TO_EDGE);
     int addTexture(int image, int sampler);
     int addMaterial(const json& m);
@@ -62,6 +67,7 @@ public:
 private:
     json doc_;
     std::vector<uint8_t> bin_;
+    json external_ = json::array();  // buffers after the GLB BIN chunk
     int push(const char* array, const json& j);
 };
 

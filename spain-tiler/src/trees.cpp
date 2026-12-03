@@ -1,11 +1,24 @@
-// spain-tiler trees: OSM natural=tree points + Poisson-disc scattering on forest/shrub classes,
-// written as glTF with EXT_mesh_gpu_instancing (or merged meshes with --no-instancing).
+// spain-tiler trees: OSM natural=tree points + Poisson-disc scattering on forest/shrub classes.
+//
+// Models: textured tree models from assets/trees (tools/import_tree_assets.py, CC0) close up, and low-poly
+// proxies with the same size and colours further out. Without assets, three procedural models are used.
+//
+// Distance LOD, refine REPLACE (each tile holds every tree it shows; children replace it):
+//   level 11: 1/16 of the trees, proxies        (drawn to ~20 km at 720 px and SSE 16)
+//   level 13: 1/4 of the trees, proxies          (from ~7 km)
+//   level 15: all trees, proxies                 (from ~2.5 km)
+//   level 17: all trees, textured asset models   (from ~300 m; only with assets)
+// The subsets are nested (a tree in level 11 is also in 13, 15 and 17), so trees never jump when tiles switch.
+// Asset tiles reference the model geometry and textures in trees/assets/ by relative URI, so every model
+// is stored once per tileset instead of once per tile.
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <map>
 #include <mutex>
+#include <optional>
 #include <random>
+#include <set>
 
 #include <ogrsf_frmts.h>
 
@@ -18,12 +31,14 @@ namespace st {
 
 namespace {
 
-enum Model { Conifer = 0, Broadleaf = 1, Shrub = 2, NumModels = 3 };
+enum Group { Conifer = 0, Broadleaf = 1, Shrub = 2, NumGroups = 3 };
+const char* kGroupNames[NumGroups] = {"conifer", "broadleaf", "shrub"};
 
 struct Instance {
     double lon, lat, h;
     float yaw, scale;
-    Model model;
+    int model;   // index into the model catalogue (proxies and asset models share it)
+    float rank;  // uniform [0, 1): picks the coarse LOD levels this tree appears in
 };
 
 struct ModelMesh {
@@ -98,8 +113,96 @@ void addCrown(ModelMesh& m, float cy, float rx, float ry, std::array<float, 3> c
     for (auto& tri : f2) m.idx.insert(m.idx.end(), {base + tri[0], base + tri[1], base + tri[2]});
 }
 
-std::array<ModelMesh, NumModels> makeModels() {
-    std::array<ModelMesh, NumModels> ms;
+// --- textured asset models (assets/trees/trees.json) -------------------------------------------------
+struct AssetPrim {
+    std::string texture;
+    std::string alphaMode;
+    double alphaCutoff = 0.5;
+    bool doubleSided = false;
+    size_t vertexCount = 0, indexCount = 0;
+    int indexType = gl::UNSIGNED_SHORT;
+    json min, max;
+    std::map<std::string, size_t> offsets;
+};
+struct AssetModel {
+    std::string name, file;
+    int group = 0;
+    size_t byteLength = 0;
+    double height = 1, baseY = 0;
+    json proxy;
+    std::vector<AssetPrim> prims;
+};
+struct TreeAssets {
+    fs::path dir;
+    json source;
+    std::array<std::array<double, 2>, NumGroups> heightRange{};
+    std::array<std::vector<int>, NumGroups> byGroup;
+    std::vector<AssetModel> models;
+};
+
+std::optional<TreeAssets> loadAssets(const fs::path& dir) {
+    const fs::path manifest = dir / "trees.json";
+    if (!fs::exists(manifest)) return std::nullopt;
+    const json j = readJsonFile(manifest);
+    TreeAssets a;
+    a.dir = dir;
+    a.source = j.at("source");
+    for (int g = 0; g < NumGroups; ++g) {
+        const auto& r = j.at("groups").at(kGroupNames[g]).at("height_range_m");
+        a.heightRange[g] = {r[0].get<double>(), r[1].get<double>()};
+    }
+    for (auto& m : j.at("models")) {
+        AssetModel am;
+        am.name = m.at("name");
+        am.file = m.at("file");
+        const std::string g = m.at("group");
+        am.group = g == "conifer" ? Conifer : g == "broadleaf" ? Broadleaf : Shrub;
+        am.byteLength = m.at("byte_length");
+        am.height = m.at("height_m");
+        am.baseY = m.at("base_y");
+        am.proxy = m.at("proxy");
+        for (auto& p : m.at("primitives")) {
+            AssetPrim ap;
+            ap.texture = p.at("texture");
+            ap.alphaMode = p.at("alpha_mode");
+            ap.alphaCutoff = p.at("alpha_cutoff");
+            ap.doubleSided = p.at("double_sided");
+            ap.vertexCount = p.at("vertex_count");
+            ap.indexCount = p.at("index_count");
+            ap.indexType = p.at("index_type");
+            ap.min = p.at("min");
+            ap.max = p.at("max");
+            for (auto& [k, v] : p.at("offsets").items()) ap.offsets[k] = v.get<size_t>();
+            am.prims.push_back(ap);
+        }
+        if (!fs::exists(dir / am.file)) throw std::runtime_error("tree asset missing: " + (dir / am.file).string());
+        a.byGroup[am.group].push_back(int(a.models.size()));
+        a.models.push_back(std::move(am));
+    }
+    for (int g = 0; g < NumGroups; ++g)
+        if (a.byGroup[g].empty()) throw std::runtime_error(std::string("trees.json has no ") + kGroupNames[g] + " model");
+    return a;
+}
+
+std::array<float, 3> color3(const json& c) { return {c[0].get<float>(), c[1].get<float>(), c[2].get<float>()}; }
+
+// Low-poly proxy with the asset's size and colours: trunk cylinder + cone (conifers) or ellipsoid crown.
+ModelMesh proxyFor(const AssetModel& m) {
+    ModelMesh mm;
+    const json& p = m.proxy;
+    const float base = float(m.baseY), cb = p.at("crown_base_m"), ct = p.at("crown_top_m");
+    const float cr = p.at("crown_radius_m");
+    const float tr = std::min(float(p.at("trunk_radius_m")), 0.035f * float(m.height));
+    const auto leaf = color3(p.at("leaf_color_linear")), bark = color3(p.at("bark_color_linear"));
+    if (m.group != Shrub) addCylinder(mm, base, cb + 0.3f * (ct - cb), std::max(tr, 0.08f), 5, bark);
+    if (p.at("shape") == "cone") addCone(mm, cb, ct, cr, 8, leaf);
+    else addCrown(mm, 0.5f * (cb + ct), cr, 0.5f * (ct - cb), leaf);
+    return mm;
+}
+
+// The three original procedural models (no assets), indexed by group.
+std::vector<ModelMesh> proceduralModels() {
+    std::vector<ModelMesh> ms(NumGroups);
     const std::array<float, 3> bark{0.36f, 0.27f, 0.18f};
     addCylinder(ms[Conifer], 0, 3, 0.25f, 6, bark);
     addCone(ms[Conifer], 2, 12, 2.6f, 10, {0.13f, 0.30f, 0.15f});
@@ -108,6 +211,13 @@ std::array<ModelMesh, NumModels> makeModels() {
     addCrown(ms[Shrub], 0.7f, 1.0f, 0.8f, {0.33f, 0.40f, 0.20f});
     return ms;
 }
+
+// Model catalogue: what the instances index. Heights and crown radii are in model units (scale 1).
+struct Catalogue {
+    std::vector<ModelMesh> proxies;
+    std::vector<float> height, radius;
+    std::vector<int> group;
+};
 
 // Bridson's Poisson-disc sampling in a w x h rectangle.
 std::vector<std::array<double, 2>> poissonDisc(double w, double h, double r, std::mt19937& rng) {
@@ -144,52 +254,66 @@ std::vector<std::array<double, 2>> poissonDisc(double w, double h, double r, std
     return pts;
 }
 
-std::vector<uint8_t> buildGlb(const std::vector<Instance>& inst, bool instancing,
-                              const std::array<ModelMesh, NumModels>& models) {
+// Tile frame: local (x east, y up, z south) at the mean instance position.
+struct TileFrame {
+    Enu f;
+    json matrix;
+    std::array<float, 3> local(const Instance& i) const {
+        const Vec3 d = geodeticToEcef(i.lon, i.lat, i.h) - f.origin;
+        return {float(dot(d, f.east)), float(dot(d, f.up)), float(-dot(d, f.north))};
+    }
+};
+TileFrame tileFrame(const std::vector<Instance>& inst) {
     double lon = 0, lat = 0, h = 0;
     for (auto& i : inst) { lon += i.lon; lat += i.lat; h += i.h; }
     const double n = double(inst.size());
-    const Enu f = enuFrame(lon / n, lat / n, h / n);
+    TileFrame t{enuFrame(lon / n, lat / n, h / n), {}};
     // node matrix: local (x east, y up, z south) -> glTF y-up ECEF
-    const Vec3 c0 = toYUp(f.east), c1 = toYUp(f.up), c2 = toYUp(f.north * -1.0), c3 = toYUp(f.origin);
-    const json matrix = {c0[0], c0[1], c0[2], 0, c1[0], c1[1], c1[2], 0, c2[0], c2[1], c2[2], 0, c3[0], c3[1], c3[2], 1};
-    auto local = [&](const Instance& i) {
-        const Vec3 d = geodeticToEcef(i.lon, i.lat, i.h) - f.origin;
-        return std::array<float, 3>{float(dot(d, f.east)), float(dot(d, f.up)), float(-dot(d, f.north))};
-    };
+    const Vec3 c0 = toYUp(t.f.east), c1 = toYUp(t.f.up), c2 = toYUp(t.f.north * -1.0), c3 = toYUp(t.f.origin);
+    t.matrix = {c0[0], c0[1], c0[2], 0, c1[0], c1[1], c1[2], 0, c2[0], c2[1], c2[2], 0, c3[0], c3[1], c3[2], 1};
+    return t;
+}
 
+// EXT_mesh_gpu_instancing node for the instances of one model.
+void addInstancedNode(GltfBuilder& g, int mesh, const std::vector<const Instance*>& sel, const TileFrame& tf) {
+    std::vector<float> tr, rot, sc;
+    for (auto* i : sel) {
+        const auto p = tf.local(*i);
+        tr.insert(tr.end(), p.begin(), p.end());
+        rot.insert(rot.end(), {0.f, std::sin(i->yaw / 2), 0.f, std::cos(i->yaw / 2)});
+        sc.insert(sc.end(), {i->scale, i->scale, i->scale});
+    }
+    const int ta = g.addAccessor(g.addBufferView(tr), gl::FLOAT, sel.size(), "VEC3");
+    const int ra = g.addAccessor(g.addBufferView(rot), gl::FLOAT, sel.size(), "VEC4");
+    const int sa = g.addAccessor(g.addBufferView(sc), gl::FLOAT, sel.size(), "VEC3");
+    g.addNode({{"mesh", mesh},
+               {"matrix", tf.matrix},
+               {"extensions", {{"EXT_mesh_gpu_instancing", {{"attributes", {{"TRANSLATION", ta}, {"ROTATION", ra}, {"SCALE", sa}}}}}}}});
+    g.useExtension("EXT_mesh_gpu_instancing", true);
+}
+
+// Proxy tile: vertex-coloured low-poly models, instanced (or merged with --no-instancing).
+std::vector<uint8_t> buildProxyGlb(const std::vector<Instance>& inst, bool instancing, const Catalogue& cat) {
+    const TileFrame tf = tileFrame(inst);
     GltfBuilder g;
     const int mat = g.addMaterial({{"name", "tree"},
                                    {"pbrMetallicRoughness", {{"metallicFactor", 0.0}, {"roughnessFactor", 0.95}}}});
-    for (int mi = 0; mi < NumModels; ++mi) {
+    for (size_t mi = 0; mi < cat.proxies.size(); ++mi) {
         std::vector<const Instance*> sel;
         for (auto& i : inst)
-            if (i.model == mi) sel.push_back(&i);
+            if (i.model == int(mi)) sel.push_back(&i);
         if (sel.empty()) continue;
-        const ModelMesh& mm = models[mi];
+        const ModelMesh& mm = cat.proxies[mi];
         if (instancing) {
             const int pa = g.addVec3(mm.pos, true), na = g.addVec3(mm.nrm, false), ca = g.addVec3(mm.col, false);
             const int ia = g.addIndices(mm.idx, uint32_t(mm.pos.size() / 3));
             const int mesh = g.addMesh({{"primitives", json::array({{{"attributes", {{"POSITION", pa}, {"NORMAL", na}, {"COLOR_0", ca}}},
                                                                      {"indices", ia}, {"material", mat}}})}});
-            std::vector<float> tr, rot, sc;
-            for (auto* i : sel) {
-                const auto p = local(*i);
-                tr.insert(tr.end(), p.begin(), p.end());
-                rot.insert(rot.end(), {0.f, std::sin(i->yaw / 2), 0.f, std::cos(i->yaw / 2)});
-                sc.insert(sc.end(), {i->scale, i->scale, i->scale});
-            }
-            const int ta = g.addAccessor(g.addBufferView(tr), gl::FLOAT, sel.size(), "VEC3");
-            const int ra = g.addAccessor(g.addBufferView(rot), gl::FLOAT, sel.size(), "VEC4");
-            const int sa = g.addAccessor(g.addBufferView(sc), gl::FLOAT, sel.size(), "VEC3");
-            g.addNode({{"mesh", mesh},
-                       {"matrix", matrix},
-                       {"extensions", {{"EXT_mesh_gpu_instancing", {{"attributes", {{"TRANSLATION", ta}, {"ROTATION", ra}, {"SCALE", sa}}}}}}}});
-            g.useExtension("EXT_mesh_gpu_instancing", true);
+            addInstancedNode(g, mesh, sel, tf);
         } else {
             ModelMesh merged;
             for (auto* i : sel) {
-                const auto p = local(*i);
+                const auto p = tf.local(*i);
                 const float cs = std::cos(i->yaw), sn = std::sin(i->yaw);
                 const uint32_t base = uint32_t(merged.pos.size() / 3);
                 for (size_t v = 0; v < mm.pos.size() / 3; ++v) {
@@ -207,22 +331,71 @@ std::vector<uint8_t> buildGlb(const std::vector<Instance>& inst, bool instancing
             const int ia = g.addIndices(merged.idx, uint32_t(merged.pos.size() / 3));
             const int mesh = g.addMesh({{"primitives", json::array({{{"attributes", {{"POSITION", pa}, {"NORMAL", na}, {"COLOR_0", ca}}},
                                                                      {"indices", ia}, {"material", mat}}})}});
-            g.addNode({{"mesh", mesh}, {"matrix", matrix}});
+            g.addNode({{"mesh", mesh}, {"matrix", tf.matrix}});
         }
     }
     return g.toGlb();
 }
 
-Region instanceRegion(const std::vector<Instance>& inst) {
+// Asset tile: textured models, geometry and textures referenced from `prefix` (relative to the tile).
+std::vector<uint8_t> buildAssetGlb(const std::vector<Instance>& inst, const TreeAssets& assets, const std::string& prefix) {
+    const TileFrame tf = tileFrame(inst);
+    GltfBuilder g;
+    const int sampler = g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497);  // REPEAT: bark UVs tile
+    std::map<std::string, int> materials;  // texture -> material
+    auto materialFor = [&](const AssetPrim& p) {
+        auto it = materials.find(p.texture);
+        if (it != materials.end()) return it->second;
+        const int tex = g.addTexture(g.addImageUri(prefix + "textures/" + p.texture), sampler);
+        json m = {{"name", p.texture.substr(0, p.texture.find('.'))},
+                  {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", tex}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.9}}},
+                  {"doubleSided", p.doubleSided}};
+        if (p.alphaMode == "MASK") { m["alphaMode"] = "MASK"; m["alphaCutoff"] = p.alphaCutoff; }
+        return materials[p.texture] = g.addMaterial(m);
+    };
+    for (size_t mi = 0; mi < assets.models.size(); ++mi) {
+        std::vector<const Instance*> sel;
+        for (auto& i : inst)
+            if (i.model == int(mi)) sel.push_back(&i);
+        if (sel.empty()) continue;
+        const AssetModel& am = assets.models[mi];
+        const int buf = g.addExternalBuffer(prefix + am.file, am.byteLength);
+        json prims = json::array();
+        for (auto& p : am.prims) {
+            auto view = [&](const char* attr, size_t bytes, int target) {
+                return g.addExternalBufferView(buf, p.offsets.at(attr), bytes, target);
+            };
+            const size_t n = p.vertexCount;
+            const int pa = g.addAccessor(view("POSITION", n * 12, gl::ARRAY_BUFFER), gl::FLOAT, n, "VEC3", p.min, p.max);
+            const int na = g.addAccessor(view("NORMAL", n * 12, gl::ARRAY_BUFFER), gl::FLOAT, n, "VEC3");
+            const int ta = g.addAccessor(view("TEXCOORD_0", n * 8, gl::ARRAY_BUFFER), gl::FLOAT, n, "VEC2");
+            const int ca = g.addAccessor(view("COLOR_0", n * 4, gl::ARRAY_BUFFER), gl::UNSIGNED_BYTE, n, "VEC4", nullptr,
+                                         nullptr, true);
+            const size_t isz = p.indexType == gl::UNSIGNED_SHORT ? 2 : 4;
+            const int ia = g.addAccessor(view("indices", p.indexCount * isz, gl::ELEMENT_ARRAY_BUFFER), p.indexType,
+                                         p.indexCount, "SCALAR");
+            prims.push_back({{"attributes", {{"POSITION", pa}, {"NORMAL", na}, {"TEXCOORD_0", ta}, {"COLOR_0", ca}}},
+                             {"indices", ia},
+                             {"material", materialFor(p)}});
+        }
+        const int mesh = g.addMesh({{"name", am.name}, {"primitives", prims}});
+        addInstancedNode(g, mesh, sel, tf);
+    }
+    return g.toGlb();
+}
+
+Region instanceRegion(const std::vector<Instance>& inst, const Catalogue& cat) {
     Region reg;
+    double pad = 0;
     for (auto& i : inst) {
         reg.addRect({i.lon, i.lat, i.lon, i.lat});
-        reg.addHeight(i.h);
-        reg.addHeight(i.h + 14.0 * i.scale);
+        reg.addHeight(i.h - 0.5);
+        reg.addHeight(i.h + cat.height[i.model] * i.scale);
+        pad = std::max(pad, double(cat.radius[i.model] * i.scale));
     }
     if (!reg.valid()) return reg;
-    // crowns reach a few metres past the trunk positions
-    const double padLat = 6.0 / 111320.0 * kDeg, padLon = padLat / std::cos(reg.s);
+    // crowns reach past the trunk positions
+    const double padLat = (pad + 1.0) / 111320.0 * kDeg, padLon = padLat / std::cos(reg.s);
     reg.w -= padLon; reg.e += padLon; reg.s -= padLat; reg.n += padLat;
     return reg;
 }
@@ -235,7 +408,50 @@ int runTrees(const TreesOptions& o) {
     const fs::path out = fs::absolute(o.out) / "trees";
     fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
     fs::create_directories(out);
-    const auto models = makeModels();
+
+    // Models: textured assets when available, otherwise the procedural ones.
+    std::optional<TreeAssets> assets;
+    if (!o.assets.empty()) {
+        assets = loadAssets(o.assets);
+        if (!assets) std::printf("trees: no %s, using procedural models\n", (o.assets / "trees.json").string().c_str());
+        else if (!o.instancing) {
+            std::printf("trees: asset models need EXT_mesh_gpu_instancing; --no-instancing uses procedural models\n");
+            assets.reset();
+        }
+    }
+    Catalogue cat;
+    if (assets) {
+        for (auto& m : assets->models) {
+            cat.proxies.push_back(proxyFor(m));
+            cat.height.push_back(float(m.height));
+            cat.radius.push_back(float(m.proxy.at("crown_radius_m").get<double>()));
+            cat.group.push_back(m.group);
+        }
+        // Copy the models and textures once; asset tiles reference them.
+        fs::create_directories(out / "assets");
+        fs::copy(assets->dir / "models", out / "assets" / "models", fs::copy_options::recursive);
+        fs::copy(assets->dir / "textures", out / "assets" / "textures", fs::copy_options::recursive);
+        if (fs::exists(assets->dir / "LICENSE.txt")) fs::copy_file(assets->dir / "LICENSE.txt", out / "assets" / "LICENSE.txt");
+        std::printf("trees: %zu asset models from %s\n", assets->models.size(), assets->dir.string().c_str());
+    } else {
+        cat.proxies = proceduralModels();
+        cat.height = {12.f, 9.2f, 1.5f};
+        cat.radius = {2.6f, 3.2f, 1.0f};
+        cat.group = {Conifer, Broadleaf, Shrub};
+    }
+    // Picks a model of a group and the instance scale for a target height (NaN: random within the group range).
+    auto choose = [&](int group, double height, std::mt19937& rng) -> std::pair<int, float> {
+        std::uniform_real_distribution<float> U(0, 1);
+        if (!assets) {
+            const float s = std::isfinite(height) ? float(height / cat.height[group]) : 0.7f + 0.6f * U(rng);
+            return {group, s};
+        }
+        const auto& list = assets->byGroup[group];
+        const int m = list[size_t(U(rng) * list.size()) % list.size()];
+        const auto& r = assets->heightRange[group];
+        const double h = std::isfinite(height) ? height : r[0] + (r[1] - r[0]) * U(rng);
+        return {m, float(h / cat.height[m])};
+    };
 
     // Density per class (trees per hectare) from classes.yaml.
     std::array<float, 256> density{};
@@ -262,10 +478,9 @@ int runTrees(const TreesOptions& o) {
                     proj.toGeo(x, y);
                     const std::string leaf = f->GetFieldAsString("leaf_type");
                     const double ht = f->GetFieldAsDouble("height");
-                    Instance in{x, y, 0, U(rng) * 6.2832f,
-                                (std::isfinite(ht) && ht > 0) ? float(ht / 9.0) : 0.9f + 0.3f * U(rng),
-                                leaf == "needleleaved" ? Conifer : Broadleaf};
-                    osmTrees[tileAt(o.contentLevel, x, y)].push_back(in);
+                    const auto [m, s] = choose(leaf == "needleleaved" ? Conifer : Broadleaf,
+                                               (std::isfinite(ht) && ht > 0) ? ht : NAN, rng);
+                    osmTrees[tileAt(o.contentLevel, x, y)].push_back({x, y, 0, U(rng) * 6.2832f, s, m, U(rng)});
                 }
             }
             GDALClose(db);
@@ -277,6 +492,31 @@ int runTrees(const TreesOptions& o) {
     for (auto& t : tilesCovering(o.contentLevel, ws.aoiBuffered.bounds()))
         if (ws.aoiBuffered.intersects(tileRect(t))) tiles.push_back(t);
 
+    // Levels of the tile tree, coarse to fine; the content level and (with assets) the asset level last.
+    std::vector<int> levels = o.lodLevels;
+    std::vector<double> errors = o.lodErrors;
+    levels.push_back(o.contentLevel);
+    errors.push_back(assets ? o.assetError : 0.0);
+    if (assets) { levels.push_back(o.assetLevel); errors.push_back(0.0); }
+    // Cumulative share of the trees in each coarse level (nested subsets).
+    std::vector<float> cumShare;
+    {
+        float acc = 0;
+        for (float s : o.lodShares) cumShare.push_back(acc += s);
+    }
+
+    struct TileOut {
+        Region region;
+        size_t count = 0;
+    };
+    std::map<TileId, TileOut> written;  // every tile with content, all levels
+    std::map<TileId, std::vector<Instance>> coarse;
+    std::mutex mtx;
+    auto record = [&](const TileId& id, const Region& r, size_t n) {
+        std::lock_guard lk(mtx);
+        written[id] = {r, n};
+    };
+
     const unsigned threads = o.threads ? o.threads : defaultThreads();
     std::vector<std::unique_ptr<Sampler>> samplers;
     std::vector<std::unique_ptr<Projector>> projs;
@@ -284,10 +524,6 @@ int runTrees(const TreesOptions& o) {
         samplers.push_back(std::make_unique<Sampler>(ws));
         projs.push_back(std::make_unique<Projector>());
     }
-    std::vector<Region> regions(tiles.size());
-    std::vector<size_t> counts(tiles.size(), 0);
-    std::map<TileId, std::vector<Instance>> coarse;  // coarse LOD tiles -> their share of the trees
-    std::mutex coarseMutex;
     Progress prog("tree tiles", tiles.size());
     // generation radius: Bridson gives roughly 1 / (1.7 r^2) points per m^2; aim above the max density
     const double r = maxD > 0 ? std::sqrt(10000.0 / (maxD * 1.25) / 1.7) : 0;
@@ -321,8 +557,9 @@ int runTrees(const TreesOptions& o) {
                 double lon = x, lat = y;
                 proj.toGeo(lon, lat);
                 if (!gr.contains(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
-                Model m = cls == 4 ? (U(rng) < 0.85f ? Shrub : Broadleaf) : (U(rng) < 0.5f ? Conifer : Broadleaf);
-                inst.push_back({lon, lat, 0, U(rng) * 6.2832f, 0.7f + 0.6f * U(rng), m});
+                const int group = cls == 4 ? (U(rng) < 0.85f ? Shrub : Broadleaf) : (U(rng) < 0.5f ? Conifer : Broadleaf);
+                const auto [m, s] = choose(group, NAN, rng);
+                inst.push_back({lon, lat, 0, U(rng) * 6.2832f, s, m, U(rng)});
             }
         }
         if (auto it = osmTrees.find(t); it != osmTrees.end()) inst.insert(inst.end(), it->second.begin(), it->second.end());
@@ -332,112 +569,103 @@ int runTrees(const TreesOptions& o) {
             i.h = dem.bilinear(x, y, -9999.f) - 0.3;  // sink the trunk base slightly
         }
         std::erase_if(inst, [](const Instance& i) { return i.h < -9000; });
-        // Distance LOD (refine ADD, so levels add up): a random share of the trees moves up to the coarse
-        // tiles, which are drawn from further away. Close up all levels are drawn, so density is unchanged.
-        {
-            std::vector<Instance> keep;
-            std::lock_guard lk(coarseMutex);
-            for (auto& i : inst) {
-                const float u = U(rng);
-                float acc = 0;
-                bool moved = false;
-                for (size_t l = 0; l < o.lodLevels.size() && !moved; ++l) {
-                    acc += o.lodShares[l];
-                    if (u < acc) { coarse[t.ancestor(o.lodLevels[l])].push_back(i); moved = true; }
-                }
-                if (!moved) keep.push_back(i);
+        if (inst.empty()) { prog.tick(); return; }
+
+        // Content level: every tree, as proxies.
+        writeFile(out / (t.path() + ".glb"), buildProxyGlb(inst, o.instancing, cat));
+        record(t, instanceRegion(inst, cat), inst.size());
+        // Asset level: every tree, textured, split into the finer tiles.
+        if (assets) {
+            std::map<TileId, std::vector<Instance>> fine;
+            for (auto& i : inst) fine[tileAt(o.assetLevel, i.lon, i.lat)].push_back(i);
+            // tiles are at trees/{z}/{x}/{y}.glb: the shared assets are two folders up
+            for (auto& [id, list] : fine) {
+                writeFile(out / (id.path() + ".glb"), buildAssetGlb(list, *assets, "../../assets/"));
+                record(id, instanceRegion(list, cat), list.size());
             }
-            inst.swap(keep);
         }
-        const Region reg = instanceRegion(inst);
-        if (!inst.empty()) {
-            writeFile(out / (t.path() + ".glb"), buildGlb(inst, o.instancing, models));
-            regions[ti] = reg;
-            counts[ti] = inst.size();
+        // Coarse levels: nested random subsets.
+        {
+            std::lock_guard lk(mtx);
+            for (auto& i : inst)
+                for (size_t l = 0; l < o.lodLevels.size(); ++l)
+                    if (i.rank < cumShare[l]) coarse[t.ancestor(o.lodLevels[l])].push_back(i);
         }
         prog.tick();
     });
     samplers.clear();
 
-    // Coarse LOD tiles.
     std::vector<std::pair<TileId, std::vector<Instance>*>> coarseJobs;
     for (auto& [id, v] : coarse) coarseJobs.push_back({id, &v});
-    std::vector<Region> coarseRegions(coarseJobs.size());
     parallelFor(coarseJobs.size(), threads, [&](size_t i, unsigned) {
-        writeFile(out / (coarseJobs[i].first.path() + ".glb"), buildGlb(*coarseJobs[i].second, o.instancing, models));
-        coarseRegions[i] = instanceRegion(*coarseJobs[i].second);
+        const auto& [id, list] = coarseJobs[i];
+        writeFile(out / (id.path() + ".glb"), buildProxyGlb(*list, o.instancing, cat));
+        record(id, instanceRegion(*list, cat), list->size());
     });
+    if (written.empty()) throw std::runtime_error("no trees generated");
 
-    // Tree of tiles: root -> one tile per LOD level (content: that level's share, if any) -> content tiles.
-    // A coarse tile's geometric error sets how close the camera must be before the next level is added:
-    // about 29 x error at 720 px and a screen-space error of 16, about 44 x at 1080 px.
+    // Tile tree over the written tiles; parents exist wherever a descendant has content.
     struct Node {
         Region region;
-        std::string uri;
-        size_t count = 0;
+        bool content = false;
         std::map<TileId, Node> kids;
     };
     std::map<TileId, Node> top;
-    auto nodeFor = [&](const TileId& t) -> Node& {
+    for (auto& [id, w] : written) {
         std::map<TileId, Node>* level = &top;
-        Node* n = nullptr;
-        for (size_t l = 0; l < o.lodLevels.size(); ++l) {
-            n = &(*level)[t.ancestor(o.lodLevels[l])];
-            if (t.z == o.lodLevels[l]) return *n;
-            level = &n->kids;
+        for (size_t d = 0; d < levels.size(); ++d) {
+            Node& n = (*level)[id.ancestor(levels[d])];
+            if (id.z == levels[d]) { n.content = true; n.region.add(w.region); break; }
+            level = &n.kids;
         }
-        return (*level)[t];
-    };
-    size_t total = 0, leafTiles = 0;
-    for (size_t i = 0; i < tiles.size(); ++i)
-        if (counts[i]) {
-            Node& n = nodeFor(tiles[i]);
-            n.region = regions[i];
-            n.uri = tiles[i].path() + ".glb";
-            n.count = counts[i];
-            total += counts[i];
-            ++leafTiles;
-        }
-    for (size_t i = 0; i < coarseJobs.size(); ++i) {
-        Node& n = nodeFor(coarseJobs[i].first);
-        n.region.add(coarseRegions[i]);
-        n.uri = coarseJobs[i].first.path() + ".glb";
-        n.count = coarseJobs[i].second->size();
-        total += n.count;
     }
-    std::function<json(Node&, size_t)> toJson = [&](Node& n, size_t depth) -> json {
-        json j;
-        if (depth < o.lodLevels.size()) {
+    std::function<json(const TileId&, Node&, size_t)> toJson = [&](const TileId& id, Node& n, size_t depth) -> json {
+        json j = {{"geometricError", errors[depth]}};
+        if (!n.kids.empty()) {
             json kids = json::array();
-            for (auto& [id, k] : n.kids) {
-                kids.push_back(toJson(k, depth + 1));
+            for (auto& [kid, k] : n.kids) {
+                kids.push_back(toJson(kid, k, depth + 1));
                 n.region.add(k.region);
             }
-            j = {{"geometricError", o.lodErrors[depth]}, {"refine", "ADD"}, {"children", kids}};
-        } else {
-            j = {{"geometricError", 0.0}};
+            j["refine"] = "REPLACE";
+            j["children"] = kids;
         }
         j["boundingVolume"] = n.region.toJson();
-        if (!n.uri.empty()) j["content"] = {{"uri", n.uri}};
+        if (n.content) j["content"] = {{"uri", id.path() + ".glb"}};
         return j;
     };
     Region all;
     json children = json::array();
     for (auto& [id, n] : top) {
-        children.push_back(toJson(n, 0));
+        children.push_back(toJson(id, n, 0));
         all.add(n.region);
     }
-    if (!all.valid()) throw std::runtime_error("no trees generated");
-    json root = {{"boundingVolume", all.toJson()}, {"geometricError", o.rootError}, {"refine", "ADD"}, {"children", children}};
+    json root = {{"boundingVolume", all.toJson()}, {"geometricError", o.rootError}, {"refine", "REPLACE"}, {"children", children}};
+
+    size_t total = 0;
+    std::map<int, size_t> tilesPerLevel;
+    for (auto& [id, w] : written) {
+        ++tilesPerLevel[id.z];
+        if (id.z == o.contentLevel) total += w.count;
+    }
     json lod = json::array();
-    for (size_t l = 0; l < o.lodLevels.size(); ++l)
-        lod.push_back({{"level", o.lodLevels[l]}, {"share", o.lodShares[l]}, {"geometric_error", o.lodErrors[l]}});
-    writeJson(out / "tileset.json",
-              tilesetDoc(root, o.rootError * 2,
-                         {{"layer", "trees"}, {"instances", total}, {"instancing", o.instancing}, {"lod", lod}}),
-              1);
-    std::printf("trees: %zu instances in %zu content tiles + %zu coarse tiles in %.1fs\n", total, leafTiles,
-                coarseJobs.size(), timer.seconds());
+    for (size_t d = 0; d < levels.size(); ++d) {
+        json l = {{"level", levels[d]}, {"geometric_error", errors[d]}, {"tiles", tilesPerLevel[levels[d]]}};
+        if (d < cumShare.size()) l["share"] = cumShare[d];
+        else l["share"] = 1.0;
+        l["models"] = (assets && levels[d] == o.assetLevel) ? "textured assets" : "low-poly proxies";
+        lod.push_back(l);
+    }
+    json extras = {{"layer", "trees"}, {"instances", total}, {"instancing", o.instancing}, {"refine", "REPLACE"}, {"lod", lod}};
+    if (assets) {
+        extras["models"] = {{"source", assets->source}, {"files", "assets/"}};
+        extras["credits"] = json::array({"Tree models: " + assets->source.value("name", std::string()) + ", " +
+                                         assets->source.value("license", std::string())});
+    }
+    writeJson(out / "tileset.json", tilesetDoc(root, o.rootError * 2, extras), 1);
+    std::printf("trees: %zu trees;", total);
+    for (auto& [z, n] : tilesPerLevel) std::printf(" level %d: %zu tiles;", z, n);
+    std::printf(" %.1fs\n", timer.seconds());
     return 0;
 }
 

@@ -39,6 +39,8 @@ int main(int argc, char** argv) {
     buildings->add_option("--ws", bo.ws, "workspace directory")->required();
     buildings->add_option("--out", bo.out, "output tileset directory")->required();
     buildings->add_option("--threads", bo.threads);
+    buildings->add_option("--textures", bo.textures, "facade/roof texture folder with textures.json (\"\" for untextured)")
+        ->capture_default_str();
     buildings->add_option("--box-min-area", bo.coarseMinArea, "smallest footprint (m^2) that gets a distant box")
         ->capture_default_str();
     buildings->add_option("--detail-error", bo.detailError, "geometric error of the box level (sets the detail distance)")
@@ -51,6 +53,8 @@ int main(int argc, char** argv) {
     trees->add_flag("!--no-instancing", tro.instancing, "write merged meshes instead of EXT_mesh_gpu_instancing");
     trees->add_option("--density-scale", tro.densityScale, "multiply classes.yaml densities")->capture_default_str();
     trees->add_option("--seed", tro.seed)->capture_default_str();
+    trees->add_option("--assets", tro.assets, "tree asset folder with trees.json (\"\" for procedural models)")->capture_default_str();
+    trees->add_option("--asset-error", tro.assetError, "geometric error of the proxy tiles; textured models within ~29x")->capture_default_str();
     trees->add_option("--threads", tro.threads);
 
     WaterOptions wo;

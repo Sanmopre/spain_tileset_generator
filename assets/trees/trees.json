@@ -1,0 +1,625 @@
+{
+ "version": 1,
+ "source": {
+  "name": "Stylized Nature MegaKit (Standard) by Quaternius",
+  "url": "https://quaternius.com/packs/stylizednaturemegakit.html",
+  "download": "https://opengameart.org/sites/default/files/stylized_nature_megakitstandard.zip",
+  "license": "CC0 1.0 Universal (public domain dedication)"
+ },
+ "textures": {
+  "leaves_pine.png": {
+   "file": "textures/leaves_pine.png",
+   "avg_srgb": [
+    51.0,
+    88.0,
+    0.0
+   ]
+  },
+  "leaves_broadleaf.png": {
+   "file": "textures/leaves_broadleaf.png",
+   "avg_srgb": [
+    68.6,
+    91.0,
+    0.0
+   ]
+  },
+  "leaves_shrub.png": {
+   "file": "textures/leaves_shrub.png",
+   "avg_srgb": [
+    92.0,
+    112.0,
+    52.0
+   ]
+  },
+  "bark.jpg": {
+   "file": "textures/bark.jpg",
+   "avg_srgb": [
+    139.7,
+    88.4,
+    67.0
+   ]
+  }
+ },
+ "groups": {
+  "conifer": {
+   "height_range_m": [
+    11.0,
+    20.0
+   ],
+   "models": [
+    "Pine_2",
+    "Pine_4",
+    "Pine_5"
+   ]
+  },
+  "broadleaf": {
+   "height_range_m": [
+    6.0,
+    12.0
+   ],
+   "models": [
+    "CommonTree_3",
+    "CommonTree_4",
+    "CommonTree_5"
+   ]
+  },
+  "shrub": {
+   "height_range_m": [
+    0.7,
+    1.8
+   ],
+   "models": [
+    "Bush_Common"
+   ]
+  }
+ },
+ "models": [
+  {
+   "name": "Pine_2",
+   "group": "conifer",
+   "file": "models/Pine_2.bin",
+   "byte_length": 199224,
+   "triangles": 3648,
+   "height_m": 7.376,
+   "base_y": -0.235,
+   "proxy": {
+    "shape": "cone",
+    "crown_base_m": 2.081,
+    "crown_top_m": 7.141,
+    "crown_radius_m": 1.801,
+    "trunk_radius_m": 0.234,
+    "leaf_color_linear": [
+     0.0331,
+     0.0976,
+     0.0
+    ],
+    "bark_color_linear": [
+     0.2495,
+     0.0942,
+     0.0536
+    ]
+   },
+   "primitives": [
+    {
+     "kind": "bark",
+     "texture": "bark.jpg",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 3616,
+     "index_count": 8634,
+     "index_type": 5123,
+     "min": [
+      -0.8798791170120239,
+      -0.23508860170841217,
+      -1.9060800075531006
+     ],
+     "max": [
+      1.3288283348083496,
+      6.861804008483887,
+      1.4154813289642334
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 43392,
+      "TEXCOORD_0": 86784,
+      "COLOR_0": 115712,
+      "indices": 130176
+     }
+    },
+    {
+     "kind": "leaves",
+     "texture": "leaves_pine.png",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 1310,
+     "index_count": 2310,
+     "index_type": 5123,
+     "min": [
+      -2.891958236694336,
+      1.1175905466079712,
+      -2.6936988830566406
+     ],
+     "max": [
+      2.8361265659332275,
+      7.141149520874023,
+      2.527508020401001
+     ],
+     "offsets": {
+      "POSITION": 147444,
+      "NORMAL": 163164,
+      "TEXCOORD_0": 178884,
+      "COLOR_0": 189364,
+      "indices": 194604
+     }
+    }
+   ]
+  },
+  {
+   "name": "Pine_4",
+   "group": "conifer",
+   "file": "models/Pine_4.bin",
+   "byte_length": 196188,
+   "triangles": 3370,
+   "height_m": 10.236,
+   "base_y": -0.235,
+   "proxy": {
+    "shape": "cone",
+    "crown_base_m": 3.515,
+    "crown_top_m": 10.001,
+    "crown_radius_m": 1.906,
+    "trunk_radius_m": 0.6,
+    "leaf_color_linear": [
+     0.0331,
+     0.0976,
+     0.0
+    ],
+    "bark_color_linear": [
+     0.2487,
+     0.0938,
+     0.0535
+    ]
+   },
+   "primitives": [
+    {
+     "kind": "bark",
+     "texture": "bark.jpg",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 2978,
+     "index_count": 6480,
+     "index_type": 5123,
+     "min": [
+      -1.9725096225738525,
+      -0.23508861660957336,
+      -1.9964979887008667
+     ],
+     "max": [
+      1.9782183170318604,
+      9.700387001037598,
+      0.8374438285827637
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 35736,
+      "TEXCOORD_0": 71472,
+      "COLOR_0": 95296,
+      "indices": 107208
+     }
+    },
+    {
+     "kind": "leaves",
+     "texture": "leaves_pine.png",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 1910,
+     "index_count": 3630,
+     "index_type": 5123,
+     "min": [
+      -2.8718371391296387,
+      2.4392924308776855,
+      -2.9459073543548584
+     ],
+     "max": [
+      2.930187225341797,
+      10.0013427734375,
+      2.424938201904297
+     ],
+     "offsets": {
+      "POSITION": 120168,
+      "NORMAL": 143088,
+      "TEXCOORD_0": 166008,
+      "COLOR_0": 181288,
+      "indices": 188928
+     }
+    }
+   ]
+  },
+  {
+   "name": "Pine_5",
+   "group": "conifer",
+   "file": "models/Pine_5.bin",
+   "byte_length": 93216,
+   "triangles": 1646,
+   "height_m": 8.724,
+   "base_y": -0.235,
+   "proxy": {
+    "shape": "cone",
+    "crown_base_m": 2.403,
+    "crown_top_m": 8.489,
+    "crown_radius_m": 2.319,
+    "trunk_radius_m": 0.403,
+    "leaf_color_linear": [
+     0.0331,
+     0.0976,
+     0.0
+    ],
+    "bark_color_linear": [
+     0.1856,
+     0.07,
+     0.0399
+    ]
+   },
+   "primitives": [
+    {
+     "kind": "bark",
+     "texture": "bark.jpg",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 542,
+     "index_count": 1464,
+     "index_type": 5123,
+     "min": [
+      -0.47391438484191895,
+      -0.23508861660957336,
+      -1.5000479221343994
+     ],
+     "max": [
+      0.6472557783126831,
+      8.332257270812988,
+      0.4739142060279846
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 6504,
+      "TEXCOORD_0": 13008,
+      "COLOR_0": 17344,
+      "indices": 19512
+     }
+    },
+    {
+     "kind": "leaves",
+     "texture": "leaves_pine.png",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 1773,
+     "index_count": 3474,
+     "index_type": 5123,
+     "min": [
+      -2.987706422805786,
+      1.453586220741272,
+      -3.7784042358398438
+     ],
+     "max": [
+      3.432434320449829,
+      8.48871898651123,
+      2.4435970783233643
+     ],
+     "offsets": {
+      "POSITION": 22440,
+      "NORMAL": 43716,
+      "TEXCOORD_0": 64992,
+      "COLOR_0": 79176,
+      "indices": 86268
+     }
+    }
+   ]
+  },
+  {
+   "name": "CommonTree_3",
+   "group": "broadleaf",
+   "file": "models/CommonTree_3.bin",
+   "byte_length": 227996,
+   "triangles": 3505,
+   "height_m": 9.425,
+   "base_y": -0.243,
+   "proxy": {
+    "shape": "ellipsoid",
+    "crown_base_m": 3.404,
+    "crown_top_m": 9.182,
+    "crown_radius_m": 1.723,
+    "trunk_radius_m": 0.576,
+    "leaf_color_linear": [
+     0.0588,
+     0.1046,
+     0.0
+    ],
+    "bark_color_linear": [
+     0.2308,
+     0.0871,
+     0.0496
+    ]
+   },
+   "primitives": [
+    {
+     "kind": "bark",
+     "texture": "bark.jpg",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 2149,
+     "index_count": 5115,
+     "index_type": 5123,
+     "min": [
+      -0.848488450050354,
+      -0.24277201294898987,
+      -0.8173294067382812
+     ],
+     "max": [
+      1.0429332256317139,
+      7.97797966003418,
+      1.102728247642517
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 25788,
+      "TEXCOORD_0": 51576,
+      "COLOR_0": 68768,
+      "indices": 77364
+     }
+    },
+    {
+     "kind": "leaves",
+     "texture": "leaves_broadleaf.png",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 3600,
+     "index_count": 5400,
+     "index_type": 5123,
+     "min": [
+      -1.9864652156829834,
+      2.5763165950775146,
+      -2.0609655380249023
+     ],
+     "max": [
+      2.076380968093872,
+      9.182417869567871,
+      2.1801114082336426
+     ],
+     "offsets": {
+      "POSITION": 87596,
+      "NORMAL": 130796,
+      "TEXCOORD_0": 173996,
+      "COLOR_0": 202796,
+      "indices": 217196
+     }
+    }
+   ]
+  },
+  {
+   "name": "CommonTree_4",
+   "group": "broadleaf",
+   "file": "models/CommonTree_4.bin",
+   "byte_length": 236796,
+   "triangles": 4066,
+   "height_m": 9.438,
+   "base_y": -0.243,
+   "proxy": {
+    "shape": "ellipsoid",
+    "crown_base_m": 6.62,
+    "crown_top_m": 9.196,
+    "crown_radius_m": 1.706,
+    "trunk_radius_m": 0.584,
+    "leaf_color_linear": [
+     0.0588,
+     0.1046,
+     0.0
+    ],
+    "bark_color_linear": [
+     0.2438,
+     0.092,
+     0.0524
+    ]
+   },
+   "primitives": [
+    {
+     "kind": "bark",
+     "texture": "bark.jpg",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 4328,
+     "index_count": 9840,
+     "index_type": 5123,
+     "min": [
+      -1.167366862297058,
+      -0.24277201294898987,
+      -1.212726354598999
+     ],
+     "max": [
+      1.236419439315796,
+      7.957448959350586,
+      1.0542998313903809
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 51936,
+      "TEXCOORD_0": 103872,
+      "COLOR_0": 138496,
+      "indices": 155808
+     }
+    },
+    {
+     "kind": "leaves",
+     "texture": "leaves_broadleaf.png",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 1572,
+     "index_count": 2358,
+     "index_type": 5123,
+     "min": [
+      -1.7970952987670898,
+      5.8085174560546875,
+      -2.0796103477478027
+     ],
+     "max": [
+      2.028430461883545,
+      9.195609092712402,
+      1.6757631301879883
+     ],
+     "offsets": {
+      "POSITION": 175488,
+      "NORMAL": 194352,
+      "TEXCOORD_0": 213216,
+      "COLOR_0": 225792,
+      "indices": 232080
+     }
+    }
+   ]
+  },
+  {
+   "name": "CommonTree_5",
+   "group": "broadleaf",
+   "file": "models/CommonTree_5.bin",
+   "byte_length": 194520,
+   "triangles": 3182,
+   "height_m": 7.006,
+   "base_y": -0.243,
+   "proxy": {
+    "shape": "ellipsoid",
+    "crown_base_m": 3.067,
+    "crown_top_m": 6.763,
+    "crown_radius_m": 1.625,
+    "trunk_radius_m": 0.53,
+    "leaf_color_linear": [
+     0.0588,
+     0.1046,
+     0.0
+    ],
+    "bark_color_linear": [
+     0.2298,
+     0.0867,
+     0.0494
+    ]
+   },
+   "primitives": [
+    {
+     "kind": "bark",
+     "texture": "bark.jpg",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 2273,
+     "index_count": 5646,
+     "index_type": 5123,
+     "min": [
+      -0.8957228064537048,
+      -0.24277201294898987,
+      -0.920511782169342
+     ],
+     "max": [
+      0.9063012599945068,
+      5.4537034034729,
+      0.8049076795578003
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 27276,
+      "TEXCOORD_0": 54552,
+      "COLOR_0": 72736,
+      "indices": 81828
+     }
+    },
+    {
+     "kind": "leaves",
+     "texture": "leaves_broadleaf.png",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 2600,
+     "index_count": 3900,
+     "index_type": 5123,
+     "min": [
+      -1.912354588508606,
+      2.356473684310913,
+      -2.162447929382324
+     ],
+     "max": [
+      1.7588107585906982,
+      6.763467788696289,
+      2.057202100753784
+     ],
+     "offsets": {
+      "POSITION": 93120,
+      "NORMAL": 124320,
+      "TEXCOORD_0": 155520,
+      "COLOR_0": 176320,
+      "indices": 186720
+     }
+    }
+   ]
+  },
+  {
+   "name": "Bush_Common",
+   "group": "shrub",
+   "file": "models/Bush_Common.bin",
+   "byte_length": 70200,
+   "triangles": 900,
+   "height_m": 1.582,
+   "base_y": -0.235,
+   "proxy": {
+    "shape": "ellipsoid",
+    "crown_base_m": 0.174,
+    "crown_top_m": 1.347,
+    "crown_radius_m": 0.782,
+    "trunk_radius_m": 0.08,
+    "leaf_color_linear": [
+     0.107,
+     0.162,
+     0.0343
+    ],
+    "bark_color_linear": [
+     0.107,
+     0.162,
+     0.0343
+    ]
+   },
+   "primitives": [
+    {
+     "kind": "leaves",
+     "texture": "leaves_shrub.png",
+     "alpha_mode": "MASK",
+     "alpha_cutoff": 0.20000000298023224,
+     "double_sided": true,
+     "vertex_count": 1800,
+     "index_count": 2700,
+     "index_type": 5123,
+     "min": [
+      -0.9234761595726013,
+      -0.234694704413414,
+      -0.9743891954421997
+     ],
+     "max": [
+      0.9913685917854309,
+      1.3470909595489502,
+      0.9907516837120056
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 21600,
+      "TEXCOORD_0": 43200,
+      "COLOR_0": 57600,
+      "indices": 64800
+     }
+    }
+   ]
+  }
+ ]
+}

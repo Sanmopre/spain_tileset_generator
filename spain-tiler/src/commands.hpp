@@ -29,6 +29,7 @@ struct BuildingsOptions {
     int coarseLevel = 13;
     double coarseMinArea = 0.0;  // m^2; every building gets a box at the coarse level, so none vanish with distance
     double detailError = 100.0;  // coarse-tile error: footprints replace boxes within ~3 km (720 px, SSE 16)
+    std::filesystem::path textures = "assets/textures";  // textures.json from tools/import_building_textures.py; "" = untextured
     unsigned threads = 0;
 };
 
@@ -39,12 +40,16 @@ struct TreesOptions {
     double densityScale = 1.0;
     unsigned threads = 0;
     unsigned seed = 1;
-    // Distance LOD, coarse to fine. Each level holds a random share of the trees and is drawn (refine ADD)
-    // while the camera is within about 29 x its error (720 px, screen-space error 16): sparse trees far
-    // out, full density close up. Content tiles (contentLevel) hold the rest.
+    // Distance LOD, coarse to fine, refine REPLACE. Each coarse level holds a nested random share of the trees
+    // (cumulative: 1/16 at level 11, 1/4 at level 13) and is drawn while the camera is within about 29 x its
+    // error (720 px, screen-space error 16). Content tiles (contentLevel) hold every tree as low-poly proxies;
+    // with assets, assetLevel tiles hold every tree as the textured models, from about 29 x assetError.
     std::vector<int> lodLevels{11, 13};
-    std::vector<float> lodShares{1.f / 16, 3.f / 16};  // 1/16 of the trees beyond ~7 km, 1/4 to ~7 km, all within ~2.5 km
+    std::vector<float> lodShares{1.f / 16, 3.f / 16};  // per level; cumulative 1/16 beyond ~7 km, 1/4 to ~2.5 km
     std::vector<double> lodErrors{240.0, 85.0};
+    std::filesystem::path assets = "assets/trees";       // trees.json from tools/import_tree_assets.py; "" = procedural
+    int assetLevel = 17;
+    double assetError = 12.0;                           // textured models within ~350 m
     double rootError = 700.0;                           // nothing beyond ~20 km
 };
 

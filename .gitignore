@@ -8,3 +8,4 @@ spain-tiler/build/
 spain-tiler/vcpkg_installed/
 node_modules/
 .pytest_cache/
+.cache/

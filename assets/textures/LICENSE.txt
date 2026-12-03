@@ -1,0 +1,9 @@
+Building textures composed by tools/import_building_textures.py from ambientCG materials (https://ambientcg.com),
+licensed CC0 1.0 Universal (public domain dedication). Windows, shutters and blinds are drawn by the script.
+
+  Plaster002: https://ambientcg.com/a/Plaster002
+  Bricks051: https://ambientcg.com/a/Bricks051
+  Bricks075A: https://ambientcg.com/a/Bricks075A
+  CorrugatedSteel005: https://ambientcg.com/a/CorrugatedSteel005
+  RoofingTiles014B: https://ambientcg.com/a/RoofingTiles014B
+  Concrete034: https://ambientcg.com/a/Concrete034

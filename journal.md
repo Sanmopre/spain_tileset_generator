@@ -163,6 +163,60 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
     Checked in Godot 4.7.2 at the default SSE of 16: sharp imagery at 1.8 km altitude, and trees to the far forests about 8 km away.
     The worst view had about 200 tiles at 60 fps (vsync).
 
+29. **Tree models from assets** (`assets/trees`, imported by `tools/import_tree_assets.py`):
+    * Source: Quaternius *Stylized Nature MegaKit* (Standard), **CC0**. Kept: 3 pines (conifer), 3 common trees (broadleaf),
+      1 bush (shrub), 900 to 4,066 triangles each. Kenney's packs need a scripted download and Poly Haven's trees are 0.3 to 17 M
+      triangles, so neither was used.
+    * The importer keeps POSITION, NORMAL, TEXCOORD_0 and COLOR_0 (baked bark AO, clamped to 0..1, normalized bytes) plus indices, as
+      one raw `.bin` per model. It shrinks the textures from 2048 px to 512 px (leaves) and 256 px (bark, JPEG), drops the normal maps,
+      recolours the pack's red bush leaves to olive green, and darkens the broadleaf green. It measures each model (height, crown, trunk,
+      average colours) into `trees.json`. The 7 models and 4 textures total 1.6 MB.
+    * The tileset copies them once to `trees/assets/`. The level-17 tiles reference them by **relative external URI**
+      (`../../assets/models/Pine_2.bin`, `../../assets/textures/leaves_pine.png`), so a tile holds only instance transforms. This
+      was verified in both the validator and Godot (cesium-native resolves external buffers and images).
+    * LOD switched from ADD to **REPLACE** (improvements.md §2.1, option 1): level 11 holds 1/16 of the trees, level 13 1/4, and
+      level 15 all of them, all as low-poly proxies (a cone or ellipsoid with the model's size and average colours). Level 17 holds
+      all of them as textured models, from about 350 m (`--asset-error 12`). The subsets are nested, so trees don't jump when tiles
+      switch. Instance scale comes from a per-group real height range (pines 11 to 20 m, broadleaf 6 to 12 m, shrubs 0.7 to 1.8 m)
+      or the OSM `height`.
+    * Without `assets/trees/trees.json`, or with `--no-instancing`, the old procedural models are used.
+    * Godot 4.7.2: forest views at 60 fps (vsync), with about 200 tiles. Known Godot-side issues are in `godot project changes.md` §6.
+
+30. **Building textures** (`assets/textures`, written by `tools/import_building_textures.py`; improvements.md §3.1):
+    * Source: ambientCG, **CC0**: Plaster002, Bricks051 (exposed brick), Bricks075A (granite rubble), CorrugatedSteel005,
+      RoofingTiles014B and Concrete034, 1K JPG. The zips are cached in `.cache/ambientcg` (git-ignored). ambientCG's own
+      *Facade* sets are office towers, so the facades are composed: wall material plus drawn windows (reveal shadow, frame,
+      glass with a reflection, roller blinds or open shutters, sill, granite lintels, floor slabs). The Godot loader reads base
+      colour only, so each material's normal map and AO are baked into the colour.
+    * 7 facades (8 × 6 m or 7 × 6 m repeats of 2 bays × 2 floors; plain 4 × 4 m variants without windows) and 3 roofs (4 × 4 m),
+      96 px/m, 570 KB in total. `textures.json` holds the sets, their real sizes, average colours and the selection rules.
+      First matching rule wins: by OSM `building=*`, then footprint area (≥1,500 m² industrial, ≥600 m² apartments), then village
+      houses (whitewash ×2, cream, granite). The pick is a hash of `osm_id`. Buildings under 3.5 m get the plain variant.
+    * UVs in texture repeats: walls `u` along each wall, snapped to whole window bays so windows stay centred, restarting at
+      every corner. `v` is measured from the building's mean ground height, so windows sit at the same height on every wall. Roofs are
+      planar, along the long side of the minimum-area rectangle. One primitive per texture set, with sampler REPEAT. The images are
+      copied once to `buildings/assets/` and referenced by relative URI, as with the trees. COLOR_0 adds a ±6 % brightness
+      variation per building.
+    * Distant boxes (level 13) stay untextured, in each set's average colour, so the switch at about 3 km doesn't jump. The
+      metadata gains `facade` and `roof`.
+    * There are no ground-floor shops or doors: the same texture repeats from the ground up.
+31. **Pitched roofs** (improvements.md §3.2, without CGAL):
+    * The roof is the **lower envelope of planes** rising inwards from the sides of the footprint's minimum-area rectangle at the
+      roof set's pitch: 4 planes for hipped, the 2 long sides for gabled, 1 for skillion. For a rectangle this is the exact hipped or
+      gabled roof. For other footprints it is that roof cut by the footprint, so L-shapes get one ridge, not a straight
+      skeleton. Footprints whose area is under 60 % of their rectangle (`min_rectangularity`) keep a flat roof.
+    * Meshing: earcut the footprint (holes included), then clip each triangle into the roof faces with Sutherland-Hodgman, since
+      the triangles and each face's region are both convex. Every piece is planar, with a flat normal. Walls are split where the face
+      above them changes, so their tops follow the roof, which also closes the gable ends. Roof UVs run along each face's eave
+      and up the slope.
+    * Shapes and pitch come from `textures.json` per roof set: clay `hipped, gabled, gabled` at 24° with ridges at most 5 m
+      above the eaves (wider buildings get a lower pitch); metal `gabled` at 10°; concrete flat. OSM `roof:shape` overrides
+      this when tagged (none in the test AOI). The pick is a hash of `osm_id`. The building height (OSM or levels × 3 + 1) is the eave
+      height, and the roof sits on top. Bounding volumes include the ridge.
+    * Distant boxes get the same roof on their rectangle. Metadata gains `roof_shape` (the shape built).
+    * Result in the test AOI: 208 gabled, 99 hipped, 51 flat. The buildings layer grew from 1.8 MB to 3.3 MB (roof vertices are not
+      shared, so each face has its own normal).
+
 ## 3. Roadblocks and complications (chronological)
 
 | # | problem | resolution |

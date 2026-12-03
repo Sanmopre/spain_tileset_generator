@@ -81,6 +81,16 @@ int GltfBuilder::addIndices(const std::vector<uint32_t>& idx, uint32_t vertexCou
 int GltfBuilder::addImage(const std::vector<uint8_t>& bytes, const std::string& mime) {
     return push("images", {{"bufferView", addBufferView(bytes.data(), bytes.size())}, {"mimeType", mime}});
 }
+int GltfBuilder::addExternalBuffer(const std::string& uri, size_t byteLength) {
+    external_.push_back({{"uri", uri}, {"byteLength", byteLength}});
+    return int(external_.size());  // buffer 0 is the GLB BIN chunk
+}
+int GltfBuilder::addExternalBufferView(int buffer, size_t byteOffset, size_t byteLength, std::optional<int> target) {
+    json bv = {{"buffer", buffer}, {"byteOffset", byteOffset}, {"byteLength", byteLength}};
+    if (target) bv["target"] = *target;
+    return push("bufferViews", bv);
+}
+int GltfBuilder::addImageUri(const std::string& uri) { return push("images", {{"uri", uri}}); }
 int GltfBuilder::addSampler(int mag, int min, int wrapS, int wrapT) {
     return push("samplers", {{"magFilter", mag}, {"minFilter", min}, {"wrapS", wrapS}, {"wrapT", wrapT}});
 }
@@ -130,8 +140,13 @@ json GltfBuilder::boolColumn(const std::vector<bool>& values) {
 }
 
 std::vector<uint8_t> GltfBuilder::toGlb() {
+    // Buffer 0 is the BIN chunk; it must exist (and be non-empty) when external buffers follow it.
+    if (bin_.empty() && !external_.empty()) bin_.assign(4, 0);
     while (bin_.size() % 4) bin_.push_back(0);
-    doc_["buffers"] = json::array({json{{"byteLength", bin_.size()}}});
+    doc_["buffers"] = json::array();
+    if (!bin_.empty()) doc_["buffers"].push_back({{"byteLength", bin_.size()}});
+    for (auto& b : external_) doc_["buffers"].push_back(b);
+    if (doc_["buffers"].empty()) doc_.erase("buffers");
     std::string js = doc_.dump();
     while (js.size() % 4) js.push_back(' ');
     const uint32_t total = 12 + 8 + uint32_t(js.size()) + (bin_.empty() ? 0 : 8 + uint32_t(bin_.size()));
