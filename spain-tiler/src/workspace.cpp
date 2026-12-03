@@ -273,7 +273,7 @@ static std::vector<uint8_t> encode(const char* driver, const std::vector<uint8_t
     GDALDriver* drv = GetGDALDriverManager()->GetDriverByName(driver);
     if (!mem || !drv) throw std::runtime_error(std::string("GDAL driver missing: ") + driver);
     GDALDataset* ds = mem->Create("", w, h, bands, GDT_Byte, nullptr);
-    int bandMap[3] = {1, 2, 3};
+    int bandMap[4] = {1, 2, 3, 4};
     ds->RasterIO(GF_Write, 0, 0, w, h, const_cast<uint8_t*>(px.data()), w, h, GDT_Byte, bands, bandMap, bands,
                  GSpacing(bands) * w, 1, nullptr);
     const std::string path = "/vsimem/st_" + std::to_string(gMemCounter++) + (bands == 3 ? ".jpg" : ".png");
@@ -298,6 +298,11 @@ std::vector<uint8_t> encodeJpeg(const std::vector<uint8_t>& rgb, int w, int h, i
 std::vector<uint8_t> encodePng(const std::vector<uint8_t>& gray, int w, int h) {
     const char* opts[] = {"ZLEVEL=9", "WORLDFILE=NO", nullptr};
     return encode("PNG", gray, w, h, 1, opts);
+}
+
+std::vector<uint8_t> encodePngRgba(const std::vector<uint8_t>& rgba, int w, int h) {
+    const char* opts[] = {"ZLEVEL=9", "WORLDFILE=NO", nullptr};
+    return encode("PNG", rgba, w, h, 4, opts);
 }
 
 }  // namespace st

@@ -1,14 +1,19 @@
 // spain-tiler trees: OSM natural=tree points + Poisson-disc scattering on forest/shrub classes.
 //
-// Models: textured tree models from assets/trees (tools/import_tree_assets.py, CC0) close up, and low-poly
-// proxies with the same size and colours further out. Without assets, three procedural models are used.
+// Models: low-poly proxies (~110 triangles) with the size and colours of the textured tree models in assets/trees
+// (tools/import_tree_assets.py, CC0), the textured models themselves very close up with --textured, and billboards
+// further out. Without assets, three procedural models are used.
 //
-// Distance LOD, refine REPLACE (each tile holds every tree it shows; children replace it):
-//   level 11: 1/16 of the trees, proxies        (drawn to ~20 km at 720 px and SSE 16)
-//   level 13: 1/4 of the trees, proxies          (from ~7 km)
-//   level 15: all trees, proxies                 (from ~2.5 km)
-//   level 17: all trees, textured asset models   (from ~300 m; only with assets)
-// The subsets are nested (a tree in level 11 is also in 13, 15 and 17), so trees never jump when tiles switch.
+// Distance LOD, refine REPLACE (each tile holds every tree it shows; children replace it). At 1080 px, SSE 16:
+//   level 11: 1/16 of the trees, billboards      (to ~12 km)
+//   level 13: 1/4 of the trees, billboards        (from ~6 km)
+//   level 14: all trees, billboards               (from ~2 km)
+//   level 15: all trees, low-poly models          (from ~800 m)
+//   level 17: all trees, textured asset models    (from ~500 m; only with --textured)
+// The subsets are nested (a tree in level 11 is also in 13, 14 and 15), so trees never jump when tiles switch.
+// A billboard is two crossed vertical quads and a horizontal one (each with both windings, 12 triangles) textured
+// from trees/billboards.png, an atlas drawn here with each model's crown shape, size and colours: from 800 m out a
+// tree is a few pixels tall, and the models' ~110 triangles were 95% of the frame's triangles.
 // Asset tiles reference the model geometry and textures in trees/assets/ by relative URI, so every model
 // is stored once per tileset instead of once per tile.
 #include <cmath>
@@ -212,12 +217,151 @@ std::vector<ModelMesh> proceduralModels() {
     return ms;
 }
 
+// Billboard outline of a model (model units: y up from the model origin).
+struct BillboardSpec {
+    float base, crownBase, crownTop, crownR, trunkR;
+    bool cone;
+    std::array<float, 3> leaf, bark;  // linear
+};
+
+BillboardSpec billboardFor(const AssetModel& m) {
+    const json& p = m.proxy;
+    return {float(m.baseY), p.at("crown_base_m"), p.at("crown_top_m"), p.at("crown_radius_m"),
+            std::min(float(p.at("trunk_radius_m")), 0.035f * float(m.height)), p.at("shape") == "cone",
+            color3(p.at("leaf_color_linear")), color3(p.at("bark_color_linear"))};
+}
+
+std::vector<BillboardSpec> proceduralBillboards() {
+    const std::array<float, 3> bark{0.36f, 0.27f, 0.18f};
+    return {{0, 2, 12, 2.6f, 0.25f, true, {0.13f, 0.30f, 0.15f}, bark},
+            {0, 3, 9, 3.2f, 0.3f, false, {0.24f, 0.40f, 0.17f}, bark},
+            {-0.1f, -0.1f, 1.5f, 1.0f, 0, false, {0.33f, 0.40f, 0.20f}, bark}};
+}
+
 // Model catalogue: what the instances index. Heights and crown radii are in model units (scale 1).
 struct Catalogue {
     std::vector<ModelMesh> proxies;
     std::vector<float> height, radius;
     std::vector<int> group;
+    std::vector<BillboardSpec> billboards;
 };
+
+// --- billboards -----------------------------------------------------------------------------------
+// Atlas: one column per model, kCell wide: the side view (kCell x 2 kCell) on top, the view from above (kCell square)
+// below it.
+constexpr int kCell = 64;
+
+float hashNoise(int x, int y, uint32_t seed) {
+    uint32_t h = uint32_t(x) * 374761393u + uint32_t(y) * 668265263u + seed * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return float((h ^ (h >> 16)) & 0xffff) / 65535.f;
+}
+// Smooth value noise in [0, 1], two octaves.
+float valueNoise(float x, float y, uint32_t seed) {
+    float sum = 0, amp = 0.65f, f = 1;
+    for (int o = 0; o < 2; ++o, amp *= 0.35f / 0.65f, f *= 2.3f) {
+        const float fx = x * f, fy = y * f;
+        const int ix = int(std::floor(fx)), iy = int(std::floor(fy));
+        const float tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+        const float a = hashNoise(ix, iy, seed + o), b = hashNoise(ix + 1, iy, seed + o);
+        const float c = hashNoise(ix, iy + 1, seed + o), d = hashNoise(ix + 1, iy + 1, seed + o);
+        sum += amp * ((a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy);
+    }
+    return sum;  // amplitudes 0.65 + 0.35
+}
+uint8_t toSrgb8(float linear) {
+    linear = std::clamp(linear, 0.f, 1.f);
+    const float s = linear <= 0.0031308f ? 12.92f * linear : 1.055f * std::pow(linear, 1 / 2.4f) - 0.055f;
+    return uint8_t(std::lround(s * 255));
+}
+
+// RGBA atlas (rows top to bottom).
+std::vector<uint8_t> billboardAtlas(const std::vector<BillboardSpec>& specs, int& w, int& h) {
+    w = kCell * int(specs.size());
+    h = 3 * kCell;
+    std::vector<uint8_t> img(size_t(w) * h * 4, 0);
+    auto put = [&](int x, int y, std::array<float, 3> c, float shade) {
+        uint8_t* px = &img[(size_t(y) * w + x) * 4];
+        for (int k = 0; k < 3; ++k) px[k] = toSrgb8(c[k] * shade);
+        px[3] = 255;
+    };
+    for (size_t m = 0; m < specs.size(); ++m) {
+        const BillboardSpec& b = specs[m];
+        const uint32_t seed = uint32_t(m) * 7919u + 17u;
+        const float span = b.crownTop - b.base;
+        const int x0 = int(m) * kCell;
+        // Transparent pixels carry the leaf colour, so the mipmaps do not darken the edges with black.
+        for (int py = 0; py < h; ++py)
+            for (int px = 0; px < kCell; ++px) {
+                uint8_t* q = &img[(size_t(py) * w + x0 + px) * 4];
+                for (int k = 0; k < 3; ++k) q[k] = toSrgb8(b.leaf[k] * 0.95f);
+            }
+        // Side view: u in [-1, 1] across (crown radius), y in model units, top row = crown top.
+        for (int py = 0; py < 2 * kCell; ++py)
+            for (int px = 1; px < kCell - 1; ++px) {
+                const float u = (px + 0.5f) / kCell * 2 - 1;
+                const float y = b.crownTop - (py + 0.5f) / (2 * kCell) * span;
+                const float t = (y - b.crownBase) / std::max(0.01f, b.crownTop - b.crownBase);  // 0 crown base, 1 top
+                const float n = valueNoise(px * 0.18f, py * 0.18f, seed);
+                bool leaf = false;
+                if (t >= 0 && t <= 1) {
+                    float half;
+                    if (b.cone) {
+                        const float tiers = 5, f = t * tiers - std::floor(t * tiers);  // branch tiers
+                        half = (1 - t) * (0.72f + 0.28f * (1 - f));
+                    } else {
+                        const float e = 2 * t - 1;
+                        half = std::sqrt(std::max(0.f, 1 - e * e));
+                    }
+                    leaf = std::abs(u) < half * (0.82f + 0.3f * n);
+                }
+                const float trunkHalf = std::max(b.trunkR / b.crownR, 1.5f / kCell);
+                if (leaf) {
+                    // lighter towards the top and the sun side, mottled
+                    const float shade = 0.75f + 0.45f * std::clamp(t, 0.f, 1.f) - 0.18f * u + 0.5f * (n - 0.5f);
+                    put(x0 + px, py, b.leaf, std::max(0.35f, shade));
+                } else if (b.trunkR > 0 && std::abs(u) < trunkHalf && y >= b.base && y < b.crownBase + 0.3f * (b.crownTop - b.crownBase)) {
+                    put(x0 + px, py, b.bark, 0.9f - 0.3f * u / trunkHalf);
+                }
+            }
+        // View from above: a mottled disc, lighter in the middle.
+        for (int py = 1; py < kCell - 1; ++py)
+            for (int px = 1; px < kCell - 1; ++px) {
+                const float u = (px + 0.5f) / kCell * 2 - 1, v = (py + 0.5f) / kCell * 2 - 1;
+                const float r = std::hypot(u, v), n = valueNoise(px * 0.2f, py * 0.2f, seed + 101);
+                if (r < 0.8f + 0.25f * n) put(x0 + px, 2 * kCell + py, b.leaf, std::max(0.35f, 1.15f - 0.5f * r + 0.5f * (n - 0.5f)));
+            }
+    }
+    return img;
+}
+
+// Billboard mesh of model m: quads in the x-y and z-y planes and a horizontal one, each with both windings so it
+// shows from either side with an upward normal (lit like the canopy, whatever the face culling convention).
+ModelMesh billboardMesh(const BillboardSpec& b, size_t m, size_t models, std::vector<float>& uv) {
+    ModelMesh mm;
+    const float W = float(kCell * models), H = float(3 * kCell);
+    const float u0 = (m * kCell + 0.5f) / W, u1 = ((m + 1) * kCell - 0.5f) / W;
+    const float r = b.crownR, y0 = b.base, y1 = b.crownTop;
+    auto quad = [&](std::array<std::array<float, 3>, 4> p, std::array<std::array<float, 2>, 4> t) {
+        for (int side = 0; side < 2; ++side) {
+            const uint32_t base = uint32_t(mm.pos.size() / 3);
+            for (int k = 0; k < 4; ++k) {
+                mm.pos.insert(mm.pos.end(), p[k].begin(), p[k].end());
+                mm.nrm.insert(mm.nrm.end(), {0.f, 1.f, 0.f});
+                uv.insert(uv.end(), t[k].begin(), t[k].end());
+            }
+            if (side == 0) mm.idx.insert(mm.idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+            else mm.idx.insert(mm.idx.end(), {base, base + 2, base + 1, base, base + 3, base + 2});
+        }
+    };
+    const float vTop = 0.5f / H, vBot = (2 * kCell - 0.5f) / H;
+    quad({{{-r, y0, 0}, {r, y0, 0}, {r, y1, 0}, {-r, y1, 0}}}, {{{u0, vBot}, {u1, vBot}, {u1, vTop}, {u0, vTop}}});
+    quad({{{0, y0, -r}, {0, y0, r}, {0, y1, r}, {0, y1, -r}}}, {{{u0, vBot}, {u1, vBot}, {u1, vTop}, {u0, vTop}}});
+    const float yc = b.crownBase + 0.6f * (b.crownTop - b.crownBase);
+    const float t0 = (2 * kCell + 0.5f) / H, t1 = (3 * kCell - 0.5f) / H;
+    quad({{{-r, yc, -r}, {r, yc, -r}, {r, yc, r}, {-r, yc, r}}}, {{{u0, t0}, {u1, t0}, {u1, t1}, {u0, t1}}});
+    return mm;
+}
 
 // Bridson's Poisson-disc sampling in a w x h rectangle.
 std::vector<std::array<double, 2>> poissonDisc(double w, double h, double r, std::mt19937& rng) {
@@ -275,20 +419,22 @@ TileFrame tileFrame(const std::vector<Instance>& inst) {
 }
 
 // EXT_mesh_gpu_instancing node for the instances of one model.
-void addInstancedNode(GltfBuilder& g, int mesh, const std::vector<const Instance*>& sel, const TileFrame& tf) {
+// Without rotation (billboards) every instance keeps the model's orientation, which saves 16 bytes per instance.
+void addInstancedNode(GltfBuilder& g, int mesh, const std::vector<const Instance*>& sel, const TileFrame& tf,
+                      bool rotate = true) {
     std::vector<float> tr, rot, sc;
     for (auto* i : sel) {
         const auto p = tf.local(*i);
         tr.insert(tr.end(), p.begin(), p.end());
-        rot.insert(rot.end(), {0.f, std::sin(i->yaw / 2), 0.f, std::cos(i->yaw / 2)});
+        if (rotate) rot.insert(rot.end(), {0.f, std::sin(i->yaw / 2), 0.f, std::cos(i->yaw / 2)});
         sc.insert(sc.end(), {i->scale, i->scale, i->scale});
     }
-    const int ta = g.addAccessor(g.addBufferView(tr), gl::FLOAT, sel.size(), "VEC3");
-    const int ra = g.addAccessor(g.addBufferView(rot), gl::FLOAT, sel.size(), "VEC4");
-    const int sa = g.addAccessor(g.addBufferView(sc), gl::FLOAT, sel.size(), "VEC3");
+    json attrs = {{"TRANSLATION", g.addAccessor(g.addBufferView(tr), gl::FLOAT, sel.size(), "VEC3")},
+                  {"SCALE", g.addAccessor(g.addBufferView(sc), gl::FLOAT, sel.size(), "VEC3")}};
+    if (rotate) attrs["ROTATION"] = g.addAccessor(g.addBufferView(rot), gl::FLOAT, sel.size(), "VEC4");
     g.addNode({{"mesh", mesh},
                {"matrix", tf.matrix},
-               {"extensions", {{"EXT_mesh_gpu_instancing", {{"attributes", {{"TRANSLATION", ta}, {"ROTATION", ra}, {"SCALE", sa}}}}}}}});
+               {"extensions", {{"EXT_mesh_gpu_instancing", {{"attributes", attrs}}}}}});
     g.useExtension("EXT_mesh_gpu_instancing", true);
 }
 
@@ -333,6 +479,34 @@ std::vector<uint8_t> buildProxyGlb(const std::vector<Instance>& inst, bool insta
                                                                      {"indices", ia}, {"material", mat}}})}});
             g.addNode({{"mesh", mesh}, {"matrix", tf.matrix}});
         }
+    }
+    return g.toGlb();
+}
+
+// Billboard tile: instanced billboards sharing the atlas at `atlasUri` (relative to the tile).
+// `grow` scales every billboard (the thinned levels draw fewer, larger trees so the forest keeps its cover).
+std::vector<uint8_t> buildBillboardGlb(std::vector<Instance> inst, const Catalogue& cat, const std::string& atlasUri,
+                                       float grow) {
+    for (auto& i : inst) i.scale *= grow;
+    const TileFrame tf = tileFrame(inst);
+    GltfBuilder g;
+    const int tex = g.addTexture(g.addImageUri(atlasUri), g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR));
+    const int mat = g.addMaterial({{"name", "tree_billboard"},
+                                   {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", tex}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.95}}},
+                                   {"alphaMode", "MASK"},
+                                   {"alphaCutoff", 0.35}});
+    for (size_t mi = 0; mi < cat.billboards.size(); ++mi) {
+        std::vector<const Instance*> sel;
+        for (auto& i : inst)
+            if (i.model == int(mi)) sel.push_back(&i);
+        if (sel.empty()) continue;
+        std::vector<float> uv;
+        const ModelMesh mm = billboardMesh(cat.billboards[mi], mi, cat.billboards.size(), uv);
+        const int pa = g.addVec3(mm.pos, true), na = g.addVec3(mm.nrm, false), ta = g.addVec2(uv);
+        const int ia = g.addIndices(mm.idx, uint32_t(mm.pos.size() / 3));
+        const int mesh = g.addMesh({{"primitives", json::array({{{"attributes", {{"POSITION", pa}, {"NORMAL", na}, {"TEXCOORD_0", ta}}},
+                                                                 {"indices", ia}, {"material", mat}}})}});
+        addInstancedNode(g, mesh, sel, tf, false);
     }
     return g.toGlb();
 }
@@ -429,6 +603,7 @@ int runTrees(const TreesOptions& o) {
             cat.height.push_back(float(m.height));
             cat.radius.push_back(float(m.proxy.at("crown_radius_m").get<double>()));
             cat.group.push_back(m.group);
+            cat.billboards.push_back(billboardFor(m));
         }
         // Copy the models and textures once; asset tiles reference them (only with --textured).
         if (textured) {
@@ -444,6 +619,14 @@ int runTrees(const TreesOptions& o) {
         cat.height = {12.f, 9.2f, 1.5f};
         cat.radius = {2.6f, 3.2f, 1.0f};
         cat.group = {Conifer, Broadleaf, Shrub};
+        cat.billboards = proceduralBillboards();
+    }
+    // Billboards need instancing (one mesh per model); with --no-instancing the coarse levels use the models.
+    const bool billboards = o.billboards && o.instancing;
+    if (billboards) {
+        int aw = 0, ah = 0;
+        const auto atlas = billboardAtlas(cat.billboards, aw, ah);
+        writeFile(out / "billboards.png", encodePngRgba(atlas, aw, ah));
     }
     // Picks a model of a group and the instance scale for a target height (NaN: random within the group range).
     auto choose = [&](int group, double height, std::mt19937& rng) -> std::pair<int, float> {
@@ -605,8 +788,19 @@ int runTrees(const TreesOptions& o) {
     for (auto& [id, v] : coarse) coarseJobs.push_back({id, &v});
     parallelFor(coarseJobs.size(), threads, [&](size_t i, unsigned) {
         const auto& [id, list] = coarseJobs[i];
-        writeFile(out / (id.path() + ".glb"), buildProxyGlb(*list, o.instancing, cat));
-        record(id, instanceRegion(*list, cat), list->size());
+        // tiles are at trees/{z}/{x}/{y}.glb: the atlas is two folders up
+        float share = 1;
+        for (size_t l = 0; l < o.lodLevels.size(); ++l)
+            if (o.lodLevels[l] == id.z) share = cumShare[l];
+        const float grow = std::pow(1.f / share, 0.2f);  // 1/16 -> 1.74, 1/4 -> 1.32, all -> 1
+        writeFile(out / (id.path() + ".glb"), billboards ? buildBillboardGlb(*list, cat, "../../billboards.png", grow)
+                                                         : buildProxyGlb(*list, o.instancing, cat));
+        std::vector<Instance> grown;
+        if (billboards && grow != 1) {
+            grown = *list;
+            for (auto& g : grown) g.scale *= grow;
+        }
+        record(id, instanceRegion(grown.empty() ? *list : grown, cat), list->size());
     });
     if (written.empty()) throw std::runtime_error("no trees generated");
 
@@ -659,7 +853,8 @@ int runTrees(const TreesOptions& o) {
         json l = {{"level", levels[d]}, {"geometric_error", errors[d]}, {"tiles", tilesPerLevel[levels[d]]}};
         if (d < cumShare.size()) l["share"] = cumShare[d];
         else l["share"] = 1.0;
-        l["models"] = (textured && levels[d] == o.assetLevel) ? "textured assets" : "low-poly proxies";
+        l["models"] = (textured && levels[d] == o.assetLevel) ? "textured assets"
+                      : (billboards && d < o.lodLevels.size()) ? "billboards" : "low-poly proxies";
         lod.push_back(l);
     }
     json extras = {{"layer", "trees"}, {"instances", total}, {"instancing", o.instancing}, {"refine", "REPLACE"}, {"lod", lod}};

@@ -59,6 +59,10 @@ int main(int argc, char** argv) {
     trees->add_option("--assets", tro.assets, "tree asset folder with trees.json (\"\" for procedural models)")->capture_default_str();
     trees->add_flag("--textured", tro.textured, "add the textured models close up (default: low-poly proxies only)");
     trees->add_option("--asset-error", tro.assetError, "geometric error of the proxy tiles; textured models within ~29x")->capture_default_str();
+    trees->add_flag("!--no-billboards", tro.billboards, "draw the coarse levels with the low-poly models instead of billboards");
+    trees->add_option("--lod-errors", tro.lodErrors, "geometric errors of the coarse levels 11, 13, 14 (distance ~44x at 1080 px)")
+        ->expected(3)->capture_default_str();
+    trees->add_option("--root-error", tro.rootError, "no trees beyond ~44x this at 1080 px")->capture_default_str();
     trees->add_option("--threads", tro.threads);
 
     WaterOptions wo;

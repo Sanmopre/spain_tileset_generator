@@ -138,6 +138,7 @@ private:
 
 std::vector<uint8_t> encodeJpeg(const std::vector<uint8_t>& rgb, int w, int h, int quality);
 std::vector<uint8_t> encodePng(const std::vector<uint8_t>& gray, int w, int h);
+std::vector<uint8_t> encodePngRgba(const std::vector<uint8_t>& rgba, int w, int h);
 
 void initGdal(const char* argv0);
 

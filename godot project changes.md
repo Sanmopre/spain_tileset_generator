@@ -127,3 +127,16 @@ the instances are flattened by the loader, which is fine at ~200 objects. Notes:
   does not read instance feature IDs today; picking a lamp or a sign to show its OSM tags needs the instance index kept
   when instances are flattened (the same change as in multimesh.md, step 1).
 * The bus shelter glass is `alphaMode: BLEND`. If the loader maps it to an opaque material it shows as solid grey-blue panes.
+
+### 10. Tree billboards; the startup freeze
+
+The trees layer now draws billboards (12-triangle crossed quads, alpha MASK, one shared `billboards.png`) beyond about
+800 m and the low-poly models only inside it; at the Huelva 50 km start view this took the frame from 54 M to 8.9 M
+triangles and from 25–30 ms to 8–10 ms of GPU. Nothing is needed in Godot for it. Optional:
+
+* A Y-axis billboard shader on the billboard material (name `tree_billboard`, set with `for_each_tile` as for water)
+  would turn the quads to face the camera; at their distances the crossed quads are hard to tell from it.
+* The ~7 s "Not responding" at every start is the `VolumetricClouds` node building its 3D noise textures with
+  `FastNoiseLite` in `_ready()` on the main thread (without the node the first frame comes at 1.7 s instead of 8.5 s).
+  Build the noise once and save it as a resource to load afterwards, or build it on a `WorkerThreadPool` task and
+  enable the clouds when it is done.

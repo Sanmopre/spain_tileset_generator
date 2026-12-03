@@ -122,7 +122,7 @@ furniture kind and tags, land-cover class.
 flowchart TB
     ROOT["root tileset.json<br/>refine ADD"] --> TER["terrain"] & BLD["buildings"] & TRE["trees"] & WAT["water"] & ROA["roads"] & FUR["furniture"]
     TER --> T12["level 12 tiles<br/>coarse mesh, ~19 m imagery"] --> T14["level 14 ..."] --> T17["level 17 tiles<br/>full mesh, ~0.6 m imagery"]
-    TRE --> TR11["level 11: 1/16 of the trees"] --> TR13["level 13: 1/4"] --> TR15["level 15: all trees"]
+    TRE --> TR11["level 11: 1/16 of the trees,<br/>billboards"] --> TR13["level 13: 1/4, billboards"] --> TR14["level 14: all, billboards"] --> TR15["level 15: all trees,<br/>low-poly models"]
     ROA --> RP["per-tile placeholder<br/>(no content, error 40)"] --> RC["road tile, level 16"]
     FUR --> FP["per-tile placeholder<br/>(no content, error 20)"] --> FC["furniture tile, level 16"]
 ```
@@ -134,7 +134,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 |---|---|---|
 | terrain | always; full detail near the camera | quadtree, REPLACE |
 | buildings | ~3 km with textures, boxes further out | REPLACE |
-| trees | 1/16 of them to ~20 km, 1/4 to ~7 km, all within ~2.5 km | nested random subsets, REPLACE |
+| trees | billboards: 1/16 of them to ~12 km, 1/4 to ~6 km, all within ~2 km; low-poly models within ~800 m (at 1080 px) | nested random subsets, REPLACE |
 | water | always | surface meshes |
 | roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |
 | street furniture | ~600 m | contentless parent with error 20 |
@@ -229,7 +229,8 @@ The area has to be in peninsular Spain or the Balearics (the IGN services used h
   the OSM type and area. Roofs are pitched: 208 gabled and 99 hipped clay roofs, and 51 flat (apartments, and footprints
   that aren't rectangular enough). The layer is 3.3 MB.
 * trees: about 258,000 instances as low-poly proxies shaped and sized after the CC0 models in `assets/trees` (Quaternius
-  Stylized Nature MegaKit), in 162 tiles (levels 11, 13 and 15), 17 MB. `--textured` adds the textured models within
+  Stylized Nature MegaKit) within about 800 m, and textured billboards (crossed quads, 12 triangles, from an atlas
+  drawn by the tiler in `trees/billboards.png`) further out, thinned with distance; levels 11, 13, 14 and 15. `--textured` adds the textured models within
   about 350 m (1,392 level-17 tiles, 45 MB). It is off by default: the Godot extension flattens instanced meshes, so the
   textured trees lag there until the plan in the extension's `multimesh.md` is done. To re-import or change the models,
   see `tools/import_tree_assets.py`.

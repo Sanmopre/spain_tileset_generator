@@ -45,18 +45,24 @@ struct TreesOptions {
     double densityScale = 1.0;
     unsigned threads = 0;
     unsigned seed = 1;
-    // Distance LOD, coarse to fine, refine REPLACE. Each coarse level holds a nested random share of the trees
-    // (cumulative: 1/16 at level 11, 1/4 at level 13) and is drawn while the camera is within about 29 x its
-    // error (720 px, screen-space error 16). Content tiles (contentLevel) hold every tree as low-poly proxies;
-    // with assets, assetLevel tiles hold every tree as the textured models, from about 29 x assetError.
-    std::vector<int> lodLevels{11, 13};
-    std::vector<float> lodShares{1.f / 16, 3.f / 16};  // per level; cumulative 1/16 beyond ~7 km, 1/4 to ~2.5 km
-    std::vector<double> lodErrors{240.0, 85.0};
+    // Distance LOD, coarse to fine, refine REPLACE. Each coarse level holds a nested random share of the trees as
+    // billboards (crossed textured quads, 12 triangles) and is drawn while the camera is within about 44 x the
+    // parent's error (1080 px, 75 deg fov, screen-space error 16; 29 x at 720 px). The content level holds every
+    // tree as the low-poly models (~110 triangles). At 1080 px:
+    //   root error 270:  nothing beyond ~12 km
+    //   level 11, 1/16 of the trees, billboards, error 135: to ~6 km
+    //   level 13, 1/4,                billboards, error 45:  to ~2 km
+    //   level 14, all,                billboards, error 18:  to ~800 m
+    //   content level 15, all trees, models (error 0, or assetError with --textured)
+    std::vector<int> lodLevels{11, 13, 14};
+    std::vector<float> lodShares{1.f / 16, 3.f / 16, 12.f / 16};  // per level; cumulative 1/16, 1/4, 1
+    std::vector<double> lodErrors{135.0, 45.0, 18.0};
+    bool billboards = true;  // false: the coarse levels use the low-poly models too (the old behaviour)
     std::filesystem::path assets = "assets/trees";       // trees.json from tools/import_tree_assets.py; "" = procedural
     bool textured = false;  // add the textured asset level close up (heavy in Godot until multimesh.md is done)
     int assetLevel = 17;
     double assetError = 12.0;                           // textured models within ~350 m
-    double rootError = 700.0;                           // nothing beyond ~20 km
+    double rootError = 270.0;                           // nothing beyond ~12 km at 1080 px
 };
 
 struct WaterOptions {

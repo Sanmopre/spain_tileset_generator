@@ -303,6 +303,19 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
       now make a water layer too (the sea only).
     Godot gives the sea the water shader like any water tile (`water_type` in the tile metadata).
 
+38. **Tree billboards, and models only close up.** Measured in Godot at the Huelva 50 km start view (1920 x 1080,
+    RTX 2080 Ti): 54 M triangles a frame, 96% of them trees, about 920,000 low-poly models (~110 triangles each) out
+    to 38 km, 25–30 ms of GPU. The level errors had been chosen for a 720 px screen; at 1080 px every distance is
+    1.5 x longer, and the thinned coarse levels still drew full models where a tree is under a pixel. Now the
+    coarse levels are billboards: two crossed vertical quads and a horizontal one, each with both windings
+    (12 triangles, upward normals so they are lit like the canopy whatever the culling convention), textured from
+    an RGBA atlas the tiler draws from each model's crown shape, size and colours (`trees/billboards.png`, shared by
+    URI). Levels: 11 (1/16, to ~12 km), 13 (1/4, to ~6 km), 14 (all, to ~2 km) as billboards, and 15 (all) as the
+    models within ~800 m; thinned billboards are scaled by (1/share)^0.2 so the far forest keeps its cover; they carry
+    no rotation (24 bytes an instance). Transparent atlas pixels hold the leaf colour, otherwise mipmapping darkens
+    the far trees. Same view: 8.9 M triangles, 8–10 ms. The tree layer grows from 1.1 to 1.4 GB (level 14 repeats
+    every tree). `--lod-errors` and `--root-error` move the distances; `--no-billboards` restores the models.
+
 ## 3. Roadblocks and complications (chronological)
 
 | # | problem | resolution |
