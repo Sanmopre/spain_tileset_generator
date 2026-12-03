@@ -63,6 +63,7 @@ Update this table when checking in (date, step reached, chunks done, notes).
 | Date | Step | PNOA done | SIOSE done | Notes |
 |---|---|---|---|---|
 | 2026-12-03 13:54 | started | 0 / 477 | 0 / 477 | full run started in the background |
+| 2026-12-03 14:35 | fetch: pnoa | 0 / 477 | 0 / 477 | stopped: the PNOA fetcher started all 477 chunk jobs at once (15 GB RAM and growing, ~36 GB needed of 32 GB; no chunk finished before the end). Fixed in `fetchers/common.py` (at most 6 chunk jobs at a time, `config.MAX_JOBS`) and restarted with the same command |
 
 ## Resuming
 

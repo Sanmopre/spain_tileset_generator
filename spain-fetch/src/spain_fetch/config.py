@@ -10,6 +10,7 @@ DEFAULT_BUFFER_M = 1000.0
 
 # Per-host concurrency (plan: 2 to 4 parallel requests per host)
 MAX_PER_HOST = 3
+MAX_JOBS = 2 * MAX_PER_HOST    # chunk jobs in flight per source (memory, and chunks finish in order)
 MAX_RETRIES = 6
 HTTP_TIMEOUT_S = 180.0
 
