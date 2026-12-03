@@ -16,7 +16,7 @@ find_path(EARCUT_HPP_INCLUDE_DIRS "mapbox/earcut.hpp" REQUIRED)
 
 add_library(spain_tiler_core STATIC
   src/geo.cpp src/rtin.cpp src/gltf.cpp src/workspace.cpp
-  src/terrain.cpp src/buildings.cpp src/trees.cpp src/assemble.cpp)
+  src/terrain.cpp src/buildings.cpp src/trees.cpp src/water.cpp src/assemble.cpp)
 target_include_directories(spain_tiler_core PUBLIC src ${EARCUT_HPP_INCLUDE_DIRS})
 target_link_libraries(spain_tiler_core PUBLIC GDAL::GDAL nlohmann_json::nlohmann_json)
 

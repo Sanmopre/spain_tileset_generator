@@ -1,4 +1,4 @@
-// spain-tiler assemble: root tileset.json over terrain/buildings/trees, attribution, viewer, validation.
+// spain-tiler assemble: root tileset.json over terrain/buildings/trees/water, attribution, viewer, validation.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -37,6 +37,7 @@ const char* kViewer = R"HTML(<!DOCTYPE html>
   <label><input type="checkbox" id="tTerrain" checked> terrain (baked PNOA)</label>
   <label><input type="checkbox" id="tBuildings" checked> buildings</label>
   <label><input type="checkbox" id="tTrees" checked> trees</label>
+  <label><input type="checkbox" id="tWater" checked> water</label>
   <label><input type="checkbox" id="tClasses"> colour terrain by land-cover class</label>
   <label><input type="checkbox" id="tLit"> lit terrain (orthos already contain sun shadows)</label>
   <label>screen-space error <input type="range" id="sse" min="1" max="32" value="8"> <span id="sseV">8</span></label>
@@ -79,7 +80,8 @@ async function load(path, opts = {}) {
 const terrain = await load('terrain/tileset.json', { maximumScreenSpaceError: 8 });
 const buildings = await load('buildings/tileset.json');
 const trees = await load('trees/tileset.json');
-const sets = { tTerrain: terrain, tBuildings: buildings, tTrees: trees };
+const water = await load('water/tileset.json');
+const sets = { tTerrain: terrain, tBuildings: buildings, tTrees: trees, tWater: water };
 // URL parameters: ?lon=&lat=&h=&heading=&pitch= sets the camera, ?classes=1 starts in class mode
 const q = new URLSearchParams(window.location.search);
 if (q.has('classes')) document.getElementById('tClasses').checked = true;
@@ -146,7 +148,15 @@ int runAssemble(const AssembleOptions& o) {
     double maxErr = 0;
     json children = json::array();
     std::vector<std::string> layers;
-    for (const char* layer : {"terrain", "buildings", "trees"}) {
+    // Every layer is a 3D Tiles 1.1 group, so clients can tell from the root tileset.json what a content is
+    // and which material it wants (water/tileset.json -> material "water").
+    struct LayerInfo { const char* name; const char* material; bool water; };
+    static const LayerInfo kLayers[] = {{"terrain", "terrain", false},
+                                        {"buildings", "building", false},
+                                        {"trees", "tree", false},
+                                        {"water", "water", true}};
+    json groups = json::array();
+    for (const auto& [layer, material, isWater] : kLayers) {
         const fs::path p = out / layer / "tileset.json";
         if (!fs::exists(p)) {
             std::printf("assemble: no %s layer, skipping\n", layer);
@@ -158,7 +168,9 @@ int runAssemble(const AssembleOptions& o) {
         total.add(r);
         maxErr = std::max(maxErr, ge);
         children.push_back({{"boundingVolume", r.toJson()}, {"geometricError", ge},
-                            {"content", {{"uri", std::string(layer) + "/tileset.json"}}}});
+                            {"content", {{"uri", std::string(layer) + "/tileset.json"}, {"group", groups.size()}}}});
+        groups.push_back({{"class", "layer"},
+                          {"properties", {{"name", layer}, {"material", material}, {"is_water", isWater}}}});
         layers.push_back(layer);
     }
     if (children.empty()) throw std::runtime_error("nothing to assemble in " + out.string());
@@ -166,7 +178,18 @@ int runAssemble(const AssembleOptions& o) {
     json extras = {{"spain_digital_twin", {{"generated", nowIso()}, {"layers", layers}}}};
     if (fs::exists(out / "source_manifest.json")) extras["spain_digital_twin"]["sources"] = readJsonFile(out / "source_manifest.json");
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", maxErr}, {"refine", "ADD"}, {"children", children}};
-    writeJson(out / "tileset.json", tilesetDoc(root, maxErr * 2, extras), 1);
+    json doc = tilesetDoc(root, maxErr * 2, extras);
+    doc["schema"] = {{"id", "spain_layers"},
+                     {"classes",
+                      {{"layer",
+                        {{"name", "Tileset layer"},
+                         {"properties",
+                          {{"name", {{"type", "STRING"}, {"description", "terrain, buildings, trees or water"}}},
+                           {"material",
+                            {{"type", "STRING"}, {"description", "material family a client should render it with"}}},
+                           {"is_water", {{"type", "BOOLEAN"}}}}}}}}}};
+    doc["groups"] = groups;
+    writeJson(out / "tileset.json", doc, 1);
 
     // Attribution
     std::ostringstream att;

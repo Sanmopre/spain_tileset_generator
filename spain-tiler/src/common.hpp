@@ -48,6 +48,12 @@ struct Region {
         w = std::min(w, o.w); e = std::max(e, o.e); s = std::min(s, o.s); n = std::max(n, o.n);
         lo = std::min(lo, o.lo); hi = std::max(hi, o.hi);
     }
+    // Horizontal diagonal in metres (spherical approximation, good enough for geometric errors).
+    double diagonalM() const {
+        if (!valid()) return 0;
+        const double dy = (n - s) * kA, dx = (e - w) * kA * std::cos(0.5 * (s + n));
+        return std::sqrt(dx * dx + dy * dy);
+    }
     json toJson() const { return {{"region", {w, s, e, n, lo, hi}}}; }
     static Region fromJson(const json& bv) {
         auto& r = bv.at("region");

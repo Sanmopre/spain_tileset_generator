@@ -1,3 +1,8 @@
-Implement the pdf document present in this repo, both of the applications, do not stop until you have a working prototype.
-install eny needed dependencies.
-Document all the decisionm that differ from the document, roadblocks, dependencies or complications you may encounter in a journal.md
+The tileset generated manzanares in tiles folder is not working for me in my Godot application that renders a tileset. It does work for this tileset tho: "C:\Users\molin\OneDrive\Desktop\database\output\tileset.json"
+That one renders in godot well without problems.
+What is different in that database from the manzanare one that is not visible in Godot?
+If the issue is in the godot rendering side, do not modify the code in my other project, just write it in a godot project changes.md
+This is the godot extension im developing to render the tileset "C:\Repos\3D-Tiles-For-Godot" and this is the project to visaulize the tilesets "C:\Repos\3D-Tiles-For-Godot\test_project\project.godot"
+The godot exectuable is C:\Users\molin\OneDrive\Desktop\Godot_v4.7.2-stable_win64.exe
+
+Do not stop until the generated tileset can be seen, and if the changes need to happen in the tileset extension visualizer just write them in godot project changes.md

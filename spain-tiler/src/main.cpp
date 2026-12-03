@@ -46,6 +46,16 @@ int main(int argc, char** argv) {
     trees->add_option("--seed", tro.seed)->capture_default_str();
     trees->add_option("--threads", tro.threads);
 
+    WaterOptions wo;
+    auto* water = app.add_subcommand("water", "water surfaces (OSM water polygons + waterways) for engine water materials");
+    water->add_option("--ws", wo.ws, "workspace directory")->required();
+    water->add_option("--out", wo.out, "output tileset directory")->required();
+    water->add_option("--waterways", wo.waterways, "OSM waterway kinds drawn as flowing water (e.g. river canal stream)")
+        ->capture_default_str();
+    water->add_option("--surface-offset", wo.surfaceOffset, "metres above the water level")->capture_default_str();
+    water->add_option("--max-edge", wo.maxEdge, "longest triangle edge on lakes (m)")->capture_default_str();
+    water->add_option("--threads", wo.threads);
+
     AssembleOptions ao;
     auto* assemble = app.add_subcommand("assemble", "root tileset.json + attribution + viewer + validation");
     assemble->add_option("--out", ao.out, "output tileset directory")->required();
@@ -58,6 +68,7 @@ int main(int argc, char** argv) {
         if (*terrain) return runTerrain(to.classTex ? to : [&] { auto c = to; c.classTex = c.tex; return c; }());
         if (*buildings) return runBuildings(bo);
         if (*trees) return runTrees(tro);
+        if (*water) return runWater(wo);
         if (*assemble) return runAssemble(ao);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());

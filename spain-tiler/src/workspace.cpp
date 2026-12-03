@@ -158,12 +158,14 @@ Sampler::Sampler(const Workspace& ws) : ws_(ws) {
     dem_ = openRaster(ws.dem());
     ortho_ = openRaster(ws.ortho());
     lc_ = openRaster(ws.landcover());
+    demOrtho_ = openRaster(ws.demOrthometric());
     if (!dem_) throw std::runtime_error("cannot open " + ws.dem().string());
 }
 Sampler::~Sampler() {
     if (dem_) GDALClose(dem_);
     if (ortho_) GDALClose(ortho_);
     if (lc_) GDALClose(lc_);
+    if (demOrtho_) GDALClose(demOrtho_);
 }
 
 bool Sampler::warp(GDALDataset* src, const GeoRect& te, int w, int h, const char* resampling, const char* dstNodata,
@@ -242,6 +244,9 @@ bool Sampler::readNative(GDALDataset* src, double x0, double y0, double x1, doub
 }
 bool Sampler::readDem(double x0, double y0, double x1, double y1, Window& out) { return readNative(dem_, x0, y0, x1, y1, out); }
 bool Sampler::readClasses(double x0, double y0, double x1, double y1, Window& out) { return readNative(lc_, x0, y0, x1, y1, out); }
+bool Sampler::readDemOrthometric(double x0, double y0, double x1, double y1, Window& out) {
+    return readNative(demOrtho_, x0, y0, x1, y1, out);
+}
 
 float Sampler::Window::at(double x, double y, float fallback) const {
     const int c = int(std::floor((x - x0) / res)), r = int(std::floor((y1 - y) / res));

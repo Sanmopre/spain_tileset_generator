@@ -370,7 +370,12 @@ int runTerrain(const TerrainOptions& o) {
             roots.push_back(node(id));
             total.add(done.at(id).region);
         }
-    const double rootErr = geometricError(rootLevel, o.geomLevel, o.tex, lat) * 2;
+    // The root that groups the root-level tiles has no content. cesium-native (Godot, Unreal, Unity)
+    // treats a contentless tile whose geometricError is below its parent's as "render nothing here at
+    // this LOD", so with a small value the whole terrain vanished beyond about 1 km. Its error is the
+    // error of drawing no terrain at all: the size of the area. assemble takes the largest layer error
+    // for the top-level root, so the terrain root is never smaller than its parent.
+    const double rootErr = std::max(geometricError(rootLevel, o.geomLevel, o.tex, lat) * 2, total.diagonalM());
     json root = roots.size() == 1 ? roots[0]
                                   : json{{"boundingVolume", total.toJson()}, {"geometricError", rootErr},
                                          {"refine", "REPLACE"}, {"children", roots}};

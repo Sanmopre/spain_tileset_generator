@@ -53,12 +53,13 @@ changes a pixel with water in its 3×3 window. The per-class area and per-source
 
 ```
 tiles/<name>/
-├── tileset.json              # asset.version 1.1, refs the three layers, asset.extras = source summary
+├── tileset.json              # asset.version 1.1, refs the layers (each a 3D Tiles group: name, material, is_water), asset.extras = source summary
 ├── landcover_classes.json    # class id -> name, colour, material properties (plain fallback)
 ├── source_manifest.json      # manifest summary copied from the workspace
 ├── terrain/tileset.json + sub/12_<x>_<y>.json (external) + {z}/{x}/{y}.glb
 ├── buildings/tileset.json + {z}/{x}/{y}.glb
 ├── trees/tileset.json + {z}/{x}/{y}.glb
+├── water/tileset.json + {z}/{x}/{y}.glb   # water surfaces, see water.md
 ├── ATTRIBUTION.txt
 ├── validation_report.json    # 3d-tiles-validator output
 └── viewer/index.html

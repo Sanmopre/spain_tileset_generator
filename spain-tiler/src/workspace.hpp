@@ -35,6 +35,7 @@ struct Workspace {
 
     static Workspace load(const fs::path& root);
     fs::path dem() const { return root / "norm" / "dem_ellipsoidal.tif"; }
+    fs::path demOrthometric() const { return root / "norm" / "dem_orthometric.tif"; }
     fs::path ortho() const { return root / "norm" / "ortho.tif"; }
     fs::path landcover() const { return root / "norm" / "landcover.tif"; }
     fs::path db() const;
@@ -82,12 +83,15 @@ public:
     };
     bool readDem(double x0, double y0, double x1, double y1, Window& out);
     bool readClasses(double x0, double y0, double x1, double y1, Window& out);
+    // Orthometric (REDNAP) DEM; false if the workspace has none.
+    bool readDemOrthometric(double x0, double y0, double x1, double y1, Window& out);
 
 private:
     const Workspace& ws_;
     GDALDataset* dem_ = nullptr;
     GDALDataset* ortho_ = nullptr;
     GDALDataset* lc_ = nullptr;
+    GDALDataset* demOrtho_ = nullptr;
     bool warp(GDALDataset* src, const GeoRect& te, int w, int h, const char* resampling, const char* dstNodata,
               int bands, int gdalType, void* out);
     bool readNative(GDALDataset* src, double x0, double y0, double x1, double y1, Window& out);

@@ -128,6 +128,25 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
     disk needs an HTTP server (`python -m http.server`), because browsers block `fetch` on `file://`. There's no base imagery and no
     ion token. The terrain is unlit by default, since the orthos already contain shadows (a "lit" toggle answers the plan's open question).
     URL parameters `?lon&lat&h&heading&pitch&classes=1` support scripted screenshots.
+27. **Water layer** (not in the plan; added so engines can render water with their own material, see [water.md](water.md)):
+    * Sources: OSM water polygons (`osm_land`, group water) as standing water, and OSM waterways (`river`, `canal` by
+      default; `--waterways` adds `stream` and others) buffered to their width as flowing water. SIOSE water is not used:
+      it covers the same reservoir and has no names or ids.
+    * Level: the median orthometric DEM height inside the polygon. MDT05 is hydro-flattened over water (Santillana:
+      median 944.50 m, 5th to 95th percentile spread 0.26 m), so this is the water level at LiDAR time. The surface is level in
+      orthometric heights and converted per vertex with N = DEM_ellipsoidal − DEM_orthometric. The geoid tilts about
+      0.1 m/km here, so one ellipsoidal height would leave a 0.5 m step across the reservoir.
+    * The surface sits 0.3 m above the level (`--surface-offset`); otherwise it z-fights the flat terrain under it.
+      Banks inside the polygon that rise above the level hide it, so the shoreline comes from the terrain.
+    * Rivers: cross-sections every 10 m. Each takes the lowest DEM height across its width and is never higher than the
+      section upstream. Sections without DEM data and sections inside standing water are dropped.
+    * Tiling without polygon clipping (GDAL here has no GEOS): earcut, then longest-edge bisection to 60 m edges, then each
+      triangle goes to the level-15 tile that holds its centroid. Triangles outside the buffered AOI are dropped, because
+      OSM rivers run past the workspace.
+    * No bathymetry: the terrain under water is the water surface, so depth-based effects (shore fade, depth colour)
+      do not work. water.md says so.
+    * Root `tileset.json`: each layer is a 3D Tiles 1.1 group (`name`, `material`, `is_water`). `water/tileset.json`
+      carries tileset metadata (class `water_layer`).
 
 ## 3. Roadblocks and complications (chronological)
 
@@ -147,6 +166,7 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
 | R11 | SIOSE vintages counted again on every re-run | per-file years in the manifest, aggregated |
 | R12 | stale glbs from an earlier run stayed in the layer folders (not referenced, but shipped) | each tiler layer command deletes its own folder first |
 | R13 | GDAL's OSM driver gives relation ids in `osm_id` and closed-way ids in `osm_way_id` (ambiguous numbers) | ids are stored prefixed by type: `n…`, `w…`, `r…` |
+| R14 | Terrain invisible in Godot (cesium-native) although fine in CesiumJS. cesium-native treats a **contentless** tile whose `geometricError` is below its nearest non-external ancestor's as "render nothing here at this LOD" (`TilesetContentManager::updateContentLoadedState`). The terrain root (no content, 38 m) sat under the assembled root (2000 m), so beyond about 1 km the whole terrain rendered as a hole. CesiumJS always traverses such tiles | the terrain root's error is now `max(2 × level-12 error, horizontal diagonal of the area)` (12.3 km here). assemble takes the largest layer error, so the terrain root is never below its parent. Buildings (1000 m) and trees (500 m, 60 m groups) keep the rule on purpose: they drop out with distance |
 
 ## 4. Milestone status (test AOI: Manzanares el Real, 5 × 5 km + 1 km buffer)
 
@@ -175,3 +195,7 @@ Timings on the test AOI: fetch about 10 min from cold (PNOA dominates; Geofabrik
   accepts; no crack was visible in the checks.
 * Large AOIs: `spain-fetch build dem` and `heights` hold the 5 m DEM in memory (8,000 km² ≈ 1.3 GB), which is fine. The ortho and land cover
   are streamed or chunked.
+* **Water at a distance**: water surfaces have no LOD, but the terrain does. Where the terrain is still coarse
+  (levels 12 to 13, mesh error 1 to 2 m), low banks inside a water polygon can drop below the surface, and the water shows a
+  stepped edge along terrain tile borders. Up close the shoreline is clean. The reservoir polygon is larger than the 2023
+  drought water line in the PNOA photo, so the water covers some exposed shore that the photo shows dry.

@@ -1,0 +1,631 @@
+// spain-tiler water: separate layer of water surfaces for engines that render water with their own material.
+//
+// Standing water (OSM water polygons: reservoirs, lakes, ponds) becomes a flat surface at the body's level.
+// The level is the median orthometric DEM height inside the polygon: MDT05 is hydro-flattened over water, so
+// this is the water level at LiDAR time. The surface is level in orthometric heights (a true water level), and
+// is converted per vertex to ellipsoidal heights with N = DEM_ellipsoidal - DEM_orthometric.
+// Banks inside the polygon that rise above the level keep hiding the surface, so the shoreline comes from the
+// terrain, not from the polygon edge.
+//
+// Flowing water (OSM waterways buffered to their width) becomes a ribbon that follows the channel downhill.
+// Each cross-section takes the lowest DEM height across the width, never higher than the one upstream.
+//
+// Surfaces are tessellated to short edges (so they follow the ellipsoid) and cut into content tiles by
+// triangle centroid: no polygon clipping is needed and tiles join without gaps.
+#include <cmath>
+#include <cstdio>
+#include <map>
+#include <tuple>
+
+#include <mapbox/earcut.hpp>
+#include <ogrsf_frmts.h>
+
+#include "commands.hpp"
+#include "common.hpp"
+#include "gltf.hpp"
+#include "workspace.hpp"
+
+namespace st {
+
+namespace {
+
+using Pt = std::array<double, 2>;  // EPSG:25830 easting, northing
+using Ring = std::vector<Pt>;
+
+struct Body {
+    std::string osmId, name, waterway;  // waterway empty for standing water
+    bool flowing = false;
+    double width = 0, area = 0;
+    double level = NAN;  // orthometric water level (standing); mean channel level (flowing)
+    std::vector<std::vector<Ring>> polys;  // standing: rings, ring 0 exterior
+    Ring line;                             // flowing: centre line, downstream order
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;  // bbox
+    void extend(const Pt& p) {
+        x0 = std::min(x0, p[0]); y0 = std::min(y0, p[1]);
+        x1 = std::max(x1, p[0]); y1 = std::max(y1, p[1]);
+    }
+};
+
+struct Vtx {
+    double e, n;       // EPSG:25830
+    double lon, lat;   // degrees
+    double h;          // ellipsoidal height of the surface
+    float fe, fn;      // unit flow direction (east, north); 0 for standing water
+    int body;
+};
+struct Tri {
+    uint32_t a, b, c;
+};
+
+double field(OGRFeature* f, const char* name, double fallback) {
+    const int i = f->GetFieldIndex(name);
+    if (i < 0 || !f->IsFieldSetAndNotNull(i)) return fallback;
+    const double v = f->GetFieldAsDouble(i);
+    return std::isfinite(v) ? v : fallback;
+}
+
+bool pointInRings(const std::vector<Ring>& rings, double x, double y) {
+    bool in = false;
+    for (auto& r : rings)
+        for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
+            if ((r[i][1] > y) != (r[j][1] > y) &&
+                x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
+                in = !in;
+    return in;
+}
+
+// Ellipsoidal and orthometric DEM in 1 km blocks, loaded on demand (only where there is water).
+class DemCache {
+public:
+    explicit DemCache(Sampler& s) : s_(s) {}
+    // Bilinear sample; NaN where there is no data.
+    double ortho(double x, double y) { return sample(x, y, true); }
+    double ell(double x, double y) { return sample(x, y, false); }
+    // Geoid undulation N = h_ellipsoidal - H_orthometric.
+    double undulation(double x, double y) {
+        const double e = ell(x, y), o = ortho(x, y);
+        return std::isfinite(e) && std::isfinite(o) ? e - o : NAN;
+    }
+
+private:
+    static constexpr double kBlock = 1000.0;
+    Sampler& s_;
+    std::map<std::array<long long, 3>, Sampler::Window> blocks_;
+    double sample(double x, double y, bool orth) {
+        const long long bx = (long long)std::floor(x / kBlock), by = (long long)std::floor(y / kBlock);
+        auto key = std::array<long long, 3>{bx, by, orth ? 1 : 0};
+        auto it = blocks_.find(key);
+        if (it == blocks_.end()) {
+            Sampler::Window w;
+            const double m = 20.0;  // margin so bilinear works at block edges
+            const double x0 = bx * kBlock - m, y0 = by * kBlock - m, x1 = (bx + 1) * kBlock + m, y1 = (by + 1) * kBlock + m;
+            if (orth) s_.readDemOrthometric(x0, y0, x1, y1, w);
+            else s_.readDem(x0, y0, x1, y1, w);
+            it = blocks_.emplace(key, std::move(w)).first;
+        }
+        if (it->second.w == 0) return NAN;
+        const float v = it->second.bilinear(x, y, -9999.f);
+        return v < -9000.f ? NAN : double(v);
+    }
+};
+
+// Median orthometric DEM height of the cells whose centres fall inside the polygon (scanline fill).
+double medianLevel(Sampler& s, const Body& b) {
+    Sampler::Window w;
+    if (!s.readDemOrthometric(b.x0, b.y0, b.x1, b.y1, w)) return NAN;
+    std::vector<float> vals;
+    for (int r = 0; r < w.h; ++r) {
+        const double y = w.y1 - (r + 0.5) * w.res;
+        std::vector<double> xs;
+        for (auto& poly : b.polys)
+            for (auto& ring : poly)
+                for (size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++)
+                    if ((ring[i][1] > y) != (ring[j][1] > y))
+                        xs.push_back((ring[j][0] - ring[i][0]) * (y - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]);
+        std::sort(xs.begin(), xs.end());
+        for (size_t k = 0; k + 1 < xs.size(); k += 2) {
+            const int c0 = std::max(0, int(std::ceil((xs[k] - w.x0) / w.res - 0.5)));
+            const int c1 = std::min(w.w - 1, int(std::floor((xs[k + 1] - w.x0) / w.res - 0.5)));
+            for (int c = c0; c <= c1; ++c) {
+                const float v = w.data[size_t(r) * w.w + c];
+                if (v > -9000.f) vals.push_back(v);
+            }
+        }
+    }
+    if (vals.empty()) return NAN;
+    auto mid = vals.begin() + vals.size() / 2;
+    std::nth_element(vals.begin(), mid, vals.end());
+    return *mid;
+}
+
+class MeshBuilder {
+public:
+    MeshBuilder(const Projector& proj, DemCache& dem, double offset, double maxEdge)
+        : proj_(proj), dem_(dem), offset_(offset), maxEdge_(maxEdge) {}
+    std::vector<Vtx> v;
+    std::vector<Tri> t;
+
+    // Surface vertex: orthometric level H at (e, n) -> ellipsoidal height via the local geoid undulation.
+    uint32_t add(double e, double n, double level, float fe, float fn, int body, double fallbackN) {
+        double lon = e, lat = n;
+        proj_.toGeo(lon, lat);
+        double N = dem_.undulation(e, n);
+        if (!std::isfinite(N)) N = fallbackN;
+        v.push_back({e, n, lon, lat, level + N + offset_, fe, fn, body});
+        return uint32_t(v.size() - 1);
+    }
+
+    // Counter-clockwise seen from above (front face up).
+    void tri(uint32_t a, uint32_t b, uint32_t c) {
+        const double s = (v[b].e - v[a].e) * (v[c].n - v[a].n) - (v[b].n - v[a].n) * (v[c].e - v[a].e);
+        if (std::abs(s) < 1e-9) return;
+        if (s < 0) std::swap(b, c);
+        t.push_back({a, b, c});
+    }
+
+    // Flat (level) triangle, split on its longest edge until every edge is at most maxEdge.
+    void flatTri(uint32_t a, uint32_t b, uint32_t c, double level, int body, double fallbackN, int depth = 0) {
+        auto len2 = [&](uint32_t p, uint32_t q) {
+            const double de = v[p].e - v[q].e, dn = v[p].n - v[q].n;
+            return de * de + dn * dn;
+        };
+        const double ab = len2(a, b), bc = len2(b, c), ca = len2(c, a);
+        const double longest = std::max({ab, bc, ca});
+        if (longest <= maxEdge_ * maxEdge_ || depth > 24) { tri(a, b, c); return; }
+        // rotate so that (a, b) is the longest edge
+        if (bc == longest) { std::tie(a, b, c) = std::tuple{b, c, a}; }
+        else if (ca == longest) { std::tie(a, b, c) = std::tuple{c, a, b}; }
+        const uint32_t m = midpoint(a, b, level, body, fallbackN);
+        flatTri(a, m, c, level, body, fallbackN, depth + 1);
+        flatTri(m, b, c, level, body, fallbackN, depth + 1);
+    }
+
+private:
+    const Projector& proj_;
+    DemCache& dem_;
+    double offset_, maxEdge_;
+    std::map<std::pair<uint32_t, uint32_t>, uint32_t> mids_;  // shared midpoints: no T-junctions inside a body
+    uint32_t midpoint(uint32_t a, uint32_t b, double level, int body, double fallbackN) {
+        const auto key = std::minmax(a, b);
+        auto it = mids_.find(key);
+        if (it != mids_.end()) return it->second;
+        const uint32_t m = add(0.5 * (v[a].e + v[b].e), 0.5 * (v[a].n + v[b].n), level, 0.f, 0.f, body, fallbackN);
+        mids_[key] = m;
+        return m;
+    }
+};
+
+void buildStanding(MeshBuilder& mb, const Body& b, int bodyIdx, double fallbackN) {
+    for (auto& poly : b.polys) {
+        if (poly.empty() || poly[0].size() < 3) continue;
+        const Pt o = poly[0][0];
+        std::vector<std::vector<Pt>> local;
+        std::vector<uint32_t> ids;
+        for (auto& r : poly) {
+            std::vector<Pt> lr;
+            for (auto& p : r) {
+                lr.push_back({p[0] - o[0], p[1] - o[1]});
+                ids.push_back(mb.add(p[0], p[1], b.level, 0.f, 0.f, bodyIdx, fallbackN));
+            }
+            local.push_back(lr);
+        }
+        const std::vector<uint32_t> tri = mapbox::earcut<uint32_t>(local);
+        for (size_t i = 0; i + 2 < tri.size(); i += 3)
+            mb.flatTri(ids[tri[i]], ids[tri[i + 1]], ids[tri[i + 2]], b.level, bodyIdx, fallbackN);
+    }
+}
+
+// Ribbon along the centre line. Cross-sections every `step` metres; quads whose centre lies in standing water
+// are dropped (the lake surface already covers them).
+void buildFlowing(MeshBuilder& mb, Body& b, int bodyIdx, DemCache& dem, double step,
+                  const std::vector<Body>& bodies, const std::vector<int>& standing, double fallbackN) {
+    Ring pts;
+    for (size_t i = 0; i + 1 < b.line.size(); ++i) {
+        const Pt& p = b.line[i];
+        const Pt& q = b.line[i + 1];
+        const double len = std::hypot(q[0] - p[0], q[1] - p[1]);
+        const int n = std::max(1, int(std::ceil(len / step)));
+        for (int k = 0; k < n; ++k) pts.push_back({p[0] + (q[0] - p[0]) * k / n, p[1] + (q[1] - p[1]) * k / n});
+    }
+    if (!b.line.empty()) pts.push_back(b.line.back());
+    if (pts.size() < 2) return;
+    const double half = 0.5 * b.width;
+    std::vector<Pt> dir(pts.size());
+    for (size_t i = 0; i < pts.size(); ++i) {
+        const Pt& a = pts[i ? i - 1 : 0];
+        const Pt& c = pts[std::min(i + 1, pts.size() - 1)];
+        const double dx = c[0] - a[0], dy = c[1] - a[1], l = std::hypot(dx, dy);
+        dir[i] = l > 0 ? Pt{dx / l, dy / l} : Pt{1, 0};
+    }
+    // Lowest point of each cross-section, never above the one upstream.
+    std::vector<double> lvl(pts.size(), NAN);
+    std::vector<bool> valid(pts.size(), false);
+    double prev = NAN, sum = 0;
+    int count = 0;
+    for (size_t i = 0; i < pts.size(); ++i) {
+        const double px = -dir[i][1], py = dir[i][0];
+        double lo = NAN;
+        for (double s : {-1.0, -0.5, 0.0, 0.5, 1.0}) {
+            const double h = dem.ortho(pts[i][0] + px * half * s, pts[i][1] + py * half * s);
+            if (std::isfinite(h) && !(h >= lo)) lo = h;
+        }
+        valid[i] = std::isfinite(lo);  // no DEM: outside the workspace, no surface there
+        if (!std::isfinite(lo)) lo = prev;
+        if (std::isfinite(prev) && lo > prev) lo = prev;
+        lvl[i] = lo;
+        prev = lo;
+        if (std::isfinite(lo)) { sum += lo; ++count; }
+    }
+    // Sections before the first valid sample take the first valid level.
+    double first = NAN;
+    for (double h : lvl) if (std::isfinite(h)) { first = h; break; }
+    if (!std::isfinite(first)) return;
+    for (auto& h : lvl) if (!std::isfinite(h)) h = first; else break;
+    b.level = sum / count;
+
+    auto inStanding = [&](double x, double y) {
+        for (int si : standing) {
+            const Body& s = bodies[si];
+            if (x < s.x0 || x > s.x1 || y < s.y0 || y > s.y1) continue;
+            for (auto& poly : s.polys)
+                if (pointInRings(poly, x, y)) return true;
+        }
+        return false;
+    };
+    std::vector<std::array<uint32_t, 2>> sec(pts.size());
+    for (size_t i = 0; i < pts.size(); ++i) {
+        const double px = -dir[i][1], py = dir[i][0];
+        const float fe = float(dir[i][0]), fn = float(dir[i][1]);
+        sec[i] = {mb.add(pts[i][0] + px * half, pts[i][1] + py * half, lvl[i], fe, fn, bodyIdx, fallbackN),
+                  mb.add(pts[i][0] - px * half, pts[i][1] - py * half, lvl[i], fe, fn, bodyIdx, fallbackN)};
+    }
+    for (size_t i = 0; i + 1 < pts.size(); ++i) {
+        const double cx = 0.5 * (pts[i][0] + pts[i + 1][0]), cy = 0.5 * (pts[i][1] + pts[i + 1][1]);
+        if (!valid[i] || !valid[i + 1] || inStanding(cx, cy)) continue;
+        mb.tri(sec[i][0], sec[i][1], sec[i + 1][1]);
+        mb.tri(sec[i][0], sec[i + 1][1], sec[i + 1][0]);
+    }
+}
+
+json waterMaterial(bool flowing, double offset) {
+    // Linear base colour, semi-transparent: a usable fallback for clients without a water shader.
+    const json color = flowing ? json{0.035, 0.10, 0.11, 0.8} : json{0.02, 0.075, 0.11, 0.75};
+    return {{"name", flowing ? "water_flowing" : "water_standing"},
+            {"alphaMode", "BLEND"},
+            {"pbrMetallicRoughness",
+             {{"baseColorFactor", color}, {"metallicFactor", 0.0}, {"roughnessFactor", flowing ? 0.2 : 0.06}}},
+            {"extras",
+             {{"water", true},
+              {"water_type", flowing ? "flowing" : "standing"},
+              {"surface_offset_m", offset},
+              {"texcoord_0", "metres east, north of the layer's uv_origin (EPSG:25830)"},
+              {"texcoord_1", "unit flow direction (east, north); 0 for standing water"}}}};
+}
+
+std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<Tri>& tris,
+                              const std::vector<uint32_t>& triIds, const std::vector<Body>& bodies,
+                              const Pt& uvOrigin, double offset) {
+    // Local vertices and per-tile feature table.
+    std::map<uint32_t, uint32_t> remap;
+    std::map<int, uint32_t> featureOf;
+    std::vector<int> features;
+    for (uint32_t ti : triIds)
+        for (uint32_t vi : {tris[ti].a, tris[ti].b, tris[ti].c})
+            if (!remap.count(vi)) {
+                remap[vi] = 0;
+                if (!featureOf.count(verts[vi].body)) {
+                    featureOf[verts[vi].body] = uint32_t(features.size());
+                    features.push_back(verts[vi].body);
+                }
+            }
+    Vec3 center{0, 0, 0};
+    for (auto& [vi, _] : remap) center = center + geodeticToEcef(verts[vi].lon, verts[vi].lat, verts[vi].h);
+    center = center * (1.0 / double(remap.size()));
+
+    GltfBuilder g;
+    json prims = json::array();
+    for (bool flowing : {false, true}) {
+        std::vector<float> pos, nrm, uv0, uv1, fid;
+        std::vector<uint32_t> idx;
+        std::map<uint32_t, uint32_t> local;
+        for (uint32_t ti : triIds) {
+            if (bodies[verts[tris[ti].a].body].flowing != flowing) continue;
+            for (uint32_t vi : {tris[ti].a, tris[ti].b, tris[ti].c}) {
+                auto it = local.find(vi);
+                if (it == local.end()) {
+                    const Vtx& x = verts[vi];
+                    const Vec3 p = toYUp(geodeticToEcef(x.lon, x.lat, x.h) - center);
+                    const Vec3 nn = toYUp(ellipsoidNormal(x.lon, x.lat));
+                    pos.insert(pos.end(), {float(p[0]), float(p[1]), float(p[2])});
+                    nrm.insert(nrm.end(), {float(nn[0]), float(nn[1]), float(nn[2])});
+                    uv0.insert(uv0.end(), {float(x.e - uvOrigin[0]), float(x.n - uvOrigin[1])});
+                    uv1.insert(uv1.end(), {x.fe, x.fn});
+                    fid.push_back(float(featureOf[x.body]));
+                    it = local.emplace(vi, uint32_t(pos.size() / 3 - 1)).first;
+                }
+                idx.push_back(it->second);
+            }
+        }
+        if (idx.empty()) continue;
+        const int pa = g.addVec3(pos, true);
+        const int na = g.addVec3(nrm, false);
+        const int t0 = g.addVec2(uv0);
+        const int t1 = g.addVec2(uv1);
+        const int fa = g.addScalarF(fid);
+        const int ia = g.addIndices(idx, uint32_t(pos.size() / 3));
+        const int mat = g.addMaterial(waterMaterial(flowing, offset));  // only materials that are used
+        prims.push_back({{"attributes", {{"POSITION", pa}, {"NORMAL", na}, {"TEXCOORD_0", t0}, {"TEXCOORD_1", t1},
+                                         {"_FEATURE_ID_0", fa}}},
+                         {"indices", ia},
+                         {"material", mat},
+                         {"mode", 4},
+                         {"extensions",
+                          {{"EXT_mesh_features",
+                            {{"featureIds", json::array({{{"featureCount", features.size()}, {"attribute", 0},
+                                                          {"propertyTable", 0}, {"label", "water"}}})}}}}}});
+    }
+
+    std::vector<std::string> ids, names, types, waterways;
+    std::vector<float> levels, widths, areas;
+    for (int bi : features) {
+        const Body& b = bodies[bi];
+        ids.push_back(b.osmId);
+        names.push_back(b.name);
+        types.push_back(b.flowing ? "flowing" : "standing");
+        waterways.push_back(b.waterway);
+        levels.push_back(float(b.level));
+        widths.push_back(b.flowing ? float(b.width) : -1.f);
+        areas.push_back(b.flowing ? -1.f : float(b.area));
+    }
+    json schema = {{"id", "spain_water"},
+                   {"classes",
+                    {{"water",
+                      {{"name", "Water body"},
+                       {"properties",
+                        {{"osm_id", {{"type", "STRING"}}},
+                         {"name", {{"type", "STRING"}}},
+                         {"water_type", {{"type", "STRING"}, {"description", "standing or flowing"}}},
+                         {"waterway", {{"type", "STRING"}, {"description", "OSM waterway=* (flowing water)"}}},
+                         {"level_orthometric",
+                          {{"type", "SCALAR"}, {"componentType", "FLOAT32"},
+                           {"description", "water level, m above REDNAP (mean along the channel for flowing water)"}}},
+                         {"width", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}},
+                         {"area_m2", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}}}}}}}}};
+    json props = {{"osm_id", g.stringColumn(ids)},
+                  {"water_type", g.stringColumn(types)},
+                  {"level_orthometric", g.floatColumn(levels)},
+                  {"width", g.floatColumn(widths)},
+                  {"area_m2", g.floatColumn(areas)}};
+    auto anyText = [](const std::vector<std::string>& v) {
+        return std::any_of(v.begin(), v.end(), [](const std::string& s) { return !s.empty(); });
+    };
+    if (anyText(names)) props["name"] = g.stringColumn(names);
+    if (anyText(waterways)) props["waterway"] = g.stringColumn(waterways);
+    g.doc()["extensions"]["EXT_structural_metadata"] = {
+        {"schema", schema},
+        {"propertyTables", json::array({{{"class", "water"}, {"count", features.size()}, {"properties", props}}})}};
+    g.useExtension("EXT_mesh_features");
+    g.useExtension("EXT_structural_metadata");
+    const int mesh = g.addMesh({{"name", "water"}, {"primitives", prims}});
+    const Vec3 c = toYUp(center);
+    g.addNode({{"mesh", mesh}, {"translation", {c[0], c[1], c[2]}}});
+    return g.toGlb();
+}
+
+double defaultWidth(const std::string& waterway) {
+    if (waterway == "river") return 15.0;
+    if (waterway == "canal") return 8.0;
+    if (waterway == "stream") return 3.0;
+    return 2.0;
+}
+
+}  // namespace
+
+int runWater(const WaterOptions& o) {
+    Timer timer;
+    const Workspace ws = Workspace::load(o.ws);
+    const fs::path out = fs::absolute(o.out) / "water";
+    fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
+    fs::create_directories(out);
+    GDALDataset* db = GDALDataset::FromHandle(
+        GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+    if (!db) throw std::runtime_error("cannot open " + ws.db().string());
+
+    std::vector<int> waterClasses;
+    for (auto& c : ws.classes)
+        if (c.isWater) waterClasses.push_back(c.id);
+
+    std::vector<Body> bodies;
+    auto conv = [](const OGRLinearRing* lr) {
+        Ring r;
+        for (int i = 0; i < lr->getNumPoints(); ++i) r.push_back({lr->getX(i), lr->getY(i)});
+        if (r.size() > 1 && r.front() == r.back()) r.pop_back();
+        return r;
+    };
+    // Standing water: OSM land polygons in the water group whose class is water.
+    if (OGRLayer* land = db->GetLayerByName("osm_land")) {
+        for (auto& f : *land) {
+            OGRGeometry* geom = f->GetGeometryRef();
+            if (!geom || std::string(f->GetFieldAsString("grp")) != "water") continue;
+            const int cls = int(field(f.get(), "class_id", -1));
+            if (std::find(waterClasses.begin(), waterClasses.end(), cls) == waterClasses.end()) continue;
+            Body b;
+            b.osmId = f->GetFieldAsString("osm_id");
+            b.name = f->GetFieldAsString("name");
+            b.area = field(f.get(), "area_m2", 0);
+            auto addPoly = [&](const OGRPolygon* p) {
+                std::vector<Ring> rings{conv(p->getExteriorRing())};
+                for (int i = 0; i < p->getNumInteriorRings(); ++i) rings.push_back(conv(p->getInteriorRing(i)));
+                for (auto& pt : rings[0]) b.extend(pt);
+                b.polys.push_back(rings);
+            };
+            const auto gt = wkbFlatten(geom->getGeometryType());
+            if (gt == wkbPolygon) addPoly(geom->toPolygon());
+            else if (gt == wkbMultiPolygon)
+                for (auto* p : *geom->toMultiPolygon()) addPoly(p);
+            if (!b.polys.empty()) bodies.push_back(std::move(b));
+        }
+    }
+    std::vector<int> standing;
+    for (size_t i = 0; i < bodies.size(); ++i) standing.push_back(int(i));
+    // Flowing water: OSM waterway lines of the selected kinds.
+    if (OGRLayer* ways = db->GetLayerByName("osm_waterways")) {
+        for (auto& f : *ways) {
+            OGRGeometry* geom = f->GetGeometryRef();
+            if (!geom || wkbFlatten(geom->getGeometryType()) != wkbLineString) continue;
+            const std::string kind = f->GetFieldAsString("waterway");
+            if (std::find(o.waterways.begin(), o.waterways.end(), kind) == o.waterways.end()) continue;
+            Body b;
+            b.flowing = true;
+            b.osmId = f->GetFieldAsString("osm_id");
+            b.name = f->GetFieldAsString("name");
+            b.waterway = kind;
+            b.width = field(f.get(), "width", defaultWidth(kind));
+            if (!(b.width > 0)) b.width = defaultWidth(kind);
+            const OGRLineString* ls = geom->toLineString();
+            for (int i = 0; i < ls->getNumPoints(); ++i) {
+                b.line.push_back({ls->getX(i), ls->getY(i)});
+                b.extend(b.line.back());
+            }
+            if (b.line.size() >= 2) bodies.push_back(std::move(b));
+        }
+    }
+    GDALClose(db);
+    if (bodies.empty()) {
+        std::printf("water: no water features in the workspace, layer not written\n");
+        fs::remove_all(out);
+        return 0;
+    }
+
+    Sampler sampler(ws);
+    DemCache dem(sampler);
+    Projector proj;
+    // Fallback geoid undulation: the mean over the AOI, from the DEM pair.
+    double fallbackN = 0;
+    {
+        int n = 0;
+        for (auto& b : bodies) {
+            const double u = dem.undulation(0.5 * (b.x0 + b.x1), 0.5 * (b.y0 + b.y1));
+            if (std::isfinite(u)) { fallbackN += u; ++n; }
+        }
+        if (n == 0) throw std::runtime_error("water: no orthometric DEM (norm/dem_orthometric.tif) under the water features");
+        fallbackN /= n;
+    }
+
+    MeshBuilder mb(proj, dem, o.surfaceOffset, o.maxEdge);
+    size_t nStanding = 0, nFlowing = 0, skipped = 0;
+    for (size_t i = 0; i < bodies.size(); ++i) {
+        Body& b = bodies[i];
+        const size_t before = mb.t.size();
+        if (!b.flowing) {
+            b.level = medianLevel(sampler, b);
+            if (!std::isfinite(b.level)) {
+                // too small to cover a DEM cell centre: lowest vertex
+                for (auto& r : b.polys)
+                    for (auto& p : r[0]) {
+                        const double h = dem.ortho(p[0], p[1]);
+                        if (std::isfinite(h) && !(h >= b.level)) b.level = h;
+                    }
+            }
+            if (!std::isfinite(b.level)) { ++skipped; continue; }
+            buildStanding(mb, b, int(i), fallbackN);
+        } else {
+            buildFlowing(mb, b, int(i), dem, o.step, bodies, standing, fallbackN);
+        }
+        if (mb.t.size() == before) { ++skipped; continue; }
+        (b.flowing ? nFlowing : nStanding)++;
+    }
+
+    // Cut into content tiles by triangle centroid. OSM features run past the workspace: keep only triangles
+    // inside the buffered AOI, which is where the terrain is.
+    std::map<TileId, std::vector<uint32_t>> tiles;
+    double minE = 1e300, minN = 1e300;
+    size_t kept = 0;
+    for (uint32_t i = 0; i < mb.t.size(); ++i) {
+        const Tri& t = mb.t[i];
+        const double lon = (mb.v[t.a].lon + mb.v[t.b].lon + mb.v[t.c].lon) / 3;
+        const double lat = (mb.v[t.a].lat + mb.v[t.b].lat + mb.v[t.c].lat) / 3;
+        if (!ws.aoiBuffered.contains(lon, lat)) continue;
+        tiles[tileAt(o.contentLevel, lon, lat)].push_back(i);
+        ++kept;
+        for (uint32_t vi : {t.a, t.b, t.c}) { minE = std::min(minE, mb.v[vi].e); minN = std::min(minN, mb.v[vi].n); }
+    }
+    if (tiles.empty()) {
+        std::printf("water: no water surface inside the AOI, layer not written\n");
+        fs::remove_all(out);
+        return 0;
+    }
+    // Texture coordinates in metres from a shared origin, so wave textures line up across tiles.
+    const Pt uvOrigin{std::floor(minE / 1000.0) * 1000.0, std::floor(minN / 1000.0) * 1000.0};
+
+    std::vector<std::pair<TileId, std::vector<uint32_t>>> jobs(tiles.begin(), tiles.end());
+    std::vector<Region> regions(jobs.size());
+    const unsigned threads = o.threads ? o.threads : defaultThreads();
+    parallelFor(jobs.size(), threads, [&](size_t i, unsigned) {
+        const auto& [id, tris] = jobs[i];
+        writeFile(out / (id.path() + ".glb"), buildGlb(mb.v, mb.t, tris, bodies, uvOrigin, o.surfaceOffset));
+        Region r;
+        for (uint32_t ti : tris)
+            for (uint32_t vi : {mb.t[ti].a, mb.t[ti].b, mb.t[ti].c}) {
+                const Vtx& x = mb.v[vi];
+                r.addRect({x.lon, x.lat, x.lon, x.lat});
+                r.addHeight(x.h);
+            }
+        // flat surfaces: give the region some thickness
+        r.lo -= 1.0;
+        r.hi += 1.0;
+        regions[i] = r;
+    });
+
+    Region total;
+    json children = json::array();
+    for (size_t i = 0; i < jobs.size(); ++i) {
+        total.add(regions[i]);
+        children.push_back({{"boundingVolume", regions[i].toJson()}, {"geometricError", 0.0},
+                            {"content", {{"uri", jobs[i].first.path() + ".glb"}}}});
+    }
+    // Contentless root: its error must not be below the assembled root's or cesium-native treats it as
+    // "nothing to draw" from afar (see journal R14). The size of the area is the error of drawing no water.
+    const double rootErr = std::max(100.0, total.diagonalM());
+    json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
+                 {"children", children}};
+    json extras = {{"layer", "water"},
+                   {"material", "water"},
+                   {"standing_bodies", nStanding},
+                   {"flowing_bodies", nFlowing},
+                   {"waterways", o.waterways},
+                   {"content_level", o.contentLevel},
+                   {"surface_offset_m", o.surfaceOffset},
+                   {"uv_crs", "EPSG:25830"},
+                   {"uv_origin", {uvOrigin[0], uvOrigin[1]}},
+                   {"uv_units", "m"}};
+    json doc = tilesetDoc(root, rootErr, extras);
+    // 3D Tiles 1.1 tileset metadata: what this layer is and how to shade it.
+    doc["schema"] = {{"id", "spain_water_layer"},
+                     {"classes",
+                      {{"water_layer",
+                        {{"name", "Water layer"},
+                         {"properties",
+                          {{"material", {{"type", "STRING"}, {"description", "material clients should use: water"}}},
+                           {"surface_offset_m",
+                            {{"type", "SCALAR"}, {"componentType", "FLOAT32"},
+                             {"description", "surfaces are this far above the real water level, against z-fighting"}}},
+                           {"uv_origin",
+                            {{"type", "VEC2"}, {"componentType", "FLOAT64"},
+                             {"description", "EPSG:25830 easting, northing where TEXCOORD_0 is (0, 0)"}}},
+                           {"standing_bodies", {{"type", "SCALAR"}, {"componentType", "UINT32"}}},
+                           {"flowing_bodies", {{"type", "SCALAR"}, {"componentType", "UINT32"}}}}}}}}}};
+    doc["metadata"] = {{"class", "water_layer"},
+                       {"properties",
+                        {{"material", "water"},
+                         {"surface_offset_m", o.surfaceOffset},
+                         {"uv_origin", {uvOrigin[0], uvOrigin[1]}},
+                         {"standing_bodies", nStanding},
+                         {"flowing_bodies", nFlowing}}}};
+    writeJson(out / "tileset.json", doc, 1);
+    std::printf("water: %zu standing + %zu flowing bodies (%zu skipped), %zu triangles in %zu tiles, %.1fs\n",
+                nStanding, nFlowing, skipped, kept, jobs.size(), timer.seconds());
+    return 0;
+}
+
+}  // namespace st

@@ -8,7 +8,7 @@ and why, is recorded in [journal.md](journal.md).
 | app | language | what it does |
 |---|---|---|
 | [spain-fetch](spain-fetch/) | Python 3.13 | AOI → chunk grid → downloads MDT05, PNOA, OSM (Geofabrik), SIOSE AR, ESA WorldCover and the EGM08-REDNAP geoid → normalized COGs, fused land cover, GeoPackage database, `manifest.json` |
-| [spain-tiler](spain-tiler/) | C++23 (CMake + vcpkg) | workspace → ECEF/RTC terrain with baked PNOA and land-cover class maps (REPLACE), extruded OSM buildings with metadata, instanced trees (ADD), root `tileset.json`, viewer, validation |
+| [spain-tiler](spain-tiler/) | C++23 (CMake + vcpkg) | workspace → ECEF/RTC terrain with baked PNOA and land-cover class maps (REPLACE), extruded OSM buildings with metadata, instanced trees (ADD), water surfaces for engine water materials, root `tileset.json`, viewer, validation |
 
 The two apps never call each other. The [workspace contract](contract/workspace.md) is the only interface
 between them.
@@ -42,6 +42,7 @@ spain-fetch status --ws ws/manzanares
 spain-tiler terrain   --ws ws/manzanares --out tiles/manzanares --leaf-level 17 --tex 256 [--unlit]
 spain-tiler buildings --ws ws/manzanares --out tiles/manzanares
 spain-tiler trees     --ws ws/manzanares --out tiles/manzanares [--no-instancing]
+spain-tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river canal stream] [--surface-offset 0.3]
 spain-tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
 ```
 
@@ -51,6 +52,8 @@ spain-tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
 * build: about 60 s. Geoid N is 52.2 to 53.1 m, and the PROJ cross-check differs by 0.4 mm. WorldCover fallback share is 0 %, because SIOSE AR covers the whole area.
 * terrain: 3,867 tiles (levels 12 to 17) in about 47 s on 8 threads, 171 MB.
 * buildings: 358 footprints. trees: about 258,000 instances in 148 tiles.
+* water: 22 standing bodies (Embalse de Santillana and ponds) and 4 river lines, 54,817 triangles in 66 tiles, 0.2 s.
+  How engines should render it: [water.md](water.md).
 * `3d-tiles-validator`: **0 errors, 0 warnings**. The 3 infos say the validator cannot check `EXT_mesh_gpu_instancing`.
 
 ## Tests
