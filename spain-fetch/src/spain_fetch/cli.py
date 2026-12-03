@@ -124,7 +124,7 @@ def status(ws: Path = typer.Option(..., help="workspace directory")):
             else:
                 missing += 1
         log(f"  {src:<11} done {done:>4}  missing {missing:>4}  failed {failed:>4}")
-    for src in (s for s in ("osm", "worldcover", "geoid") if s in sources):
+    for src in (s for s in ("osm", "worldcover", "geoid", "coastline") if s in sources):
         files = [k for k, v in m["files"].items() if v["source"] == src]
         fails = [k for k, v in m["failures"].items() if v["source"] == src]
         log(f"  {src:<11} files {len(files):>3}  failed {len(fails):>3}")

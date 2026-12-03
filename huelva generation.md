@@ -64,6 +64,10 @@ Update this table when checking in (date, step reached, chunks done, notes).
 |---|---|---|---|---|
 | 2026-12-03 13:54 | started | 0 / 477 | 0 / 477 | full run started in the background |
 | 2026-12-03 14:35 | fetch: pnoa | 0 / 477 | 0 / 477 | stopped: the PNOA fetcher started all 477 chunk jobs at once (15 GB RAM and growing, ~36 GB needed of 32 GB; no chunk finished before the end). Fixed in `fetchers/common.py` (at most 6 chunk jobs at a time, `config.MAX_JOBS`) and restarted with the same command |
+| 2026-12-03 ~17:35 | terrain | 379 / 477 | 477 / 477 | downloads complete in 2 h 27 min (PNOA 98 and MDT 58 failures are all sea: "out of coverage"); build 24 min (ortho 110000 x 115000 px, 346k SIOSE polygons). Terrain (195,613 tiles) was killed by mistake at 47,750 tiles while stopping another run |
+| 2026-12-03 ~17:40 | terrain | – | – | resumed from the terrain step (no downloads or build redone), now with `--clip ws\huelva50` so the area can sit inside a low-resolution background |
+| 2026-12-03 18:41 | done (validation separate) | 379 / 477 | 477 / 477 | **built, 6.0 GB**: terrain 168,892 tiles / 4.6 GB (40 min); trees 18.0 M / 1.1 GB; roads 16,990 ways (295 bridges, 2,185 zebras) / 319 MB; buildings 76 MB; water 581 bodies / 19 MB; furniture 3,307 objects / 12 MB. The validator did not start from `assemble` (exit 1 at this size); run by hand with a larger Node heap, report in `logs/huelva50_validate.log` |
+| 2026-12-03 21:38 | sea rebuild | – | – | coastline from Overpass (18 ways) → 921 km2 of sea; sea floor at -5 m under 429 km2; white PNOA repainted in 36 coastal chunks; terrain rebuilt (195,613 tiles, 35 min) and water with the sea (500 standing + 82 flowing bodies, 1,251 tiles); 5.6 GB; `validate_counts`: 0 errors, 0 warnings |
 
 ## Resuming
 

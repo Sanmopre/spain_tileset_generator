@@ -11,9 +11,9 @@ STEPS = config.ALL_BUILD_STEPS
 
 
 def run_build(ws, steps, log) -> None:
-    from . import dem, heights, landcover, ortho, osm
+    from . import dem, heights, landcover, ortho, osm, sea
 
-    funcs = {"dem": dem.run, "ortho": ortho.run, "osm": osm.run, "landcover": landcover.run,
+    funcs = {"sea": sea.run, "dem": dem.run, "ortho": ortho.run, "osm": osm.run, "landcover": landcover.run,
              "heights": heights.run}
     steps = steps or STEPS
     for s in steps:

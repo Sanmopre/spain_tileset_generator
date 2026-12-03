@@ -1,0 +1,13 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Huelva 100 x 100 km (low resolution background around huelva50)", "centre": "37.2614 N, 6.9447 W (same as huelva50)"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-7.5092, 36.8122], [-6.3802, 36.8122], [-6.3802, 37.7106], [-7.5092, 37.7106], [-7.5092, 36.8122]]]
+      }
+    }
+  ]
+}

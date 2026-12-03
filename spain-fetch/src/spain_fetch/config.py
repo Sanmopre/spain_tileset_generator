@@ -37,15 +37,22 @@ PNOA_DEFAULT_RES_M = 0.5
 # "full": everything (terrain at 0.5 m imagery, buildings, trees, roads, furniture).
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
-ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid"]
-ALL_BUILD_STEPS = ["dem", "ortho", "osm", "landcover", "heights"]
+ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline"]
+ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "landcover", "heights"]
 LANDCOVER_RES_M = 1.0
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},
     "lowres": {"pnoa_res_m": 4.0, "dem_res_m": 25.0, "landcover_res_m": 10.0,
-               "sources": ["mdt", "pnoa", "worldcover", "geoid"], "build_steps": ["dem", "ortho", "landcover"]},
+               "sources": ["mdt", "pnoa", "worldcover", "geoid", "coastline"],
+               "build_steps": ["sea", "dem", "ortho", "landcover"]},
 }
+
+# --- Sea (OSM coastline from Overpass, see fetchers/coastline.py and build/sea.py) -------------------------
+OVERPASS_URL = "https://overpass-api.de/api/interpreter"
+OVERPASS_TIMEOUT_S = 180
+SEA_FLOOR_M = -5.0          # orthometric DEM height under the sea: the water surface (0 m) always covers it
+SEA_RGB = (24, 50, 72)      # replaces the PNOA "no coverage" white over the sea
 
 # --- OSM (Geofabrik) ---------------------------------------------------------------
 GEOFABRIK_INDEX_URL = "https://download.geofabrik.de/index-v1.json"

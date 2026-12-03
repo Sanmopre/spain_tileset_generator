@@ -101,8 +101,12 @@ def collect(ws, cm: ClassMap, log):
         rc.extend(np.asarray(f["class_id"])[m])
     if rg:
         groups.append((5, np.array(rg, dtype=object), np.array(rc)))
-    # Water: polygons + buffered waterways
+    # Water: the sea (from the coastline), polygons + buffered waterways
     wg, wc = [], []
+    from .sea import load_sea
+    for g in load_sea(ws):
+        wg.append(g)
+        wc.append(WATER)
     g, f = _load(db, "osm_land")
     if len(g):
         m = np.asarray(f["grp"]) == "water"

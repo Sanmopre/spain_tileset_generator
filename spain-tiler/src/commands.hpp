@@ -9,6 +9,7 @@ struct TerrainOptions {
     std::filesystem::path ws, out;
     int leafLevel = 17;
     int geomLevel = 14;
+    double meshError = 0.5;  // m: largest height error of the mesh at the geometry level (doubles per level above)
     int minLevel = -1;  // -1: auto
     int splitLevel = 12;
     int tex = 256;
@@ -65,6 +66,10 @@ struct WaterOptions {
     double surfaceOffset = 0.3;  // m above the water level, so the surface never z-fights the flat terrain
     double maxEdge = 60.0;       // m, longest triangle edge on flat surfaces (follows the ellipsoid)
     double step = 10.0;          // m between river cross-sections
+    int seaContentLevel = 11;    // the sea goes into fewer, larger tiles (~20 km): every water tile loads when in view
+    double seaMaxEdge = 500.0;   // m, longest triangle edge on the sea (sags 5 mm below the ellipsoid at 500 m)
+    std::filesystem::path clip;                // keep only the inside (default: the buffered AOI); see terrain
+    std::vector<std::filesystem::path> exclude;
     unsigned threads = 0;
 };
 

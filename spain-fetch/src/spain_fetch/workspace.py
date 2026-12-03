@@ -17,7 +17,7 @@ from . import config
 from .grid import Chunk
 
 SCHEMA_VERSION = "1.0.0"
-SOURCES = ("mdt", "pnoa", "osm", "siose", "worldcover", "geoid")
+SOURCES = ("mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline")
 
 
 def now_iso() -> str:

@@ -189,7 +189,7 @@ spain-tiler world     --out tiles/world --tileset tiles/madrid_lowres --tileset 
 
 To fill the space around the detailed areas, a workspace can use the `lowres` profile: terrain only, with MDT25
 elevation (25 m), 4 m PNOA imagery and ESA WorldCover land cover (10 m). There are no buildings, trees, roads or
-furniture, and no OSM or SIOSE downloads. A 100 x 100 km area downloads in about an hour and gives a few hundred MB
+furniture, and no OSM or SIOSE downloads; the sea is drawn as water (from the OSM coastline, via the Overpass API). A 100 x 100 km area downloads in about an hour and gives a few hundred MB
 of tiles.
 
 ```powershell
@@ -211,8 +211,10 @@ to each other (the references are relative).
 |---|---|---|---|
 | Manzanares el Real (test AOI) | `examples/test_aoi.geojson` | 5 x 5 km | `tiles/manzanares`, see below |
 | Huelva | `examples/huelva_aoi.geojson` | 10 x 10 km | 427 MB: 10.9k terrain tiles, 4,446 buildings, 268k trees, 4,769 roads (1,340 zebra crossings), 1,604 furniture objects; about 45 min, 36 of them downloads |
-| Huelva, large | `examples/huelva50_aoi.geojson` | 50 x 50 km | in progress: see [huelva generation.md](huelva%20generation.md) |
-| Madrid, low resolution | `examples/madrid_lowres_aoi.geojson` | 100 x 100 km | in progress (terrain only, Manzanares cut out) |
+| Huelva, large | `examples/huelva50_aoi.geojson` | 50 x 50 km | 6.0 GB: 169k terrain tiles (4.6 GB), 18 M trees, 16,990 roads, 3,307 furniture objects; downloads 2.5 h, build and tiles 1.5 h. See [huelva generation.md](huelva%20generation.md) |
+| Madrid, low resolution | `examples/madrid_lowres_aoi.geojson` | 100 x 100 km | 813 MB, 12,444 terrain tiles (`--mesh-error 2`), Manzanares cut out |
+| Huelva, low resolution | `examples/huelva_lowres_aoi.geojson` | 100 x 100 km | 520 MB: 6,585 terrain tiles and the sea (3,921 km2, 59 water tiles) around Huelva 50 km (cut out); about 20 min |
+| World | `spain-tiler world` | – | `tiles/world/tileset.json`: Huelva low-res + Huelva 50 km + Madrid low-res + Manzanares |
 
 Any other area: write a GeoJSON polygon in WGS84 and run `.\run_pipeline.ps1 -Aoi <file> -Name <name>`.
 The area has to be in peninsular Spain or the Balearics (the IGN services used here).

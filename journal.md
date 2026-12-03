@@ -269,7 +269,8 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
     ESA WorldCover alone at 10 m, and no OSM or SIOSE (SIOSE alone would be ~10 h for 100 x 100 km). `fetch`, `build`
     and `status` read the source and step lists from the manifest; `--pnoa-res`, `--dem-res` and `--landcover-res`
     override the profile. The tiler makes terrain only, with `--leaf-level 14` (~4 m texels) and `--geom-level 12`
-    (~19 m grid, close to the 25 m DEM). Full workspaces are unchanged: without these keys the defaults are the old
+    (~19 m grid, close to the 25 m DEM) and `--mesh-error 2`: with the default 0.5 m tolerance the Madrid terrain had
+    88 M triangles (2.2 GB) of detail the 25 m DEM does not hold; 2 m gives 23 M (805 MB). Full workspaces are unchanged: without these keys the defaults are the old
     values.
 
 36. **Areas of different resolution side by side: masks and a world root.** Two terrains in the same place fight
@@ -283,6 +284,24 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
     DEMs. `spain-tiler world --out tiles/world --tileset <area> ...` writes one root tileset.json that references
     each area's tileset.json as an external tileset, so a client loads every area through one URL; each area is
     still built and rebuilt on its own.
+
+37. **The sea, from the OSM coastline.** OSM has no sea polygons: the sea is the right-hand side of the
+    `natural=coastline` ways, and the water layer only had OSM water polygons (rivers, estuaries, reservoirs), so the
+    sea was bare terrain, and the PNOA WMS answers pure white where it has no imagery, which left white strips along
+    the coastal chunks. A new source `coastline` fetches only those ways from the Overpass API (tens of KB; it works
+    for low-resolution workspaces, which download no OSM extract, and across the border, where no single Geofabrik
+    region fits). The build step `sea` nodes them with the workspace's extent border and keeps the faces on the
+    water side of the coastline segments that bound them (`norm/sea.gpkg`). Then:
+    * `dem`: the DEM under the sea goes to -5 m (`SEA_FLOOR_M`), below the water surface;
+    * `ortho`: white "no coverage" pixels over the sea (grown by 15 m) are repainted dark blue in copies of the
+      coastal chunks (`norm/pnoa_sea/`); the raw chunks stay as downloaded;
+    * `landcover`: the sea is class water;
+    * `spain-tiler water`: the sea is a standing body at 0 m orthometric, with heights from the geoid grid itself
+      (no DEM over the open sea), 500 m triangles and level-11 content tiles (a 100 x 100 km sea is 59 tiles
+      instead of 9,589). Water takes the terrain's `--clip` / `--exclude` and cuts standing water and the sea
+      exactly along them, so a background's sea continues a detailed area's sea without overlap. Low-resolution runs
+      now make a water layer too (the sea only).
+    Godot gives the sea the water shader like any water tile (`water_type` in the tile metadata).
 
 ## 3. Roadblocks and complications (chronological)
 

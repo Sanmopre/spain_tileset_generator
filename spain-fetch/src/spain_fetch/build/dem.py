@@ -64,6 +64,18 @@ def run(ws, log) -> dict:
     filled = fillnodata(dem, mask=mask, max_search_distance=40, smoothing_iterations=0)
     still = (filled == NODATA) | ~np.isfinite(filled)
     filled[still] = NODATA
+    # Under the sea (norm/sea.gpkg from the coastline) the DEM goes to SEA_FLOOR_M, below the water surface at 0 m:
+    # MDT05 over the sea is about 0 m (and noisy), which would poke through or z-fight the water.
+    from rasterio.features import rasterize
+    from .sea import load_sea
+    sea = load_sea(ws)
+    sea_px = 0
+    if sea:
+        mask = rasterize(((g, 1) for g in sea), out_shape=filled.shape, transform=transform, fill=0, dtype="uint8") > 0
+        mask &= ~still
+        filled[mask] = np.minimum(filled[mask], config.SEA_FLOOR_M)
+        sea_px = int(mask.sum())
+        log(f"  sea floor at {config.SEA_FLOOR_M} m under {sea_px * res * res / 1e6:.1f} km2")
     log(f"  DEM {w}x{h} @ {res} m, {len(files)} chunks, filled {holes_before - int(still.sum())} px, "
         f"{int(still.sum())} px remain nodata")
     write_array_cog(filled, ws.norm("dem_orthometric.tif"), transform, crs, nodata=NODATA,
@@ -84,6 +96,7 @@ def run(ws, log) -> dict:
     return {
         "grid": {"res_m": res, "width": w, "height": h, "bounds": list(bounds)},
         "chunks": len(files),
+        "sea_floor_km2": round(sea_px * res * res / 1e6, 3),
         "filled_px": holes_before - int(still.sum()),
         "nodata_px": int(still.sum()),
         "geoid": {"model": config.GEOID_NAME, "N_min": float(N.min()), "N_max": float(N.max()),

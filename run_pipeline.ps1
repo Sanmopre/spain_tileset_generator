@@ -21,6 +21,7 @@ $env:Path = "C:\Program Files\nodejs;" + $env:Path
 $wsProfile = if ($LowRes) { "lowres" } else { "full" }
 if ($LeafLevel -eq 0) { $LeafLevel = if ($LowRes) { 14 } else { 17 } }
 $geomLevel = if ($LowRes) { 12 } else { 14 }   # mesh grid close to the DEM step: ~19 m (MDT25) or ~5 m (MDT05)
+$meshError = if ($LowRes) { 2.0 } else { 0.5 }   # mesh height tolerance: 25 m DEM data does not need 0.5 m
 $mask = if ($LowRes) { @($Exclude | ForEach-Object { "--exclude"; (Join-Path $root "ws\$_") }) } else { @("--clip", $ws) }
 
 function Step($label, [scriptblock]$block) {
@@ -35,11 +36,11 @@ Step "init"      { & $fetch init --aoi (Join-Path $root $Aoi) --ws $ws --profile
 Step "fetch"     { & $fetch fetch --ws $ws }
 Step "status"    { & $fetch status --ws $ws }
 Step "build"     { & $fetch build --ws $ws }
-Step "terrain"   { & $tiler terrain --ws $ws --out $out --leaf-level $LeafLevel --geom-level $geomLevel --tex 256 @mask }
+Step "terrain"   { & $tiler terrain --ws $ws --out $out --leaf-level $LeafLevel --geom-level $geomLevel --mesh-error $meshError --tex 256 @mask }
+Step "water"     { & $tiler water --ws $ws --out $out @mask }   # sea (from the OSM coastline), and OSM water in full runs
 if (-not $LowRes) {
     Step "buildings" { & $tiler buildings --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
     Step "trees"     { & $tiler trees --ws $ws --out $out --assets (Join-Path $root "assets\trees") }
-    Step "water"     { & $tiler water --ws $ws --out $out }
     Step "roads"     { & $tiler roads --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
     Step "furniture" { & $tiler furniture --ws $ws --out $out --assets (Join-Path $root "assets\furniture") }
 }

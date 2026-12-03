@@ -17,10 +17,13 @@ ws/<name>/
 │   ├── osm/<region>-latest.osm.pbf  + geofabrik-index-v1.json
 │   ├── siose/<chunk>.gpkg     # layer landcover: local_id, codiige, dominant_pct, obs_date (EPSG:25830)
 │   ├── worldcover/<tile>.tif  # uint8 WorldCover codes, window of the 3x3 deg tile covering the AOI
+│   ├── coastline/coastline.json # OSM natural=coastline ways from Overpass: {bbox_swne, osm_base, ways:[{id, coords:[[lon,lat]...]}]}
 │   └── geoid/es_ign_egm08-rednap.tif
 ├── norm/
-│   ├── dem_orthometric.tif    # COG Float32, EPSG:25830, 5 m, nodata -9999, REDNAP heights
+│   ├── dem_orthometric.tif    # COG Float32, EPSG:25830, 5 m (25 m low-res), nodata -9999, REDNAP heights; -5 m under the sea
 │   ├── dem_ellipsoidal.tif    # COG Float32, EPSG:25830, 5 m, nodata -9999, WGS84/ETRS89 ellipsoidal heights
+│   ├── sea.gpkg               # layer sea: MultiPolygon, area_m2 (water side of the coastline, cut to the chunk extent; absent if no sea)
+│   ├── pnoa_sea/<chunk>.tif   # coastal PNOA chunks with the white "no coverage" pixels over the sea repainted (ortho reads these)
 │   ├── ortho.tif              # COG RGB JPEG + overviews, same extent as the DEM
 │   └── landcover.tif          # COG uint8 class ids, 1 m, same extent as the DEM, mode overviews
 └── db/ws_<name>.gpkg          # stands in for the PostGIS schema ws_<name> (see journal.md)

@@ -18,7 +18,7 @@ namespace {
 
 constexpr float kNaN = std::numeric_limits<float>::quiet_NaN();
 
-double meshError(int z, int geomLevel) { return z >= geomLevel ? 0.5 : 0.5 * double(1 << (geomLevel - z)); }
+double meshError(int z, int geomLevel, double base) { return z >= geomLevel ? base : base * double(1 << (geomLevel - z)); }
 
 int gridSize(int z, int geomLevel) {
     if (z <= geomLevel) return 257;
@@ -29,12 +29,12 @@ int gridSize(int z, int geomLevel) {
 // The imagery error is `texelError` texels: clients refine when the error exceeds their screen-space error
 // (16 px by default), so 16 texels keeps about one texel per screen pixel. One texel (the old value) let tiles
 // stay until their texels were 16 px wide, which looked blurry until the camera was very close.
-double geometricError(int z, int geomLevel, int tex, double lat, double texelError) {
+double geometricError(int z, int geomLevel, double base, int tex, double lat, double texelError) {
     const double texel = std::max(tileHeightM(z), tileWidthM(z, lat)) / tex;
-    return std::max(meshError(z, geomLevel), texel * texelError);
+    return std::max(meshError(z, geomLevel, base), texel * texelError);
 }
 
-double skirtDepth(int z, int geomLevel) { return std::clamp(2.0 * meshError(z, geomLevel) + 5.0, 5.0, 20.0); }
+double skirtDepth(int z, int geomLevel, double base) { return std::clamp(2.0 * meshError(z, geomLevel, base) + 5.0, 5.0, 20.0); }
 
 struct TileResult {
     bool ok = false;
@@ -112,7 +112,7 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     markHoles(h, valid);
     auto it = rtins.find(n);
     if (it == rtins.end()) it = rtins.emplace(n, Rtin(n)).first;
-    const Rtin::Mesh mesh = it->second.build(h, float(meshError(t.z, o.geomLevel)));
+    const Rtin::Mesh mesh = it->second.build(h, float(meshError(t.z, o.geomLevel, o.meshError)));
 
     // Keep triangles whose three vertices are valid samples.
     const size_t nv = mesh.vertices.size() / 2;
@@ -168,7 +168,7 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     // Skirts: walls lowered by `depth` under the open edges of the surface that lie on the tile border (they hide
     // cracks between neighbouring tiles of different levels) or on a mask edge (the seam with the tileset on the
     // other side). Open edges around data holes get none.
-    const double depth = skirtDepth(t.z, o.geomLevel);
+    const double depth = skirtDepth(t.z, o.geomLevel, o.meshError);
     const uint32_t baseCount = uint32_t(vs.size());
     std::map<std::pair<uint32_t, uint32_t>, std::pair<int, std::pair<uint32_t, uint32_t>>> edges;
     for (size_t i = 0; i < tris.size(); i += 3)
@@ -364,7 +364,7 @@ int runTerrain(const TerrainOptions& o) {
     // Build the JSON tree, splitting into external tilesets at the split level.
     std::function<json(const TileId&)> node = [&](const TileId& id) -> json {
         const auto& r = done.at(id);
-        const double ge = geometricError(id.z, o.geomLevel, o.tex, lat, o.texelError);
+        const double ge = geometricError(id.z, o.geomLevel, o.meshError, o.tex, lat, o.texelError);
         json j = {{"boundingVolume", r.region.toJson()}, {"geometricError", id.z == o.leafLevel ? 0.0 : ge},
                   {"refine", "REPLACE"}, {"content", {{"uri", id.path() + ".glb"}}}};
         json kids = json::array();
@@ -405,13 +405,14 @@ int runTerrain(const TerrainOptions& o) {
     // this LOD", so with a small value the whole terrain vanished beyond about 1 km. Its error is the
     // error of drawing no terrain at all: the size of the area. assemble takes the largest layer error
     // for the top-level root, so the terrain root is never smaller than its parent.
-    const double rootErr = std::max(geometricError(rootLevel, o.geomLevel, o.tex, lat, o.texelError) * 2, total.diagonalM());
+    const double rootErr = std::max(geometricError(rootLevel, o.geomLevel, o.meshError, o.tex, lat, o.texelError) * 2, total.diagonalM());
     json root = roots.size() == 1 ? roots[0]
                                   : json{{"boundingVolume", total.toJson()}, {"geometricError", rootErr},
                                          {"refine", "REPLACE"}, {"children", roots}};
     json extras = {{"layer", "terrain"},
                    {"root_level", rootLevel},
                    {"geometry_level", o.geomLevel},
+                   {"mesh_error_m", o.meshError},
                    {"leaf_level", o.leafLevel},
                    {"texture_px", o.tex},
                    {"class_texture_px", o.classTex},

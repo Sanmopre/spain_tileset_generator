@@ -19,6 +19,7 @@ int main(int argc, char** argv) {
     terrain->add_option("--out", to.out, "output tileset directory")->required();
     terrain->add_option("--leaf-level", to.leafLevel, "deepest (imagery) level")->capture_default_str();
     terrain->add_option("--geom-level", to.geomLevel, "level where geometry stops gaining detail")->capture_default_str();
+    terrain->add_option("--mesh-error", to.meshError, "mesh height tolerance at the geometry level, m (0.5 for MDT05; 2 for MDT25)")->capture_default_str();
     terrain->add_option("--min-level", to.minLevel, "root level (default: auto from the AOI)");
     terrain->add_option("--split-level", to.splitLevel, "external sub-tileset level")->capture_default_str();
     terrain->add_option("--tex", to.tex, "colour texture size (px)")->capture_default_str();
@@ -68,6 +69,9 @@ int main(int argc, char** argv) {
         ->capture_default_str();
     water->add_option("--surface-offset", wo.surfaceOffset, "metres above the water level")->capture_default_str();
     water->add_option("--max-edge", wo.maxEdge, "longest triangle edge on lakes (m)")->capture_default_str();
+    water->add_option("--sea-max-edge", wo.seaMaxEdge, "longest triangle edge on the sea (m)")->capture_default_str();
+    water->add_option("--clip", wo.clip, "keep only the inside of this polygon (default: the buffered AOI)");
+    water->add_option("--exclude", wo.exclude, "cut out these polygons (GeoJSON or workspaces; repeatable)");
     water->add_option("--threads", wo.threads);
 
     RoadsOptions ro;
