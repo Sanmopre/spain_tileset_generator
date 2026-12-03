@@ -1,0 +1,13 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Madrid 100 x 100 km (low resolution background)", "centre": "Puerta del Sol 40.4168 N, 3.7038 W"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-4.2935, 39.9676], [-3.1141, 39.9676], [-3.1141, 40.8660], [-4.2935, 40.8660], [-4.2935, 39.9676]]]
+      }
+    }
+  ]
+}

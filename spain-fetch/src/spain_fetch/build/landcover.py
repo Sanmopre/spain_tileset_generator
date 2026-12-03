@@ -21,7 +21,6 @@ from .. import config
 from ..classes import ClassMap
 from .rasters import workspace_grid, write_cog
 
-RES = 1.0
 SOURCES = {0: "none", 1: "worldcover", 2: "osm_land", 3: "siose", 4: "osm_building", 5: "osm_road", 6: "osm_water"}
 NCLASSES = 12
 WATER = 1
@@ -120,6 +119,8 @@ def collect(ws, cm: ClassMap, log):
 
 def write_polygon_table(ws, groups, siose_years):
     """The plan's PostGIS `landcover` table (geom, class_id, source, vintage): SIOSE + OSM land polygons."""
+    if not any(sid in (2, 3) for sid, _, _ in groups):  # lowres profile: no SIOSE, no OSM
+        return
     osm_v = (ws.manifest["vintages"].get("osm") or {}).get("extract_date")
     geoms, cls, src, vint = [], [], [], []
     for sid, g, c in groups:
@@ -136,6 +137,7 @@ def write_polygon_table(ws, groups, siose_years):
 
 
 def run(ws, log) -> dict:
+    RES = float(ws.manifest["workspace"].get("landcover_res_m", config.LANDCOVER_RES_M))
     cm = ClassMap(ws.classes())
     groups, siose_years = collect(ws, cm, log)
     write_polygon_table(ws, groups, siose_years)
@@ -203,7 +205,7 @@ def run(ws, log) -> dict:
         "worldcover_fallback_share": round(float(source_px[1] / total), 4),
         "siose_observation_years": siose_years,
         "priority": ["osm_water", "osm_road", "osm_building", "siose", "osm_land", "worldcover"],
-        "outputs": ["norm/landcover.tif", f"{ws.rel(ws.db_path)}#landcover"],
+        "outputs": ["norm/landcover.tif"] + ([f"{ws.rel(ws.db_path)}#landcover"] if ws.db_path.exists() else []),
     }
     log(f"  classes: {report['class_area_km2']}")
     log(f"  sources: {report['source_share']}")

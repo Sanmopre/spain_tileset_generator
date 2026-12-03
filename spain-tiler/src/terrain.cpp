@@ -8,6 +8,7 @@
 #include "commands.hpp"
 #include "common.hpp"
 #include "gltf.hpp"
+#include "mask.hpp"
 #include "rtin.hpp"
 #include "workspace.hpp"
 
@@ -95,9 +96,15 @@ json classPropertyTable(GltfBuilder& g, const Workspace& ws) {
 }
 
 TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler,
-                     std::map<int, Rtin>& rtins, const fs::path& outDir) {
+                     std::map<int, Rtin>& rtins, const AreaMask& mask, const fs::path& outDir) {
     TileResult res;
     const GeoRect r = tileRect(t);
+    // Area mask: a tile no mask edge comes near is either all kept or all dropped.
+    std::vector<MaskSeg> segs;
+    if (mask.active()) {
+        segs = mask.edgesNear(r);
+        if (segs.empty() && !mask.kept((r.west + r.east) / 2, (r.south + r.north) / 2)) return res;
+    }
     const int n = gridSize(t.z, o.geomLevel);
     std::vector<float> h;
     if (!sampler.heights(r, n, h)) return res;
@@ -118,36 +125,37 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     }
     if (tris.empty()) return res;
 
-    // Compact the vertex list to used vertices.
+    // Compact the vertex list to used vertices, as lon / lat / height.
+    const double dLon = r.width() / (n - 1), dLat = r.height() / (n - 1);
     std::vector<int64_t> remap(nv, -1);
-    std::vector<uint32_t> used;
+    std::vector<MaskVertex> vs;
     for (auto& v : tris) {
-        if (remap[v] < 0) { remap[v] = int64_t(used.size()); used.push_back(v); }
+        if (remap[v] < 0) {
+            remap[v] = int64_t(vs.size());
+            const int gx = mesh.vertices[2 * v], gy = mesh.vertices[2 * v + 1];
+            vs.push_back({r.west + gx * dLon, r.north - gy * dLat, double(h[size_t(gy) * n + gx])});
+        }
         v = uint32_t(remap[v]);
+    }
+    if (!segs.empty()) {
+        clipMesh(mask, segs, vs, tris);
+        if (tris.empty()) return res;
     }
 
     const double cLon = (r.west + r.east) / 2, cLat = (r.south + r.north) / 2;
     double hMin = 1e9, hMax = -1e9;
-    for (auto v : used) { hMin = std::min(hMin, double(h[vIdx(v)])); hMax = std::max(hMax, double(h[vIdx(v)])); }
+    for (auto& v : vs) { hMin = std::min(hMin, v.h); hMax = std::max(hMax, v.h); }
     const Vec3 center = geodeticToEcef(cLon, cLat, (hMin + hMax) / 2);
 
     std::vector<float> pos, nrm, uv;
-    std::vector<double> lons, lats, hs;
-    auto pushVertex = [&](double lon, double lat, double hh, float u, float vv) {
+    auto pushVertex = [&](double lon, double lat, double hh) {
         const Vec3 p = toYUp(geodeticToEcef(lon, lat, hh) - center);
         const Vec3 nn = toYUp(ellipsoidNormal(lon, lat));
         pos.insert(pos.end(), {float(p[0]), float(p[1]), float(p[2])});
         nrm.insert(nrm.end(), {float(nn[0]), float(nn[1]), float(nn[2])});
-        uv.insert(uv.end(), {u, vv});
+        uv.insert(uv.end(), {float((lon - r.west) / r.width()), float((r.north - lat) / r.height())});
     };
-    const double dLon = r.width() / (n - 1), dLat = r.height() / (n - 1);
-    std::vector<std::array<int, 2>> gridXY;
-    for (auto v : used) {
-        const int gx = mesh.vertices[2 * v], gy = mesh.vertices[2 * v + 1];
-        gridXY.push_back({gx, gy});
-        pushVertex(r.west + gx * dLon, r.north - gy * dLat, h[size_t(gy) * n + gx], float(gx) / (n - 1),
-                   float(gy) / (n - 1));
-    }
+    for (auto& v : vs) pushVertex(v.lon, v.lat, v.h);
 
     // Wind every triangle counter-clockwise seen from above (normal along the ellipsoid up).
     const Vec3 up = toYUp(ellipsoidNormal(cLon, cLat));
@@ -157,39 +165,48 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
         if (dot(nn, up) < 0) std::swap(tris[i + 1], tris[i + 2]);
     }
 
-    // Skirts: along each tile edge, connect consecutive edge vertices to copies lowered by `depth`.
+    // Skirts: walls lowered by `depth` under the open edges of the surface that lie on the tile border (they hide
+    // cracks between neighbouring tiles of different levels) or on a mask edge (the seam with the tileset on the
+    // other side). Open edges around data holes get none.
     const double depth = skirtDepth(t.z, o.geomLevel);
-    const int max = n - 1;
-    const uint32_t baseCount = uint32_t(used.size());
-    for (int edge = 0; edge < 4; ++edge) {
-        std::vector<std::pair<int, uint32_t>> ev;  // (position along edge, vertex)
-        for (uint32_t i = 0; i < baseCount; ++i) {
-            const auto [gx, gy] = gridXY[i];
-            if (edge == 0 && gy == 0) ev.push_back({gx, i});
-            if (edge == 1 && gy == max) ev.push_back({gx, i});
-            if (edge == 2 && gx == 0) ev.push_back({gy, i});
-            if (edge == 3 && gx == max) ev.push_back({gy, i});
+    const uint32_t baseCount = uint32_t(vs.size());
+    std::map<std::pair<uint32_t, uint32_t>, std::pair<int, std::pair<uint32_t, uint32_t>>> edges;
+    for (size_t i = 0; i < tris.size(); i += 3)
+        for (int k = 0; k < 3; ++k) {
+            const uint32_t a = tris[i + k], b = tris[i + (k + 1) % 3];
+            auto& e = edges[{std::min(a, b), std::max(a, b)}];
+            ++e.first;
+            e.second = {a, b};  // direction inside a counter-clockwise triangle: the outside is on its right
         }
-        std::sort(ev.begin(), ev.end());
-        std::vector<uint32_t> low(ev.size());
-        for (size_t k = 0; k < ev.size(); ++k) {
-            const auto [gx, gy] = gridXY[ev[k].second];
-            low[k] = uint32_t(pos.size() / 3);
-            pushVertex(r.west + gx * dLon, r.north - gy * dLat, h[size_t(gy) * n + gx] - depth, float(gx) / max,
-                       float(gy) / max);
+    auto side = [&](const MaskVertex& v) {
+        constexpr double tol = 1e-12;
+        return (std::abs(v.lat - r.north) < tol ? 1 : 0) | (std::abs(v.lat - r.south) < tol ? 2 : 0) |
+               (std::abs(v.lon - r.west) < tol ? 4 : 0) | (std::abs(v.lon - r.east) < tol ? 8 : 0);
+    };
+    std::vector<int64_t> lowered(baseCount, -1);
+    auto low = [&](uint32_t v) {
+        if (lowered[v] < 0) {
+            lowered[v] = int64_t(pos.size() / 3);
+            pushVertex(vs[v].lon, vs[v].lat, vs[v].h - depth);
         }
-        for (size_t k = 0; k + 1 < ev.size(); ++k) {
-            // only skirt edges that belong to the surface (adjacent samples, both valid)
-            if (ev[k + 1].first - ev[k].first <= 0) continue;
-            uint32_t a = ev[k].second, b = ev[k + 1].second, al = low[k], bl = low[k + 1];
-            std::array<uint32_t, 6> q{a, b, bl, a, bl, al};
-            const Vec3 mid = (P(a) + P(b)) * 0.5;
-            const Vec3 nn = cross(P(b) - P(a), P(bl) - P(a));
-            if (dot(nn, mid) < 0) q = {a, bl, b, a, al, bl};  // face outwards (away from the tile centre)
-            tris.insert(tris.end(), q.begin(), q.end());
-        }
+        return uint32_t(lowered[v]);
+    };
+    const size_t surfaceTris = tris.size();
+    for (auto& [key, e] : edges) {
+        if (e.first != 1) continue;
+        const auto [a, b] = e.second;
+        const bool border = (side(vs[a]) & side(vs[b])) != 0;
+        const bool seam = !segs.empty() &&
+                          onSegments(segs, (vs[a].lon + vs[b].lon) / 2, (vs[a].lat + vs[b].lat) / 2);
+        if (!border && !seam) continue;
+        const uint32_t al = low(a), bl = low(b);
+        std::array<uint32_t, 6> q{a, b, bl, a, bl, al};
+        const Vec3 outward = cross(P(b) - P(a), up);
+        const Vec3 nn = cross(P(b) - P(a), P(bl) - P(a));
+        if (dot(nn, outward) < 0) q = {a, bl, b, a, al, bl};  // face outwards (away from the surface)
+        tris.insert(tris.end(), q.begin(), q.end());
     }
-    hMin -= depth;
+    if (tris.size() > surfaceTris) hMin -= depth;
 
     // Textures
     std::vector<uint8_t> rgb, cls;
@@ -265,6 +282,16 @@ int runTerrain(const TerrainOptions& o) {
     const GeoRect aoiR = ws.aoiBuffered.bounds();
     const double lat = (aoiR.south + aoiR.north) / 2;
 
+    AreaMask mask;
+    if (!o.clip.empty()) {
+        mask.keep = readMaskPolygons(o.clip);
+        std::printf("terrain: keeping only the inside of %s\n", o.clip.string().c_str());
+    }
+    for (auto& e : o.exclude) {
+        mask.drop.push_back(readMaskPolygons(e));
+        std::printf("terrain: cutting out %s\n", e.string().c_str());
+    }
+
     // Root level: the deepest level at which the AOI is covered by at most 4 tiles.
     int rootLevel = o.minLevel;
     if (rootLevel < 0) {
@@ -307,7 +334,7 @@ int runTerrain(const TerrainOptions& o) {
     Progress prog("terrain tiles", all.size());
     parallelFor(all.size(), threads, [&](size_t i, unsigned t) {
         try {
-            results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], tdir);
+            results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, tdir);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "tile %s failed: %s\n", all[i].path().c_str(), e.what());
         }
@@ -388,6 +415,8 @@ int runTerrain(const TerrainOptions& o) {
                    {"leaf_level", o.leafLevel},
                    {"texture_px", o.tex},
                    {"class_texture_px", o.classTex},
+                   {"clip", o.clip.empty() ? json() : json(fs::absolute(o.clip).generic_string())},
+                   {"exclude", [&] { json a = json::array(); for (auto& e : o.exclude) a.push_back(fs::absolute(e).generic_string()); return a; }()},
                    {"landcover_classes", "../landcover_classes.json"}};
     writeJson(tdir / "tileset.json", tilesetDoc(root, rootErr, extras), 1);
 

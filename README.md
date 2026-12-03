@@ -182,7 +182,28 @@ spain-tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways riv
 spain-tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
 spain-tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
 spain-tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
+spain-tiler world     --out tiles/world --tileset tiles/madrid_lowres --tileset tiles/manzanares [...]
 ```
+
+### Low-resolution background areas
+
+To fill the space around the detailed areas, a workspace can use the `lowres` profile: terrain only, with MDT25
+elevation (25 m), 4 m PNOA imagery and ESA WorldCover land cover (10 m). There are no buildings, trees, roads or
+furniture, and no OSM or SIOSE downloads. A 100 x 100 km area downloads in about an hour and gives a few hundred MB
+of tiles.
+
+```powershell
+.\run_pipeline.ps1 -Aoi examples\madrid_lowres_aoi.geojson -Name madrid_lowres -LowRes -Exclude manzanares
+```
+
+`-Exclude` lists the detailed areas (workspace names) inside the background: they are cut out of the low-resolution
+terrain (`spain-tiler terrain --exclude ws/manzanares`). A full run clips its own terrain to the same polygon (its
+buffered AOI, `--clip`), so the two terrains meet along one line, with skirts under the seam, and never overlap.
+Adding a detailed area later means rebuilding only the background's terrain (a few minutes; no downloads).
+
+`spain-tiler world` writes one root `tileset.json` that loads several areas (detailed and background) as
+external tilesets: point a client at `tiles/world/tileset.json` to see them all. The area folders must stay next
+to each other (the references are relative).
 
 ## Areas generated so far
 
@@ -191,6 +212,7 @@ spain-tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
 | Manzanares el Real (test AOI) | `examples/test_aoi.geojson` | 5 x 5 km | `tiles/manzanares`, see below |
 | Huelva | `examples/huelva_aoi.geojson` | 10 x 10 km | 427 MB: 10.9k terrain tiles, 4,446 buildings, 268k trees, 4,769 roads (1,340 zebra crossings), 1,604 furniture objects; about 45 min, 36 of them downloads |
 | Huelva, large | `examples/huelva50_aoi.geojson` | 50 x 50 km | in progress: see [huelva generation.md](huelva%20generation.md) |
+| Madrid, low resolution | `examples/madrid_lowres_aoi.geojson` | 100 x 100 km | in progress (terrain only, Manzanares cut out) |
 
 Any other area: write a GeoJSON polygon in WGS84 and run `.\run_pipeline.ps1 -Aoi <file> -Name <name>`.
 The area has to be in peninsular Spain or the Balearics (the IGN services used here).

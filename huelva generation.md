@@ -72,6 +72,11 @@ Every download is cached per chunk and checked against the manifest, so **re-run
 (only missing and failed chunks are requested). The OSM extract is reused for a day, then re-downloaded only if
 Geofabrik has a newer one.
 
+Caveat for the run started at 14:36: until 2026-12-03 ~17:10 the manifest was written only when a whole source
+had finished (each chunk was in the manifest in memory only). That run uses the old code, so if it is stopped in the
+middle of a source (SIOSE), the chunks of that source fetched so far are downloaded again; finished sources (MDT,
+PNOA) are kept. Runs started later save the manifest every 10 s while downloading.
+
 1. If a run is still going (look for `powershell` / `spain-fetch` / `spain-tiler` processes), wait or stop it.
    Stopping in the middle of a download is safe: an unfinished chunk is not recorded as done and is fetched again.
 2. Run the same command again from the repository root:

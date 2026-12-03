@@ -21,6 +21,10 @@ struct TerrainOptions {
     bool unlit = false;
     bool metadata = true;
     bool implicit = false, ktx2 = false, meshopt = false;  // M7 opt-ins (not implemented)
+    // Area masks (GeoJSON or workspace directories, see mask.hpp): keep only the inside of `clip`, cut out every
+    // `exclude`. A low-resolution background excludes the high-resolution areas, which clip to the same polygons.
+    std::filesystem::path clip;
+    std::vector<std::filesystem::path> exclude;
 };
 
 struct BuildingsOptions {
@@ -76,6 +80,11 @@ struct RoadsOptions {
     unsigned threads = 0;
 };
 
+struct WorldOptions {
+    std::filesystem::path out;                    // directory of the world tileset.json
+    std::vector<std::filesystem::path> tilesets;  // area tilesets (directories with tileset.json)
+};
+
 struct AssembleOptions {
     std::filesystem::path out;
     std::string validator;  // command; empty = auto (npx 3d-tiles-validator)
@@ -83,6 +92,7 @@ struct AssembleOptions {
 };
 
 int runTerrain(const TerrainOptions& o);
+int runWorld(const WorldOptions& o);
 int runBuildings(const BuildingsOptions& o);
 int runTrees(const TreesOptions& o);
 int runWater(const WaterOptions& o);

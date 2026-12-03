@@ -5,7 +5,9 @@ import time
 
 from ..workspace import now_iso
 
-STEPS = ["dem", "ortho", "osm", "landcover", "heights"]
+from .. import config
+
+STEPS = config.ALL_BUILD_STEPS
 
 
 def run_build(ws, steps, log) -> None:

@@ -78,36 +78,37 @@ async def fetch(ws, http, log, res_m: float | None = None) -> dict:
         step = sub_px * res
         requests = 0
 
-        async def getmap(bbox, w: int, depth: int = 0) -> np.ndarray:
-            """One GetMap; if the server keeps failing (502/504 on heavy areas), split into 2x2."""
+        async def getmap(bbox, w: int, h: int, depth: int = 0) -> np.ndarray:
+            """One GetMap of w x h px; if the server keeps failing (502/504 on heavy areas), split into 2x2.
+            The halves may differ by a pixel (odd sizes: the right / bottom parts take the extra one), so the
+            parts are not always square: the pixel size stays exactly `res` either way."""
             nonlocal requests
             try:
-                data = await http.get_bytes(config.PNOA_WMS_URL, _getmap_params(bbox, w, w),
-                                            attempts=3 if w > 600 else None)
+                data = await http.get_bytes(config.PNOA_WMS_URL, _getmap_params(bbox, w, h),
+                                            attempts=3 if max(w, h) > 256 else None)
                 requests += 1
                 if data[:2] != b"\xff\xd8":
                     raise ValueError(f"not a JPEG: {data[:200]!r}")
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
                     with MemoryFile(data) as mf, mf.open() as ds:
-                        return ds.read()[:3]
+                        img = ds.read()[:3]
+                if img.shape[1:] != (h, w):
+                    raise ValueError(f"unexpected image size {img.shape[2]}x{img.shape[1]}, want {w}x{h}")
+                return img
             except Exception:
-                if w <= 600 or depth >= 3:
+                if max(w, h) <= 256 or depth >= 3:
                     raise
-                log(f"  pnoa {chunk.id}: GetMap {w}px failed, splitting into 2x2")
-                half = w // 2
+                log(f"  pnoa {chunk.id}: GetMap {w}x{h}px failed, splitting into 2x2")
+                hw, hh = w // 2, h // 2
                 bx0, by0, bx1, by1 = bbox
-                mx, my = bx0 + half * res, by1 - half * res
-                img = np.zeros((3, w, w), dtype=np.uint8)
-                parts = [((bx0, my, mx, by1), 0, 0, half), ((mx, my, bx1, by1), 0, half, w - half),
-                         ((bx0, by0, mx, my), half, 0, half), ((mx, by0, bx1, my), half, half, w - half)]
-                for bb, r0, c0, ww in parts:
-                    # keep pixel size exact: the right/bottom halves absorb odd sizes
-                    hh = half if r0 == 0 else w - half
-                    sub = await getmap(bb, max(ww, hh), depth + 1) if ww == hh else None
-                    if sub is None:
-                        raise
-                    img[:, r0:r0 + hh, c0:c0 + ww] = sub
+                mx, my = bx0 + hw * res, by1 - hh * res
+                img = np.zeros((3, h, w), dtype=np.uint8)
+                # (bbox, top row, left col, width, height)
+                parts = [((bx0, my, mx, by1), 0, 0, hw, hh), ((mx, my, bx1, by1), 0, hw, w - hw, hh),
+                         ((bx0, by0, mx, my), hh, 0, hw, h - hh), ((mx, by0, bx1, my), hh, hw, w - hw, h - hh)]
+                for bb, r0, c0, pw, ph in parts:
+                    img[:, r0:r0 + ph, c0:c0 + pw] = await getmap(bb, pw, ph, depth + 1)
                 return img
 
         try:
@@ -116,7 +117,7 @@ async def fetch(ws, http, log, res_m: float | None = None) -> dict:
                     bx0 = x0 + i * step
                     by1 = y0 + size - j * step
                     bbox = (bx0, by1 - step, bx0 + step, by1)
-                    mosaic[:, j * sub_px:(j + 1) * sub_px, i * sub_px:(i + 1) * sub_px] = await getmap(bbox, sub_px)
+                    mosaic[:, j * sub_px:(j + 1) * sub_px, i * sub_px:(i + 1) * sub_px] = await getmap(bbox, sub_px, sub_px)
             mosaic = mosaic[:, :px, :px]
             if is_blank(mosaic):
                 raise ValueError("blank image: out of PNOA coverage")

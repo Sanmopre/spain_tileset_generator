@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import threading
+import time
 from importlib import resources
 from pathlib import Path
 
@@ -35,6 +36,7 @@ class Workspace:
     def __init__(self, root: str | os.PathLike):
         self.root = Path(root).resolve()
         self._lock = threading.Lock()
+        self._saved_at = 0.0
         self._manifest: dict | None = None
 
     # ---- paths -------------------------------------------------------------
@@ -119,6 +121,13 @@ class Workspace:
             tmp = self.manifest_path.with_suffix(".json.part")
             tmp.write_text(json.dumps(self.manifest, indent=1, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, self.manifest_path)
+            self._saved_at = time.monotonic()
+
+    def save_soon(self, every_s: float = 10.0) -> None:
+        """Saves the manifest if the last save is older than `every_s`: finished chunks are on disk in the
+        manifest within seconds, so an interrupted fetch resumes from them instead of downloading them again."""
+        if time.monotonic() - self._saved_at >= every_s:
+            self.save()
 
     @property
     def chunks(self) -> list[Chunk]:
@@ -141,6 +150,7 @@ class Workspace:
         with self._lock:
             self.manifest["files"][self.rel(path)] = entry
             self.manifest["failures"].pop(self.rel(path), None)
+        self.save_soon()
         return entry
 
     def record_failure(self, path: Path, source: str, chunk: str | None, error: str) -> None:

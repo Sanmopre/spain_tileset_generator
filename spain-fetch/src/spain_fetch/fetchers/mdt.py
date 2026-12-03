@@ -33,14 +33,18 @@ def opener(path):
 
 async def fetch(ws, http, log) -> dict:
     out = ws.raw("mdt")
-    expected = int(config.CHUNK_SIZE_M / config.MDT_RES_M)
+    res = float(ws.manifest["workspace"].get("dem_res_m", config.MDT_RES_M))
+    product, vintage = config.MDT_PRODUCTS[res], config.MDT_VINTAGES[res]
+    base = config.MDT_COVERAGE_URL.format(res=int(res))
+    expected = int(config.CHUNK_SIZE_M / res)
 
     async def job(chunk) -> str:
         dest = out / f"{chunk.id}.tif"
-        if ws.is_done(dest, opener):
+        e = ws.entry(dest)
+        if e and e.get("res_m", config.MDT_RES_M) == res and ws.is_done(dest, opener):
             return "cached"
         x0, y0, x1, y1 = chunk.bounds()
-        url = f"{config.MDT_COVERAGE_URL}?subset=x({x0:.0f}:{x1:.0f}),y({y0:.0f}:{y1:.0f})&f={config.MDT_FORMAT}"
+        url = f"{base}?subset=x({x0:.0f}:{x1:.0f}),y({y0:.0f}:{y1:.0f})&f={config.MDT_FORMAT}"
         try:
             await http.download(url, dest, expect_content_type="tiff")
             validate(dest, expected)
@@ -51,11 +55,11 @@ async def fetch(ws, http, log) -> dict:
                 dest.unlink()
             return "failed"
         ws.record_file(dest, source="mdt", url=url, chunk=chunk.id, crs=config.WORK_CRS,
-                       vintage=config.MDT_VINTAGE,
-                       extra={"vertical_datum": config.MDT_VERTICAL_DATUM, "res_m": config.MDT_RES_M})
+                       vintage=vintage,
+                       extra={"vertical_datum": config.MDT_VERTICAL_DATUM, "res_m": res, "product": product})
         log(f"  mdt {chunk.id}: ok")
         return "downloaded"
 
     summary = await run_all(ws.chunks, job)
-    ws.set_vintage("mdt", {"product": config.MDT_VINTAGE, "vertical_datum": config.MDT_VERTICAL_DATUM})
+    ws.set_vintage("mdt", {"product": vintage, "res_m": res, "vertical_datum": config.MDT_VERTICAL_DATUM})
     return summary

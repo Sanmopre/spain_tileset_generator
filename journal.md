@@ -263,6 +263,27 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
     flattens `EXT_mesh_gpu_instancing`. `spain-tiler trees` now writes only the low-poly proxies (still matched to the
     asset models' shapes, sizes and colours); `--textured` brings the textured level back. Trees layer 49 MB -> 17 MB.
 
+35. **Low-resolution profile for large background areas.** `spain-fetch init --profile lowres` (or
+    `run_pipeline.ps1 -LowRes`) records in the manifest what the workspace is for: MDT25 instead of MDT05 (same IGN
+    API, collection `..._25830_25_PB`, 13 KB per chunk), PNOA at 4 m (one 625 px GetMap per chunk), land cover from
+    ESA WorldCover alone at 10 m, and no OSM or SIOSE (SIOSE alone would be ~10 h for 100 x 100 km). `fetch`, `build`
+    and `status` read the source and step lists from the manifest; `--pnoa-res`, `--dem-res` and `--landcover-res`
+    override the profile. The tiler makes terrain only, with `--leaf-level 14` (~4 m texels) and `--geom-level 12`
+    (~19 m grid, close to the 25 m DEM). Full workspaces are unchanged: without these keys the defaults are the old
+    values.
+
+36. **Areas of different resolution side by side: masks and a world root.** Two terrains in the same place fight
+    (the 25 m and 5 m DEMs differ by metres) and blend 4 m and 0.5 m imagery. `spain-tiler terrain` takes
+    `--exclude <polygon>` (repeatable) and `--clip <polygon>`, where a polygon is a GeoJSON file or a workspace
+    (its buffered AOI). Tiles no mask edge comes near are kept or skipped whole; the others have each triangle
+    split along the mask edges' lines (convex pieces, heights interpolated linearly, so the surface does not move)
+    and the pieces kept by their centroid. A full run clips its terrain to its own buffered AOI, a low-resolution
+    run excludes the same polygons, so the seam is the same line on both sides, at every level. Skirts now hang under
+    every open edge on the tile border or on a mask edge (5-20 m), which hides the height step between the two
+    DEMs. `spain-tiler world --out tiles/world --tileset <area> ...` writes one root tileset.json that references
+    each area's tileset.json as an external tileset, so a client loads every area through one URL; each area is
+    still built and rebuilt on its own.
+
 ## 3. Roadblocks and complications (chronological)
 
 | # | problem | resolution |
@@ -282,6 +303,8 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
 | R12 | stale glbs from an earlier run stayed in the layer folders (not referenced, but shipped) | each tiler layer command deletes its own folder first |
 | R13 | GDAL's OSM driver gives relation ids in `osm_id` and closed-way ids in `osm_way_id` (ambiguous numbers) | ids are stored prefixed by type: `n…`, `w…`, `r…` |
 | R14 | Terrain invisible in Godot (cesium-native) although fine in CesiumJS. cesium-native treats a **contentless** tile whose `geometricError` is below its nearest non-external ancestor's as "render nothing here at this LOD" (`TilesetContentManager::updateContentLoadedState`). The terrain root (no content, 38 m) sat under the assembled root (2000 m), so beyond about 1 km the whole terrain rendered as a hole. CesiumJS always traverses such tiles | the terrain root's error is now `max(2 × level-12 error, horizontal diagonal of the area)` (12.3 km here). assemble takes the largest layer error, so the terrain root is never below its parent. Buildings (1000 m) and trees (500 m, 60 m groups) keep the rule on purpose: they drop out with distance |
+| R15 | Huelva 50 km: the PNOA fetch started all 477 chunk jobs at once; each holds its image until complete, so memory reached 15 GB (36 GB needed) and no chunk was saved before the end | `run_all` runs at most `MAX_JOBS` (6) chunk jobs at a time; chunks are saved as they finish. The manifest itself was still written only at the end of each source, so an interrupted source lost its records: `record_file` now saves it at most every 10 s |
+| R16 | PNOA 502 / 500 on 625 px requests (low-res profile, busy areas around Madrid): the 2x2 fallback only handled even sizes and gave up | the split takes rectangular parts (312 / 313 px); the threshold for splitting is now 256 px |
 
 ## 4. Milestone status (test AOI: Manzanares el Real, 5 × 5 km + 1 km buffer)
 

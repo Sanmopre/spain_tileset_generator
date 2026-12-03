@@ -16,7 +16,7 @@ from .workspace import Workspace, now_iso
 app = typer.Typer(add_completion=False, no_args_is_help=True,
                   help="Download and align Spanish open geodata for one AOI into a workspace.")
 
-ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid"]
+ALL_SOURCES = config.ALL_SOURCES
 
 
 def log(msg: str) -> None:
@@ -27,8 +27,18 @@ def log(msg: str) -> None:
 def init(aoi: Path = typer.Option(..., exists=True, help="AOI polygon, GeoJSON in WGS84"),
          ws: Path = typer.Option(..., help="workspace directory"),
          buffer: float = typer.Option(config.DEFAULT_BUFFER_M, help="buffer in metres"),
-         pnoa_res: float = typer.Option(config.PNOA_DEFAULT_RES_M, help="orthophoto resolution, m/px")):
+         profile: str = typer.Option("full", help="full (everything) or lowres (terrain only: MDT25, 4 m "
+                                                  "imagery, WorldCover land cover)"),
+         pnoa_res: Optional[float] = typer.Option(None, help="orthophoto resolution, m/px (default: profile)"),
+         dem_res: Optional[float] = typer.Option(None, help="elevation grid, m: 5, 25 or 200 (default: profile)"),
+         landcover_res: Optional[float] = typer.Option(None, help="land-cover raster, m/px (default: profile)")):
     """Buffer the AOI, snap it to the chunk grid and write the workspace skeleton."""
+    if profile not in config.PROFILES:
+        raise typer.BadParameter(f"unknown profile {profile!r}; choose from {list(config.PROFILES)}")
+    prof = config.PROFILES[profile]
+    dem_res = float(dem_res or prof["dem_res_m"])
+    if dem_res not in config.MDT_PRODUCTS:
+        raise typer.BadParameter(f"--dem-res must be one of {list(config.MDT_PRODUCTS)}")
     w = Workspace(ws)
     geom = read_aoi(json.loads(aoi.read_text(encoding="utf-8")))
     aoi_w, buf_w, buf_geo = buffer_aoi(geom, buffer)
@@ -36,11 +46,14 @@ def init(aoi: Path = typer.Option(..., exists=True, help="AOI polygon, GeoJSON i
     fc = geojson_fc([({"role": "original"}, geom), ({"role": "buffered", "buffer_m": buffer}, buf_geo)])
     old = set(w.manifest["chunks"]) if w.manifest_path.exists() else set()
     w.create(fc, chunks, buffer)
-    w.manifest["workspace"]["pnoa_res_m"] = pnoa_res
+    w.manifest["workspace"].update({
+        "profile": profile, "pnoa_res_m": pnoa_res or prof["pnoa_res_m"], "dem_res_m": dem_res,
+        "landcover_res_m": landcover_res or prof["landcover_res_m"],
+        "sources": prof["sources"], "build_steps": prof["build_steps"]})
     w.manifest["workspace"]["aoi_area_km2"] = round(aoi_w.area / 1e6, 3)
     w.save()
     new = [c for c in chunks if c.id not in old]
-    log(f"workspace {w.root}")
+    log(f"workspace {w.root} (profile {profile})")
     log(f"AOI {aoi_w.area / 1e6:.2f} km2, buffered {buf_w.area / 1e6:.2f} km2 -> {len(chunks)} chunks "
         f"of {config.CHUNK_SIZE_M:.0f} m ({len(new)} new)")
 
@@ -54,7 +67,7 @@ def fetch(ws: Path = typer.Option(..., help="workspace directory"),
     from .http import Http
 
     w = Workspace(ws)
-    sources = ALL_SOURCES if not only else [s.strip() for s in only.split(",")]
+    sources = w.manifest["workspace"].get("sources", ALL_SOURCES) if not only else [s.strip() for s in only.split(",")]
     bad = [s for s in sources if s not in FETCHERS]
     if bad:
         raise typer.BadParameter(f"unknown sources {bad}")
@@ -84,7 +97,8 @@ def build(ws: Path = typer.Option(..., help="workspace directory"),
           steps: Optional[str] = typer.Option(None, help="comma list: dem,ortho,osm,landcover,heights")):
     """Normalize rasters, load vectors into the workspace database, fuse land cover."""
     from .build import run_build
-    run_build(Workspace(ws), steps.split(",") if steps else None, log)
+    w = Workspace(ws)
+    run_build(w, steps.split(",") if steps else w.manifest["workspace"].get("build_steps"), log)
 
 
 @app.command()
@@ -94,7 +108,11 @@ def status(ws: Path = typer.Option(..., help="workspace directory")):
     m = w.manifest
     chunks = w.chunks
     log(f"workspace {w.root}: {len(chunks)} chunks")
+    sources = m["workspace"].get("sources", ALL_SOURCES)
+    log(f"profile {m['workspace'].get('profile', 'full')}: {', '.join(sources)}")
     for src, ext in (("mdt", "tif"), ("pnoa", "tif"), ("siose", "gpkg")):
+        if src not in sources:
+            continue
         done = missing = failed = 0
         for c in chunks:
             p = w.p("raw", src, f"{c.id}.{ext}")
@@ -106,7 +124,7 @@ def status(ws: Path = typer.Option(..., help="workspace directory")):
             else:
                 missing += 1
         log(f"  {src:<11} done {done:>4}  missing {missing:>4}  failed {failed:>4}")
-    for src in ("osm", "worldcover", "geoid"):
+    for src in (s for s in ("osm", "worldcover", "geoid") if s in sources):
         files = [k for k, v in m["files"].items() if v["source"] == src]
         fails = [k for k, v in m["failures"].items() if v["source"] == src]
         log(f"  {src:<11} files {len(files):>3}  failed {len(fails):>3}")

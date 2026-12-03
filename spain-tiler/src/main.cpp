@@ -28,6 +28,8 @@ int main(int argc, char** argv) {
                         "imagery geometric error in texels (16 = ~1 texel per pixel at the default SSE of 16)")
         ->capture_default_str();
     terrain->add_option("--threads", to.threads, "worker threads (default: all cores)");
+    terrain->add_option("--clip", to.clip, "keep only the inside of this polygon (GeoJSON, or a workspace: its buffered AOI)");
+    terrain->add_option("--exclude", to.exclude, "cut out these polygons (GeoJSON or workspaces; repeatable)");
     terrain->add_flag("--unlit", to.unlit, "add KHR_materials_unlit (orthos already contain shadows)");
     terrain->add_flag("!--no-metadata", to.metadata, "omit EXT_mesh_features / EXT_structural_metadata");
     terrain->add_flag("--implicit", to.implicit, "implicit tiling (M7, not implemented)");
@@ -94,6 +96,11 @@ int main(int argc, char** argv) {
     assemble->add_option("--validator", ao.validator, "validator command (default: npx --yes 3d-tiles-validator)");
     assemble->add_flag("!--no-validate", ao.validate, "skip 3d-tiles-validator");
 
+    WorldOptions wdo;
+    auto* world = app.add_subcommand("world", "root tileset.json that loads several area tilesets as one");
+    world->add_option("--out", wdo.out, "directory for the world tileset.json")->required();
+    world->add_option("--tileset", wdo.tilesets, "area tileset directory (repeatable)")->required();
+
     CLI11_PARSE(app, argc, argv);
     try {
         initGdal(argv[0]);
@@ -104,6 +111,7 @@ int main(int argc, char** argv) {
         if (*roads) return runRoads(ro);
         if (*furniture) return runFurniture(fo);
         if (*assemble) return runAssemble(ao);
+        if (*world) return runWorld(wdo);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());
         return 1;

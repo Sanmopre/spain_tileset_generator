@@ -1,9 +1,14 @@
 ﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water / roads / furniture -> assemble + validate.
-# Usage: .\run_pipeline.ps1 [-Aoi examples\test_aoi.geojson] [-Name manzanares]
+# Usage: .\run_pipeline.ps1 [-Aoi examples\test_aoi.geojson] [-Name manzanares] [-LowRes [-Exclude manzanares,huelva]]
+# -LowRes: background terrain for large areas (MDT25 elevation, 4 m imagery, WorldCover land cover), no assets.
+# -Exclude: high-resolution areas (workspace names under ws\) cut out of the low-resolution terrain. A full run
+#           clips its terrain to its own buffered AOI, the same polygon, so the two meet without overlapping.
 param(
     [string]$Aoi = "examples\test_aoi.geojson",
     [string]$Name = "manzanares",
-    [int]$LeafLevel = 17
+    [int]$LeafLevel = 0,      # 0: 17 (0.5 m imagery), or 14 (~4 m imagery) with -LowRes
+    [switch]$LowRes,
+    [string[]]$Exclude = @()
 )
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -13,6 +18,10 @@ $validator = Join-Path $root "tools\node_modules\.bin\3d-tiles-validator.cmd"
 $ws = Join-Path $root "ws\$Name"
 $out = Join-Path $root "tiles\$Name"
 $env:Path = "C:\Program Files\nodejs;" + $env:Path
+$wsProfile = if ($LowRes) { "lowres" } else { "full" }
+if ($LeafLevel -eq 0) { $LeafLevel = if ($LowRes) { 14 } else { 17 } }
+$geomLevel = if ($LowRes) { 12 } else { 14 }   # mesh grid close to the DEM step: ~19 m (MDT25) or ~5 m (MDT05)
+$mask = if ($LowRes) { @($Exclude | ForEach-Object { "--exclude"; (Join-Path $root "ws\$_") }) } else { @("--clip", $ws) }
 
 function Step($label, [scriptblock]$block) {
     $t = [Diagnostics.Stopwatch]::StartNew()
@@ -22,15 +31,17 @@ function Step($label, [scriptblock]$block) {
     Write-Host ("   {0:n1}s" -f $t.Elapsed.TotalSeconds)
 }
 
-Step "init"      { & $fetch init --aoi (Join-Path $root $Aoi) --ws $ws }
+Step "init"      { & $fetch init --aoi (Join-Path $root $Aoi) --ws $ws --profile $wsProfile }
 Step "fetch"     { & $fetch fetch --ws $ws }
 Step "status"    { & $fetch status --ws $ws }
 Step "build"     { & $fetch build --ws $ws }
-Step "terrain"   { & $tiler terrain --ws $ws --out $out --leaf-level $LeafLevel --tex 256 }
-Step "buildings" { & $tiler buildings --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
-Step "trees"     { & $tiler trees --ws $ws --out $out --assets (Join-Path $root "assets\trees") }
-Step "water"     { & $tiler water --ws $ws --out $out }
-Step "roads"     { & $tiler roads --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
-Step "furniture" { & $tiler furniture --ws $ws --out $out --assets (Join-Path $root "assets\furniture") }
+Step "terrain"   { & $tiler terrain --ws $ws --out $out --leaf-level $LeafLevel --geom-level $geomLevel --tex 256 @mask }
+if (-not $LowRes) {
+    Step "buildings" { & $tiler buildings --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
+    Step "trees"     { & $tiler trees --ws $ws --out $out --assets (Join-Path $root "assets\trees") }
+    Step "water"     { & $tiler water --ws $ws --out $out }
+    Step "roads"     { & $tiler roads --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
+    Step "furniture" { & $tiler furniture --ws $ws --out $out --assets (Join-Path $root "assets\furniture") }
+}
 Step "assemble"  { & $tiler assemble --out $out --validator $validator }
 Write-Host "view: python -m http.server 8000 --directory `"$out`"  ->  http://localhost:8000/viewer/"

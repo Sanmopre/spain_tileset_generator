@@ -43,7 +43,8 @@ def run(ws, log) -> dict:
     files = sorted(ws.p("raw", "mdt").glob("E*_N*.tif"))
     if not files:
         raise RuntimeError("no MDT chunks; run fetch first")
-    transform, w, h, bounds = workspace_grid(ws, config.MDT_RES_M)
+    res = float(ws.manifest["workspace"].get("dem_res_m", config.MDT_RES_M))
+    transform, w, h, bounds = workspace_grid(ws, res)
     crs = CRS.from_string(config.WORK_CRS)
     # The service's chunks sit on a grid offset by a fraction of a cell (and are 501x501), so instead
     # of a VRT mosaic each chunk is resampled (bilinear) onto the workspace grid.
@@ -63,7 +64,7 @@ def run(ws, log) -> dict:
     filled = fillnodata(dem, mask=mask, max_search_distance=40, smoothing_iterations=0)
     still = (filled == NODATA) | ~np.isfinite(filled)
     filled[still] = NODATA
-    log(f"  DEM {w}x{h} @ {config.MDT_RES_M} m, {len(files)} chunks, filled {holes_before - int(still.sum())} px, "
+    log(f"  DEM {w}x{h} @ {res} m, {len(files)} chunks, filled {holes_before - int(still.sum())} px, "
         f"{int(still.sum())} px remain nodata")
     write_array_cog(filled, ws.norm("dem_orthometric.tif"), transform, crs, nodata=NODATA,
                     compress="DEFLATE", predictor=3, overview_resampling="average")
@@ -74,14 +75,14 @@ def run(ws, log) -> dict:
                     compress="DEFLATE", predictor=3, overview_resampling="average")
 
     cx, cy = (bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2
-    r, c = int((transform.f - cy) / config.MDT_RES_M), int((cx - transform.c) / config.MDT_RES_M)
+    r, c = int((transform.f - cy) / res), int((cx - transform.c) / res)
     check = proj_geoid_check(ws, cx, cy)
     check["N_raster"] = float(N[r, c])
     check["diff_m"] = round(check["N_raster"] - check["N_proj"], 4)
     valid = ell[~still]
     log(f"  geoid N {float(N.min()):.2f}..{float(N.max()):.2f} m; PROJ cross-check diff {check['diff_m']} m")
     return {
-        "grid": {"res_m": config.MDT_RES_M, "width": w, "height": h, "bounds": list(bounds)},
+        "grid": {"res_m": res, "width": w, "height": h, "bounds": list(bounds)},
         "chunks": len(files),
         "filled_px": holes_before - int(still.sum()),
         "nodata_px": int(still.sum()),
