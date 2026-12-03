@@ -1,0 +1,14 @@
+{
+  "type": "FeatureCollection",
+  "name": "huelva",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Huelva 10 x 10 km (city, port, Odiel and Tinto estuary, Marismas del Odiel edge), centred on 37.2614 N, 6.9447 W"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-7.0011, 37.2165], [-6.8883, 37.2165], [-6.8883, 37.3063], [-7.0011, 37.3063], [-7.0011, 37.2165]]]
+      }
+    }
+  ]
+}

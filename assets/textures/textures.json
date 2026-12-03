@@ -51,7 +51,31 @@
      4.0,
      2.0
     ],
-    "use": "flat concrete roofs"
+    "use": "flat concrete roofs, concrete roads, bridge decks"
+   },
+   "Asphalt024A": {
+    "url": "https://ambientcg.com/a/Asphalt024A",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "use": "asphalt roads"
+   },
+   "PavingStones070": {
+    "url": "https://ambientcg.com/a/PavingStones070",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "use": "granite setts: pedestrian streets, village cores"
+   },
+   "Ground054": {
+    "url": "https://ambientcg.com/a/Ground054",
+    "size_m": [
+     4.0,
+     4.0
+    ],
+    "use": "granitic sand tracks"
    }
   }
  },
@@ -350,5 +374,174 @@
     "clay_tile"
    ]
   }
- ]
+ ],
+ "road_surfaces": {
+  "asphalt": {
+   "file": "roads/asphalt.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "Asphalt024A",
+   "avg_color_linear": [
+    0.0646,
+    0.0634,
+    0.0575
+   ]
+  },
+  "setts": {
+   "file": "roads/setts.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "PavingStones070",
+   "avg_color_linear": [
+    0.2524,
+    0.2452,
+    0.2163
+   ]
+  },
+  "concrete": {
+   "file": "roads/concrete.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "Concrete034",
+   "avg_color_linear": [
+    0.3806,
+    0.3806,
+    0.3806
+   ]
+  },
+  "dirt": {
+   "file": "roads/dirt.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "Ground054",
+   "avg_color_linear": [
+    0.268,
+    0.2036,
+    0.1176
+   ]
+  }
+ },
+ "road_rules": [
+  {
+   "surface": [
+    "paving_stones",
+    "sett",
+    "cobblestone",
+    "unhewn_cobblestone",
+    "paving_stones:30"
+   ],
+   "use": "setts"
+  },
+  {
+   "surface": [
+    "concrete",
+    "concrete:plates",
+    "concrete:lanes"
+   ],
+   "use": "concrete"
+  },
+  {
+   "surface": [
+    "unpaved",
+    "dirt",
+    "ground",
+    "compacted",
+    "fine_gravel",
+    "gravel",
+    "sand",
+    "earth",
+    "grass",
+    "mud",
+    "pebblestone",
+    "rock"
+   ],
+   "use": "dirt"
+  },
+  {
+   "surface": [
+    "asphalt",
+    "paved",
+    "chipseal"
+   ],
+   "use": "asphalt"
+  },
+  {
+   "highway": [
+    "pedestrian"
+   ],
+   "use": "setts"
+  },
+  {
+   "highway": [
+    "track",
+    "path",
+    "bridleway"
+   ],
+   "use": "dirt"
+  },
+  {
+   "highway": [
+    "*"
+   ],
+   "use": "asphalt"
+  }
+ ],
+ "road_markings": {
+  "line_width_m": 0.15,
+  "edge_inset_m": 0.3,
+  "dash_m": 3.5,
+  "gap_m": 9.0,
+  "end_trim_m": 5.0,
+  "color_linear": [
+   0.8,
+   0.8,
+   0.78
+  ],
+  "by_highway": {
+   "motorway": [
+    "edges",
+    "centre"
+   ],
+   "trunk": [
+    "edges",
+    "centre"
+   ],
+   "primary": [
+    "edges",
+    "centre"
+   ],
+   "secondary": [
+    "edges",
+    "centre"
+   ],
+   "tertiary": [
+    "edges",
+    "centre"
+   ],
+   "motorway_link": [
+    "edges"
+   ],
+   "trunk_link": [
+    "edges"
+   ],
+   "primary_link": [
+    "edges"
+   ],
+   "secondary_link": [
+    "edges"
+   ],
+   "tertiary_link": [
+    "edges"
+   ]
+  },
+  "min_width_m": 5.0
+ }
 }

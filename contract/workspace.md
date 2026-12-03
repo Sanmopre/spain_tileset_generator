@@ -34,10 +34,11 @@ All normalized rasters share one grid: the union of the chunk cells, so their ex
 | layer | geometry | fields |
 |---|---|---|
 | `osm_buildings` | MultiPolygon | osm_id (prefixed: n…, w…, r…), building, name, height (m, NaN if untagged), levels, min_height, roof_shape, area_m2, **ground_min, ground_max, ground_mean** (ellipsoidal, sampled from dem_ellipsoidal.tif) |
-| `osm_roads` | LineString | osm_id, highway, name, width (m, from tags or class default), lanes, surface |
+| `osm_roads` | LineString | osm_id, highway, name, width (m, from tags or class default), lanes, surface, bridge / tunnel ("" or the OSM value, e.g. yes, viaduct, culvert), layer (NaN when untagged), oneway |
 | `osm_waterways` | LineString | osm_id, waterway, name, width |
 | `osm_land` | MultiPolygon | osm_id, class_id, grp (water / road / land: rasterization priority group), tag, name, area_m2 |
 | `osm_trees` | Point | osm_id, leaf_type, species, height |
+| `osm_street_furniture` | Point | osm_id, kind (first matching `key=value` of the furniture list in `build/osm.py`, e.g. `highway=street_lamp`, `amenity=bench`, `barrier=gate`; plain `traffic_sign` for any traffic_sign=*), name, tags (all OSM tags of the node as a JSON object) |
 | `landcover` | MultiPolygon | class_id, source (siose / osm_land), vintage |
 
 Missing numeric values are stored as NaN (pyogrio writes NaN, not NULL); readers must treat both as missing.

@@ -1,4 +1,4 @@
-﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water -> assemble + validate.
+﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water / roads / furniture -> assemble + validate.
 # Usage: .\run_pipeline.ps1 [-Aoi examples\test_aoi.geojson] [-Name manzanares]
 param(
     [string]$Aoi = "examples\test_aoi.geojson",
@@ -30,5 +30,7 @@ Step "terrain"   { & $tiler terrain --ws $ws --out $out --leaf-level $LeafLevel 
 Step "buildings" { & $tiler buildings --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
 Step "trees"     { & $tiler trees --ws $ws --out $out --assets (Join-Path $root "assets\trees") }
 Step "water"     { & $tiler water --ws $ws --out $out }
+Step "roads"     { & $tiler roads --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
+Step "furniture" { & $tiler furniture --ws $ws --out $out --assets (Join-Path $root "assets\furniture") }
 Step "assemble"  { & $tiler assemble --out $out --validator $validator }
 Write-Host "view: python -m http.server 8000 --directory `"$out`"  ->  http://localhost:8000/viewer/"

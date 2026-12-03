@@ -419,6 +419,9 @@ int runTrees(const TreesOptions& o) {
             assets.reset();
         }
     }
+    // Textured models close up only on request: the Godot loader flattens instanced meshes (see multimesh.md),
+    // so thousands of textured trees cost frame time there. Without it the asset proxies are used at every level.
+    const bool textured = assets && o.textured;
     Catalogue cat;
     if (assets) {
         for (auto& m : assets->models) {
@@ -427,12 +430,15 @@ int runTrees(const TreesOptions& o) {
             cat.radius.push_back(float(m.proxy.at("crown_radius_m").get<double>()));
             cat.group.push_back(m.group);
         }
-        // Copy the models and textures once; asset tiles reference them.
-        fs::create_directories(out / "assets");
-        fs::copy(assets->dir / "models", out / "assets" / "models", fs::copy_options::recursive);
-        fs::copy(assets->dir / "textures", out / "assets" / "textures", fs::copy_options::recursive);
-        if (fs::exists(assets->dir / "LICENSE.txt")) fs::copy_file(assets->dir / "LICENSE.txt", out / "assets" / "LICENSE.txt");
-        std::printf("trees: %zu asset models from %s\n", assets->models.size(), assets->dir.string().c_str());
+        // Copy the models and textures once; asset tiles reference them (only with --textured).
+        if (textured) {
+            fs::create_directories(out / "assets");
+            fs::copy(assets->dir / "models", out / "assets" / "models", fs::copy_options::recursive);
+            fs::copy(assets->dir / "textures", out / "assets" / "textures", fs::copy_options::recursive);
+            if (fs::exists(assets->dir / "LICENSE.txt")) fs::copy_file(assets->dir / "LICENSE.txt", out / "assets" / "LICENSE.txt");
+        }
+        std::printf("trees: %zu asset models from %s, %s\n", assets->models.size(), assets->dir.string().c_str(),
+                    textured ? "textured close up" : "low-poly proxies only (--textured adds the textured models)");
     } else {
         cat.proxies = proceduralModels();
         cat.height = {12.f, 9.2f, 1.5f};
@@ -496,8 +502,8 @@ int runTrees(const TreesOptions& o) {
     std::vector<int> levels = o.lodLevels;
     std::vector<double> errors = o.lodErrors;
     levels.push_back(o.contentLevel);
-    errors.push_back(assets ? o.assetError : 0.0);
-    if (assets) { levels.push_back(o.assetLevel); errors.push_back(0.0); }
+    errors.push_back(textured ? o.assetError : 0.0);
+    if (textured) { levels.push_back(o.assetLevel); errors.push_back(0.0); }
     // Cumulative share of the trees in each coarse level (nested subsets).
     std::vector<float> cumShare;
     {
@@ -575,7 +581,7 @@ int runTrees(const TreesOptions& o) {
         writeFile(out / (t.path() + ".glb"), buildProxyGlb(inst, o.instancing, cat));
         record(t, instanceRegion(inst, cat), inst.size());
         // Asset level: every tree, textured, split into the finer tiles.
-        if (assets) {
+        if (textured) {
             std::map<TileId, std::vector<Instance>> fine;
             for (auto& i : inst) fine[tileAt(o.assetLevel, i.lon, i.lat)].push_back(i);
             // tiles are at trees/{z}/{x}/{y}.glb: the shared assets are two folders up
@@ -653,12 +659,13 @@ int runTrees(const TreesOptions& o) {
         json l = {{"level", levels[d]}, {"geometric_error", errors[d]}, {"tiles", tilesPerLevel[levels[d]]}};
         if (d < cumShare.size()) l["share"] = cumShare[d];
         else l["share"] = 1.0;
-        l["models"] = (assets && levels[d] == o.assetLevel) ? "textured assets" : "low-poly proxies";
+        l["models"] = (textured && levels[d] == o.assetLevel) ? "textured assets" : "low-poly proxies";
         lod.push_back(l);
     }
     json extras = {{"layer", "trees"}, {"instances", total}, {"instancing", o.instancing}, {"refine", "REPLACE"}, {"lod", lod}};
     if (assets) {
-        extras["models"] = {{"source", assets->source}, {"files", "assets/"}};
+        extras["models"] = {{"source", assets->source}, {"textured", textured}};
+        if (textured) extras["models"]["files"] = "assets/";
         extras["credits"] = json::array({"Tree models: " + assets->source.value("name", std::string()) + ", " +
                                          assets->source.value("license", std::string())});
     }

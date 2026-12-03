@@ -1,5 +1,8 @@
 // Read-only access to a spain-fetch workspace (the contract): manifest, classes, AOI, rasters, vectors.
 #pragma once
+#include <map>
+#include <array>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -96,6 +99,42 @@ private:
               int bands, int gdalType, void* out);
     bool readNative(GDALDataset* src, double x0, double y0, double x1, double y1, Window& out);
 };
+
+// Ellipsoidal and orthometric DEM in 1 km blocks, loaded on demand (only where needed).
+class DemCache {
+public:
+    explicit DemCache(Sampler& s) : s_(s) {}
+    // Bilinear sample; NaN where there is no data.
+    double ortho(double x, double y) { return sample(x, y, true); }
+    double ell(double x, double y) { return sample(x, y, false); }
+    // Geoid undulation N = h_ellipsoidal - H_orthometric.
+    double undulation(double x, double y) {
+        const double e = ell(x, y), o = ortho(x, y);
+        return std::isfinite(e) && std::isfinite(o) ? e - o : NAN;
+    }
+
+private:
+    static constexpr double kBlock = 1000.0;
+    Sampler& s_;
+    std::map<std::array<long long, 3>, Sampler::Window> blocks_;
+    double sample(double x, double y, bool orth) {
+        const long long bx = (long long)std::floor(x / kBlock), by = (long long)std::floor(y / kBlock);
+        auto key = std::array<long long, 3>{bx, by, orth ? 1 : 0};
+        auto it = blocks_.find(key);
+        if (it == blocks_.end()) {
+            Sampler::Window w;
+            const double m = 20.0;  // margin so bilinear works at block edges
+            const double x0 = bx * kBlock - m, y0 = by * kBlock - m, x1 = (bx + 1) * kBlock + m, y1 = (by + 1) * kBlock + m;
+            if (orth) s_.readDemOrthometric(x0, y0, x1, y1, w);
+            else s_.readDem(x0, y0, x1, y1, w);
+            it = blocks_.emplace(key, std::move(w)).first;
+        }
+        if (it->second.w == 0) return NAN;
+        const float v = it->second.bilinear(x, y, -9999.f);
+        return v < -9000.f ? NAN : double(v);
+    }
+};
+
 
 std::vector<uint8_t> encodeJpeg(const std::vector<uint8_t>& rgb, int w, int h, int quality);
 std::vector<uint8_t> encodePng(const std::vector<uint8_t>& gray, int w, int h);

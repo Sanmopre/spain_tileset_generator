@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
     trees->add_option("--density-scale", tro.densityScale, "multiply classes.yaml densities")->capture_default_str();
     trees->add_option("--seed", tro.seed)->capture_default_str();
     trees->add_option("--assets", tro.assets, "tree asset folder with trees.json (\"\" for procedural models)")->capture_default_str();
+    trees->add_flag("--textured", tro.textured, "add the textured models close up (default: low-poly proxies only)");
     trees->add_option("--asset-error", tro.assetError, "geometric error of the proxy tiles; textured models within ~29x")->capture_default_str();
     trees->add_option("--threads", tro.threads);
 
@@ -66,6 +67,26 @@ int main(int argc, char** argv) {
     water->add_option("--surface-offset", wo.surfaceOffset, "metres above the water level")->capture_default_str();
     water->add_option("--max-edge", wo.maxEdge, "longest triangle edge on lakes (m)")->capture_default_str();
     water->add_option("--threads", wo.threads);
+
+    RoadsOptions ro;
+    auto* roads = app.add_subcommand("roads", "OSM roads as textured ribbons draped on the DEM, with painted lines and bridges");
+    roads->add_option("--ws", ro.ws, "workspace directory")->required();
+    roads->add_option("--out", ro.out, "output tileset directory")->required();
+    roads->add_option("--textures", ro.textures, "texture folder with textures.json (\"\" for untextured)")->capture_default_str();
+    roads->add_option("--view-error", ro.viewError, "error of the per-tile parents: roads load within ~29x this (m)")
+        ->capture_default_str();
+    roads->add_option("--surface-offset", ro.surfaceOffset, "metres above the DEM")->capture_default_str();
+    roads->add_option("--step", ro.step, "metres between cross-sections")->capture_default_str();
+    roads->add_option("--threads", ro.threads);
+
+    FurnitureOptions fo;
+    auto* furniture = app.add_subcommand("furniture", "OSM street furniture (lamps, signs, bus stops, benches, gates...) as 3D models");
+    furniture->add_option("--ws", fo.ws, "workspace directory")->required();
+    furniture->add_option("--out", fo.out, "output tileset directory")->required();
+    furniture->add_option("--assets", fo.assets, "folder with furniture.json")->capture_default_str();
+    furniture->add_option("--view-error", fo.viewError, "error of the per-tile parents: objects load within ~29x this (m)")
+        ->capture_default_str();
+    furniture->add_option("--threads", fo.threads);
 
     AssembleOptions ao;
     auto* assemble = app.add_subcommand("assemble", "root tileset.json + attribution + viewer + validation");
@@ -80,6 +101,8 @@ int main(int argc, char** argv) {
         if (*buildings) return runBuildings(bo);
         if (*trees) return runTrees(tro);
         if (*water) return runWater(wo);
+        if (*roads) return runRoads(ro);
+        if (*furniture) return runFurniture(fo);
         if (*assemble) return runAssemble(ao);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());

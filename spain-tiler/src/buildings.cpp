@@ -121,7 +121,7 @@ struct MeshOut {
     std::vector<uint32_t> idx;
 };
 
-// --- texture sets (assets/textures/textures.json, from tools/import_building_textures.py) -------------------------
+// --- texture sets (assets/textures/textures.json, from tools/import_textures.py) -------------------------
 struct TexSet {
     std::string name, file;
     double sizeU = 1, sizeV = 1, bay = 0;  // metres per texture repeat; bay > 0: whole window bays per wall

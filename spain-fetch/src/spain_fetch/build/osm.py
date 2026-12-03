@@ -54,8 +54,42 @@ def write_layer(path, layer, geoms, cols: dict, geometry_type):
             driver="GPKG", geometry_type=geometry_type, crs=config.WORK_CRS, promote_to_multi=geometry_type.startswith("Multi"))
 
 
+# Street furniture and road-side objects kept as points: key -> accepted values ("*": any value).
+FURNITURE = {
+    "highway": {"street_lamp", "bus_stop", "give_way", "stop", "traffic_signals", "crossing", "speed_camera",
+                "milestone"},
+    "amenity": {"bench", "waste_basket", "recycling", "drinking_water", "fountain", "post_box", "letter_box",
+                "telephone", "bicycle_parking", "shelter", "waste_disposal", "vending_machine", "clock", "charging_station", "atm"},
+    "leisure": {"picnic_table"},
+    "tourism": {"information", "picnic_site"},
+    "barrier": {"gate", "lift_gate", "swing_gate", "bollard", "kissing_gate", "turnstile", "block"},
+    "power": {"pole", "tower"},
+    "man_made": {"street_cabinet", "utility_pole", "flagpole", "surveillance", "water_tap"},
+    "emergency": {"fire_hydrant", "defibrillator", "phone"},
+    "advertising": {"column", "billboard", "board"},
+    "traffic_sign": {"*"},
+}
+
+
+def furniture_kind(tags: dict):
+    """'key=value' of the first furniture tag of a node, or None."""
+    for k, values in FURNITURE.items():
+        v = tags.get(k)
+        if v and ("*" in values or v in values):
+            return f"{k}={v}" if "*" not in values else k
+    return None
+
+
 def _f(v):
     return np.nan if v is None else float(v)
+
+
+def _int_or_nan(v):
+    """OSM layer=* ('-1', '2', '1;2') -> float, NaN when absent or unparsable."""
+    try:
+        return float(int(str(v).split(";")[0].strip())) if v not in (None, "") else np.nan
+    except ValueError:
+        return np.nan
 
 
 def run(ws, log) -> dict:
@@ -132,7 +166,8 @@ def run(ws, log) -> dict:
 
     # ---- lines: roads, waterways ------------------------------------------------------------------
     log("  reading lines")
-    r_geom, r = [], {k: [] for k in ("osm_id", "highway", "name", "width", "lanes", "surface")}
+    r_geom, r = [], {k: [] for k in ("osm_id", "highway", "name", "width", "lanes", "surface", "bridge", "tunnel", "layer",
+                                    "oneway")}
     w_geom, wv = [], {k: [] for k in ("osm_id", "waterway", "name", "width")}
     for wkb, tags in read_layer(pbf, "lines", bbox):
         g = project(wkb)
@@ -149,6 +184,11 @@ def run(ws, log) -> dict:
             r["width"].append(width)
             r["lanes"].append(_f(parse_length(tags.get("lanes"))))
             r["surface"].append(tags.get("surface") or "")
+            # bridge/tunnel: "yes" or the OSM kind (viaduct, culvert, building_passage, ...); "" when absent or "no"
+            r["bridge"].append("" if tags.get("bridge", "no") == "no" else tags["bridge"])
+            r["tunnel"].append("" if tags.get("tunnel", "no") == "no" else tags["tunnel"])
+            r["layer"].append(_int_or_nan(tags.get("layer")))
+            r["oneway"].append(tags.get("oneway") or "")
         elif tags.get("waterway"):
             width = cm.waterway_width(tags.get("waterway"), tags)
             if width is None or tags.get("tunnel") in ("yes", "culvert"):
@@ -158,7 +198,7 @@ def run(ws, log) -> dict:
             wv["waterway"].append(tags["waterway"])
             wv["name"].append(tags.get("name") or "")
             wv["width"].append(width)
-    write_layer(db, "osm_roads", r_geom, {k: np.array(v, dtype=object if k in ("osm_id", "highway", "name", "surface") else float)
+    write_layer(db, "osm_roads", r_geom, {k: np.array(v, dtype=object if k in ("osm_id", "highway", "name", "surface", "bridge", "tunnel", "oneway") else float)
                                           for k, v in r.items()}, "LineString")
     write_layer(db, "osm_waterways", w_geom, {k: np.array(v, dtype=object if k != "width" else float)
                                               for k, v in wv.items()}, "LineString")
@@ -166,7 +206,18 @@ def run(ws, log) -> dict:
     # ---- points: trees -------------------------------------------------------------------------------
     log("  reading points")
     t_geom, t = [], {k: [] for k in ("osm_id", "leaf_type", "species", "height")}
+    f_geom, fv = [], {k: [] for k in ("osm_id", "kind", "name", "tags")}
     for wkb, tags in read_layer(pbf, "points", bbox):
+        kind = furniture_kind(tags)
+        if kind:
+            g = project(wkb)
+            if g is not None:
+                f_geom.append(shapely.to_wkb(g))
+                fv["osm_id"].append(f"n{tags.get('osm_id')}")
+                fv["kind"].append(kind)
+                fv["name"].append(tags.get("name") or "")
+                fv["tags"].append(json.dumps({k: v for k, v in tags.items() if k != "osm_id"}, ensure_ascii=False,
+                                             sort_keys=True))
         if tags.get("natural") != "tree":
             continue
         g = project(wkb)
@@ -180,7 +231,10 @@ def run(ws, log) -> dict:
     write_layer(db, "osm_trees", t_geom, {k: np.array(v, dtype=object if k != "height" else float)
                                           for k, v in t.items()}, "Point")
 
+    write_layer(db, "osm_street_furniture", f_geom, {k: np.array(v, dtype=object) for k, v in fv.items()}, "Point")
+
     counts = {"buildings": len(b_geom), "land_polygons": len(l_geom), "roads": len(r_geom),
-              "waterways": len(w_geom), "trees": len(t_geom)}
+              "waterways": len(w_geom), "trees": len(t_geom),
+              "street_furniture": len(f_geom)}
     log(f"  OSM -> {db.name}: {counts}")
     return {"pbf": pbf.name, "database": ws.rel(db), "counts": counts}

@@ -48,6 +48,7 @@ struct TreesOptions {
     std::vector<float> lodShares{1.f / 16, 3.f / 16};  // per level; cumulative 1/16 beyond ~7 km, 1/4 to ~2.5 km
     std::vector<double> lodErrors{240.0, 85.0};
     std::filesystem::path assets = "assets/trees";       // trees.json from tools/import_tree_assets.py; "" = procedural
+    bool textured = false;  // add the textured asset level close up (heavy in Godot until multimesh.md is done)
     int assetLevel = 17;
     double assetError = 12.0;                           // textured models within ~350 m
     double rootError = 700.0;                           // nothing beyond ~20 km
@@ -63,6 +64,18 @@ struct WaterOptions {
     unsigned threads = 0;
 };
 
+struct RoadsOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path textures = "assets/textures";  // road_surfaces in textures.json; "" = untextured
+    int contentLevel = 16;
+    double viewError = 40.0;     // error of each tile's contentless parent: roads load within ~1.2 km (720 px, SSE 16)
+    double step = 4.0;           // m between cross-sections along a way
+    double surfaceOffset = 0.25; // m above the DEM, so the ribbon stays above the terrain mesh
+    double rankOffset = 0.04;    // m more per road rank (track 0 ... motorway 7): major roads draw on top at junctions
+    double lineLift = 0.03;      // m painted lines sit above the road surface
+    unsigned threads = 0;
+};
+
 struct AssembleOptions {
     std::filesystem::path out;
     std::string validator;  // command; empty = auto (npx 3d-tiles-validator)
@@ -73,6 +86,17 @@ int runTerrain(const TerrainOptions& o);
 int runBuildings(const BuildingsOptions& o);
 int runTrees(const TreesOptions& o);
 int runWater(const WaterOptions& o);
+int runRoads(const RoadsOptions& o);
+
+struct FurnitureOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path assets = "assets/furniture";  // furniture.json (tools/import_furniture.py)
+    int contentLevel = 16;
+    double viewError = 20.0;     // per-tile parents: objects load within ~29x this (m)
+    double surfaceOffset = 0.25;  // objects standing on a road (gates, bridges) sit on the road surface
+    unsigned threads = 0;
+};
+int runFurniture(const FurnitureOptions& o);
 int runAssemble(const AssembleOptions& o);
 
 }  // namespace st

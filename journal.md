@@ -182,7 +182,7 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
     * Without `assets/trees/trees.json`, or with `--no-instancing`, the old procedural models are used.
     * Godot 4.7.2: forest views at 60 fps (vsync), with about 200 tiles. Known Godot-side issues are in `godot project changes.md` §6.
 
-30. **Building textures** (`assets/textures`, written by `tools/import_building_textures.py`; improvements.md §3.1):
+30. **Building textures** (`assets/textures`, written by `tools/import_textures.py`; improvements.md §3.1):
     * Source: ambientCG, **CC0**: Plaster002, Bricks051 (exposed brick), Bricks075A (granite rubble), CorrugatedSteel005,
       RoofingTiles014B and Concrete034, 1K JPG. The zips are cached in `.cache/ambientcg` (git-ignored). ambientCG's own
       *Facade* sets are office towers, so the facades are composed: wall material plus drawn windows (reveal shadow, frame,
@@ -216,6 +216,52 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
     * Distant boxes get the same roof on their rectangle. Metadata gains `roof_shape` (the shape built).
     * Result in the test AOI: 208 gabled, 99 hipped, 51 flat. The buildings layer grew from 1.8 MB to 3.3 MB (roof vertices are not
       shared, so each face has its own normal).
+
+32. **Road layer** (`spain-tiler roads`, `roads/tileset.json`, layer group `roads` with material `road`):
+    * Input: `osm_roads`, which now also keeps `bridge`, `tunnel`, `layer` and `oneway` (`spain-fetch build --steps osm`). The
+      land-cover raster leaves tunnels out. The test AOI has 18 bridges and no tunnels. Tunnels are not drawn.
+    * Geometry: each way is densified to 4 m stations with miter normals at bends. Surface heights come from the ellipsoidal DEM
+      at 3 points across the road (5 when wider than 8 m), plus 0.25 m and 0.04 m × rank (track 0 ... motorway 7), so major roads
+      win where ribbons overlap at junctions. Round caps close every end, so junctions have no gaps. Normals come from the surface
+      slope. Bridges ignore the DEM: the deck runs straight between the heights at its two ends, with concrete sides and an underside
+      1.2 m deep. `DemCache` moved from water.cpp to workspace.hpp, shared.
+    * Look: four surfaces from ambientCG (CC0): Asphalt024A, PavingStones070 setts, Ground054 granitic sand, Concrete034. They
+      are picked by OSM `surface=*`, then `highway=*` (`road_rules` in textures.json). UVs are in metres. Painted lines are
+      geometry, not texture: 15 cm edge lines inset 0.3 m, and a 3.5 m on / 9 m off dashed centre line (not on one-way roads), on
+      `secondary`, `tertiary` and higher. Links get edge lines only. Lines stop 5 m short of way ends to keep junctions clean.
+      `import_building_textures.py` was renamed `tools/import_textures.py`.
+    * Tiles: triangles go to level-16 tiles by centroid, inside the buffered AOI. Every content tile has a contentless parent with
+      error 40. cesium-native treats a contentless tile whose error is below its parent's as a **hole** (see R14), so nothing is drawn or
+      loaded until the camera is within about 1.2 km of that tile. Further out, the terrain imagery shows the roads. The root's error
+      is the area diagonal, like the water layer.
+    * Metadata per way: osm_id, highway, name, surface (OSM), surface_type (texture set), width, lanes, layer, bridge, oneway.
+    * Known limits: ribbons are draped, not cut into the terrain. Where the terrain mesh is above the DEM by more than the 0.25 m
+      lift (coarser terrain tiles at the edge of the 1.2 km range), the road can dip under the terrain. Junctions are overlaps, not
+      merged polygons. Sharp bends can fold the inner side.
+
+33. **Street furniture layer** (`spain-tiler furniture`, `furniture/tileset.json`, layer group `furniture`):
+    * Input: OSM nodes with a street furniture tag (list `FURNITURE` in `build/osm.py`: street lamps, traffic signs,
+      bus stops, benches, bins, recycling, fountains, post boxes, gates, bollards, poles, cabinets, ...) are kept in the
+      new workspace layer `osm_street_furniture` with all their tags as JSON. 290 nodes in the test AOI.
+    * Models: `assets/furniture` from `tools/import_furniture.py`. Poly Haven (CC0) street lamp, picnic table and utility
+      cabinet (base colour only, 512 px, scaled to real size); the rest are simple procedural models in Spanish style
+      (R-1 / R-2 signs drawn with Pillow, Correos post box, igloo and 1.5 m street containers, granite fountains,
+      tubular farm gate, ...). `furniture.json` maps OSM kind + tag conditions to a model and a placement mode; a
+      rule with no model drops the node on purpose (`amenity=shelter` + `shelter_type=rock_shelter`: the 19 shelters in
+      La Pedriza are boulder overhangs, not buildings).
+    * Placement: `free` (OSM `direction` or a hashed yaw), `face_road` (front to the nearest road, pushed off the
+      carriageway), `road_edge` (signs on the right of the traffic they are for: `direction=forward/backward`, oneway,
+      else the traffic driving to the nearer end of the way, i.e. into the junction), `across_road` (gates stretched to
+      the road width, lift gate post at the side). Heights from the DEM, or from the straight bridge deck.
+    * Tiles: level-16 content tiles under contentless parents with error 20 (loaded within ~600 m), like roads.
+      Instances use `EXT_mesh_gpu_instancing`; per-object metadata (osm_id, kind, model, placement, name, tags) uses
+      `EXT_instance_features` + `EXT_structural_metadata`. Models are stored once in `furniture/assets/`.
+    * Zebra crossings (`highway=crossing` with markings, 57 of 81) are road paint, so the roads layer draws them:
+      0.5 m bars, 4 m long, on the highest-ranked way through the node.
+
+34. **Textured trees off by default.** In Godot the textured level-17 trees made the frame rate drop, because the loader
+    flattens `EXT_mesh_gpu_instancing`. `spain-tiler trees` now writes only the low-poly proxies (still matched to the
+    asset models' shapes, sizes and colours); `--textured` brings the textured level back. Trees layer 49 MB -> 17 MB.
 
 ## 3. Roadblocks and complications (chronological)
 

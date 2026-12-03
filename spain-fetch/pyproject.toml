@@ -21,6 +21,8 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest>=8", "jsonschema>=4"]
+# tools/import_*.py (asset importers): sign faces are drawn with Pillow
+assets = ["pillow>=10.1"]
 
 [project.scripts]
 spain-fetch = "spain_fetch.cli:main"

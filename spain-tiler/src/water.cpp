@@ -74,41 +74,6 @@ bool pointInRings(const std::vector<Ring>& rings, double x, double y) {
     return in;
 }
 
-// Ellipsoidal and orthometric DEM in 1 km blocks, loaded on demand (only where there is water).
-class DemCache {
-public:
-    explicit DemCache(Sampler& s) : s_(s) {}
-    // Bilinear sample; NaN where there is no data.
-    double ortho(double x, double y) { return sample(x, y, true); }
-    double ell(double x, double y) { return sample(x, y, false); }
-    // Geoid undulation N = h_ellipsoidal - H_orthometric.
-    double undulation(double x, double y) {
-        const double e = ell(x, y), o = ortho(x, y);
-        return std::isfinite(e) && std::isfinite(o) ? e - o : NAN;
-    }
-
-private:
-    static constexpr double kBlock = 1000.0;
-    Sampler& s_;
-    std::map<std::array<long long, 3>, Sampler::Window> blocks_;
-    double sample(double x, double y, bool orth) {
-        const long long bx = (long long)std::floor(x / kBlock), by = (long long)std::floor(y / kBlock);
-        auto key = std::array<long long, 3>{bx, by, orth ? 1 : 0};
-        auto it = blocks_.find(key);
-        if (it == blocks_.end()) {
-            Sampler::Window w;
-            const double m = 20.0;  // margin so bilinear works at block edges
-            const double x0 = bx * kBlock - m, y0 = by * kBlock - m, x1 = (bx + 1) * kBlock + m, y1 = (by + 1) * kBlock + m;
-            if (orth) s_.readDemOrthometric(x0, y0, x1, y1, w);
-            else s_.readDem(x0, y0, x1, y1, w);
-            it = blocks_.emplace(key, std::move(w)).first;
-        }
-        if (it->second.w == 0) return NAN;
-        const float v = it->second.bilinear(x, y, -9999.f);
-        return v < -9000.f ? NAN : double(v);
-    }
-};
-
 // Median orthometric DEM height of the cells whose centres fall inside the polygon (scanline fill).
 double medianLevel(Sampler& s, const Body& b) {
     Sampler::Window w;

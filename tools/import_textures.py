@@ -1,10 +1,10 @@
-"""Build the building texture sets in assets/textures for spain-tiler.
+"""Build the building and road texture sets in assets/textures for spain-tiler.
 
 Sources: ambientCG materials (https://ambientcg.com), CC0 1.0. They are downloaded once to a cache folder:
   https://ambientcg.com/get?file=<AssetId>_1K-JPG.zip
 
 Usage (from the repository root, with the project venv):
-  .venv\\Scripts\\python tools\\import_building_textures.py [--cache .cache/ambientcg] [--out assets/textures]
+  .venv\\Scripts\\python tools\\import_textures.py [--cache .cache/ambientcg] [--out assets/textures]
 
 What it does, so the tiler only has to map UVs in metres:
   * bakes the normal map and ambient occlusion into the colour (the Godot loader reads base colour only),
@@ -40,7 +40,10 @@ MATERIALS = {
     "Bricks075A": {"size_m": [4.0, 2.0], "use": "granite rubble masonry, Sierra de Guadarrama villages"},
     "CorrugatedSteel005": {"size_m": [2.0, 2.0], "use": "industrial cladding"},
     "RoofingTiles014B": {"size_m": [4.0, 4.0], "use": "clay tiles (teja), weathered"},
-    "Concrete034": {"size_m": [4.0, 2.0], "use": "flat concrete roofs"},
+    "Concrete034": {"size_m": [4.0, 2.0], "use": "flat concrete roofs, concrete roads, bridge decks"},
+    "Asphalt024A": {"size_m": [2.0, 2.0], "use": "asphalt roads"},
+    "PavingStones070": {"size_m": [2.0, 2.0], "use": "granite setts: pedestrian streets, village cores"},
+    "Ground054": {"size_m": [4.0, 4.0], "use": "granitic sand tracks"},
 }
 
 # Facades: wall material, colour multiplier (sRGB, applied to the material), layout, window style.
@@ -77,6 +80,35 @@ ROOFS = {
     "metal_sheet": {"material": "CorrugatedSteel005", "size_m": [4.0, 4.0], "tint": [0.85, 0.87, 0.9],
                     "shapes": ["gabled"], "pitch_deg": 10, "max_rise_m": 3.0},
 }
+# Road surfaces: textures repeat in metres (u across the road, v along it). Markings are geometry, not texture.
+ROAD_SURFACES = {
+    "asphalt": {"material": "Asphalt024A", "size_m": [4.0, 4.0], "tint": [0.92, 0.92, 0.93]},
+    "setts": {"material": "PavingStones070", "size_m": [4.0, 4.0], "tint": [1.0, 1.0, 1.0]},
+    "concrete": {"material": "Concrete034", "size_m": [4.0, 4.0], "tint": [0.9, 0.9, 0.9]},
+    "dirt": {"material": "Ground054", "size_m": [4.0, 4.0], "tint": [0.93, 0.92, 0.9]},
+}
+# First matching rule wins: OSM surface=* when tagged, then highway=*. "*" matches anything.
+ROAD_RULES = [
+    {"surface": ["paving_stones", "sett", "cobblestone", "unhewn_cobblestone", "paving_stones:30"], "use": "setts"},
+    {"surface": ["concrete", "concrete:plates", "concrete:lanes"], "use": "concrete"},
+    {"surface": ["unpaved", "dirt", "ground", "compacted", "fine_gravel", "gravel", "sand", "earth", "grass", "mud",
+                 "pebblestone", "rock"], "use": "dirt"},
+    {"surface": ["asphalt", "paved", "chipseal"], "use": "asphalt"},
+    {"highway": ["pedestrian"], "use": "setts"},
+    {"highway": ["track", "path", "bridleway"], "use": "dirt"},
+    {"highway": ["*"], "use": "asphalt"},
+]
+# Painted lines (on asphalt and concrete only): edges = solid edge lines, centre = dashed centre line.
+ROAD_MARKINGS = {
+    "line_width_m": 0.15, "edge_inset_m": 0.3, "dash_m": 3.5, "gap_m": 9.0, "end_trim_m": 5.0,
+    "color_linear": [0.80, 0.80, 0.78],
+    "by_highway": {"motorway": ["edges", "centre"], "trunk": ["edges", "centre"], "primary": ["edges", "centre"],
+                   "secondary": ["edges", "centre"], "tertiary": ["edges", "centre"], "motorway_link": ["edges"],
+                   "trunk_link": ["edges"], "primary_link": ["edges"], "secondary_link": ["edges"],
+                   "tertiary_link": ["edges"]},
+    "min_width_m": 5.0,
+}
+
 # Pitched roofs need a roughly rectangular footprint: footprint area / minimum-area-rectangle area at least this.
 MIN_RECTANGULARITY = 0.6
 
@@ -284,6 +316,9 @@ def main():
         "min_windows_height_m": MIN_WINDOWS_HEIGHT_M,
         "min_rectangularity": MIN_RECTANGULARITY,
         "rules": RULES,
+        "road_surfaces": {},
+        "road_rules": ROAD_RULES,
+        "road_markings": ROAD_MARKINGS,
     }
     for name, spec in FACADES.items():
         img, canvas = make_facade(name, spec, materials, rng)
@@ -303,6 +338,17 @@ def main():
                                    "shapes": spec["shapes"], "pitch_deg": spec["pitch_deg"], "max_rise_m": spec["max_rise_m"],
                                    "avg_color_linear": average_linear(img)}
         print(f"roof   {name:17s} {img.shape[2]}x{img.shape[1]} px  {spec['size_m'][0]:.1f} x {spec['size_m'][1]:.1f} m  {f.stat().st_size // 1024} KB")
+    (out / "roads").mkdir(parents=True, exist_ok=True)
+    for name, spec in ROAD_SURFACES.items():
+        mat = MATERIALS[spec["material"]]
+        img = tiled(materials[spec["material"]], mat["size_m"], spec["size_m"], roof_ppm, spec["tint"])
+        f = out / "roads" / f"{name}.jpg"
+        write_jpg(img, f)
+        manifest["road_surfaces"][name] = {"file": f"roads/{name}.jpg", "size_m": spec["size_m"], "material": spec["material"],
+                                           "avg_color_linear": average_linear(img)}
+        print(f"road   {name:17s} {img.shape[2]}x{img.shape[1]} px  {spec['size_m'][0]:.1f} x {spec['size_m'][1]:.1f} m  {f.stat().st_size // 1024} KB")
+    for rule in ROAD_RULES:
+        assert rule["use"] in ROAD_SURFACES, rule
     for rule in RULES:
         for k in rule["facades"]:
             assert k in FACADES, k
@@ -310,7 +356,7 @@ def main():
             assert k in ROOFS, k
     (out / "textures.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     (out / "LICENSE.txt").write_text(
-        "Building textures composed by tools/import_building_textures.py from ambientCG materials (https://ambientcg.com),\n"
+        "Building and road textures composed by tools/import_textures.py from ambientCG materials (https://ambientcg.com),\n"
         "licensed CC0 1.0 Universal (public domain dedication). Windows, shutters and blinds are drawn by the script.\n\n"
         + "\n".join(f"  {a}: https://ambientcg.com/a/{a}" for a in MATERIALS) + "\n",
         encoding="utf-8",

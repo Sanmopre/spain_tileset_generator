@@ -105,3 +105,25 @@ Possible improvements:
 * **Mipmaps:** check that `to_godot_image` / `ImageTexture` generates them. Window rows alias without them at grazing angles.
 * **Anisotropic filtering** (`texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC`) for repeated wall and roof
   textures seen at grazing angles.
+
+### 8. Road layer
+
+`roads/tileset.json` (journal decision 32) is a layer group with `material: "road"`: textured ribbons 0.25 m above the DEM,
+painted lines 3 cm above them, and bridge decks. It renders with the extension as it is. Possible improvements:
+
+* **Depth bias for draped layers.** Where a coarse terrain tile is above the DEM by more than 0.25 m, the road dips under it.
+  A material for the `road` group (set with `for_each_tile`, as for water) that pulls vertices a little towards the camera in the
+  vertex shader would hide it:
+  `VERTEX += normalize(-VERTEX) * 0.3;` in view space, i.e. after `MODELVIEW_MATRIX`, with `render_priority` above the terrain.
+* **No shadows from roads:** `cast_shadow = OFF` for the road group, since ribbons 25 cm above the ground cast thin shadow lines.
+
+### 9. Street furniture layer
+
+`furniture/tileset.json` (journal decision 33) is a layer group with `material: "furniture"`. It uses the same features as
+the textured trees (external buffers and images, `EXT_mesh_gpu_instancing`), so it renders with the extension as it is;
+the instances are flattened by the loader, which is fine at ~200 objects. Notes:
+
+* Per-object properties are in `EXT_instance_features` (feature ID per instance) + `EXT_structural_metadata`. The loader
+  does not read instance feature IDs today; picking a lamp or a sign to show its OSM tags needs the instance index kept
+  when instances are flattened (the same change as in multimesh.md, step 1).
+* The bus shelter glass is `alphaMode: BLEND`. If the loader maps it to an opaque material it shows as solid grey-blue panes.

@@ -1,0 +1,2954 @@
+{
+ "version": 1,
+ "sources": [
+  {
+   "name": "Poly Haven",
+   "url": "https://polyhaven.com",
+   "license": "CC0 1.0",
+   "models": {
+    "street_lamp_01": "https://polyhaven.com/a/street_lamp_01",
+    "wooden_picnic_table": "https://polyhaven.com/a/wooden_picnic_table",
+    "utility_box_01": "https://polyhaven.com/a/utility_box_01"
+   }
+  },
+  {
+   "name": "procedural (tools/import_furniture.py)",
+   "license": "CC0 1.0"
+  }
+ ],
+ "materials": {
+  "metal_grey": {
+   "color_linear": [
+    0.1878,
+    0.2016,
+    0.2159,
+    1.0
+   ],
+   "metallic": 0.6,
+   "roughness": 0.5,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "metal_dark": {
+   "color_linear": [
+    0.0273,
+    0.0296,
+    0.0319,
+    1.0
+   ],
+   "metallic": 0.5,
+   "roughness": 0.55,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "galvanised": {
+   "color_linear": [
+    0.3916,
+    0.4125,
+    0.4342,
+    1.0
+   ],
+   "metallic": 0.7,
+   "roughness": 0.45,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "wood": {
+   "color_linear": [
+    0.2159,
+    0.0976,
+    0.0395,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "wood_dark": {
+   "color_linear": [
+    0.0931,
+    0.0452,
+    0.0212,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "wood_pole": {
+   "color_linear": [
+    0.1221,
+    0.0762,
+    0.0423,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.9,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "granite": {
+   "color_linear": [
+    0.402,
+    0.3813,
+    0.3419,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "concrete": {
+   "color_linear": [
+    0.4342,
+    0.4233,
+    0.3916,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "green_bin": {
+   "color_linear": [
+    0.0273,
+    0.1221,
+    0.0343,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "yellow_bin": {
+   "color_linear": [
+    0.7605,
+    0.5149,
+    0.0116,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.55,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "blue_bin": {
+   "color_linear": [
+    0.013,
+    0.0844,
+    0.3515,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.55,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "glass_green": {
+   "color_linear": [
+    0.0212,
+    0.1878,
+    0.0513,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.55,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "correos_yellow": {
+   "color_linear": [
+    0.956,
+    0.5776,
+    0.007,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "red": {
+   "color_linear": [
+    0.5149,
+    0.013,
+    0.013,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "white": {
+   "color_linear": [
+    0.807,
+    0.807,
+    0.7758,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.6,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "black": {
+   "color_linear": [
+    0.0091,
+    0.0091,
+    0.0103,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "water": {
+   "color_linear": [
+    0.0452,
+    0.1559,
+    0.2232,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.1,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "glass": {
+   "color_linear": [
+    0.305,
+    0.4287,
+    0.4851,
+    0.35
+   ],
+   "metallic": 0.0,
+   "roughness": 0.1,
+   "alpha_mode": "BLEND",
+   "alpha_cutoff": 0.5,
+   "double_sided": true,
+   "texture": null
+  },
+  "clay_roof": {
+   "color_linear": [
+    0.3515,
+    0.0685,
+    0.0296,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "blue_sign": {
+   "color_linear": [
+    0.007,
+    0.0612,
+    0.3515,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "lamp_red": {
+   "color_linear": [
+    0.5776,
+    0.0212,
+    0.013,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.3,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "lamp_amber": {
+   "color_linear": [
+    0.7913,
+    0.305,
+    0.007,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.3,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "lamp_green": {
+   "color_linear": [
+    0.013,
+    0.402,
+    0.0802,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.3,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": null
+  },
+  "sign_stop": {
+   "color_linear": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "MASK",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": "textures/sign_stop.png"
+  },
+  "sign_give_way": {
+   "color_linear": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "MASK",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": "textures/sign_give_way.png"
+  },
+  "sign_round": {
+   "color_linear": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "MASK",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": "textures/sign_round.png"
+  },
+  "sign_bus": {
+   "color_linear": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": "textures/sign_bus.png"
+  },
+  "info_panel": {
+   "color_linear": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": "textures/info_panel.png"
+  },
+  "post_box_front": {
+   "color_linear": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": "textures/post_box_front.png"
+  },
+  "stripes": {
+   "color_linear": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "metallic": 0.0,
+   "roughness": 0.5,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": false,
+   "texture": "textures/stripes.png"
+  },
+  "street_lamp_0": {
+   "color_linear": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": true,
+   "texture": "textures/street_lamp_0.jpg"
+  },
+  "street_lamp_1": {
+   "color_linear": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "alpha_mode": "BLEND",
+   "alpha_cutoff": 0.5,
+   "double_sided": true,
+   "texture": "textures/street_lamp_1.png"
+  },
+  "street_lamp_2": {
+   "color_linear": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": true,
+   "texture": "textures/street_lamp_2.jpg"
+  },
+  "picnic_table_0": {
+   "color_linear": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": true,
+   "texture": "textures/picnic_table_0.jpg"
+  },
+  "picnic_table_1": {
+   "color_linear": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": true,
+   "texture": "textures/picnic_table_1.jpg"
+  },
+  "street_cabinet_0": {
+   "color_linear": [
+    1.0,
+    1.0,
+    1.0,
+    1.0
+   ],
+   "metallic": 0.0,
+   "roughness": 0.8,
+   "alpha_mode": "OPAQUE",
+   "alpha_cutoff": 0.5,
+   "double_sided": true,
+   "texture": "textures/street_cabinet_0.jpg"
+  }
+ },
+ "models": [
+  {
+   "name": "sign_stop",
+   "file": "models/sign_stop.bin",
+   "byte_length": 4352,
+   "triangles": 64,
+   "height_m": 2.573,
+   "half_extent_m": 0.323,
+   "width_m": 0.647,
+   "primitives": [
+    {
+     "material": "galvanised",
+     "vertex_count": 115,
+     "index_count": 168,
+     "index_type": 5123,
+     "min": [
+      -0.32335999608039856,
+      0.0,
+      -0.03500000014901161
+     ],
+     "max": [
+      0.32335999608039856,
+      2.573359966278076,
+      0.06499999761581421
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 1380,
+      "TEXCOORD_0": 2760,
+      "indices": 3680
+     }
+    },
+    {
+     "material": "sign_stop",
+     "vertex_count": 9,
+     "index_count": 24,
+     "index_type": 5123,
+     "min": [
+      -0.32335999608039856,
+      1.9266400337219238,
+      0.06499999761581421
+     ],
+     "max": [
+      0.32335999608039856,
+      2.573359966278076,
+      0.06499999761581421
+     ],
+     "offsets": {
+      "POSITION": 4016,
+      "NORMAL": 4124,
+      "TEXCOORD_0": 4232,
+      "indices": 4304
+     }
+    }
+   ]
+  },
+  {
+   "name": "sign_give_way",
+   "file": "models/sign_give_way.bin",
+   "byte_length": 3116,
+   "triangles": 44,
+   "height_m": 2.61,
+   "half_extent_m": 0.45,
+   "width_m": 0.9,
+   "primitives": [
+    {
+     "material": "galvanised",
+     "vertex_count": 85,
+     "index_count": 123,
+     "index_type": 5123,
+     "min": [
+      -0.44999998807907104,
+      0.0,
+      -0.03500000014901161
+     ],
+     "max": [
+      0.44999998807907104,
+      2.609999895095825,
+      0.06499999761581421
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 1020,
+      "TEXCOORD_0": 2040,
+      "indices": 2720
+     }
+    },
+    {
+     "material": "sign_give_way",
+     "vertex_count": 4,
+     "index_count": 9,
+     "index_type": 5123,
+     "min": [
+      -0.44999998807907104,
+      1.8300000429153442,
+      0.06499999761581421
+     ],
+     "max": [
+      0.44999998807907104,
+      2.609999895095825,
+      0.06499999761581421
+     ],
+     "offsets": {
+      "POSITION": 2968,
+      "NORMAL": 3016,
+      "TEXCOORD_0": 3064,
+      "indices": 3096
+     }
+    }
+   ]
+  },
+  {
+   "name": "sign_round",
+   "file": "models/sign_round.bin",
+   "byte_length": 7328,
+   "triangles": 112,
+   "height_m": 2.55,
+   "half_extent_m": 0.3,
+   "width_m": 0.6,
+   "primitives": [
+    {
+     "material": "galvanised",
+     "vertex_count": 187,
+     "index_count": 276,
+     "index_type": 5123,
+     "min": [
+      -0.30000001192092896,
+      0.0,
+      -0.03500000014901161
+     ],
+     "max": [
+      0.30000001192092896,
+      2.549999952316284,
+      0.06499999761581421
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 2244,
+      "TEXCOORD_0": 4488,
+      "indices": 5984
+     }
+    },
+    {
+     "material": "sign_round",
+     "vertex_count": 21,
+     "index_count": 60,
+     "index_type": 5123,
+     "min": [
+      -0.30000001192092896,
+      1.9500000476837158,
+      0.06499999761581421
+     ],
+     "max": [
+      0.30000001192092896,
+      2.549999952316284,
+      0.06499999761581421
+     ],
+     "offsets": {
+      "POSITION": 6536,
+      "NORMAL": 6788,
+      "TEXCOORD_0": 7040,
+      "indices": 7208
+     }
+    }
+   ]
+  },
+  {
+   "name": "bus_stop",
+   "file": "models/bus_stop.bin",
+   "byte_length": 3360,
+   "triangles": 48,
+   "height_m": 2.95,
+   "half_extent_m": 0.25,
+   "width_m": 0.5,
+   "primitives": [
+    {
+     "material": "galvanised",
+     "vertex_count": 91,
+     "index_count": 132,
+     "index_type": 5123,
+     "min": [
+      -0.25,
+      0.0,
+      -0.03500000014901161
+     ],
+     "max": [
+      0.25,
+      2.950000047683716,
+      0.06499999761581421
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 1092,
+      "TEXCOORD_0": 2184,
+      "indices": 2912
+     }
+    },
+    {
+     "material": "sign_bus",
+     "vertex_count": 5,
+     "index_count": 12,
+     "index_type": 5123,
+     "min": [
+      -0.25,
+      2.3499999046325684,
+      0.06499999761581421
+     ],
+     "max": [
+      0.25,
+      2.8499999046325684,
+      0.06499999761581421
+     ],
+     "offsets": {
+      "POSITION": 3176,
+      "NORMAL": 3236,
+      "TEXCOORD_0": 3296,
+      "indices": 3336
+     }
+    }
+   ]
+  },
+  {
+   "name": "bus_shelter",
+   "file": "models/bus_shelter.bin",
+   "byte_length": 11760,
+   "triangles": 168,
+   "height_m": 2.95,
+   "half_extent_m": 2.65,
+   "width_m": 4.65,
+   "primitives": [
+    {
+     "material": "metal_dark",
+     "vertex_count": 144,
+     "index_count": 216,
+     "index_type": 5123,
+     "min": [
+      -2.0,
+      0.0,
+      -0.75
+     ],
+     "max": [
+      2.0,
+      2.4000000953674316,
+      0.75
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 1728,
+      "TEXCOORD_0": 3456,
+      "indices": 4608
+     }
+    },
+    {
+     "material": "glass",
+     "vertex_count": 72,
+     "index_count": 108,
+     "index_type": 5123,
+     "min": [
+      -1.934999942779541,
+      0.30000001192092896,
+      -0.6349999904632568
+     ],
+     "max": [
+      1.934999942779541,
+      2.200000047683716,
+      0.574999988079071
+     ],
+     "offsets": {
+      "POSITION": 5040,
+      "NORMAL": 5904,
+      "TEXCOORD_0": 6768,
+      "indices": 7344
+     }
+    },
+    {
+     "material": "wood",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -1.600000023841858,
+      0.41999998688697815,
+      -0.550000011920929
+     ],
+     "max": [
+      1.600000023841858,
+      0.47999998927116394,
+      -0.15000000596046448
+     ],
+     "offsets": {
+      "POSITION": 7560,
+      "NORMAL": 7848,
+      "TEXCOORD_0": 8136,
+      "indices": 8328
+     }
+    },
+    {
+     "material": "galvanised",
+     "vertex_count": 91,
+     "index_count": 132,
+     "index_type": 5123,
+     "min": [
+      2.1500000953674316,
+      0.0,
+      0.8650000095367432
+     ],
+     "max": [
+      2.6500000953674316,
+      2.950000047683716,
+      0.9649999737739563
+     ],
+     "offsets": {
+      "POSITION": 8400,
+      "NORMAL": 9492,
+      "TEXCOORD_0": 10584,
+      "indices": 11312
+     }
+    },
+    {
+     "material": "sign_bus",
+     "vertex_count": 5,
+     "index_count": 12,
+     "index_type": 5123,
+     "min": [
+      2.1500000953674316,
+      2.3499999046325684,
+      0.9649999737739563
+     ],
+     "max": [
+      2.6500000953674316,
+      2.8499999046325684,
+      0.9649999737739563
+     ],
+     "offsets": {
+      "POSITION": 11576,
+      "NORMAL": 11636,
+      "TEXCOORD_0": 11696,
+      "indices": 11736
+     }
+    }
+   ]
+  },
+  {
+   "name": "traffic_signals",
+   "file": "models/traffic_signals.bin",
+   "byte_length": 12824,
+   "triangles": 196,
+   "height_m": 3.35,
+   "half_extent_m": 0.25,
+   "width_m": 0.3,
+   "primitives": [
+    {
+     "material": "metal_dark",
+     "vertex_count": 82,
+     "index_count": 120,
+     "index_type": 5123,
+     "min": [
+      -0.05705999955534935,
+      0.0,
+      -0.05999999865889549
+     ],
+     "max": [
+      0.05705999955534935,
+      3.200000047683716,
+      0.05999999865889549
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 984,
+      "TEXCOORD_0": 1968,
+      "indices": 2624
+     }
+    },
+    {
+     "material": "black",
+     "vertex_count": 243,
+     "index_count": 360,
+     "index_type": 5123,
+     "min": [
+      -0.15000000596046448,
+      2.450000047683716,
+      0.009999999776482582
+     ],
+     "max": [
+      0.15000000596046448,
+      3.3499999046325684,
+      0.25
+     ],
+     "offsets": {
+      "POSITION": 2864,
+      "NORMAL": 5780,
+      "TEXCOORD_0": 8696,
+      "indices": 10640
+     }
+    },
+    {
+     "material": "lamp_red",
+     "vertex_count": 13,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.09000000357627869,
+      3.0799999237060547,
+      0.25
+     ],
+     "max": [
+      0.09000000357627869,
+      3.259999990463257,
+      0.25
+     ],
+     "offsets": {
+      "POSITION": 11360,
+      "NORMAL": 11516,
+      "TEXCOORD_0": 11672,
+      "indices": 11776
+     }
+    },
+    {
+     "material": "lamp_amber",
+     "vertex_count": 13,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.09000000357627869,
+      2.809999942779541,
+      0.25
+     ],
+     "max": [
+      0.09000000357627869,
+      2.990000009536743,
+      0.25
+     ],
+     "offsets": {
+      "POSITION": 11848,
+      "NORMAL": 12004,
+      "TEXCOORD_0": 12160,
+      "indices": 12264
+     }
+    },
+    {
+     "material": "lamp_green",
+     "vertex_count": 13,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.09000000357627869,
+      2.5399999618530273,
+      0.25
+     ],
+     "max": [
+      0.09000000357627869,
+      2.7200000286102295,
+      0.25
+     ],
+     "offsets": {
+      "POSITION": 12336,
+      "NORMAL": 12492,
+      "TEXCOORD_0": 12648,
+      "indices": 12752
+     }
+    }
+   ]
+  },
+  {
+   "name": "speed_camera",
+   "file": "models/speed_camera.bin",
+   "byte_length": 3704,
+   "triangles": 52,
+   "height_m": 3.05,
+   "half_extent_m": 0.325,
+   "width_m": 0.35,
+   "primitives": [
+    {
+     "material": "galvanised",
+     "vertex_count": 82,
+     "index_count": 120,
+     "index_type": 5123,
+     "min": [
+      -0.07608000189065933,
+      0.0,
+      -0.07999999821186066
+     ],
+     "max": [
+      0.07608000189065933,
+      3.0,
+      0.07999999821186066
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 984,
+      "TEXCOORD_0": 1968,
+      "indices": 2624
+     }
+    },
+    {
+     "material": "metal_grey",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.17499999701976776,
+      2.75,
+      -0.125
+     ],
+     "max": [
+      0.17499999701976776,
+      3.049999952316284,
+      0.32499998807907104
+     ],
+     "offsets": {
+      "POSITION": 2864,
+      "NORMAL": 3152,
+      "TEXCOORD_0": 3440,
+      "indices": 3632
+     }
+    }
+   ]
+  },
+  {
+   "name": "bench",
+   "file": "models/bench.bin",
+   "byte_length": 9240,
+   "triangles": 132,
+   "height_m": 0.905,
+   "half_extent_m": 0.9,
+   "width_m": 1.8,
+   "primitives": [
+    {
+     "material": "metal_dark",
+     "vertex_count": 96,
+     "index_count": 144,
+     "index_type": 5123,
+     "min": [
+      -0.7799999713897705,
+      0.0,
+      -0.20000000298023224
+     ],
+     "max": [
+      0.7799999713897705,
+      0.875,
+      0.3499999940395355
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 1152,
+      "TEXCOORD_0": 2304,
+      "indices": 3072
+     }
+    },
+    {
+     "material": "wood",
+     "vertex_count": 168,
+     "index_count": 252,
+     "index_type": 5123,
+     "min": [
+      -0.8999999761581421,
+      0.4300000071525574,
+      -0.2150000035762787
+     ],
+     "max": [
+      0.8999999761581421,
+      0.9049999713897705,
+      0.3149999976158142
+     ],
+     "offsets": {
+      "POSITION": 3360,
+      "NORMAL": 5376,
+      "TEXCOORD_0": 7392,
+      "indices": 8736
+     }
+    }
+   ]
+  },
+  {
+   "name": "waste_basket",
+   "file": "models/waste_basket.bin",
+   "byte_length": 6288,
+   "triangles": 88,
+   "height_m": 1.0,
+   "half_extent_m": 0.42,
+   "width_m": 0.4,
+   "primitives": [
+    {
+     "material": "metal_dark",
+     "vertex_count": 82,
+     "index_count": 120,
+     "index_type": 5123,
+     "min": [
+      -0.028529999777674675,
+      0.0,
+      -0.029999999329447746
+     ],
+     "max": [
+      0.028529999777674675,
+      1.0,
+      0.029999999329447746
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 984,
+      "TEXCOORD_0": 1968,
+      "indices": 2624
+     }
+    },
+    {
+     "material": "green_bin",
+     "vertex_count": 98,
+     "index_count": 144,
+     "index_type": 5123,
+     "min": [
+      -0.20000000298023224,
+      0.44999998807907104,
+      0.019999999552965164
+     ],
+     "max": [
+      0.20000000298023224,
+      0.949999988079071,
+      0.41999998688697815
+     ],
+     "offsets": {
+      "POSITION": 2864,
+      "NORMAL": 4040,
+      "TEXCOORD_0": 5216,
+      "indices": 6000
+     }
+    }
+   ]
+  },
+  {
+   "name": "recycling",
+   "file": "models/recycling.bin",
+   "byte_length": 16128,
+   "triangles": 224,
+   "height_m": 1.6,
+   "half_extent_m": 2.375,
+   "width_m": 4.725,
+   "primitives": [
+    {
+     "material": "yellow_bin",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -2.3499999046325684,
+      0.05000000074505806,
+      -0.6000000238418579
+     ],
+     "max": [
+      -0.8500000238418579,
+      1.4500000476837158,
+      0.6000000238418579
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 288,
+      "TEXCOORD_0": 576,
+      "indices": 768
+     }
+    },
+    {
+     "material": "metal_dark",
+     "vertex_count": 130,
+     "index_count": 192,
+     "index_type": 5123,
+     "min": [
+      -2.375,
+      1.2999999523162842,
+      -0.625
+     ],
+     "max": [
+      1.6570600271224976,
+      1.600000023841858,
+      0.625
+     ],
+     "offsets": {
+      "POSITION": 840,
+      "NORMAL": 2400,
+      "TEXCOORD_0": 3960,
+      "indices": 5000
+     }
+    },
+    {
+     "material": "blue_bin",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.75,
+      0.05000000074505806,
+      -0.6000000238418579
+     ],
+     "max": [
+      0.75,
+      1.4500000476837158,
+      0.6000000238418579
+     ],
+     "offsets": {
+      "POSITION": 5384,
+      "NORMAL": 5672,
+      "TEXCOORD_0": 5960,
+      "indices": 6152
+     }
+    },
+    {
+     "material": "glass_green",
+     "vertex_count": 284,
+     "index_count": 408,
+     "index_type": 5123,
+     "min": [
+      0.8500000238418579,
+      0.0,
+      -0.75
+     ],
+     "max": [
+      2.3499999046325684,
+      1.350000023841858,
+      0.75
+     ],
+     "offsets": {
+      "POSITION": 6224,
+      "NORMAL": 9632,
+      "TEXCOORD_0": 13040,
+      "indices": 15312
+     }
+    }
+   ]
+  },
+  {
+   "name": "container_glass",
+   "file": "models/container_glass.bin",
+   "byte_length": 12768,
+   "triangles": 176,
+   "height_m": 1.6,
+   "half_extent_m": 0.75,
+   "width_m": 1.5,
+   "primitives": [
+    {
+     "material": "glass_green",
+     "vertex_count": 284,
+     "index_count": 408,
+     "index_type": 5123,
+     "min": [
+      -0.75,
+      0.0,
+      -0.75
+     ],
+     "max": [
+      0.75,
+      1.350000023841858,
+      0.75
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 3408,
+      "TEXCOORD_0": 6816,
+      "indices": 9088
+     }
+    },
+    {
+     "material": "metal_dark",
+     "vertex_count": 82,
+     "index_count": 120,
+     "index_type": 5123,
+     "min": [
+      -0.05705999955534935,
+      1.2999999523162842,
+      -0.05999999865889549
+     ],
+     "max": [
+      0.05705999955534935,
+      1.600000023841858,
+      0.05999999865889549
+     ],
+     "offsets": {
+      "POSITION": 9904,
+      "NORMAL": 10888,
+      "TEXCOORD_0": 11872,
+      "indices": 12528
+     }
+    }
+   ]
+  },
+  {
+   "name": "container_paper",
+   "file": "models/container_paper.bin",
+   "byte_length": 6288,
+   "triangles": 88,
+   "height_m": 1.56,
+   "half_extent_m": 0.775,
+   "width_m": 1.55,
+   "primitives": [
+    {
+     "material": "blue_bin",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.75,
+      0.05000000074505806,
+      -0.6000000238418579
+     ],
+     "max": [
+      0.75,
+      1.4500000476837158,
+      0.6000000238418579
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 288,
+      "TEXCOORD_0": 576,
+      "indices": 768
+     }
+    },
+    {
+     "material": "metal_dark",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.7749999761581421,
+      1.440000057220459,
+      -0.625
+     ],
+     "max": [
+      0.7749999761581421,
+      1.559999942779541,
+      0.625
+     ],
+     "offsets": {
+      "POSITION": 840,
+      "NORMAL": 1128,
+      "TEXCOORD_0": 1416,
+      "indices": 1608
+     }
+    },
+    {
+     "material": "black",
+     "vertex_count": 132,
+     "index_count": 192,
+     "index_type": 5123,
+     "min": [
+      -0.6499999761581421,
+      0.0,
+      0.4000000059604645
+     ],
+     "max": [
+      0.6499999761581421,
+      0.05000000074505806,
+      0.5
+     ],
+     "offsets": {
+      "POSITION": 1680,
+      "NORMAL": 3264,
+      "TEXCOORD_0": 4848,
+      "indices": 5904
+     }
+    }
+   ]
+  },
+  {
+   "name": "container_packaging",
+   "file": "models/container_packaging.bin",
+   "byte_length": 6288,
+   "triangles": 88,
+   "height_m": 1.56,
+   "half_extent_m": 0.775,
+   "width_m": 1.55,
+   "primitives": [
+    {
+     "material": "yellow_bin",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.75,
+      0.05000000074505806,
+      -0.6000000238418579
+     ],
+     "max": [
+      0.75,
+      1.4500000476837158,
+      0.6000000238418579
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 288,
+      "TEXCOORD_0": 576,
+      "indices": 768
+     }
+    },
+    {
+     "material": "metal_dark",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.7749999761581421,
+      1.440000057220459,
+      -0.625
+     ],
+     "max": [
+      0.7749999761581421,
+      1.559999942779541,
+      0.625
+     ],
+     "offsets": {
+      "POSITION": 840,
+      "NORMAL": 1128,
+      "TEXCOORD_0": 1416,
+      "indices": 1608
+     }
+    },
+    {
+     "material": "black",
+     "vertex_count": 132,
+     "index_count": 192,
+     "index_type": 5123,
+     "min": [
+      -0.6499999761581421,
+      0.0,
+      0.4000000059604645
+     ],
+     "max": [
+      0.6499999761581421,
+      0.05000000074505806,
+      0.5
+     ],
+     "offsets": {
+      "POSITION": 1680,
+      "NORMAL": 3264,
+      "TEXCOORD_0": 4848,
+      "indices": 5904
+     }
+    }
+   ]
+  },
+  {
+   "name": "container_waste",
+   "file": "models/container_waste.bin",
+   "byte_length": 6288,
+   "triangles": 88,
+   "height_m": 1.56,
+   "half_extent_m": 0.775,
+   "width_m": 1.55,
+   "primitives": [
+    {
+     "material": "green_bin",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.75,
+      0.05000000074505806,
+      -0.6000000238418579
+     ],
+     "max": [
+      0.75,
+      1.4500000476837158,
+      0.6000000238418579
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 288,
+      "TEXCOORD_0": 576,
+      "indices": 768
+     }
+    },
+    {
+     "material": "metal_dark",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.7749999761581421,
+      1.440000057220459,
+      -0.625
+     ],
+     "max": [
+      0.7749999761581421,
+      1.559999942779541,
+      0.625
+     ],
+     "offsets": {
+      "POSITION": 840,
+      "NORMAL": 1128,
+      "TEXCOORD_0": 1416,
+      "indices": 1608
+     }
+    },
+    {
+     "material": "black",
+     "vertex_count": 132,
+     "index_count": 192,
+     "index_type": 5123,
+     "min": [
+      -0.6499999761581421,
+      0.0,
+      0.4000000059604645
+     ],
+     "max": [
+      0.6499999761581421,
+      0.05000000074505806,
+      0.5
+     ],
+     "offsets": {
+      "POSITION": 1680,
+      "NORMAL": 3264,
+      "TEXCOORD_0": 4848,
+      "indices": 5904
+     }
+    }
+   ]
+  },
+  {
+   "name": "drinking_fountain",
+   "file": "models/drinking_fountain.bin",
+   "byte_length": 4544,
+   "triangles": 64,
+   "height_m": 1.0,
+   "half_extent_m": 0.45,
+   "width_m": 0.45,
+   "primitives": [
+    {
+     "material": "granite",
+     "vertex_count": 48,
+     "index_count": 72,
+     "index_type": 5123,
+     "min": [
+      -0.22499999403953552,
+      0.0,
+      -0.17499999701976776
+     ],
+     "max": [
+      0.22499999403953552,
+      1.0,
+      0.44999998807907104
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 576,
+      "TEXCOORD_0": 1152,
+      "indices": 1536
+     }
+    },
+    {
+     "material": "galvanised",
+     "vertex_count": 82,
+     "index_count": 120,
+     "index_type": 5123,
+     "min": [
+      -0.019020000472664833,
+      0.8999999761581421,
+      0.10000000149011612
+     ],
+     "max": [
+      0.019020000472664833,
+      0.949999988079071,
+      0.14000000059604645
+     ],
+     "offsets": {
+      "POSITION": 1680,
+      "NORMAL": 2664,
+      "TEXCOORD_0": 3648,
+      "indices": 4304
+     }
+    }
+   ]
+  },
+  {
+   "name": "fountain",
+   "file": "models/fountain.bin",
+   "byte_length": 19792,
+   "triangles": 280,
+   "height_m": 1.6,
+   "half_extent_m": 1.6,
+   "width_m": 3.2,
+   "primitives": [
+    {
+     "material": "granite",
+     "vertex_count": 372,
+     "index_count": 552,
+     "index_type": 5123,
+     "min": [
+      -1.600000023841858,
+      0.0,
+      -1.600000023841858
+     ],
+     "max": [
+      1.600000023841858,
+      1.600000023841858,
+      1.600000023841858
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 4464,
+      "TEXCOORD_0": 8928,
+      "indices": 11904
+     }
+    },
+    {
+     "material": "water",
+     "vertex_count": 194,
+     "index_count": 288,
+     "index_type": 5123,
+     "min": [
+      -1.350000023841858,
+      0.41999998688697815,
+      -1.350000023841858
+     ],
+     "max": [
+      1.350000023841858,
+      0.44999998807907104,
+      1.350000023841858
+     ],
+     "offsets": {
+      "POSITION": 13008,
+      "NORMAL": 15336,
+      "TEXCOORD_0": 17664,
+      "indices": 19216
+     }
+    }
+   ]
+  },
+  {
+   "name": "post_box",
+   "file": "models/post_box.bin",
+   "byte_length": 3360,
+   "triangles": 48,
+   "height_m": 1.145,
+   "half_extent_m": 0.25,
+   "width_m": 0.5,
+   "primitives": [
+    {
+     "material": "post_box_front",
+     "vertex_count": 4,
+     "index_count": 6,
+     "index_type": 5123,
+     "min": [
+      -0.22499999403953552,
+      0.4000000059604645,
+      0.20000000298023224
+     ],
+     "max": [
+      0.22499999403953552,
+      1.100000023841858,
+      0.20000000298023224
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 48,
+      "TEXCOORD_0": 96,
+      "indices": 128
+     }
+    },
+    {
+     "material": "correos_yellow",
+     "vertex_count": 44,
+     "index_count": 66,
+     "index_type": 5123,
+     "min": [
+      -0.25,
+      0.4000000059604645,
+      -0.22499999403953552
+     ],
+     "max": [
+      0.25,
+      1.1449999809265137,
+      0.22499999403953552
+     ],
+     "offsets": {
+      "POSITION": 140,
+      "NORMAL": 668,
+      "TEXCOORD_0": 1196,
+      "indices": 1548
+     }
+    },
+    {
+     "material": "metal_dark",
+     "vertex_count": 48,
+     "index_count": 72,
+     "index_type": 5123,
+     "min": [
+      -0.20499999821186066,
+      0.0,
+      -0.02500000037252903
+     ],
+     "max": [
+      0.20499999821186066,
+      0.4000000059604645,
+      0.02500000037252903
+     ],
+     "offsets": {
+      "POSITION": 1680,
+      "NORMAL": 2256,
+      "TEXCOORD_0": 2832,
+      "indices": 3216
+     }
+    }
+   ]
+  },
+  {
+   "name": "telephone",
+   "file": "models/telephone.bin",
+   "byte_length": 2520,
+   "triangles": 36,
+   "height_m": 2.0,
+   "half_extent_m": 0.3,
+   "width_m": 0.6,
+   "primitives": [
+    {
+     "material": "metal_grey",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.05999999865889549,
+      0.0,
+      -0.05999999865889549
+     ],
+     "max": [
+      0.05999999865889549,
+      1.2000000476837158,
+      0.05999999865889549
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 288,
+      "TEXCOORD_0": 576,
+      "indices": 768
+     }
+    },
+    {
+     "material": "blue_sign",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.30000001192092896,
+      1.2000000476837158,
+      -0.07500000298023224
+     ],
+     "max": [
+      0.30000001192092896,
+      2.0,
+      0.2750000059604645
+     ],
+     "offsets": {
+      "POSITION": 840,
+      "NORMAL": 1128,
+      "TEXCOORD_0": 1416,
+      "indices": 1608
+     }
+    },
+    {
+     "material": "black",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.125,
+      1.274999976158142,
+      0.23499999940395355
+     ],
+     "max": [
+      0.125,
+      1.625,
+      0.2849999964237213
+     ],
+     "offsets": {
+      "POSITION": 1680,
+      "NORMAL": 1968,
+      "TEXCOORD_0": 2256,
+      "indices": 2448
+     }
+    }
+   ]
+  },
+  {
+   "name": "bicycle_parking",
+   "file": "models/bicycle_parking.bin",
+   "byte_length": 44352,
+   "triangles": 480,
+   "height_m": 1.022,
+   "half_extent_m": 1.522,
+   "width_m": 3.043,
+   "primitives": [
+    {
+     "material": "galvanised",
+     "vertex_count": 1296,
+     "index_count": 1440,
+     "index_type": 5123,
+     "min": [
+      -1.521649956703186,
+      0.0,
+      -0.02500000037252903
+     ],
+     "max": [
+      1.521649956703186,
+      1.021649956703186,
+      0.02500000037252903
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 15552,
+      "TEXCOORD_0": 31104,
+      "indices": 41472
+     }
+    }
+   ]
+  },
+  {
+   "name": "info_board",
+   "file": "models/info_board.bin",
+   "byte_length": 3576,
+   "triangles": 52,
+   "height_m": 1.78,
+   "half_extent_m": 0.8,
+   "width_m": 1.6,
+   "primitives": [
+    {
+     "material": "wood_dark",
+     "vertex_count": 97,
+     "index_count": 144,
+     "index_type": 5123,
+     "min": [
+      -0.800000011920929,
+      0.0,
+      -0.15000000596046448
+     ],
+     "max": [
+      0.800000011920929,
+      1.7799999713897705,
+      0.15000000596046448
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 1164,
+      "TEXCOORD_0": 2328,
+      "indices": 3104
+     }
+    },
+    {
+     "material": "info_panel",
+     "vertex_count": 5,
+     "index_count": 12,
+     "index_type": 5123,
+     "min": [
+      -0.699999988079071,
+      0.949999988079071,
+      0.0949999988079071
+     ],
+     "max": [
+      0.699999988079071,
+      1.649999976158142,
+      0.0949999988079071
+     ],
+     "offsets": {
+      "POSITION": 3392,
+      "NORMAL": 3452,
+      "TEXCOORD_0": 3512,
+      "indices": 3552
+     }
+    }
+   ]
+  },
+  {
+   "name": "guidepost",
+   "file": "models/guidepost.bin",
+   "byte_length": 2520,
+   "triangles": 36,
+   "height_m": 2.3,
+   "half_extent_m": 0.75,
+   "width_m": 1.447,
+   "primitives": [
+    {
+     "material": "wood_dark",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.05999999865889549,
+      0.0,
+      -0.05999999865889549
+     ],
+     "max": [
+      0.05999999865889549,
+      2.299999952316284,
+      0.05999999865889549
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 288,
+      "TEXCOORD_0": 576,
+      "indices": 768
+     }
+    },
+    {
+     "material": "wood",
+     "vertex_count": 48,
+     "index_count": 72,
+     "index_type": 5123,
+     "min": [
+      -0.6973400115966797,
+      1.625,
+      -0.20999999344348907
+     ],
+     "max": [
+      0.75,
+      2.0250000953674316,
+      0.20999999344348907
+     ],
+     "offsets": {
+      "POSITION": 840,
+      "NORMAL": 1416,
+      "TEXCOORD_0": 1992,
+      "indices": 2376
+     }
+    }
+   ]
+  },
+  {
+   "name": "gate",
+   "file": "models/gate.bin",
+   "byte_length": 11608,
+   "triangles": 164,
+   "height_m": 1.4,
+   "half_extent_m": 2.167,
+   "width_m": 4.333,
+   "primitives": [
+    {
+     "material": "galvanised",
+     "vertex_count": 332,
+     "index_count": 492,
+     "index_type": 5123,
+     "min": [
+      -2.166569948196411,
+      0.0,
+      -0.07000000029802322
+     ],
+     "max": [
+      2.166569948196411,
+      1.399999976158142,
+      0.07000000029802322
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 3984,
+      "TEXCOORD_0": 7968,
+      "indices": 10624
+     }
+    }
+   ]
+  },
+  {
+   "name": "lift_gate",
+   "file": "models/lift_gate.bin",
+   "byte_length": 2520,
+   "triangles": 36,
+   "height_m": 1.04,
+   "half_extent_m": 5.1,
+   "width_m": 5.8,
+   "primitives": [
+    {
+     "material": "white",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.125,
+      0.0,
+      -0.125
+     ],
+     "max": [
+      0.125,
+      1.0,
+      0.125
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 288,
+      "TEXCOORD_0": 576,
+      "indices": 768
+     }
+    },
+    {
+     "material": "metal_dark",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.699999988079071,
+      0.8600000143051147,
+      -0.05999999865889549
+     ],
+     "max": [
+      -0.10000000149011612,
+      1.0399999618530273,
+      0.05999999865889549
+     ],
+     "offsets": {
+      "POSITION": 840,
+      "NORMAL": 1128,
+      "TEXCOORD_0": 1416,
+      "indices": 1608
+     }
+    },
+    {
+     "material": "stripes",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      0.10000000149011612,
+      0.8999999761581421,
+      -0.03999999910593033
+     ],
+     "max": [
+      5.099999904632568,
+      1.0,
+      0.03999999910593033
+     ],
+     "offsets": {
+      "POSITION": 1680,
+      "NORMAL": 1968,
+      "TEXCOORD_0": 2256,
+      "indices": 2448
+     }
+    }
+   ]
+  },
+  {
+   "name": "bollard",
+   "file": "models/bollard.bin",
+   "byte_length": 4264,
+   "triangles": 60,
+   "height_m": 0.9,
+   "half_extent_m": 0.082,
+   "width_m": 0.156,
+   "primitives": [
+    {
+     "material": "metal_dark",
+     "vertex_count": 82,
+     "index_count": 120,
+     "index_type": 5123,
+     "min": [
+      -0.07608000189065933,
+      0.0,
+      -0.07999999821186066
+     ],
+     "max": [
+      0.07608000189065933,
+      0.8999999761581421,
+      0.07999999821186066
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 984,
+      "TEXCOORD_0": 1968,
+      "indices": 2624
+     }
+    },
+    {
+     "material": "white",
+     "vertex_count": 40,
+     "index_count": 60,
+     "index_type": 5123,
+     "min": [
+      -0.07799000293016434,
+      0.75,
+      -0.0820000022649765
+     ],
+     "max": [
+      0.07799000293016434,
+      0.8199999928474426,
+      0.0820000022649765
+     ],
+     "offsets": {
+      "POSITION": 2864,
+      "NORMAL": 3344,
+      "TEXCOORD_0": 3824,
+      "indices": 4144
+     }
+    }
+   ]
+  },
+  {
+   "name": "concrete_block",
+   "file": "models/concrete_block.bin",
+   "byte_length": 840,
+   "triangles": 12,
+   "height_m": 0.8,
+   "half_extent_m": 0.5,
+   "width_m": 1.0,
+   "primitives": [
+    {
+     "material": "concrete",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.5,
+      0.0,
+      -0.30000001192092896
+     ],
+     "max": [
+      0.5,
+      0.800000011920929,
+      0.30000001192092896
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 288,
+      "TEXCOORD_0": 576,
+      "indices": 768
+     }
+    }
+   ]
+  },
+  {
+   "name": "power_pole",
+   "file": "models/power_pole.bin",
+   "byte_length": 8376,
+   "triangles": 116,
+   "height_m": 9.0,
+   "half_extent_m": 0.9,
+   "width_m": 1.8,
+   "primitives": [
+    {
+     "material": "wood_pole",
+     "vertex_count": 90,
+     "index_count": 132,
+     "index_type": 5123,
+     "min": [
+      -0.8999999761581421,
+      0.0,
+      -0.12999999523162842
+     ],
+     "max": [
+      0.8999999761581421,
+      9.0,
+      0.12999999523162842
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 1080,
+      "TEXCOORD_0": 2160,
+      "indices": 2880
+     }
+    },
+    {
+     "material": "white",
+     "vertex_count": 150,
+     "index_count": 216,
+     "index_type": 5123,
+     "min": [
+      -0.8346400260925293,
+      8.649999618530273,
+      -0.03999999910593033
+     ],
+     "max": [
+      0.8346400260925293,
+      8.899999618530273,
+      0.03999999910593033
+     ],
+     "offsets": {
+      "POSITION": 3144,
+      "NORMAL": 4944,
+      "TEXCOORD_0": 6744,
+      "indices": 7944
+     }
+    }
+   ]
+  },
+  {
+   "name": "flagpole",
+   "file": "models/flagpole.bin",
+   "byte_length": 5728,
+   "triangles": 80,
+   "height_m": 8.0,
+   "half_extent_m": 0.3,
+   "width_m": 0.571,
+   "primitives": [
+    {
+     "material": "galvanised",
+     "vertex_count": 82,
+     "index_count": 120,
+     "index_type": 5123,
+     "min": [
+      -0.05705999955534935,
+      0.0,
+      -0.05999999865889549
+     ],
+     "max": [
+      0.05705999955534935,
+      8.0,
+      0.05999999865889549
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 984,
+      "TEXCOORD_0": 1968,
+      "indices": 2624
+     }
+    },
+    {
+     "material": "concrete",
+     "vertex_count": 82,
+     "index_count": 120,
+     "index_type": 5123,
+     "min": [
+      -0.2853200137615204,
+      0.0,
+      -0.30000001192092896
+     ],
+     "max": [
+      0.2853200137615204,
+      0.30000001192092896,
+      0.30000001192092896
+     ],
+     "offsets": {
+      "POSITION": 2864,
+      "NORMAL": 3848,
+      "TEXCOORD_0": 4832,
+      "indices": 5488
+     }
+    }
+   ]
+  },
+  {
+   "name": "fire_hydrant",
+   "file": "models/fire_hydrant.bin",
+   "byte_length": 6568,
+   "triangles": 92,
+   "height_m": 0.85,
+   "half_extent_m": 0.19,
+   "width_m": 0.38,
+   "primitives": [
+    {
+     "material": "red",
+     "vertex_count": 188,
+     "index_count": 276,
+     "index_type": 5123,
+     "min": [
+      -0.1899999976158142,
+      0.0,
+      -0.10999999940395355
+     ],
+     "max": [
+      0.1899999976158142,
+      0.8500000238418579,
+      0.10999999940395355
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 2256,
+      "TEXCOORD_0": 4512,
+      "indices": 6016
+     }
+    }
+   ]
+  },
+  {
+   "name": "charging_station",
+   "file": "models/charging_station.bin",
+   "byte_length": 1680,
+   "triangles": 24,
+   "height_m": 1.5,
+   "half_extent_m": 0.25,
+   "width_m": 0.5,
+   "primitives": [
+    {
+     "material": "white",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.25,
+      0.0,
+      -0.17499999701976776
+     ],
+     "max": [
+      0.25,
+      1.5,
+      0.17499999701976776
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 288,
+      "TEXCOORD_0": 576,
+      "indices": 768
+     }
+    },
+    {
+     "material": "lamp_green",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.15000000596046448,
+      1.225000023841858,
+      0.17499999701976776
+     ],
+     "max": [
+      0.15000000596046448,
+      1.375,
+      0.1850000023841858
+     ],
+     "offsets": {
+      "POSITION": 840,
+      "NORMAL": 1128,
+      "TEXCOORD_0": 1416,
+      "indices": 1608
+     }
+    }
+   ]
+  },
+  {
+   "name": "advertising_column",
+   "file": "models/advertising_column.bin",
+   "byte_length": 17376,
+   "triangles": 240,
+   "height_m": 3.2,
+   "half_extent_m": 0.65,
+   "width_m": 1.3,
+   "primitives": [
+    {
+     "material": "metal_dark",
+     "vertex_count": 434,
+     "index_count": 624,
+     "index_type": 5123,
+     "min": [
+      -0.6499999761581421,
+      0.0,
+      -0.6499999761581421
+     ],
+     "max": [
+      0.6499999761581421,
+      3.200000047683716,
+      0.6499999761581421
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 5208,
+      "TEXCOORD_0": 10416,
+      "indices": 13888
+     }
+    },
+    {
+     "material": "white",
+     "vertex_count": 64,
+     "index_count": 96,
+     "index_type": 5123,
+     "min": [
+      -0.6000000238418579,
+      0.30000001192092896,
+      -0.6000000238418579
+     ],
+     "max": [
+      0.6000000238418579,
+      2.799999952316284,
+      0.6000000238418579
+     ],
+     "offsets": {
+      "POSITION": 15136,
+      "NORMAL": 15904,
+      "TEXCOORD_0": 16672,
+      "indices": 17184
+     }
+    }
+   ]
+  },
+  {
+   "name": "picnic_shelter",
+   "file": "models/picnic_shelter.bin",
+   "byte_length": 5600,
+   "triangles": 80,
+   "height_m": 3.1,
+   "half_extent_m": 2.2,
+   "width_m": 3.6,
+   "primitives": [
+    {
+     "material": "wood_dark",
+     "vertex_count": 128,
+     "index_count": 192,
+     "index_type": 5123,
+     "min": [
+      -1.7999999523162842,
+      0.0,
+      -2.200000047683716
+     ],
+     "max": [
+      1.7999999523162842,
+      3.0999999046325684,
+      2.200000047683716
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 1536,
+      "TEXCOORD_0": 3072,
+      "indices": 4096
+     }
+    },
+    {
+     "material": "clay_roof",
+     "vertex_count": 8,
+     "index_count": 12,
+     "index_type": 5123,
+     "min": [
+      -1.7999999523162842,
+      2.299999952316284,
+      -2.200000047683716
+     ],
+     "max": [
+      1.7999999523162842,
+      3.0999999046325684,
+      2.200000047683716
+     ],
+     "offsets": {
+      "POSITION": 4480,
+      "NORMAL": 4576,
+      "TEXCOORD_0": 4672,
+      "indices": 4736
+     }
+    },
+    {
+     "material": "wood",
+     "vertex_count": 24,
+     "index_count": 36,
+     "index_type": 5123,
+     "min": [
+      -0.44999998807907104,
+      0.7200000286102295,
+      -1.0
+     ],
+     "max": [
+      0.44999998807907104,
+      0.7799999713897705,
+      1.0
+     ],
+     "offsets": {
+      "POSITION": 4760,
+      "NORMAL": 5048,
+      "TEXCOORD_0": 5336,
+      "indices": 5528
+     }
+    }
+   ]
+  },
+  {
+   "name": "street_lamp",
+   "file": "models/street_lamp.bin",
+   "byte_length": 748908,
+   "triangles": 30610,
+   "height_m": 4.2,
+   "half_extent_m": 0.382,
+   "width_m": 0.764,
+   "primitives": [
+    {
+     "material": "street_lamp_0",
+     "vertex_count": 17260,
+     "index_count": 90150,
+     "index_type": 5123,
+     "min": [
+      -0.38214001059532166,
+      0.0,
+      -0.20969000458717346
+     ],
+     "max": [
+      0.38214001059532166,
+      4.199999809265137,
+      0.20969000458717346
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 207120,
+      "TEXCOORD_0": 414240,
+      "indices": 552320
+     }
+    },
+    {
+     "material": "street_lamp_1",
+     "vertex_count": 256,
+     "index_count": 1008,
+     "index_type": 5123,
+     "min": [
+      -0.18840999901294708,
+      3.4047200679779053,
+      -0.1887499988079071
+     ],
+     "max": [
+      0.18840999901294708,
+      3.808259963989258,
+      0.18866999447345734
+     ],
+     "offsets": {
+      "POSITION": 732620,
+      "NORMAL": 735692,
+      "TEXCOORD_0": 738764,
+      "indices": 740812
+     }
+    },
+    {
+     "material": "street_lamp_2",
+     "vertex_count": 148,
+     "index_count": 672,
+     "index_type": 5123,
+     "min": [
+      -0.032519999891519547,
+      3.5017800331115723,
+      -0.03254999965429306
+     ],
+     "max": [
+      0.032579999417066574,
+      3.5825700759887695,
+      0.03254999965429306
+     ],
+     "offsets": {
+      "POSITION": 742828,
+      "NORMAL": 744604,
+      "TEXCOORD_0": 746380,
+      "indices": 747564
+     }
+    }
+   ]
+  },
+  {
+   "name": "picnic_table",
+   "file": "models/picnic_table.bin",
+   "byte_length": 279116,
+   "triangles": 10210,
+   "height_m": 0.746,
+   "half_extent_m": 1.511,
+   "width_m": 2.241,
+   "primitives": [
+    {
+     "material": "picnic_table_0",
+     "vertex_count": 2149,
+     "index_count": 7878,
+     "index_type": 5123,
+     "min": [
+      -1.1204899549484253,
+      0.0,
+      -1.5111600160598755
+     ],
+     "max": [
+      1.1204899549484253,
+      0.704010009765625,
+      1.5111600160598755
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 25788,
+      "TEXCOORD_0": 51576,
+      "indices": 68768
+     }
+    },
+    {
+     "material": "picnic_table_1",
+     "vertex_count": 4659,
+     "index_count": 22752,
+     "index_type": 5123,
+     "min": [
+      -0.6275100111961365,
+      0.697920024394989,
+      -1.4750699996948242
+     ],
+     "max": [
+      0.6181300282478333,
+      0.745989978313446,
+      1.4471100568771362
+     ],
+     "offsets": {
+      "POSITION": 84524,
+      "NORMAL": 140432,
+      "TEXCOORD_0": 196340,
+      "indices": 233612
+     }
+    }
+   ]
+  },
+  {
+   "name": "street_cabinet",
+   "file": "models/street_cabinet.bin",
+   "byte_length": 142552,
+   "triangles": 4404,
+   "height_m": 1.4,
+   "half_extent_m": 0.325,
+   "width_m": 0.65,
+   "primitives": [
+    {
+     "material": "street_cabinet_0",
+     "vertex_count": 3629,
+     "index_count": 13212,
+     "index_type": 5123,
+     "min": [
+      -0.3249000012874603,
+      0.0,
+      -0.2699199914932251
+     ],
+     "max": [
+      0.3249000012874603,
+      1.399999976158142,
+      0.2699199914932251
+     ],
+     "offsets": {
+      "POSITION": 0,
+      "NORMAL": 43548,
+      "TEXCOORD_0": 87096,
+      "indices": 116128
+     }
+    }
+   ]
+  }
+ ],
+ "rules": [
+  {
+   "kind": "highway=street_lamp",
+   "model": "street_lamp",
+   "place": "face_road"
+  },
+  {
+   "kind": "highway=bus_stop",
+   "when": {
+    "shelter": "yes"
+   },
+   "model": "bus_shelter",
+   "place": "face_road"
+  },
+  {
+   "kind": "highway=bus_stop",
+   "model": "bus_stop",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=shelter",
+   "when": {
+    "shelter_type": "public_transport"
+   },
+   "model": "bus_shelter",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=shelter",
+   "when": {
+    "shelter_type": "rock_shelter"
+   },
+   "model": null,
+   "place": "free"
+  },
+  {
+   "kind": "amenity=shelter",
+   "model": "picnic_shelter",
+   "place": "free"
+  },
+  {
+   "kind": "highway=stop",
+   "model": "sign_stop",
+   "place": "road_edge"
+  },
+  {
+   "kind": "traffic_sign",
+   "when": {
+    "traffic_sign": "ES:R2"
+   },
+   "model": "sign_stop",
+   "place": "road_edge"
+  },
+  {
+   "kind": "traffic_sign",
+   "when": {
+    "traffic_sign": "stop"
+   },
+   "model": "sign_stop",
+   "place": "road_edge"
+  },
+  {
+   "kind": "highway=give_way",
+   "model": "sign_give_way",
+   "place": "road_edge"
+  },
+  {
+   "kind": "traffic_sign",
+   "when": {
+    "traffic_sign": "ES:R1"
+   },
+   "model": "sign_give_way",
+   "place": "road_edge"
+  },
+  {
+   "kind": "traffic_sign",
+   "model": "sign_round",
+   "place": "road_edge"
+  },
+  {
+   "kind": "highway=traffic_signals",
+   "model": "traffic_signals",
+   "place": "road_edge"
+  },
+  {
+   "kind": "highway=speed_camera",
+   "model": "speed_camera",
+   "place": "road_edge"
+  },
+  {
+   "kind": "amenity=bench",
+   "model": "bench",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=waste_basket",
+   "model": "waste_basket",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=recycling",
+   "when": {
+    "recycling_type": "centre"
+   },
+   "model": "recycling",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=recycling",
+   "when": {
+    "recycling:glass_bottles": "yes"
+   },
+   "model": "container_glass",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=recycling",
+   "when": {
+    "recycling:glass": "yes"
+   },
+   "model": "container_glass",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=recycling",
+   "when": {
+    "recycling:paper": "yes"
+   },
+   "model": "container_paper",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=recycling",
+   "when": {
+    "recycling:plastic_packaging": "yes"
+   },
+   "model": "container_packaging",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=recycling",
+   "when": {
+    "recycling:plastic": "yes"
+   },
+   "model": "container_packaging",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=recycling",
+   "when": {
+    "recycling:cans": "yes"
+   },
+   "model": "container_packaging",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=recycling",
+   "model": "container_waste",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=waste_disposal",
+   "model": "container_waste",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=drinking_water",
+   "model": "drinking_fountain",
+   "place": "free"
+  },
+  {
+   "kind": "man_made=water_tap",
+   "model": "drinking_fountain",
+   "place": "free"
+  },
+  {
+   "kind": "amenity=fountain",
+   "model": "fountain",
+   "place": "free"
+  },
+  {
+   "kind": "amenity=post_box",
+   "model": "post_box",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=letter_box",
+   "model": "post_box",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=telephone",
+   "model": "telephone",
+   "place": "face_road"
+  },
+  {
+   "kind": "emergency=phone",
+   "model": "telephone",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=bicycle_parking",
+   "model": "bicycle_parking",
+   "place": "face_road"
+  },
+  {
+   "kind": "leisure=picnic_table",
+   "model": "picnic_table",
+   "place": "free"
+  },
+  {
+   "kind": "tourism=picnic_site",
+   "model": "picnic_table",
+   "place": "free"
+  },
+  {
+   "kind": "tourism=information",
+   "when": {
+    "information": "guidepost"
+   },
+   "model": "guidepost",
+   "place": "free"
+  },
+  {
+   "kind": "tourism=information",
+   "when": {
+    "information": "board"
+   },
+   "model": "info_board",
+   "place": "face_road"
+  },
+  {
+   "kind": "tourism=information",
+   "when": {
+    "information": "map"
+   },
+   "model": "info_board",
+   "place": "face_road"
+  },
+  {
+   "kind": "tourism=information",
+   "model": "guidepost",
+   "place": "free"
+  },
+  {
+   "kind": "barrier=gate",
+   "model": "gate",
+   "place": "across_road"
+  },
+  {
+   "kind": "barrier=swing_gate",
+   "model": "gate",
+   "place": "across_road"
+  },
+  {
+   "kind": "barrier=kissing_gate",
+   "model": "gate",
+   "place": "across_road"
+  },
+  {
+   "kind": "barrier=lift_gate",
+   "model": "lift_gate",
+   "place": "across_road"
+  },
+  {
+   "kind": "barrier=bollard",
+   "model": "bollard",
+   "place": "free"
+  },
+  {
+   "kind": "barrier=block",
+   "model": "concrete_block",
+   "place": "free"
+  },
+  {
+   "kind": "power=pole",
+   "model": "power_pole",
+   "place": "free"
+  },
+  {
+   "kind": "man_made=utility_pole",
+   "model": "power_pole",
+   "place": "free"
+  },
+  {
+   "kind": "man_made=street_cabinet",
+   "model": "street_cabinet",
+   "place": "face_road"
+  },
+  {
+   "kind": "man_made=flagpole",
+   "model": "flagpole",
+   "place": "free"
+  },
+  {
+   "kind": "emergency=fire_hydrant",
+   "model": "fire_hydrant",
+   "place": "free"
+  },
+  {
+   "kind": "amenity=charging_station",
+   "model": "charging_station",
+   "place": "face_road"
+  },
+  {
+   "kind": "amenity=vending_machine",
+   "model": "street_cabinet",
+   "place": "face_road"
+  },
+  {
+   "kind": "advertising=column",
+   "model": "advertising_column",
+   "place": "free"
+  }
+ ]
+}

@@ -90,6 +90,9 @@ def collect(ws, cm: ClassMap, log):
     rg, rc = [], []
     g, f = _load(db, "osm_roads")
     if len(g):
+        if "tunnel" in f:  # tunnels are not on the ground
+            keep = np.asarray(f["tunnel"], dtype=object) == ""
+            g, f = g[keep], {k: np.asarray(v)[keep] for k, v in f.items()}
         rg.extend(shapely.buffer(g, np.asarray(f["width"], dtype=float) / 2, cap_style="flat"))
         rc.extend([8] * len(g))
     g, f = _load(db, "osm_land")
