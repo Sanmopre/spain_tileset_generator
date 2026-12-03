@@ -51,7 +51,8 @@ spain-tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
 * fetch: 12 chunks, about 210 MB downloaded. A second run makes 0 requests. Deleting one chunk re-downloads only that chunk.
 * build: about 60 s. Geoid N is 52.2 to 53.1 m, and the PROJ cross-check differs by 0.4 mm. WorldCover fallback share is 0 %, because SIOSE AR covers the whole area.
 * terrain: 3,867 tiles (levels 12 to 17) in about 47 s on 8 threads, 171 MB.
-* buildings: 358 footprints. trees: about 258,000 instances in 148 tiles.
+* buildings: 358 footprints. trees: about 258,000 instances in 147 tiles plus 14 coarse distance tiles.
+* View distances (terrain imagery, building detail, tree density) are tuned for the default screen-space error of 16: see decision 28 in the journal.
 * water: 22 standing bodies (Embalse de Santillana and ponds) and 4 river lines, 54,817 triangles in 66 tiles, 0.2 s.
   How engines should render it: [water.md](water.md).
 * `3d-tiles-validator`: **0 errors, 0 warnings**. The 3 infos say the validator cannot check `EXT_mesh_gpu_instancing`.

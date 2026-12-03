@@ -24,6 +24,9 @@ int main(int argc, char** argv) {
     terrain->add_option("--tex", to.tex, "colour texture size (px)")->capture_default_str();
     terrain->add_option("--class-tex", to.classTex, "class map size (px, default = --tex)");
     terrain->add_option("--jpeg-quality", to.jpegQuality)->capture_default_str();
+    terrain->add_option("--texel-error", to.texelError,
+                        "imagery geometric error in texels (16 = ~1 texel per pixel at the default SSE of 16)")
+        ->capture_default_str();
     terrain->add_option("--threads", to.threads, "worker threads (default: all cores)");
     terrain->add_flag("--unlit", to.unlit, "add KHR_materials_unlit (orthos already contain shadows)");
     terrain->add_flag("!--no-metadata", to.metadata, "omit EXT_mesh_features / EXT_structural_metadata");
@@ -36,6 +39,10 @@ int main(int argc, char** argv) {
     buildings->add_option("--ws", bo.ws, "workspace directory")->required();
     buildings->add_option("--out", bo.out, "output tileset directory")->required();
     buildings->add_option("--threads", bo.threads);
+    buildings->add_option("--box-min-area", bo.coarseMinArea, "smallest footprint (m^2) that gets a distant box")
+        ->capture_default_str();
+    buildings->add_option("--detail-error", bo.detailError, "geometric error of the box level (sets the detail distance)")
+        ->capture_default_str();
 
     TreesOptions tro;
     auto* trees = app.add_subcommand("trees", "trees from OSM points and forest/shrub land cover");

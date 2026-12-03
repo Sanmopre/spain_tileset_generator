@@ -179,9 +179,10 @@ void fragment() {
 
 ## 3. Known limits
 
-* **Far shoreline**: water has no LOD, but terrain does. At a distance the terrain is still coarse (levels 12 to 13, 1 to 2 m
-  mesh error), so low banks can drop under the water plane and the edge looks stepped along terrain tile borders. It
-  sharpens as the terrain refines. A lower `maximum_screen_space_error` on the tileset helps.
+* **Far shoreline**: water has no LOD, but terrain does. Far away the terrain is coarser (up to 2 m mesh error at
+  level 12), so low banks can drop under the water plane and the edge looks stepped along terrain tile borders. Since
+  the terrain errors were retuned (journal decision 28), this only shows several kilometres away. A lower
+  `maximum_screen_space_error` on the tileset pushes it further out.
 * **Sources**: only OSM. Standing water comes from `natural=water` polygons. Rivers and canals are included by default;
   streams are not, because most in La Pedriza are dry, narrow, and under tree canopy (`--waterways river canal stream` adds them).
   OSM widths are defaults where untagged (river 15 m, canal 8 m, stream 3 m).

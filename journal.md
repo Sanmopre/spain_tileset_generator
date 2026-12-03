@@ -147,6 +147,21 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
       do not work. water.md says so.
     * Root `tileset.json`: each layer is a 3D Tiles 1.1 group (`name`, `material`, `is_water`). `water/tileset.json`
       carries tileset metadata (class `water_layer`).
+28. **View distances are tuned for a screen-space error of 16**, the cesium-native default that Godot, Unreal and Unity use.
+    A client refines a tile at a distance of about `geometricError × screen height / (2·tan(vFOV/2)·SSE)`: about 29 × error at
+    720 px with a 75° FOV, about 44 × at 1080 px. The first values made everything appear only close up in Godot:
+    * **Terrain**: the imagery error was one texel, so tiles stayed until a texel covered 16 screen pixels (level 13 at
+      560 m, sharpest at 35 m). It is now 16 texels (`--texel-error`), about one texel per pixel: level 13 from about 9 km,
+      sharpest from about 560 m. Mesh error is unchanged and smaller, so it no longer decides.
+    * **Buildings**: every footprint gets a box at level 13 (`--box-min-area 0`; it was 500 m², so small buildings
+      vanished past 1.2 km). Boxes are replaced by footprints within about 3 km (`--detail-error 100`, was 40).
+    * **Trees**: there is no tree model coarser than an instance, so distance LOD is density. Refinement is ADD with a random share
+      of the trees per level: level 11 holds 1/16 (drawn to about 20 km, root error 700), level 13 another 3/16 (from about 7 km,
+      error 240), and the level-15 tiles the rest (from about 2.5 km, error 85). Close up every level is drawn, so density
+      and the total of 257,971 instances are unchanged and no tree is drawn twice. Before, there were no trees past 1.8 km.
+    * The CesiumJS viewer now uses SSE 16 for the terrain as well (it was 8).
+    Checked in Godot 4.7.2 at the default SSE of 16: sharp imagery at 1.8 km altitude, and trees to the far forests about 8 km away.
+    The worst view had about 200 tiles at 60 fps (vsync).
 
 ## 3. Roadblocks and complications (chronological)
 
@@ -196,6 +211,6 @@ Timings on the test AOI: fetch about 10 min from cold (PNOA dominates; Geofabrik
 * Large AOIs: `spain-fetch build dem` and `heights` hold the 5 m DEM in memory (8,000 km² ≈ 1.3 GB), which is fine. The ortho and land cover
   are streamed or chunked.
 * **Water at a distance**: water surfaces have no LOD, but the terrain does. Where the terrain is still coarse
-  (levels 12 to 13, mesh error 1 to 2 m), low banks inside a water polygon can drop below the surface, and the water shows a
+  (several km away since decision 28), low banks inside a water polygon can drop below the surface, and the water shows a
   stepped edge along terrain tile borders. Up close the shoreline is clean. The reservoir polygon is larger than the 2023
   drought water line in the PNOA photo, so the water covers some exposed shore that the photo shows dry.

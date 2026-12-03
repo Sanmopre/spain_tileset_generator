@@ -2,7 +2,9 @@
 // written as glTF with EXT_mesh_gpu_instancing (or merged meshes with --no-instancing).
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
+#include <mutex>
 #include <random>
 
 #include <ogrsf_frmts.h>
@@ -211,6 +213,20 @@ std::vector<uint8_t> buildGlb(const std::vector<Instance>& inst, bool instancing
     return g.toGlb();
 }
 
+Region instanceRegion(const std::vector<Instance>& inst) {
+    Region reg;
+    for (auto& i : inst) {
+        reg.addRect({i.lon, i.lat, i.lon, i.lat});
+        reg.addHeight(i.h);
+        reg.addHeight(i.h + 14.0 * i.scale);
+    }
+    if (!reg.valid()) return reg;
+    // crowns reach a few metres past the trunk positions
+    const double padLat = 6.0 / 111320.0 * kDeg, padLon = padLat / std::cos(reg.s);
+    reg.w -= padLon; reg.e += padLon; reg.s -= padLat; reg.n += padLat;
+    return reg;
+}
+
 }  // namespace
 
 int runTrees(const TreesOptions& o) {
@@ -270,6 +286,8 @@ int runTrees(const TreesOptions& o) {
     }
     std::vector<Region> regions(tiles.size());
     std::vector<size_t> counts(tiles.size(), 0);
+    std::map<TileId, std::vector<Instance>> coarse;  // coarse LOD tiles -> their share of the trees
+    std::mutex coarseMutex;
     Progress prog("tree tiles", tiles.size());
     // generation radius: Bridson gives roughly 1 / (1.7 r^2) points per m^2; aim above the max density
     const double r = maxD > 0 ? std::sqrt(10000.0 / (maxD * 1.25) / 1.7) : 0;
@@ -314,15 +332,24 @@ int runTrees(const TreesOptions& o) {
             i.h = dem.bilinear(x, y, -9999.f) - 0.3;  // sink the trunk base slightly
         }
         std::erase_if(inst, [](const Instance& i) { return i.h < -9000; });
-        Region reg;
-        for (auto& i : inst) {
-            reg.addRect({i.lon, i.lat, i.lon, i.lat});
-            reg.addHeight(i.h);
-            reg.addHeight(i.h + 14.0 * i.scale);
+        // Distance LOD (refine ADD, so levels add up): a random share of the trees moves up to the coarse
+        // tiles, which are drawn from further away. Close up all levels are drawn, so density is unchanged.
+        {
+            std::vector<Instance> keep;
+            std::lock_guard lk(coarseMutex);
+            for (auto& i : inst) {
+                const float u = U(rng);
+                float acc = 0;
+                bool moved = false;
+                for (size_t l = 0; l < o.lodLevels.size() && !moved; ++l) {
+                    acc += o.lodShares[l];
+                    if (u < acc) { coarse[t.ancestor(o.lodLevels[l])].push_back(i); moved = true; }
+                }
+                if (!moved) keep.push_back(i);
+            }
+            inst.swap(keep);
         }
-        // crowns reach a few metres past the trunk positions
-        const double padLat = 6.0 / 111320.0 * kDeg, padLon = padLat / std::cos(gr.south * kDeg);
-        reg.w -= padLon; reg.e += padLon; reg.s -= padLat; reg.n += padLat;
+        const Region reg = instanceRegion(inst);
         if (!inst.empty()) {
             writeFile(out / (t.path() + ".glb"), buildGlb(inst, o.instancing, models));
             regions[ti] = reg;
@@ -332,30 +359,85 @@ int runTrees(const TreesOptions& o) {
     });
     samplers.clear();
 
-    // root -> level-13 groups (no content) -> content tiles
-    std::map<TileId, std::vector<size_t>> groups;
-    size_t total = 0;
+    // Coarse LOD tiles.
+    std::vector<std::pair<TileId, std::vector<Instance>*>> coarseJobs;
+    for (auto& [id, v] : coarse) coarseJobs.push_back({id, &v});
+    std::vector<Region> coarseRegions(coarseJobs.size());
+    parallelFor(coarseJobs.size(), threads, [&](size_t i, unsigned) {
+        writeFile(out / (coarseJobs[i].first.path() + ".glb"), buildGlb(*coarseJobs[i].second, o.instancing, models));
+        coarseRegions[i] = instanceRegion(*coarseJobs[i].second);
+    });
+
+    // Tree of tiles: root -> one tile per LOD level (content: that level's share, if any) -> content tiles.
+    // A coarse tile's geometric error sets how close the camera must be before the next level is added:
+    // about 29 x error at 720 px and a screen-space error of 16, about 44 x at 1080 px.
+    struct Node {
+        Region region;
+        std::string uri;
+        size_t count = 0;
+        std::map<TileId, Node> kids;
+    };
+    std::map<TileId, Node> top;
+    auto nodeFor = [&](const TileId& t) -> Node& {
+        std::map<TileId, Node>* level = &top;
+        Node* n = nullptr;
+        for (size_t l = 0; l < o.lodLevels.size(); ++l) {
+            n = &(*level)[t.ancestor(o.lodLevels[l])];
+            if (t.z == o.lodLevels[l]) return *n;
+            level = &n->kids;
+        }
+        return (*level)[t];
+    };
+    size_t total = 0, leafTiles = 0;
     for (size_t i = 0; i < tiles.size(); ++i)
-        if (counts[i]) { groups[tiles[i].ancestor(13)].push_back(i); total += counts[i]; }
+        if (counts[i]) {
+            Node& n = nodeFor(tiles[i]);
+            n.region = regions[i];
+            n.uri = tiles[i].path() + ".glb";
+            n.count = counts[i];
+            total += counts[i];
+            ++leafTiles;
+        }
+    for (size_t i = 0; i < coarseJobs.size(); ++i) {
+        Node& n = nodeFor(coarseJobs[i].first);
+        n.region.add(coarseRegions[i]);
+        n.uri = coarseJobs[i].first.path() + ".glb";
+        n.count = coarseJobs[i].second->size();
+        total += n.count;
+    }
+    std::function<json(Node&, size_t)> toJson = [&](Node& n, size_t depth) -> json {
+        json j;
+        if (depth < o.lodLevels.size()) {
+            json kids = json::array();
+            for (auto& [id, k] : n.kids) {
+                kids.push_back(toJson(k, depth + 1));
+                n.region.add(k.region);
+            }
+            j = {{"geometricError", o.lodErrors[depth]}, {"refine", "ADD"}, {"children", kids}};
+        } else {
+            j = {{"geometricError", 0.0}};
+        }
+        j["boundingVolume"] = n.region.toJson();
+        if (!n.uri.empty()) j["content"] = {{"uri", n.uri}};
+        return j;
+    };
     Region all;
     json children = json::array();
-    for (auto& [g, idx] : groups) {
-        Region gr;
-        json kids = json::array();
-        for (auto i : idx) {
-            gr.add(regions[i]);
-            kids.push_back({{"boundingVolume", regions[i].toJson()}, {"geometricError", 0.0},
-                            {"content", {{"uri", tiles[i].path() + ".glb"}}}});
-        }
-        all.add(gr);
-        children.push_back({{"boundingVolume", gr.toJson()}, {"geometricError", 60.0}, {"refine", "ADD"}, {"children", kids}});
+    for (auto& [id, n] : top) {
+        children.push_back(toJson(n, 0));
+        all.add(n.region);
     }
     if (!all.valid()) throw std::runtime_error("no trees generated");
-    json root = {{"boundingVolume", all.toJson()}, {"geometricError", 500.0}, {"refine", "ADD"}, {"children", children}};
+    json root = {{"boundingVolume", all.toJson()}, {"geometricError", o.rootError}, {"refine", "ADD"}, {"children", children}};
+    json lod = json::array();
+    for (size_t l = 0; l < o.lodLevels.size(); ++l)
+        lod.push_back({{"level", o.lodLevels[l]}, {"share", o.lodShares[l]}, {"geometric_error", o.lodErrors[l]}});
     writeJson(out / "tileset.json",
-              tilesetDoc(root, 1000.0, {{"layer", "trees"}, {"instances", total}, {"instancing", o.instancing}}), 1);
-    std::printf("trees: %zu instances in %zu tiles in %.1fs\n", total, groups.size() ? std::count_if(counts.begin(), counts.end(), [](size_t c) { return c > 0; }) : 0,
-                timer.seconds());
+              tilesetDoc(root, o.rootError * 2,
+                         {{"layer", "trees"}, {"instances", total}, {"instancing", o.instancing}, {"lod", lod}}),
+              1);
+    std::printf("trees: %zu instances in %zu content tiles + %zu coarse tiles in %.1fs\n", total, leafTiles,
+                coarseJobs.size(), timer.seconds());
     return 0;
 }
 

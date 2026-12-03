@@ -364,7 +364,7 @@ int runBuildings(const BuildingsOptions& o) {
             kj.push_back({{"boundingVolume", fineR[t].toJson()}, {"geometricError", 0.0},
                           {"content", {{"uri", t.path() + ".glb"}}}});
         }
-        json node = {{"geometricError", 40.0}, {"refine", "REPLACE"}, {"children", kj}};
+        json node = {{"geometricError", o.detailError}, {"refine", "REPLACE"}, {"children", kj}};
         if (coarseR.count(ct)) {
             cr.add(coarseR[ct]);
             node["content"] = {{"uri", ct.path() + ".glb"}};

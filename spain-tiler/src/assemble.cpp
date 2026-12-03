@@ -40,7 +40,7 @@ const char* kViewer = R"HTML(<!DOCTYPE html>
   <label><input type="checkbox" id="tWater" checked> water</label>
   <label><input type="checkbox" id="tClasses"> colour terrain by land-cover class</label>
   <label><input type="checkbox" id="tLit"> lit terrain (orthos already contain sun shadows)</label>
-  <label>screen-space error <input type="range" id="sse" min="1" max="32" value="8"> <span id="sseV">8</span></label>
+  <label>screen-space error <input type="range" id="sse" min="1" max="32" value="16"> <span id="sseV">16</span></label>
   <div id="legend"></div>
   <div id="info">click a building or the terrain</div>
 </div>
@@ -77,7 +77,8 @@ async function load(path, opts = {}) {
   try { return viewer.scene.primitives.add(await Cesium.Cesium3DTileset.fromUrl(new URL(path, base).href, opts)); }
   catch (e) { console.warn('could not load', path, e); return null; }
 }
-const terrain = await load('terrain/tileset.json', { maximumScreenSpaceError: 8 });
+// 16 = the cesium-native default (Godot, Unreal, Unity): the tileset's errors are tuned for it
+const terrain = await load('terrain/tileset.json', { maximumScreenSpaceError: 16 });
 const buildings = await load('buildings/tileset.json');
 const trees = await load('trees/tileset.json');
 const water = await load('water/tileset.json');

@@ -24,10 +24,13 @@ int gridSize(int z, int geomLevel) {
     return std::max(17, (256 >> (z - geomLevel)) + 1);
 }
 
-// Error of rendering this tile instead of its children: the larger of mesh error and texel size.
-double geometricError(int z, int geomLevel, int tex, double lat) {
+// Error of rendering this tile instead of its children: the larger of mesh error and imagery error.
+// The imagery error is `texelError` texels: clients refine when the error exceeds their screen-space error
+// (16 px by default), so 16 texels keeps about one texel per screen pixel. One texel (the old value) let tiles
+// stay until their texels were 16 px wide, which looked blurry until the camera was very close.
+double geometricError(int z, int geomLevel, int tex, double lat, double texelError) {
     const double texel = std::max(tileHeightM(z), tileWidthM(z, lat)) / tex;
-    return std::max(meshError(z, geomLevel), texel);
+    return std::max(meshError(z, geomLevel), texel * texelError);
 }
 
 double skirtDepth(int z, int geomLevel) { return std::clamp(2.0 * meshError(z, geomLevel) + 5.0, 5.0, 20.0); }
@@ -334,7 +337,7 @@ int runTerrain(const TerrainOptions& o) {
     // Build the JSON tree, splitting into external tilesets at the split level.
     std::function<json(const TileId&)> node = [&](const TileId& id) -> json {
         const auto& r = done.at(id);
-        const double ge = geometricError(id.z, o.geomLevel, o.tex, lat);
+        const double ge = geometricError(id.z, o.geomLevel, o.tex, lat, o.texelError);
         json j = {{"boundingVolume", r.region.toJson()}, {"geometricError", id.z == o.leafLevel ? 0.0 : ge},
                   {"refine", "REPLACE"}, {"content", {{"uri", id.path() + ".glb"}}}};
         json kids = json::array();
@@ -375,7 +378,7 @@ int runTerrain(const TerrainOptions& o) {
     // this LOD", so with a small value the whole terrain vanished beyond about 1 km. Its error is the
     // error of drawing no terrain at all: the size of the area. assemble takes the largest layer error
     // for the top-level root, so the terrain root is never smaller than its parent.
-    const double rootErr = std::max(geometricError(rootLevel, o.geomLevel, o.tex, lat) * 2, total.diagonalM());
+    const double rootErr = std::max(geometricError(rootLevel, o.geomLevel, o.tex, lat, o.texelError) * 2, total.diagonalM());
     json root = roots.size() == 1 ? roots[0]
                                   : json{{"boundingVolume", total.toJson()}, {"geometricError", rootErr},
                                          {"refine", "REPLACE"}, {"children", roots}};

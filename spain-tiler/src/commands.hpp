@@ -13,6 +13,9 @@ struct TerrainOptions {
     int splitLevel = 12;
     int tex = 256;
     int classTex = 0;  // 0: same as tex
+    // Imagery part of the geometric error, in texels. A tile is refined when its error covers more than the
+    // client's screen-space error (16 px by default), so with 16 a texel is about one screen pixel at the switch.
+    double texelError = 16.0;
     int jpegQuality = 85;
     unsigned threads = 0;
     bool unlit = false;
@@ -24,7 +27,8 @@ struct BuildingsOptions {
     std::filesystem::path ws, out;
     int contentLevel = 15;
     int coarseLevel = 13;
-    double coarseMinArea = 500.0;
+    double coarseMinArea = 0.0;  // m^2; every building gets a box at the coarse level, so none vanish with distance
+    double detailError = 100.0;  // coarse-tile error: footprints replace boxes within ~3 km (720 px, SSE 16)
     unsigned threads = 0;
 };
 
@@ -35,6 +39,13 @@ struct TreesOptions {
     double densityScale = 1.0;
     unsigned threads = 0;
     unsigned seed = 1;
+    // Distance LOD, coarse to fine. Each level holds a random share of the trees and is drawn (refine ADD)
+    // while the camera is within about 29 x its error (720 px, screen-space error 16): sparse trees far
+    // out, full density close up. Content tiles (contentLevel) hold the rest.
+    std::vector<int> lodLevels{11, 13};
+    std::vector<float> lodShares{1.f / 16, 3.f / 16};  // 1/16 of the trees beyond ~7 km, 1/4 to ~7 km, all within ~2.5 km
+    std::vector<double> lodErrors{240.0, 85.0};
+    double rootError = 700.0;                           // nothing beyond ~20 km
 };
 
 struct WaterOptions {
