@@ -1,0 +1,14 @@
+{
+  "type": "FeatureCollection",
+  "name": "huelva50",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Huelva 50 x 50 km (Huelva, Punta Umbría, Aljaraque, Gibraleón, Moguer, Palos, Cartaya, Odiel and Tinto estuary), centred on 37.2614 N, 6.9447 W"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-7.2269, 37.0368], [-6.6625, 37.0368], [-6.6625, 37.4860], [-7.2269, 37.4860], [-7.2269, 37.0368]]]
+      }
+    }
+  ]
+}

@@ -8,10 +8,146 @@ and why, is recorded in [journal.md](journal.md).
 | app | language | what it does |
 |---|---|---|
 | [spain-fetch](spain-fetch/) | Python 3.13 | AOI → chunk grid → downloads MDT05, PNOA, OSM (Geofabrik), SIOSE AR, ESA WorldCover and the EGM08-REDNAP geoid → normalized COGs, fused land cover, GeoPackage database, `manifest.json` |
-| [spain-tiler](spain-tiler/) | C++23 (CMake + vcpkg) | workspace → ECEF/RTC terrain with baked PNOA and land-cover class maps (REPLACE), extruded OSM buildings with metadata, instanced trees (ADD), water surfaces for engine water materials, root `tileset.json`, viewer, validation |
+| [spain-tiler](spain-tiler/) | C++23 (CMake + vcpkg) | workspace → ECEF/RTC terrain with baked PNOA and land-cover class maps, textured OSM buildings with pitched roofs, instanced trees, water surfaces, draped textured roads with markings and bridges, instanced street furniture, root `tileset.json`, viewer, validation |
 
 The two apps never call each other. The [workspace contract](contract/workspace.md) is the only interface
 between them.
+
+![Huelva, 10 x 10 km, in Godot](docs/images/huelva_city.jpg)
+
+| | |
+|---|---|
+| ![Manzanares el Real town](docs/images/manzanares_town.jpg) | ![Junction with zebra crossing, bus shelter and signs](docs/images/manzanares_junction.jpg) |
+
+*Rendered in Godot with the 3D-Tiles-For-Godot extension (cesium-native). Top: Huelva city, 10 x 10 km area.
+Bottom: Manzanares el Real, the textured buildings with pitched roofs, and a junction with road markings, a zebra
+crossing, a bus shelter and traffic signs placed from OSM.*
+
+## How it works
+
+### Overview
+
+```mermaid
+flowchart LR
+    subgraph SRC["Open data sources"]
+        MDT["IGN MDT05<br/>5 m elevation"]
+        PNOA["IGN PNOA<br/>0.5 m orthophoto"]
+        OSM["OpenStreetMap<br/>(Geofabrik extract)"]
+        SIOSE["SIOSE AR<br/>land cover"]
+        WC["ESA WorldCover"]
+        GEOID["EGM08-REDNAP<br/>geoid"]
+    end
+    AOI["AOI polygon<br/>(GeoJSON)"] --> FETCH
+    SRC --> FETCH["spain-fetch<br/>(Python)"]
+    FETCH --> WS[("Workspace<br/>rasters, GeoPackage,<br/>manifest.json")]
+    ASSETS["assets/<br/>textures, tree and<br/>furniture models"] --> TILER
+    WS --> TILER["spain-tiler<br/>(C++)"]
+    TILER --> TS[("3D Tiles 1.1 folder<br/>tileset.json + .glb")]
+    TS --> GODOT["Godot<br/>(cesium-native)"]
+    TS --> CESIUM["CesiumJS viewer"]
+    TS --> OTHER["Unreal / Unity /<br/>any 3D Tiles client"]
+```
+
+An area of interest (AOI) goes in. `spain-fetch` downloads every source for it, aligns them and writes a
+**workspace**. `spain-tiler` reads only that workspace and the `assets/` folder and writes a self-contained
+3D Tiles folder. It runs offline and is fast (seconds to minutes), so the tileset can be regenerated as often as needed
+without downloading again.
+
+### spain-fetch: download and normalise
+
+```mermaid
+flowchart TB
+    AOI["AOI"] --> INIT["init<br/>buffer 1 km, snap to a<br/>2.5 km EPSG:25830 chunk grid"]
+    INIT --> FETCH
+    subgraph FETCH["fetch (per source, per chunk, cached)"]
+        direction LR
+        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose"] ~~~ F5["worldcover"] ~~~ F6["geoid"]
+    end
+    FETCH --> RAW[("raw/<br/>one file per chunk")]
+    RAW --> BUILD
+    subgraph BUILD["build"]
+        direction LR
+        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["heights<br/>building ground heights"]
+    end
+    BUILD --> NORM[("norm/*.tif<br/>db/ws_*.gpkg<br/>manifest.json")]
+```
+
+Every downloaded file is recorded in `manifest.json` with its checksum, URL and data vintage. A chunk counts as
+done only when its file exists, matches the checksum and opens, so the download can be stopped and resumed at
+any time:
+
+```mermaid
+sequenceDiagram
+    participant U as run_pipeline.ps1 / spain-fetch fetch
+    participant M as manifest.json
+    participant S as Remote service
+    loop every chunk of every source
+        U->>M: done? (file exists, checksum matches)
+        alt done
+            M-->>U: skip (0 requests)
+        else missing or failed
+            U->>S: request the chunk (retries, splits large requests)
+            S-->>U: data
+            U->>U: validate (CRS, size, nodata share, value range)
+            U->>M: record file, URL, vintage (or the failure)
+        end
+    end
+```
+
+### spain-tiler: one command per layer
+
+```mermaid
+flowchart LR
+    WS[("Workspace")] --> T["terrain"] & B["buildings"] & TR["trees"] & W["water"] & R["roads"] & F["furniture"]
+    T --> LT["terrain/tileset.json<br/>quadtree, REPLACE<br/>mesh + baked PNOA<br/>+ class map"]
+    B --> LB["buildings/tileset.json<br/>extruded footprints,<br/>facade + roof textures"]
+    TR --> LTR["trees/tileset.json<br/>instanced models,<br/>nested LOD subsets"]
+    W --> LW["water/tileset.json<br/>lakes and rivers,<br/>material = water"]
+    R --> LRO["roads/tileset.json<br/>draped ribbons, markings,<br/>zebras, bridges"]
+    F --> LF["furniture/tileset.json<br/>instanced signs, lamps,<br/>bins, shelters, gates"]
+    LT & LB & LTR & LW & LRO & LF --> A["assemble"]
+    A --> ROOT["tileset.json (root)<br/>+ ATTRIBUTION.txt<br/>+ viewer/ + validation"]
+```
+
+Each layer is its own tileset, so one layer can be rebuilt without touching the others. `assemble` writes the root
+`tileset.json`, which points at every layer as an external tileset and tags each one with a 3D Tiles 1.1 **group**
+(`layer` class: `name`, `material`, `is_water`), so a client knows what each content is and how to shade it
+(e.g. water gets the engine's water material). Every feature carries metadata (`EXT_mesh_features` /
+`EXT_instance_features` + `EXT_structural_metadata`): OSM ids, building type and height, road class and surface,
+furniture kind and tags, land-cover class.
+
+### Tileset structure and level of detail
+
+```mermaid
+flowchart TB
+    ROOT["root tileset.json<br/>refine ADD"] --> TER["terrain"] & BLD["buildings"] & TRE["trees"] & WAT["water"] & ROA["roads"] & FUR["furniture"]
+    TER --> T12["level 12 tiles<br/>coarse mesh, ~19 m imagery"] --> T14["level 14 ..."] --> T17["level 17 tiles<br/>full mesh, ~0.6 m imagery"]
+    TRE --> TR11["level 11: 1/16 of the trees"] --> TR13["level 13: 1/4"] --> TR15["level 15: all trees"]
+    ROA --> RP["per-tile placeholder<br/>(no content, error 40)"] --> RC["road tile, level 16"]
+    FUR --> FP["per-tile placeholder<br/>(no content, error 20)"] --> FC["furniture tile, level 16"]
+```
+
+Clients refine a tile when its geometric error, projected to the screen, exceeds the screen-space error (16 by
+default in cesium-native). The errors are tuned so each layer appears at a sensible distance (720 px viewport):
+
+| layer | appears within | how |
+|---|---|---|
+| terrain | always; full detail near the camera | quadtree, REPLACE |
+| buildings | ~3 km with textures, boxes further out | REPLACE |
+| trees | 1/16 of them to ~20 km, 1/4 to ~7 km, all within ~2.5 km | nested random subsets, REPLACE |
+| water | always | surface meshes |
+| roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |
+| street furniture | ~600 m | contentless parent with error 20 |
+
+Shared resources (tree and furniture models, facade, roof and road textures) are stored once per layer under
+`<layer>/assets/` and referenced by relative URI from every tile, not copied into each `.glb`.
+
+### Coordinates and heights
+
+All processing is in **EPSG:25830** (ETRS89 / UTM 30N). Tiles are written in ECEF with a local (RTC) origin per tile.
+MDT05 heights are orthometric (REDNAP); `spain-fetch` adds the EGM08-REDNAP geoid undulation (about 50 m in
+peninsular Spain) to get the **ellipsoidal heights** that 3D Tiles needs. Godot views and camera positions in this
+repository use ellipsoidal heights.
 
 ## Quick start (Windows, as built here)
 
@@ -47,6 +183,17 @@ spain-tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures asse
 spain-tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
 spain-tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
 ```
+
+## Areas generated so far
+
+| area | AOI file | size | result |
+|---|---|---|---|
+| Manzanares el Real (test AOI) | `examples/test_aoi.geojson` | 5 x 5 km | `tiles/manzanares`, see below |
+| Huelva | `examples/huelva_aoi.geojson` | 10 x 10 km | 427 MB: 10.9k terrain tiles, 4,446 buildings, 268k trees, 4,769 roads (1,340 zebra crossings), 1,604 furniture objects; about 45 min, 36 of them downloads |
+| Huelva, large | `examples/huelva50_aoi.geojson` | 50 x 50 km | in progress: see [huelva generation.md](huelva%20generation.md) |
+
+Any other area: write a GeoJSON polygon in WGS84 and run `.\run_pipeline.ps1 -Aoi <file> -Name <name>`.
+The area has to be in peninsular Spain or the Balearics (the IGN services used here).
 
 ## Test-AOI result (5 × 5 km, buffered to 48.9 km²)
 
