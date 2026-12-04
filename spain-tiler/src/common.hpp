@@ -84,6 +84,73 @@ inline json tilesetDoc(const json& root, double geometricError, const json& extr
     return {{"asset", asset}, {"geometricError", geometricError}, {"root", root}};
 }
 
+// Groups sibling tiles into a balanced quadtree of contentless REPLACE nodes, so a client's traversal culls whole
+// areas instead of testing every tile against the view (thousands of flat siblings cost cesium-native several ms per
+// frame). What is drawn does not change. cesium-native reads a contentless tile by comparing its geometric error with
+// its nearest ancestor that is not a placeholder: an error at least as large makes it a placeholder (always refined:
+// a pure culling group), a smaller one a "hole" (draws nothing until it refines). So a group of
+//   - children with content (drawn as soon as their parent refines) takes `parentError`, the error of the node the
+//     tree hangs from: a placeholder, exactly like a flat list;
+//   - only contentless "hole" children (roads, furniture: tiles that appear with distance) takes their largest error
+//     times 1.001: a hole that refines whenever one of its children would, and also skips whole areas by distance.
+// Groups carry extras.spatial_group so `spain-tiler regroup` can undo and redo them.
+inline json spatialTree(std::vector<json> nodes, double parentError, size_t maxChildren = 8) {
+    if (nodes.size() <= maxChildren) return json(std::move(nodes));
+    auto region = [](const json& n) { return Region::fromJson(n.at("boundingVolume")); };
+    auto group = [&](std::vector<json> part) -> json {
+        if (part.size() == 1) return std::move(part[0]);
+        json children = spatialTree(std::move(part), parentError, maxChildren);
+        Region r;
+        double err = 0.0;
+        bool placeholder = false;
+        for (const json& c : children) {
+            r.add(region(c));
+            const double ce = c.value("geometricError", 0.0);
+            placeholder |= c.contains("content") || ce <= 0.0 || ce >= parentError;
+            err = std::max(err, ce);
+        }
+        err = placeholder ? parentError : std::min(err * 1.001, parentError);
+        return {{"boundingVolume", r.toJson()}, {"geometricError", err}, {"refine", "REPLACE"},
+                {"children", std::move(children)}, {"extras", {{"spatial_group", true}}}};
+    };
+    // Median split by longitude, then each half by latitude: four groups of (nearly) equal size.
+    auto byCenter = [&](bool lon) {
+        return [&, lon](const json& a, const json& b) {
+            const Region ra = region(a), rb = region(b);
+            return lon ? ra.w + ra.e < rb.w + rb.e : ra.s + ra.n < rb.s + rb.n;
+        };
+    };
+    std::sort(nodes.begin(), nodes.end(), byCenter(true));
+    const size_t half = nodes.size() / 2;
+    std::vector<json> west(std::make_move_iterator(nodes.begin()), std::make_move_iterator(nodes.begin() + half));
+    std::vector<json> east(std::make_move_iterator(nodes.begin() + half), std::make_move_iterator(nodes.end()));
+    json out = json::array();
+    for (auto* side : {&west, &east}) {
+        std::sort(side->begin(), side->end(), byCenter(false));
+        const size_t h = side->size() / 2;
+        std::vector<json> a(std::make_move_iterator(side->begin()), std::make_move_iterator(side->begin() + h));
+        std::vector<json> b(std::make_move_iterator(side->begin() + h), std::make_move_iterator(side->end()));
+        if (!a.empty()) out.push_back(group(std::move(a)));
+        if (!b.empty()) out.push_back(group(std::move(b)));
+    }
+    return out;
+}
+inline json spatialTree(const json& children, double parentError, size_t maxChildren = 8) {
+    return spatialTree(children.get<std::vector<json>>(), parentError, maxChildren);
+}
+// The inverse: the children with every spatial_group node replaced by its children (recursively).
+inline std::vector<json> flattenSpatialGroups(const json& children) {
+    std::vector<json> out;
+    for (const json& c : children) {
+        if (c.contains("extras") && c["extras"].value("spatial_group", false)) {
+            for (json& g : flattenSpatialGroups(c.at("children"))) out.push_back(std::move(g));
+        } else {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
 struct Timer {
     std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
     double seconds() const {

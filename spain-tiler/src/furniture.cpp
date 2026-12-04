@@ -518,7 +518,7 @@ int runFurniture(const FurnitureOptions& o) {
     }
     const double rootErr = std::max(100.0, total.diagonalM());
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
-                 {"children", children}};
+                 {"children", spatialTree(children, rootErr)}};
     json counts = json::object();
     for (auto& [m, n] : perModel) counts[m] = n;
     json extras = {{"layer", "furniture"},

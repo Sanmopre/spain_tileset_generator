@@ -495,6 +495,10 @@ std::vector<uint8_t> buildGlb(const Mesh& mesh, const std::vector<uint32_t>& tri
         }
     center = center * (1.0 / double(nv));
 
+    // Ribbons draped on the ground cast no visible shadow; a client may skip them in its shadow passes (one draw per
+    // cascade). Tiles with a bridge keep their shadows.
+    const bool anyBridge = std::any_of(features.begin(), features.end(), [&](int r) { return roads[r].bridge; });
+
     GltfBuilder g;
     const bool textured = !style.dir.empty();
     const int sampler = textured ? g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497) : -1;
@@ -535,6 +539,7 @@ std::vector<uint8_t> buildGlb(const Mesh& mesh, const std::vector<uint32_t>& tri
             m = {{"name", "road_" + sf->name},
                  {"pbrMetallicRoughness", {{"baseColorFactor", {sf->avg[0], sf->avg[1], sf->avg[2], 1.0}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.95}}}};
         }
+        if (!anyBridge) m["extras"] = {{"cast_shadows", false}};
         json attrs = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nrm, false)}, {"_FEATURE_ID_0", g.addScalarF(fid)}};
         if (mat >= 0 && textured) attrs["TEXCOORD_0"] = g.addVec2(uv);
         prims.push_back({{"attributes", attrs},
@@ -724,7 +729,7 @@ int runRoads(const RoadsOptions& o) {
     }
     const double rootErr = std::max(100.0, total.diagonalM());
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
-                 {"children", children}};
+                 {"children", spatialTree(children, rootErr)}};
     json extras = {{"layer", "roads"},
                    {"material", "road"},
                    {"ways", meshed},

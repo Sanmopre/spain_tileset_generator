@@ -700,7 +700,7 @@ int runWater(const WaterOptions& o) {
     // "nothing to draw" from afar (see journal R14). The size of the area is the error of drawing no water.
     const double rootErr = std::max(100.0, total.diagonalM());
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
-                 {"children", children}};
+                 {"children", spatialTree(children, rootErr)}};
     json extras = {{"layer", "water"},
                    {"material", "water"},
                    {"standing_bodies", nStanding},

@@ -43,3 +43,22 @@ int runWorld(const WorldOptions& o) {
 }
 
 }  // namespace st
+
+namespace st {
+
+int runRegroup(const RegroupOptions& o) {
+    for (const auto& arg : o.tilesets) {
+        const fs::path p = fs::is_directory(arg) ? arg / "tileset.json" : arg;
+        json t = readJsonFile(p);
+        json& root = t.at("root");
+        // undo an earlier grouping first, so the tree always follows the current rules
+        std::vector<json> flat = flattenSpatialGroups(root.value("children", json::array()));
+        const size_t before = flat.size();
+        root["children"] = spatialTree(std::move(flat), root.at("geometricError").get<double>());
+        writeJson(p, t, 1);
+        std::printf("%s: %zu tiles -> quadtree\n", p.string().c_str(), before);
+    }
+    return 0;
+}
+
+}  // namespace st

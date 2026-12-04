@@ -62,7 +62,12 @@ struct TreesOptions {
     bool textured = false;  // add the textured asset level close up (heavy in Godot until multimesh.md is done)
     int assetLevel = 17;
     double assetError = 12.0;                           // textured models within ~350 m
-    double rootError = 270.0;                           // nothing beyond ~12 km at 1080 px
+    double rootError = 270.0;                           // nothing beyond ~12 km at 1080 px (from the area)
+    // Far level above each coarsest tile (billboards only): a sparser nested share of the trees, grown so the forest
+    // keeps the same cover, drawn beyond ~44 x farError and replaced by the coarsest level within it. Without it the
+    // coarsest level reaches the horizon: hundreds of thousands of sub-pixel billboards when inside a large area.
+    float farShare = 1.f / 64;  // 0 = no far level
+    double farError = 270.0;    // ~12 km at 1080 px
 };
 
 struct WaterOptions {
@@ -104,6 +109,12 @@ struct AssembleOptions {
 
 int runTerrain(const TerrainOptions& o);
 int runWorld(const WorldOptions& o);
+
+struct RegroupOptions {
+    std::vector<std::filesystem::path> tilesets;  // tileset.json files (or their directories)
+};
+// Rewrites flat tilesets (a root with many sibling tiles) as a quadtree (spatialTree in common.hpp), in place.
+int runRegroup(const RegroupOptions& o);
 int runBuildings(const BuildingsOptions& o);
 int runTrees(const TreesOptions& o);
 int runWater(const WaterOptions& o);

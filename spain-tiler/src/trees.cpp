@@ -693,6 +693,7 @@ int runTrees(const TreesOptions& o) {
         float acc = 0;
         for (float s : o.lodShares) cumShare.push_back(acc += s);
     }
+    const bool useFar = billboards && o.farShare > 0 && !cumShare.empty() && o.farShare < cumShare[0];
 
     struct TileOut {
         Region region;
@@ -700,6 +701,7 @@ int runTrees(const TreesOptions& o) {
     };
     std::map<TileId, TileOut> written;  // every tile with content, all levels
     std::map<TileId, std::vector<Instance>> coarse;
+    std::map<TileId, std::vector<Instance>> far;  // far level, keyed by the coarsest level's tile
     std::mutex mtx;
     auto record = [&](const TileId& id, const Region& r, size_t n) {
         std::lock_guard lk(mtx);
@@ -779,6 +781,9 @@ int runTrees(const TreesOptions& o) {
             for (auto& i : inst)
                 for (size_t l = 0; l < o.lodLevels.size(); ++l)
                     if (i.rank < cumShare[l]) coarse[t.ancestor(o.lodLevels[l])].push_back(i);
+            if (useFar)
+                for (auto& i : inst)
+                    if (i.rank < o.farShare) far[t.ancestor(o.lodLevels[0])].push_back(i);
         }
         prog.tick();
     });
@@ -803,6 +808,24 @@ int runTrees(const TreesOptions& o) {
         record(id, instanceRegion(grown.empty() ? *list : grown, cat), list->size());
     });
     if (written.empty()) throw std::runtime_error("no trees generated");
+
+    // Far tiles at trees/far/{z}/{x}/{y}.glb (the atlas is three folders up). Grown so the cover (count x size^2)
+    // matches the coarsest level's: at 12 km and beyond a tree is a pixel or two, so the cover is what shows.
+    std::map<TileId, Region> farWritten;
+    if (useFar) {
+        std::vector<std::pair<TileId, std::vector<Instance>*>> farJobs;
+        for (auto& [id, v] : far) farJobs.push_back({id, &v});
+        const float coarseGrow = std::pow(1.f / cumShare[0], 0.2f);
+        const float farGrow = coarseGrow * std::sqrt(cumShare[0] / o.farShare);
+        parallelFor(farJobs.size(), threads, [&](size_t i, unsigned) {
+            const auto& [id, list] = farJobs[i];
+            writeFile(out / "far" / (id.path() + ".glb"), buildBillboardGlb(*list, cat, "../../../billboards.png", farGrow));
+            std::vector<Instance> grown = *list;
+            for (auto& g : grown) g.scale *= farGrow;
+            std::lock_guard lk(mtx);
+            farWritten[id] = instanceRegion(grown, cat);
+        });
+    }
 
     // Tile tree over the written tiles; parents exist wherever a descendant has content.
     struct Node {
@@ -837,8 +860,16 @@ int runTrees(const TreesOptions& o) {
     Region all;
     json children = json::array();
     for (auto& [id, n] : top) {
-        children.push_back(toJson(id, n, 0));
+        json j = toJson(id, n, 0);
         all.add(n.region);
+        if (auto f = farWritten.find(id); f != farWritten.end()) {
+            Region r = n.region;
+            r.add(f->second);
+            all.add(r);
+            j = {{"boundingVolume", r.toJson()}, {"geometricError", o.farError}, {"refine", "REPLACE"},
+                 {"content", {{"uri", "far/" + id.path() + ".glb"}}}, {"children", json::array({j})}};
+        }
+        children.push_back(j);
     }
     json root = {{"boundingVolume", all.toJson()}, {"geometricError", o.rootError}, {"refine", "REPLACE"}, {"children", children}};
 
@@ -858,6 +889,7 @@ int runTrees(const TreesOptions& o) {
         lod.push_back(l);
     }
     json extras = {{"layer", "trees"}, {"instances", total}, {"instancing", o.instancing}, {"refine", "REPLACE"}, {"lod", lod}};
+    if (!farWritten.empty()) extras["far"] = {{"share", o.farShare}, {"geometric_error", o.farError}, {"tiles", farWritten.size()}};
     if (assets) {
         extras["models"] = {{"source", assets->source}, {"textured", textured}};
         if (textured) extras["models"]["files"] = "assets/";
