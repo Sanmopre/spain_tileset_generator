@@ -486,15 +486,17 @@ std::vector<uint8_t> buildProxyGlb(const std::vector<Instance>& inst, bool insta
 // Billboard tile: instanced billboards sharing the atlas at `atlasUri` (relative to the tile).
 // `grow` scales every billboard (the thinned levels draw fewer, larger trees so the forest keeps its cover).
 std::vector<uint8_t> buildBillboardGlb(std::vector<Instance> inst, const Catalogue& cat, const std::string& atlasUri,
-                                       float grow) {
+                                       float grow, bool castShadows = true) {
     for (auto& i : inst) i.scale *= grow;
     const TileFrame tf = tileFrame(inst);
     GltfBuilder g;
     const int tex = g.addTexture(g.addImageUri(atlasUri), g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR));
-    const int mat = g.addMaterial({{"name", "tree_billboard"},
-                                   {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", tex}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.95}}},
-                                   {"alphaMode", "MASK"},
-                                   {"alphaCutoff", 0.35}});
+    json material = {{"name", "tree_billboard"},
+                     {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", tex}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.95}}},
+                     {"alphaMode", "MASK"},
+                     {"alphaCutoff", 0.35}};
+    if (!castShadows) material["extras"] = {{"cast_shadows", false}};
+    const int mat = g.addMaterial(material);
     for (size_t mi = 0; mi < cat.billboards.size(); ++mi) {
         std::vector<const Instance*> sel;
         for (auto& i : inst)
@@ -798,7 +800,8 @@ int runTrees(const TreesOptions& o) {
         for (size_t l = 0; l < o.lodLevels.size(); ++l)
             if (o.lodLevels[l] == id.z) share = cumShare[l];
         const float grow = std::pow(1.f / share, 0.2f);  // 1/16 -> 1.74, 1/4 -> 1.32, all -> 1
-        writeFile(out / (id.path() + ".glb"), billboards ? buildBillboardGlb(*list, cat, "../../billboards.png", grow)
+        writeFile(out / (id.path() + ".glb"), billboards ? buildBillboardGlb(*list, cat, "../../billboards.png", grow,
+                                                                             int(id.z) >= o.shadowMinLevel)
                                                          : buildProxyGlb(*list, o.instancing, cat));
         std::vector<Instance> grown;
         if (billboards && grow != 1) {
@@ -819,7 +822,7 @@ int runTrees(const TreesOptions& o) {
         const float farGrow = coarseGrow * std::sqrt(cumShare[0] / o.farShare);
         parallelFor(farJobs.size(), threads, [&](size_t i, unsigned) {
             const auto& [id, list] = farJobs[i];
-            writeFile(out / "far" / (id.path() + ".glb"), buildBillboardGlb(*list, cat, "../../../billboards.png", farGrow));
+            writeFile(out / "far" / (id.path() + ".glb"), buildBillboardGlb(*list, cat, "../../../billboards.png", farGrow, false));
             std::vector<Instance> grown = *list;
             for (auto& g : grown) g.scale *= farGrow;
             std::lock_guard lk(mtx);
