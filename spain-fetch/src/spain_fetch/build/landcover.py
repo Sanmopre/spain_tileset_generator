@@ -99,6 +99,17 @@ def collect(ws, cm: ClassMap, log):
         m = np.asarray(f["grp"]) == "road"
         rg.extend(g[m])
         rc.extend(np.asarray(f["class_id"])[m])
+    # Airport pavement: runways, stopways and taxiways buffered to width, aprons and helipads
+    g, f = _load(db, "osm_aeroways")
+    if len(g):
+        keep = np.asarray(f["width"], dtype=float) > 0  # stand lead-in lines are painted, not pavement
+        rg.extend(shapely.buffer(g[keep], np.asarray(f["width"], dtype=float)[keep] / 2, cap_style="flat"))
+        rc.extend([8] * int(keep.sum()))
+    g, f = _load(db, "osm_aeroway_areas")
+    if len(g):
+        keep = np.isin(np.asarray(f["aeroway"], dtype=object), ["apron", "helipad", "runway", "taxiway"])
+        rg.extend(g[keep])
+        rc.extend([8] * int(keep.sum()))
     if rg:
         groups.append((5, np.array(rg, dtype=object), np.array(rc)))
     # Water: the sea (from the coastline), polygons + buffered waterways

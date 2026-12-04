@@ -38,7 +38,7 @@ PNOA_DEFAULT_RES_M = 0.5
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
 ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline"]
-ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "landcover", "heights"]
+ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "airport", "landcover", "heights"]  # airport: grades the DEM
 LANDCOVER_RES_M = 1.0
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,

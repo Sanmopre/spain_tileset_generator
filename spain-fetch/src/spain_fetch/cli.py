@@ -94,11 +94,17 @@ def fetch(ws: Path = typer.Option(..., help="workspace directory"),
 
 @app.command()
 def build(ws: Path = typer.Option(..., help="workspace directory"),
-          steps: Optional[str] = typer.Option(None, help="comma list: dem,ortho,osm,landcover,heights")):
+          steps: Optional[str] = typer.Option(None, help="comma list: sea,dem,ortho,osm,airport,landcover,heights")):
     """Normalize rasters, load vectors into the workspace database, fuse land cover."""
     from .build import run_build
     w = Workspace(ws)
-    run_build(w, steps.split(",") if steps else w.manifest["workspace"].get("build_steps"), log)
+    if steps:
+        step_list = steps.split(",")
+    else:
+        # the profile's current step list (workspaces made before a step was added get it too)
+        prof = config.PROFILES.get(w.manifest["workspace"].get("profile", "full"))
+        step_list = prof["build_steps"] if prof else w.manifest["workspace"].get("build_steps")
+    run_build(w, step_list, log)
 
 
 @app.command()

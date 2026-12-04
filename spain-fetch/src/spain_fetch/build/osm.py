@@ -80,6 +80,13 @@ def furniture_kind(tags: dict):
     return None
 
 
+# Airports (OSM aeroway=*): lines (runways, stopways, taxiways, stand lead-in lines), areas (aprons, helipads, the
+# aerodrome) and points (thresholds, holding positions, lights, windsocks). Full widths in metres when not tagged.
+AEROWAY_LINES = {"runway": 45.0, "stopway": 45.0, "taxiway": 23.0, "taxilane": 15.0, "parking_position": 0.0}
+AEROWAY_AREAS = {"apron", "helipad", "aerodrome", "runway", "taxiway"}
+AEROWAY_POINTS = {"threshold", "holding_position", "navigationaid", "windsock", "parking_position", "papi"}
+
+
 def _f(v):
     return np.nan if v is None else float(v)
 
@@ -121,6 +128,7 @@ def run(ws, log) -> dict:
     b_geom, b = [], {k: [] for k in ("osm_id", "building", "name", "height", "levels", "min_height",
                                      "roof_shape", "area_m2")}
     l_geom, l = [], {k: [] for k in ("osm_id", "class_id", "grp", "tag", "name", "area_m2")}
+    a_geom, a = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface")}
     for wkb, tags in read_layer(pbf, "multipolygons", bbox):
         g = project(wkb)
         if g is None or g.is_empty:
@@ -133,6 +141,14 @@ def run(ws, log) -> dict:
                 continue
         # OSM ids are prefixed with their element type: n<node>, w<way>, r<relation>
         oid = f"r{tags['osm_id']}" if tags.get("osm_id") else f"w{tags.get('osm_way_id')}"
+        aero = tags.get("aeroway") or tags.get("area:aeroway")
+        if aero in AEROWAY_AREAS:
+            a_geom.append(shapely.to_wkb(g))
+            a["osm_id"].append(oid)
+            a["aeroway"].append(aero)
+            a["ref"].append(tags.get("ref") or "")
+            a["name"].append(tags.get("name") or "")
+            a["surface"].append(tags.get("surface") or "")
         if tags.get("building") and tags.get("building") != "no":
             levels = parse_length(tags.get("building:levels"))
             b_geom.append(shapely.to_wkb(g))
@@ -160,6 +176,7 @@ def run(ws, log) -> dict:
     write_layer(db, "osm_buildings", b_geom,
                 {k: np.array(v, dtype=object if k in ("osm_id", "building", "name", "roof_shape") else float)
                  for k, v in b.items()}, "MultiPolygon")
+    write_layer(db, "osm_aeroway_areas", a_geom, {k: np.array(v, dtype=object) for k, v in a.items()}, "MultiPolygon")
     write_layer(db, "osm_land", l_geom,
                 {k: np.array(v, dtype=object if k in ("osm_id", "grp", "tag", "name") else
                              (np.int32 if k == "class_id" else float)) for k, v in l.items()}, "MultiPolygon")
@@ -169,9 +186,22 @@ def run(ws, log) -> dict:
     r_geom, r = [], {k: [] for k in ("osm_id", "highway", "name", "width", "lanes", "surface", "bridge", "tunnel", "layer",
                                     "oneway")}
     w_geom, wv = [], {k: [] for k in ("osm_id", "waterway", "name", "width")}
+    ae_geom, ae = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface", "runway", "width")}
     for wkb, tags in read_layer(pbf, "lines", bbox):
         g = project(wkb)
         if g is None:
+            continue
+        if tags.get("aeroway") in AEROWAY_LINES and g.geom_type == "LineString":
+            kind = tags["aeroway"]
+            w = parse_length(tags.get("width"))
+            ae_geom.append(shapely.to_wkb(g))
+            ae["osm_id"].append(f"w{tags.get('osm_id')}")
+            ae["aeroway"].append(kind)
+            ae["ref"].append(tags.get("ref") or "")
+            ae["name"].append(tags.get("name") or "")
+            ae["surface"].append(tags.get("surface") or "")
+            ae["runway"].append(tags.get("runway") or "")  # e.g. displaced_threshold
+            ae["width"].append(float(w) if w and 3 <= w <= 150 else AEROWAY_LINES[kind])
             continue
         if tags.get("highway"):
             width = cm.road_width(tags.get("highway"), tags)
@@ -200,6 +230,8 @@ def run(ws, log) -> dict:
             wv["width"].append(width)
     write_layer(db, "osm_roads", r_geom, {k: np.array(v, dtype=object if k in ("osm_id", "highway", "name", "surface", "bridge", "tunnel", "oneway") else float)
                                           for k, v in r.items()}, "LineString")
+    write_layer(db, "osm_aeroways", ae_geom, {k: np.array(v, dtype=object if k != "width" else float)
+                                              for k, v in ae.items()}, "LineString")
     write_layer(db, "osm_waterways", w_geom, {k: np.array(v, dtype=object if k != "width" else float)
                                               for k, v in wv.items()}, "LineString")
 
@@ -207,7 +239,22 @@ def run(ws, log) -> dict:
     log("  reading points")
     t_geom, t = [], {k: [] for k in ("osm_id", "leaf_type", "species", "height")}
     f_geom, fv = [], {k: [] for k in ("osm_id", "kind", "name", "tags")}
+    ap_geom, ap = [], {k: [] for k in ("osm_id", "aeroway", "ref", "kind", "colour", "tags")}
     for wkb, tags in read_layer(pbf, "points", bbox):
+        aero = tags.get("aeroway")
+        if aero in AEROWAY_POINTS:
+            g = project(wkb)
+            if g is not None:
+                ap_geom.append(shapely.to_wkb(g))
+                ap["osm_id"].append(f"n{tags.get('osm_id')}")
+                ap["aeroway"].append(aero)
+                ap["ref"].append(tags.get("ref") or "")
+                # navigationaid=rwc/rwe/txc/als/papi..., holding_position:type=runway/ILS/intermediate
+                ap["kind"].append(tags.get("navigationaid") or tags.get("holding_position:type") or "")
+                ap["colour"].append(tags.get("light:colour") or tags.get("colour") or "")
+                ap["tags"].append(json.dumps({k: v for k, v in tags.items() if k != "osm_id"}, ensure_ascii=False,
+                                             sort_keys=True))
+            continue
         kind = furniture_kind(tags)
         if kind:
             g = project(wkb)
@@ -232,9 +279,11 @@ def run(ws, log) -> dict:
                                           for k, v in t.items()}, "Point")
 
     write_layer(db, "osm_street_furniture", f_geom, {k: np.array(v, dtype=object) for k, v in fv.items()}, "Point")
+    write_layer(db, "osm_aeroway_points", ap_geom, {k: np.array(v, dtype=object) for k, v in ap.items()}, "Point")
 
     counts = {"buildings": len(b_geom), "land_polygons": len(l_geom), "roads": len(r_geom),
               "waterways": len(w_geom), "trees": len(t_geom),
-              "street_furniture": len(f_geom)}
+              "street_furniture": len(f_geom), "aeroway_lines": len(ae_geom), "aeroway_areas": len(a_geom),
+              "aeroway_points": len(ap_geom)}
     log(f"  OSM -> {db.name}: {counts}")
     return {"pbf": pbf.name, "database": ws.rel(db), "counts": counts}

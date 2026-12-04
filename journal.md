@@ -316,6 +316,38 @@ with `vcpkg-configuration.json` pinning the registry baseline. Its output goes t
     the far trees. Same view: 8.9 M triangles, 8–10 ms. The tree layer grows from 1.1 to 1.4 GB (level 14 repeats
     every tree). `--lod-errors` and `--root-error` move the distances; `--no-billboards` restores the models.
 
+39. **Airports** (`spain-fetch build --steps airport`, `spain-tiler airport`, layer group `airport`). The 0.5 m
+    PNOA shows the runway markings blurred, with tyre marks and parked aircraft baked in. Sources considered:
+    OSM `aeroway=*` (geometry, already in the extract; at Barajas: 4 runways with displaced thresholds and
+    stopways, 756 taxiway ways, 422 stand lead-in lines, 8 threshold nodes, 293 holding positions and 4,154 mapped
+    lights), the AIP (survey-grade thresholds; PDF), OurAirports (runway ends), the X-Plane Scenery Gateway (painted
+    lines, but GPL-family licence) and higher-resolution PNOA over the airport (blurs close up). Chosen: OSM geometry
+    with the markings drawn from the ICAO Annex 14 rules, which fix almost all of them from the width, the threshold
+    and the landing distance (`airport_layout.hpp`, unit-tested).
+    * `osm` step: three new tables (`osm_aeroways`, `osm_aeroway_areas`, `osm_aeroway_points`, see the contract);
+      land cover paints runways, taxiways and aprons as class road, so no trees grow on them.
+    * `airport` build step (after `osm`): grades the DEM under the pavement. MDT05 has decimetres of noise, and a
+      60 m runway draped on it waves. Runways and taxiways get a centreline profile smoothed along the way (Gaussian,
+      150 m and 15 m) and the same height across; aprons the DEM smoothed in 2D (25 m). Blended back over a margin,
+      and never moving the ground by more than 2 m, so taxiway ramps, bridges in the DEM and road cuttings past a
+      runway end keep their shape (unclamped, the grading moved one runway end by 10.7 m). Both DEMs are rewritten,
+      so the terrain, the airport layer and building ground heights agree. Barajas: 9.9 km² changed, mean 0.25 m.
+      A rebuilt `dem` re-runs `airport` when the workspace had it.
+    * `spain-tiler airport`: the runway, displaced-threshold and stopway ways are chained end to end; thresholds
+      from `aeroway=threshold`, designators from `ref` matched to the ends by heading. Markings: threshold stripes
+      (16 on 60 m), designation (letter nearer the threshold), centreline 30/20 m, aiming point at 400 m, touchdown
+      zone pairs (pattern A, none within 50 m of the aiming point), side stripes, displaced-threshold arrows and bar,
+      yellow stopway chevrons. Taxiways: textured ribbons with round caps, yellow centrelines cut at runway edges,
+      holding positions (pattern A at runway holds, B at ILS holds, a dashed line elsewhere) and red mandatory
+      signs with both designators (stroke font) beside runway holds; stand lead-in lines; lights as small emissive
+      fixtures (flush on pavement, on stalks or posts beside it), PAPI boxes, windsocks. Surfaces sit 0.40 (taxiway)
+      / 0.45 (apron) / 0.50 (runway) / 0.55 m (paint) above the graded DEM, above the terrain mesh's 0.5 m error on
+      smooth ground and each over the one it should cover, with sloped skirts to the ground along free edges.
+      Tiles: pavement and runway markings in level-14 tiles under a contentless parent (error 300: ~9 km at 720 px);
+      lines, holds, signs and lights in level-16 children (ADD, within ~1 km).
+    * Not done: taxiway fillets at junctions (round caps only), runway shoulders, stand numbers, taxiway edge
+      markings, approach-light bars between the mapped lights, and AIP threshold elevations (the graded DEM is used).
+
 ## 3. Roadblocks and complications (chronological)
 
 | # | problem | resolution |

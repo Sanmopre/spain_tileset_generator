@@ -98,6 +98,14 @@ int main(int argc, char** argv) {
         ->capture_default_str();
     furniture->add_option("--threads", fo.threads);
 
+    AirportOptions apo;
+    auto* airport = app.add_subcommand("airport", "OSM airports: runways, taxiways and aprons with ICAO markings, lights and signs");
+    airport->add_option("--ws", apo.ws, "workspace directory")->required();
+    airport->add_option("--out", apo.out, "output tileset directory")->required();
+    airport->add_option("--textures", apo.textures, "texture folder with textures.json (asphalt, concrete; \"\" for untextured)")->capture_default_str();
+    airport->add_option("--texture-scale", apo.textureScale, "pavement texture size multiplier")->capture_default_str();
+    airport->add_option("--threads", apo.threads);
+
     AssembleOptions ao;
     auto* assemble = app.add_subcommand("assemble", "root tileset.json + attribution + viewer + validation");
     assemble->add_option("--out", ao.out, "output tileset directory")->required();
@@ -118,6 +126,7 @@ int main(int argc, char** argv) {
         if (*water) return runWater(wo);
         if (*roads) return runRoads(ro);
         if (*furniture) return runFurniture(fo);
+        if (*airport) return runAirport(apo);
         if (*assemble) return runAssemble(ao);
         if (*world) return runWorld(wdo);
     } catch (const std::exception& e) {

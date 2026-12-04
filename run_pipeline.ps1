@@ -1,4 +1,4 @@
-﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water / roads / furniture -> assemble + validate.
+﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water / roads / furniture / airport -> assemble + validate.
 # Usage: .\run_pipeline.ps1 [-Aoi examples\test_aoi.geojson] [-Name manzanares] [-LowRes [-Exclude manzanares,huelva]]
 # -LowRes: background terrain for large areas (MDT25 elevation, 4 m imagery, WorldCover land cover), no assets.
 # -Exclude: high-resolution areas (workspace names under ws\) cut out of the low-resolution terrain. A full run
@@ -43,6 +43,7 @@ if (-not $LowRes) {
     Step "trees"     { & $tiler trees --ws $ws --out $out --assets (Join-Path $root "assets\trees") }
     Step "roads"     { & $tiler roads --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
     Step "furniture" { & $tiler furniture --ws $ws --out $out --assets (Join-Path $root "assets\furniture") }
+    Step "airport"   { & $tiler airport --ws $ws --out $out --textures (Join-Path $root "assets\textures") }   # nothing written without OSM aeroways
 }
 Step "assemble"  { & $tiler assemble --out $out --validator $validator }
 Write-Host "view: python -m http.server 8000 --directory `"$out`"  ->  http://localhost:8000/viewer/"

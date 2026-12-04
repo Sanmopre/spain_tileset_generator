@@ -1,0 +1,14 @@
+{
+  "type": "FeatureCollection",
+  "name": "barajas",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Madrid-Barajas airport 10 x 10 km (four runways, T1-T4 terminals, Barajas town), centred on 40.4936 N, 3.5668 W"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-3.6259, 40.4486], [-3.5077, 40.4486], [-3.5077, 40.5386], [-3.6259, 40.5386], [-3.6259, 40.4486]]]
+      }
+    }
+  ]
+}

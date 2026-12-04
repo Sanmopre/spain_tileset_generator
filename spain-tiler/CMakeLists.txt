@@ -17,7 +17,7 @@ find_path(EARCUT_HPP_INCLUDE_DIRS "mapbox/earcut.hpp" REQUIRED)
 add_library(spain_tiler_core STATIC
   src/geo.cpp src/rtin.cpp src/gltf.cpp src/workspace.cpp
   src/terrain.cpp src/buildings.cpp src/trees.cpp src/water.cpp
-    src/roads.cpp src/furniture.cpp src/assemble.cpp src/mask.cpp src/world.cpp)
+    src/roads.cpp src/furniture.cpp src/airport.cpp src/assemble.cpp src/mask.cpp src/world.cpp)
 target_include_directories(spain_tiler_core PUBLIC src ${EARCUT_HPP_INCLUDE_DIRS})
 target_link_libraries(spain_tiler_core PUBLIC GDAL::GDAL nlohmann_json::nlohmann_json)
 
@@ -35,7 +35,7 @@ option(SPAIN_TILER_TESTS "Build unit tests" ON)
 if(SPAIN_TILER_TESTS)
   enable_testing()
   find_package(GTest CONFIG REQUIRED)
-  add_executable(spain-tiler-tests tests/test_geo.cpp tests/test_rtin.cpp tests/test_gltf.cpp tests/test_mask.cpp)
+  add_executable(spain-tiler-tests tests/test_geo.cpp tests/test_rtin.cpp tests/test_gltf.cpp tests/test_mask.cpp tests/test_airport.cpp)
   target_link_libraries(spain-tiler-tests PRIVATE spain_tiler_core GTest::gtest GTest::gtest_main)
   include(GoogleTest)
   gtest_discover_tests(spain-tiler-tests DISCOVERY_MODE PRE_TEST)

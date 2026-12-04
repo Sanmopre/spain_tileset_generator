@@ -118,6 +118,14 @@ struct FurnitureOptions {
     unsigned threads = 0;
 };
 int runFurniture(const FurnitureOptions& o);
+
+struct AirportOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path textures = "assets/textures";  // road_surfaces asphalt + concrete in textures.json
+    double textureScale = 2.0;  // pavement textures drawn this many times their size (less visible repetition)
+    unsigned threads = 0;
+};
+int runAirport(const AirportOptions& o);
 int runAssemble(const AssembleOptions& o);
 
 }  // namespace st

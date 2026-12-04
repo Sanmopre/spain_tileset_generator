@@ -1,4 +1,4 @@
-// spain-tiler assemble: root tileset.json over terrain/buildings/trees/water/roads/furniture, attribution, viewer, validation.
+// spain-tiler assemble: root tileset.json over terrain/buildings/trees/water/roads/furniture/airport, attribution, viewer, validation.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -40,6 +40,7 @@ const char* kViewer = R"HTML(<!DOCTYPE html>
   <label><input type="checkbox" id="tWater" checked> water</label>
   <label><input type="checkbox" id="tRoads" checked> roads</label>
   <label><input type="checkbox" id="tFurniture" checked> street furniture</label>
+  <label><input type="checkbox" id="tAirport" checked> airport</label>
   <label><input type="checkbox" id="tClasses"> colour terrain by land-cover class</label>
   <label><input type="checkbox" id="tLit"> lit terrain (orthos already contain sun shadows)</label>
   <label>screen-space error <input type="range" id="sse" min="1" max="32" value="16"> <span id="sseV">16</span></label>
@@ -86,7 +87,8 @@ const trees = await load('trees/tileset.json');
 const water = await load('water/tileset.json');
 const roads = await load('roads/tileset.json');
 const furniture = await load('furniture/tileset.json');
-const sets = { tTerrain: terrain, tBuildings: buildings, tTrees: trees, tWater: water, tRoads: roads, tFurniture: furniture };
+const airport = await load('airport/tileset.json');
+const sets = { tTerrain: terrain, tBuildings: buildings, tTrees: trees, tWater: water, tRoads: roads, tFurniture: furniture, tAirport: airport };
 // URL parameters: ?lon=&lat=&h=&heading=&pitch= sets the camera, ?classes=1 starts in class mode
 const q = new URLSearchParams(window.location.search);
 if (q.has('classes')) document.getElementById('tClasses').checked = true;
@@ -161,7 +163,8 @@ int runAssemble(const AssembleOptions& o) {
                                         {"trees", "tree", false},
                                         {"water", "water", true},
                                         {"roads", "road", false},
-                                        {"furniture", "furniture", false}};
+                                        {"furniture", "furniture", false},
+                                        {"airport", "airport", false}};
     json groups = json::array();
     for (const auto& [layer, material, isWater] : kLayers) {
         const fs::path p = out / layer / "tileset.json";
@@ -191,7 +194,7 @@ int runAssemble(const AssembleOptions& o) {
                       {{"layer",
                         {{"name", "Tileset layer"},
                          {"properties",
-                          {{"name", {{"type", "STRING"}, {"description", "terrain, buildings, trees, water, roads or furniture"}}},
+                          {{"name", {{"type", "STRING"}, {"description", "terrain, buildings, trees, water, roads, furniture or airport"}}},
                            {"material",
                             {{"type", "STRING"}, {"description", "material family a client should render it with"}}},
                            {"is_water", {{"type", "BOOLEAN"}}}}}}}}}};

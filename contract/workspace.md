@@ -20,7 +20,7 @@ ws/<name>/
 │   ├── coastline/coastline.json # OSM natural=coastline ways from Overpass: {bbox_swne, osm_base, ways:[{id, coords:[[lon,lat]...]}]}
 │   └── geoid/es_ign_egm08-rednap.tif
 ├── norm/
-│   ├── dem_orthometric.tif    # COG Float32, EPSG:25830, 5 m (25 m low-res), nodata -9999, REDNAP heights; -5 m under the sea
+│   ├── dem_orthometric.tif    # COG Float32, EPSG:25830, 5 m (25 m low-res), nodata -9999, REDNAP heights; -5 m under the sea; graded under airport pavement (build step airport)
 │   ├── dem_ellipsoidal.tif    # COG Float32, EPSG:25830, 5 m, nodata -9999, WGS84/ETRS89 ellipsoidal heights
 │   ├── sea.gpkg               # layer sea: MultiPolygon, area_m2 (water side of the coastline, cut to the chunk extent; absent if no sea)
 │   ├── pnoa_sea/<chunk>.tif   # coastal PNOA chunks with the white "no coverage" pixels over the sea repainted (ortho reads these)
@@ -42,6 +42,9 @@ All normalized rasters share one grid: the union of the chunk cells, so their ex
 | `osm_land` | MultiPolygon | osm_id, class_id, grp (water / road / land: rasterization priority group), tag, name, area_m2 |
 | `osm_trees` | Point | osm_id, leaf_type, species, height |
 | `osm_street_furniture` | Point | osm_id, kind (first matching `key=value` of the furniture list in `build/osm.py`, e.g. `highway=street_lamp`, `amenity=bench`, `barrier=gate`; plain `traffic_sign` for any traffic_sign=*), name, tags (all OSM tags of the node as a JSON object) |
+| `osm_aeroways` | LineString | osm_id, aeroway (runway, stopway, taxiway, taxilane, parking_position), ref (e.g. 18R/36L, taxiway name, stand number), name, surface, runway (e.g. displaced_threshold), width (m, tagged or 45 runway/stopway, 23 taxiway, 15 taxilane, 0 parking_position) |
+| `osm_aeroway_areas` | MultiPolygon | osm_id, aeroway (apron, helipad, aerodrome, runway, taxiway), ref, name, surface |
+| `osm_aeroway_points` | Point | osm_id, aeroway (threshold, holding_position, navigationaid, windsock, parking_position), ref, kind (navigationaid=* such as rwc, rwe, txc, txe, rwt, als, papi; or holding_position:type such as runway, ILS, intermediate), colour (light:colour), tags (JSON) |
 | `landcover` | MultiPolygon | class_id, source (siose / osm_land), vintage |
 
 Missing numeric values are stored as NaN (pyogrio writes NaN, not NULL); readers must treat both as missing.
@@ -49,7 +52,8 @@ Missing numeric values are stored as NaN (pyogrio writes NaN, not NULL); readers
 ## Land-cover fusion
 
 Paint order (later overwrites earlier): WorldCover → OSM other land polygons → SIOSE AR → OSM buildings →
-OSM roads buffered to width → OSM water polygons + buffered waterways. Then a 3×3 majority filter that never
+OSM roads buffered to width, airport runways / taxiways buffered to width, aprons and helipads (class road) →
+OSM water polygons + buffered waterways. Then a 3×3 majority filter that never
 changes a pixel with water in its 3×3 window. The per-class area and per-source share are in
 `manifest.json` → `build.landcover`.
 
@@ -64,6 +68,8 @@ tiles/<name>/
 ├── buildings/tileset.json + {z}/{x}/{y}.glb
 ├── trees/tileset.json + {z}/{x}/{y}.glb
 ├── water/tileset.json + {z}/{x}/{y}.glb   # water surfaces, see water.md
+├── roads/, furniture/          # tileset.json + {z}/{x}/{y}.glb + assets/
+├── airport/tileset.json + {z}/{x}/{y}.glb + assets/   # runways, taxiways, aprons, markings, lights (only where OSM has aeroways)
 ├── ATTRIBUTION.txt
 ├── validation_report.json    # 3d-tiles-validator output
 └── viewer/index.html

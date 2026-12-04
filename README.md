@@ -138,6 +138,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | water | always | surface meshes |
 | roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |
 | street furniture | ~600 m | contentless parent with error 20 |
+| airport | pavement and runway markings ~9 km; lines, signs and lights ~1 km | contentless parent with error 300, then ADD |
 
 Shared resources (tree and furniture models, facade, roof and road textures) are stored once per layer under
 `<layer>/assets/` and referenced by relative URI from every tile, not copied into each `.glb`.
@@ -172,7 +173,7 @@ Individual commands:
 ```
 spain-fetch init   --aoi examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
 spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid]
-spain-fetch build  --ws ws/manzanares [--steps dem,ortho,osm,landcover,heights]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,airport,landcover,heights]
 spain-fetch status --ws ws/manzanares
 
 spain-tiler terrain   --ws ws/manzanares --out tiles/manzanares --leaf-level 17 --tex 256 [--unlit]
@@ -181,9 +182,22 @@ spain-tiler trees     --ws ws/manzanares --out tiles/manzanares [--assets assets
 spain-tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river canal stream] [--surface-offset 0.3]
 spain-tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
 spain-tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
+spain-tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
 spain-tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
 spain-tiler world     --out tiles/world --tileset tiles/madrid_lowres --tileset tiles/manzanares [...]
 ```
+
+### Airports
+
+Where OSM maps an airport (`aeroway=*`), a full run adds an `airport` layer: runways, taxiways and aprons as
+textured pavement with ICAO Annex 14 markings, yellow taxiway centrelines, holding positions, mandatory signs,
+stand lead-in lines, lights and windsocks. The geometry is OSM's; the markings are drawn from the ICAO rules
+(threshold stripes by runway width, designators from `ref`, touchdown zone by landing distance), so any airport
+OSM maps with runway `ref`s and `width`s gets them. Before that, `spain-fetch build` grades the DEM under the
+pavement (the `airport` step), so runways are smooth along and level across, and the terrain, the pavement and
+building ground heights agree. Details and what is not done yet: decision 39 in the [journal](journal.md).
+
+![Barajas, runway 36L threshold: a top-down render of the generated airport geometry (approach from the right)](docs/images/barajas_threshold.png)
 
 ### Low-resolution background areas
 
@@ -212,9 +226,10 @@ to each other (the references are relative).
 | Manzanares el Real (test AOI) | `examples/test_aoi.geojson` | 5 x 5 km | `tiles/manzanares`, see below |
 | Huelva | `examples/huelva_aoi.geojson` | 10 x 10 km | 427 MB: 10.9k terrain tiles, 4,446 buildings, 268k trees, 4,769 roads (1,340 zebra crossings), 1,604 furniture objects; about 45 min, 36 of them downloads |
 | Huelva, large | `examples/huelva50_aoi.geojson` | 50 x 50 km | 6.0 GB: 169k terrain tiles (4.6 GB), 18 M trees, 16,990 roads, 3,307 furniture objects; downloads 2.5 h, build and tiles 1.5 h. See [huelva generation.md](huelva%20generation.md) |
-| Madrid, low resolution | `examples/madrid_lowres_aoi.geojson` | 100 x 100 km | 813 MB, 12,444 terrain tiles (`--mesh-error 2`), Manzanares cut out |
+| Madrid-Barajas airport | `examples/barajas_aoi.geojson` | 10 x 10 km | 743 MB: airport layer (4 runways, 756 taxiways, 42 aprons, 293 holding positions, 40 signs, 4,154 lights; 546k triangles, 45 MB), 11.1k terrain tiles, 16,305 buildings, 137k trees, 11,135 roads (312 bridges, 3,808 zebra crossings), 7,607 furniture objects, 175 water bodies; about 35 min, 24 of them downloads (SIOSE 19) |
+| Madrid, low resolution | `examples/madrid_lowres_aoi.geojson` | 100 x 100 km | 797 MB, 12,314 terrain tiles (`--mesh-error 2`), Manzanares and Barajas cut out |
 | Huelva, low resolution | `examples/huelva_lowres_aoi.geojson` | 100 x 100 km | 520 MB: 6,585 terrain tiles and the sea (3,921 km2, 59 water tiles) around Huelva 50 km (cut out); about 20 min |
-| World | `spain-tiler world` | – | `tiles/world/tileset.json`: Huelva low-res + Huelva 50 km + Madrid low-res + Manzanares |
+| World | `spain-tiler world` | – | `tiles/world/tileset.json`: Huelva low-res + Huelva 50 km + Madrid low-res + Manzanares + Barajas |
 
 Any other area: write a GeoJSON polygon in WGS84 and run `.\run_pipeline.ps1 -Aoi <file> -Name <name>`.
 The area has to be in peninsular Spain or the Balearics (the IGN services used here).
@@ -250,8 +265,8 @@ The area has to be in peninsular Spain or the Balearics (the IGN services used h
 ## Tests
 
 ```
-cd spain-fetch && ..\.venv\Scripts\python -m pytest     # 12 tests
-spain-tiler\build.cmd test                              # 14 GoogleTest tests
+cd spain-fetch && ..\.venv\Scripts\python -m pytest     # 17 tests
+spain-tiler\build.cmd test                              # 20 GoogleTest tests
 ```
 
 ## Attribution
