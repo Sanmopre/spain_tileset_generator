@@ -19,7 +19,8 @@
 // emissive fixtures, flush on the pavement or on stalks beside it.
 //
 // Tiles: pavement and runway markings are visible from ~9 km (level-14 tiles under a contentless parent with
-// error kFarError); lines, holds, signs and lights are added within ~1 km (level-16 tiles, ADD refinement).
+// error kFarError), with the lamps of the lights; lines, holds, signs and the light fixtures are added within ~1 km
+// (level-16 tiles, ADD refinement).
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -658,7 +659,7 @@ struct TexInfo {
 
 std::vector<uint8_t> buildGlb(const Builder& b, const std::vector<std::array<double, 2>>& geo,
                               const std::vector<uint32_t>& tris, const std::map<int, TexInfo>& tex,
-                              const std::string& assetPrefix) {
+                              const std::string& assetPrefix, double lightStrength) {
     std::map<int, uint32_t> featureOf;
     std::vector<int> features;
     Vec3 center{0, 0, 0};
@@ -729,6 +730,12 @@ std::vector<uint8_t> buildGlb(const Builder& b, const std::vector<std::array<dou
                 const auto c = lc.at(mat);
                 pbr["baseColorFactor"] = colour(c[0], c[1], c[2]);
                 m["emissiveFactor"] = {c[0], c[1], c[2]};
+                // Emission beyond emissiveFactor's [0, 1], so the lights reach the renderer's glow (bloom). Per colour:
+                // pure red and blue look much darker than white at the same strength.
+                static const std::map<int, double> strength = {{MLightWhite, 4.0}, {MLightYellow, 5.0}, {MLightGreen, 5.0},
+                                                               {MLightBlue, 8.0}, {MLightRed, 8.0}};
+                m["extensions"] = {{"KHR_materials_emissive_strength", {{"emissiveStrength", strength.at(mat) * lightStrength}}}};
+                g.useExtension("KHR_materials_emissive_strength");
                 m["extras"] = {{"cast_shadows", false}, {"light", true}};
             }
         }
@@ -1040,7 +1047,9 @@ int runAirport(const AirportOptions& o) {
         }
     }
 
-    // Lights and windsocks.
+    // Lights and windsocks. The lamps go in the coarse tiles (seen from ~9 km, as lights are; Godot-Digital-Twin
+    // draws them as sprites a few pixels wide), their stalks and boxes in the detail ones.
+    auto lamp = [&](auto&& draw) { b.lod = 0; draw(); b.lod = 1; };
     for (const APoint& p : points) {
         if (p.aeroway == "windsock") {
             b.feat = b.addFeature({p.osmId, "windsock", p.ref, "windsock", "", 0});
@@ -1080,13 +1089,13 @@ int runAirport(const AirportOptions& o) {
             for (const Runway& rr : runways) { const double d = std::get<2>(rr.c.project(p.p)); if (d < rd) { rd = d; r = &rr; } }
             const Pt d = r ? r->c.dir(std::get<0>(r->c.project(p.p))) : Pt{1, 0};
             b.box(p.p, leftOf(d), 0.9, 0.4, g, g + 0.8, MMetal);
-            b.prism(p.p, g + 0.8, g + 0.95, 0.18, 8, MLightRed);
+            lamp([&] { b.prism(p.p, g + 0.8, g + 0.95, 0.18, 8, MLightRed); });
         } else if (lift > 0) {
-            b.prism(p.p, g + lift - 0.02, g + lift + 0.05, 0.2, 6, mat);  // flush in the pavement
+            lamp([&] { b.prism(p.p, g + lift - 0.02, g + lift + 0.05, 0.2, 6, mat); });  // flush in the pavement
         } else {
             const double hgt = kind == "als" ? 1.5 : 0.35;  // approach lights on posts, edge lights on stalks
             b.prism(p.p, g - 0.1, g + hgt - 0.12, kind == "als" ? 0.05 : 0.03, 4, MMetal);
-            b.prism(p.p, g + hgt - 0.12, g + hgt, 0.1, 6, mat);
+            lamp([&] { b.prism(p.p, g + hgt - 0.12, g + hgt, 0.1, 6, mat); });
         }
         ++counts["light_" + kind];
     }
@@ -1122,7 +1131,7 @@ int runAirport(const AirportOptions& o) {
     const unsigned threads = o.threads ? o.threads : defaultThreads();
     parallelFor(jobs.size(), threads, [&](size_t i, unsigned) {
         const auto& [key, tris] = jobs[i];
-        writeFile(out / (key.second.path() + ".glb"), buildGlb(b, geo, tris, tex, "../../assets/"));
+        writeFile(out / (key.second.path() + ".glb"), buildGlb(b, geo, tris, tex, "../../assets/", o.lightStrength));
         Region r;
         for (uint32_t ti : tris)
             for (uint32_t vi : {b.t[ti].a, b.t[ti].b, b.t[ti].c}) {
@@ -1136,7 +1145,7 @@ int runAirport(const AirportOptions& o) {
 
     // Tree: root -> per level-14 tile a contentless parent (error kFarError: nothing beyond ~9 km)
     //   -> the coarse content (pavement, runway markings; error kNearError, refine ADD)
-    //   -> level-16 detail tiles (lines, holds, signs, lights).
+    //   -> level-16 detail tiles (lines, holds, signs, light fixtures; the lamps are in the coarse content).
     struct Group { Region region; json coarse; json fine = json::array(); };
     std::map<TileId, Group> groups;
     for (size_t i = 0; i < jobs.size(); ++i) {

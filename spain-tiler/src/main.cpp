@@ -107,6 +107,7 @@ int main(int argc, char** argv) {
     airport->add_option("--out", apo.out, "output tileset directory")->required();
     airport->add_option("--textures", apo.textures, "texture folder with textures.json (asphalt, concrete; \"\" for untextured)")->capture_default_str();
     airport->add_option("--texture-scale", apo.textureScale, "pavement texture size multiplier")->capture_default_str();
+    airport->add_option("--light-strength", apo.lightStrength, "multiplies the lights' emissive strength (4-8 by colour)")->capture_default_str();
     airport->add_option("--threads", apo.threads);
 
     AssembleOptions ao;

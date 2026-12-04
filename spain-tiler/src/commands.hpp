@@ -137,6 +137,7 @@ struct AirportOptions {
     std::filesystem::path ws, out;
     std::filesystem::path textures = "assets/textures";  // road_surfaces asphalt + concrete in textures.json
     double textureScale = 2.0;  // pavement textures drawn this many times their size (less visible repetition)
+    double lightStrength = 1.0;  // multiplies the lights' KHR_materials_emissive_strength (4-8 by colour)
     unsigned threads = 0;
 };
 int runAirport(const AirportOptions& o);
