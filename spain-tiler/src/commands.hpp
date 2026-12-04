@@ -68,6 +68,9 @@ struct TreesOptions {
     // coarsest level reaches the horizon: hundreds of thousands of sub-pixel billboards when inside a large area.
     float farShare = 1.f / 64;  // 0 = no far level
     double farError = 270.0;    // ~12 km at 1080 px
+    // Billboard levels below this one (and the far level) do not cast shadows (material extras.cast_shadows = false):
+    // at 2 km and beyond a tree's shadow is a few shadow-map texels, and they were ~1/3 of the shadow pass.
+    int shadowMinLevel = 14;
 };
 
 struct WaterOptions {

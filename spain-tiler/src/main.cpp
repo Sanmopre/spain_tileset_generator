@@ -64,6 +64,7 @@ int main(int argc, char** argv) {
         ->expected(3)->capture_default_str();
     trees->add_option("--far-share", tro.farShare, "share of the trees in the far level beyond the coarsest one (0 = none)")->capture_default_str();
     trees->add_option("--far-error", tro.farError, "geometric error of the far level (coarsest level within ~44x at 1080 px)")->capture_default_str();
+    trees->add_option("--shadow-min-level", tro.shadowMinLevel, "billboard levels below this one (and the far level) cast no shadows")->capture_default_str();
     trees->add_option("--root-error", tro.rootError, "no trees beyond ~44x this at 1080 px")->capture_default_str();
     trees->add_option("--threads", tro.threads);
 
