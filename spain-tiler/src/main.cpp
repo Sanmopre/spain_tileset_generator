@@ -62,6 +62,8 @@ int main(int argc, char** argv) {
     trees->add_flag("!--no-billboards", tro.billboards, "draw the coarse levels with the low-poly models instead of billboards");
     trees->add_option("--lod-errors", tro.lodErrors, "geometric errors of the coarse levels 11, 13, 14 (distance ~44x at 1080 px)")
         ->expected(3)->capture_default_str();
+    trees->add_option("--far-share", tro.farShare, "share of the trees in the far level beyond the coarsest one (0 = none)")->capture_default_str();
+    trees->add_option("--far-error", tro.farError, "geometric error of the far level (coarsest level within ~44x at 1080 px)")->capture_default_str();
     trees->add_option("--root-error", tro.rootError, "no trees beyond ~44x this at 1080 px")->capture_default_str();
     trees->add_option("--threads", tro.threads);
 
@@ -117,6 +119,10 @@ int main(int argc, char** argv) {
     world->add_option("--out", wdo.out, "directory for the world tileset.json")->required();
     world->add_option("--tileset", wdo.tilesets, "area tileset directory (repeatable)")->required();
 
+    RegroupOptions rgo;
+    auto* regroup = app.add_subcommand("regroup", "group the root's children of existing tilesets into a quadtree (faster traversal; same tiles drawn); re-running redoes it");
+    regroup->add_option("tilesets", rgo.tilesets, "tileset.json files or their directories")->required();
+
     CLI11_PARSE(app, argc, argv);
     try {
         initGdal(argv[0]);
@@ -129,6 +135,7 @@ int main(int argc, char** argv) {
         if (*airport) return runAirport(apo);
         if (*assemble) return runAssemble(ao);
         if (*world) return runWorld(wdo);
+        if (*regroup) return runRegroup(rgo);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());
         return 1;
