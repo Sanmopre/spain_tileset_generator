@@ -11,6 +11,8 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
-    "3d-tiles-validator": "^0.6.1"
+    "@dgreenheck/ez-tree": "^1.1.0",
+    "3d-tiles-validator": "^0.6.1",
+    "three": "^0.187.0"
   }
 }

@@ -1,5 +1,8 @@
 ﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water / roads / furniture / airport -> assemble + validate.
-# Usage: .\run_pipeline.ps1 [-Aoi examples\test_aoi.geojson] [-Name manzanares] [-LowRes [-Exclude manzanares,huelva]]
+# Usage: .\run_pipeline.ps1 [-Aoi examples\test_aoi.geojson] [-Name manzanares] [-LowRes [-Exclude manzanares,huelva]] [-Trees ez]
+# -Trees ez: realistic trees generated with EZ-Tree (assets\trees_ez: ~2,500 triangles, photographed leaf cards;
+#           made by tools\import_ez_trees.py on first use, Node.js required), drawn as textured models close up
+#           (trees --textured). Default "lowpoly": the stylized assets\trees set, as low-poly proxies only.
 # -LowRes: background terrain for large areas (MDT25 elevation, 4 m imagery, WorldCover land cover), no assets.
 # -Exclude: high-resolution areas (workspace names under ws\) cut out of the low-resolution terrain. A full run
 #           clips its terrain to its own buffered AOI, the same polygon, so the two meet without overlapping.
@@ -8,7 +11,8 @@ param(
     [string]$Name = "manzanares",
     [int]$LeafLevel = 0,      # 0: 17 (0.5 m imagery), or 14 (~4 m imagery) with -LowRes
     [switch]$LowRes,
-    [string[]]$Exclude = @()
+    [string[]]$Exclude = @(),
+    [ValidateSet("lowpoly", "ez")][string]$Trees = "lowpoly"
 )
 $ErrorActionPreference = "Stop"
 $root = $PSScriptRoot
@@ -40,7 +44,15 @@ Step "terrain"   { & $tiler terrain --ws $ws --out $out --leaf-level $LeafLevel 
 Step "water"     { & $tiler water --ws $ws --out $out @mask }   # sea (from the OSM coastline), and OSM water in full runs
 if (-not $LowRes) {
     Step "buildings" { & $tiler buildings --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
-    Step "trees"     { & $tiler trees --ws $ws --out $out --assets (Join-Path $root "assets\trees") }
+    $treeArgs = @("--assets", (Join-Path $root "assets\trees"))
+    if ($Trees -eq "ez") {
+        $treeArgs = @("--assets", (Join-Path $root "assets\trees_ez"), "--textured")
+        if (-not (Test-Path (Join-Path $root "assets\trees_ez\trees.json"))) {
+            & (Join-Path $root ".venv\Scripts\python.exe") (Join-Path $root "tools\import_ez_trees.py")
+            if ($LASTEXITCODE -ne 0) { throw "import_ez_trees failed ($LASTEXITCODE)" }
+        }
+    }
+    Step "trees"     { & $tiler trees --ws $ws --out $out @treeArgs }
     Step "roads"     { & $tiler roads --ws $ws --out $out --textures (Join-Path $root "assets\textures") }
     Step "furniture" { & $tiler furniture --ws $ws --out $out --assets (Join-Path $root "assets\furniture") }
     Step "airport"   { & $tiler airport --ws $ws --out $out --textures (Join-Path $root "assets\textures") }   # nothing written without OSM aeroways

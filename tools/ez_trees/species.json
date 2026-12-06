@@ -1,0 +1,25 @@
+{
+ "comment": "EZ-Tree models for spain-tiler (tools/import_ez_trees.py). preset: an EZ-Tree preset name; options: overrides of its TreeOptions; tint_srgb: leaf colour multiplier (baked into COLOR_0). Groups are the tiler's: conifer, broadleaf, shrub.",
+ "max_triangles": 2500,
+ "groups": {
+  "conifer": {"height_range_m": [11.0, 20.0], "proxy": "cone"},
+  "broadleaf": {"height_range_m": [6.0, 12.0], "proxy": "ellipsoid"},
+  "shrub": {"height_range_m": [0.7, 1.8], "proxy": "ellipsoid"}
+ },
+ "models": [
+  {"name": "ez_pine_a", "group": "conifer", "preset": "Pine Medium", "tint_srgb": [0.85, 0.9, 0.8],
+   "options": {"seed": 11, "branch": {"start": {"1": 0.4}}}},
+  {"name": "ez_pine_b", "group": "conifer", "preset": "Pine Large", "tint_srgb": [0.85, 0.9, 0.8],
+   "options": {"seed": 27, "branch": {"start": {"1": 0.45}}}},
+  {"name": "ez_pine_c", "group": "conifer", "preset": "Pine Small", "tint_srgb": [0.85, 0.9, 0.8],
+   "options": {"seed": 5}},
+  {"name": "ez_oak_a", "group": "broadleaf", "preset": "Oak Small", "tint_srgb": [0.8, 0.85, 0.7],
+   "options": {"seed": 3}},
+  {"name": "ez_oak_b", "group": "broadleaf", "preset": "Oak Medium", "tint_srgb": [0.8, 0.85, 0.7],
+   "options": {"seed": 19}},
+  {"name": "ez_ash_a", "group": "broadleaf", "preset": "Ash Small", "tint_srgb": [0.85, 0.9, 0.75],
+   "options": {"seed": 8}},
+  {"name": "ez_bush_a", "group": "shrub", "preset": "Bush 2", "tint_srgb": [0.8, 0.85, 0.7], "max_triangles": 900,
+   "options": {"seed": 2, "leaves": {"type": "oak"}}}
+ ]
+}
