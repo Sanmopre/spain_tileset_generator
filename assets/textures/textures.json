@@ -53,13 +53,13 @@
     ],
     "use": "flat concrete roofs, concrete roads, bridge decks"
    },
-   "Asphalt024A": {
-    "url": "https://ambientcg.com/a/Asphalt024A",
+   "Asphalt015": {
+    "url": "https://ambientcg.com/a/Asphalt015",
     "size_m": [
      2.0,
      2.0
     ],
-    "use": "asphalt roads"
+    "use": "asphalt roads (worn wearing course, visible aggregate)"
    },
    "PavingStones070": {
     "url": "https://ambientcg.com/a/PavingStones070",
@@ -337,6 +337,41 @@
   },
   {
    "types": [
+    "yes",
+    "apartments",
+    "residential",
+    "commercial",
+    "retail",
+    "office",
+    "hotel",
+    "civic",
+    "public",
+    "government",
+    "hospital",
+    "school",
+    "college",
+    "university",
+    "dormitory",
+    "mixed_use",
+    "construction",
+    "kindergarten"
+   ],
+   "profiles": [
+    "metropolis"
+   ],
+   "facades": [
+    "brick_apartments",
+    "brick_apartments",
+    "plaster_cream",
+    "plaster_cream",
+    "plaster_white"
+   ],
+   "roofs": [
+    "concrete_flat"
+   ]
+  },
+  {
+   "types": [
     "*"
    ],
    "min_area_m2": 1500,
@@ -378,54 +413,92 @@
  "road_surfaces": {
   "asphalt": {
    "file": "roads/asphalt.jpg",
+   "normal_file": "roads/asphalt_n.jpg",
    "size_m": [
-    4.0,
-    4.0
+    8.0,
+    8.0
    ],
-   "material": "Asphalt024A",
+   "material": "Asphalt015",
+   "roughness": 0.9,
    "avg_color_linear": [
-    0.0646,
-    0.0634,
-    0.0575
+    0.0912,
+    0.0922,
+    0.0971
    ]
   },
   "setts": {
    "file": "roads/setts.jpg",
+   "normal_file": "roads/setts_n.jpg",
    "size_m": [
     4.0,
     4.0
    ],
    "material": "PavingStones070",
+   "roughness": 0.9,
    "avg_color_linear": [
-    0.2524,
-    0.2452,
-    0.2163
+    0.2627,
+    0.256,
+    0.2245
    ]
   },
   "concrete": {
    "file": "roads/concrete.jpg",
+   "normal_file": "roads/concrete_n.jpg",
    "size_m": [
     4.0,
     4.0
    ],
    "material": "Concrete034",
+   "roughness": 0.9,
    "avg_color_linear": [
-    0.3806,
-    0.3806,
-    0.3806
+    0.3818,
+    0.3818,
+    0.3818
    ]
   },
   "dirt": {
    "file": "roads/dirt.jpg",
+   "normal_file": "roads/dirt_n.jpg",
    "size_m": [
     4.0,
     4.0
    ],
    "material": "Ground054",
+   "roughness": 0.9,
    "avg_color_linear": [
-    0.268,
-    0.2036,
-    0.1176
+    0.2717,
+    0.2061,
+    0.1184
+   ]
+  },
+  "sidewalk": {
+   "file": "roads/sidewalk.jpg",
+   "normal_file": "roads/sidewalk_n.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "Concrete034",
+   "roughness": 0.9,
+   "avg_color_linear": [
+    0.5879,
+    0.5651,
+    0.5209
+   ]
+  },
+  "kerb": {
+   "file": "roads/kerb.jpg",
+   "normal_file": "roads/kerb_n.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "Concrete034",
+   "roughness": 0.9,
+   "avg_color_linear": [
+    0.7189,
+    0.7189,
+    0.6928
    ]
   }
  },

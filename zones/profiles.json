@@ -1,0 +1,67 @@
+{
+  "_doc": [
+    "Building profiles by area type, used by spain-tiler buildings --profiles. zones.geojson (or --zones) says where each applies;",
+    "everything outside a zone gets default_profile (or --profile). Only buildings without an OSM height or building:levels are",
+    "filled in: default_levels rules are tried in order and the first match wins (types: OSM building=*, '*' any; footprint",
+    "min_area_m2 / max_area_m2; detached: true = free-standing, false = sharing walls with neighbours). Height = floors * 3 + 1 m.",
+    "No matching rule: 6 m, as before. Neighbouring buildings (80 m cells) get similar floors, one in three a floor more or less.",
+    "details: flat-roofed buildings of these types with at least min_levels floors get a parapet (the top parapet_m of the walls),",
+    "and, by share of buildings: cornice, stair/lift housing and solar panels on the roof (seen from afar), and close up",
+    "balconies (balcony_types), an entrance, shopfronts with awnings or signs (shop_types), AC units, water tanks and antennas.",
+    "Balconies, doors and shops only go on walls with no building in front of them. Facade and roof textures by profile:",
+    "the 'profiles' key of the rules in assets/textures/textures.json."
+  ],
+  "default_profile": "town",
+  "profiles": {
+    "rural": {
+      "description": "villages, farms and countryside: low houses and barns",
+      "default_levels": [
+        {"types": ["industrial", "warehouse", "factory", "manufacture", "farm_auxiliary", "barn", "cowshed", "stable",
+                   "shed", "garage", "garages", "hut", "cabin", "roof", "greenhouse", "service", "transformer_tower"], "levels": [1, 1]},
+        {"types": ["*"], "max_area_m2": 40, "levels": [1, 1]},
+        {"types": ["*"], "min_area_m2": 600, "levels": [1, 2]},
+        {"types": ["*"], "levels": [1, 2]}
+      ]
+    },
+    "town": {
+      "description": "towns and the default: untagged buildings 6 m (two floors), no details",
+      "default_levels": []
+    },
+    "metropolis": {
+      "description": "city centres: blocks of flats 5-8 floors, flat roofs with parapets and rooftop clutter, balconies, shops",
+      "default_levels": [
+        {"types": ["roof", "carport", "kiosk", "toilets", "shed", "garage", "garages", "hut", "service", "transformer_tower",
+                   "bunker", "greenhouse", "container"], "levels": [1, 1]},
+        {"types": ["*"], "max_area_m2": 40, "levels": [1, 2]},
+        {"types": ["house", "detached", "semidetached_house", "bungalow", "villa", "terrace", "farm"], "levels": [2, 3]},
+        {"types": ["yes", "residential"], "max_area_m2": 220, "detached": true, "levels": [2, 3]},
+        {"types": ["industrial", "warehouse", "factory", "manufacture", "hangar"], "levels": [1, 2]},
+        {"types": ["church", "chapel", "cathedral", "mosque", "synagogue", "temple"], "levels": [3, 4]},
+        {"types": ["school", "kindergarten", "college", "university", "sports_hall", "sports_centre", "stadium",
+                   "grandstand", "train_station", "transportation", "parking", "supermarket"], "levels": [2, 4]},
+        {"types": ["retail", "commercial"], "min_area_m2": 5000, "levels": [2, 3]},
+        {"types": ["*"], "min_area_m2": 6000, "levels": [2, 4]},
+        {"types": ["hospital", "office", "hotel"], "levels": [6, 10]},
+        {"types": ["*"], "levels": [5, 8]}
+      ],
+      "details": {
+        "types": ["yes", "apartments", "residential", "commercial", "retail", "office", "hotel", "civic", "public",
+                  "government", "hospital", "dormitory", "mixed_use"],
+        "balcony_types": ["yes", "apartments", "residential", "hotel", "dormitory", "mixed_use"],
+        "shop_types": ["yes", "apartments", "residential", "commercial", "retail", "mixed_use"],
+        "min_levels": 3,
+        "min_area_m2": 60,
+        "parapet_m": 1.0,
+        "cornice_share": 0.5,
+        "roof_housing_share": 0.85,
+        "solar_share": 0.15,
+        "balcony_share": 0.75,
+        "entrance_share": 1.0,
+        "shop_share": 0.6,
+        "facade_ac_share": 0.06,
+        "roof_clutter_share": 0.7,
+        "antenna_share": 0.5
+      }
+    }
+  }
+}

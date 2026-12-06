@@ -5,6 +5,7 @@
 #include <CLI/CLI.hpp>
 
 #include "commands.hpp"
+#include "gltf.hpp"
 #include "common.hpp"
 #include "workspace.hpp"
 
@@ -34,8 +35,15 @@ int main(int argc, char** argv) {
     terrain->add_flag("--unlit", to.unlit, "add KHR_materials_unlit (orthos already contain shadows)");
     terrain->add_flag("!--no-metadata", to.metadata, "omit EXT_mesh_features / EXT_structural_metadata");
     terrain->add_flag("--implicit", to.implicit, "implicit tiling (M7, not implemented)");
-    terrain->add_flag("--ktx2", to.ktx2, "KTX2/Basis textures (M7, not implemented)");
-    terrain->add_flag("--meshopt", to.meshopt, "EXT_meshopt_compression (M7, not implemented)");
+    terrain->add_flag("--ktx2", to.ktx2, "imagery as KTX2 / Basis Universal (KHR_texture_basisu, required extension)");
+    terrain->add_flag("--meshopt", to.meshopt, "EXT_meshopt_compression on vertex and index data (required extension)");
+    terrain->add_option("--normal-px", to.normalPx, "DEM normal map size (px; 0 = none)")->capture_default_str();
+    terrain->add_option("--road-clearance", to.roadClearance,
+                        "over roads the mesh rises at most this above the DEM, m (0 = off; roads sit 0.25 m above it)")
+        ->capture_default_str();
+    terrain->add_option("--road-max-error", to.roadMaxError,
+                        "apply --road-clearance to tiles with at most this geometric error, m (those drawn with roads)")
+        ->capture_default_str();
 
     BuildingsOptions bo;
     auto* buildings = app.add_subcommand("buildings", "extruded OSM building footprints with metadata");
@@ -48,6 +56,11 @@ int main(int argc, char** argv) {
         ->capture_default_str();
     buildings->add_option("--detail-error", bo.detailError, "geometric error of the box level (sets the detail distance)")
         ->capture_default_str();
+    buildings->add_option("--profiles", bo.profiles, "building profiles (zones/profiles.json): floors for untagged buildings, details");
+    buildings->add_option("--zones", bo.zones, "GeoJSON polygons with a \"profile\" property (repeatable; later ones win)");
+    buildings->add_option("--profile", bo.profile, "profile outside every zone (default: the profiles file's default_profile)");
+    buildings->add_option("--details-error", bo.detailsError, "error of the content tiles that have details: details within ~29x this (m)")
+        ->capture_default_str();
 
     TreesOptions tro;
     auto* trees = app.add_subcommand("trees", "trees from OSM points and forest/shrub land cover");
@@ -55,6 +68,8 @@ int main(int argc, char** argv) {
     trees->add_option("--out", tro.out, "output tileset directory")->required();
     trees->add_flag("!--no-instancing", tro.instancing, "write merged meshes instead of EXT_mesh_gpu_instancing");
     trees->add_option("--density-scale", tro.densityScale, "multiply classes.yaml densities")->capture_default_str();
+    trees->add_flag("!--no-canopy", tro.canopy, "ignore norm/forest.tif (spain-fetch build --steps forest)");
+    trees->add_option("--canopy-max-density", tro.canopyMaxDensity, "trees per ha under a closed canopy")->capture_default_str();
     trees->add_option("--seed", tro.seed)->capture_default_str();
     trees->add_option("--assets", tro.assets, "tree asset folder with trees.json (\"\" for procedural models)")->capture_default_str();
     trees->add_flag("--textured", tro.textured, "add the textured models close up (default: low-poly proxies only)");
@@ -90,6 +105,15 @@ int main(int argc, char** argv) {
         ->capture_default_str();
     roads->add_option("--surface-offset", ro.surfaceOffset, "metres above the DEM")->capture_default_str();
     roads->add_option("--step", ro.step, "metres between cross-sections")->capture_default_str();
+    roads->add_flag("--sidewalks", ro.sidewalks,
+                    "raised sidewalks with a kerb along town streets (sides with buildings near the road)");
+    roads->add_option("--sidewalk-width", ro.sidewalkWidth, "metres, at most")->capture_default_str();
+    roads->add_option("--kerb-height", ro.kerbHeight, "metres above the road surface")->capture_default_str();
+    roads->add_option("--sidewalk-reach", ro.sidewalkReach,
+                      "a side gets a sidewalk when a building is within this many metres of the road edge")
+        ->capture_default_str();
+    roads->add_flag("!--no-normal-maps", ro.normalMaps,
+                    "leave out the surfaces' normal maps and tangents (smaller tiles, flat-looking asphalt)");
     roads->add_option("--threads", ro.threads);
 
     FurnitureOptions fo;
@@ -110,6 +134,42 @@ int main(int argc, char** argv) {
     airport->add_option("--light-strength", apo.lightStrength, "multiplies the lights' emissive strength (4-8 by colour)")->capture_default_str();
     airport->add_option("--threads", apo.threads);
 
+    PowerOptions pwo;
+    auto* power = app.add_subcommand("power", "OSM overhead power lines: lattice towers, poles and sagging conductors");
+    power->add_option("--ws", pwo.ws, "workspace directory")->required();
+    power->add_option("--out", pwo.out, "output tileset directory")->required();
+    power->add_option("--view-error", pwo.viewError, "error of the per-tile parents: lines load within ~29x this (m)")
+        ->capture_default_str();
+    power->add_option("--threads", pwo.threads);
+
+    // Procedural OSM object layers, all with the same options.
+    struct ObjCmd { const char* name; const char* help; double viewError; int (*run)(const ObjectLayerOptions&); };
+    static const ObjCmd kObj[] = {
+        {"rail", "OSM railways: ballast, sleepers, rails, overhead lines, bridges and tunnel portals", 120.0, runRail},
+        {"barriers", "OSM walls, fences, hedges and guard rails", 40.0, runBarriers},
+        {"greenhouses", "OSM greenhouses and greenhouse farmland (plastic tunnels)", 120.0, runGreenhouses},
+        {"energy", "OSM solar fields, wind turbines and substations", 200.0, runEnergy},
+        {"structures", "road bridge piers and parapets, road tunnel portals (OSM bridge=* / tunnel=*)", 120.0, runStructures}};
+    std::vector<std::pair<CLI::App*, ObjectLayerOptions>> objCmds;
+    objCmds.reserve(std::size(kObj));
+    for (const ObjCmd& c : kObj) {
+        objCmds.push_back({app.add_subcommand(c.name, c.help), ObjectLayerOptions{}});
+        auto& [cmd, opt] = objCmds.back();
+        opt.viewError = c.viewError;
+        cmd->add_option("--ws", opt.ws, "workspace directory")->required();
+        cmd->add_option("--out", opt.out, "output tileset directory")->required();
+        cmd->add_option("--view-error", opt.viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")
+            ->capture_default_str();
+        cmd->add_option("--threads", opt.threads);
+    }
+
+    LandmarksOptions lmo;
+    auto* landmarks = app.add_subcommand("landmarks", "placed 3D models (landmarks/landmarks.yaml, via spain-fetch build --steps landmarks)");
+    landmarks->add_option("--ws", lmo.ws, "workspace directory")->required();
+    landmarks->add_option("--out", lmo.out, "output tileset directory")->required();
+    landmarks->add_option("--clip", lmo.clip, "keep only landmarks anchored inside this polygon (default: the buffered AOI)");
+    landmarks->add_option("--exclude", lmo.exclude, "leave out landmarks anchored in these polygons (GeoJSON or workspaces; repeatable)");
+
     AssembleOptions ao;
     auto* assemble = app.add_subcommand("assemble", "root tileset.json + attribution + viewer + validation");
     assemble->add_option("--out", ao.out, "output tileset directory")->required();
@@ -125,6 +185,10 @@ int main(int argc, char** argv) {
     auto* regroup = app.add_subcommand("regroup", "group the root's children of existing tilesets into a quadtree (faster traversal; same tiles drawn); re-running redoes it");
     regroup->add_option("tilesets", rgo.tilesets, "tileset.json files or their directories")->required();
 
+    app.add_flag("--meshopt", Compression::meshopt,
+                 "all layers: vertex and index data with EXT_meshopt_compression (lossless; clients need the extension)");
+    app.add_flag("--ktx2", Compression::ktx2, "baked imagery as KTX2 / Basis Universal (KHR_texture_basisu)");
+
     CLI11_PARSE(app, argc, argv);
     try {
         initGdal(argv[0]);
@@ -135,6 +199,10 @@ int main(int argc, char** argv) {
         if (*roads) return runRoads(ro);
         if (*furniture) return runFurniture(fo);
         if (*airport) return runAirport(apo);
+        if (*power) return runPower(pwo);
+        if (*landmarks) return runLandmarks(lmo);
+        for (size_t i = 0; i < objCmds.size(); ++i)
+            if (*objCmds[i].first) return kObj[i].run(objCmds[i].second);
         if (*assemble) return runAssemble(ao);
         if (*world) return runWorld(wdo);
         if (*regroup) return runRegroup(rgo);

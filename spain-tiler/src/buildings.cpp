@@ -1,4 +1,6 @@
-// spain-tiler buildings: extruded OSM footprints with per-building metadata (EXT_mesh_features).
+// spain-tiler buildings: extruded OSM footprints with per-building metadata (EXT_mesh_features), filled in and
+// dressed by area profile (zones/profiles.json): heights for untagged buildings, and in city profiles parapets,
+// cornices, rooftop housings, solar panels, balconies, entrances, shopfronts, AC units and antennas.
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -9,9 +11,12 @@
 #include <mapbox/earcut.hpp>
 #include <ogrsf_frmts.h>
 
+#include "building_details.hpp"
+#include "building_profiles.hpp"
 #include "commands.hpp"
 #include "common.hpp"
 #include "gltf.hpp"
+#include "landmarks.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -20,6 +25,8 @@ namespace {
 
 using Pt = std::array<double, 2>;
 using Ring = std::vector<Pt>;
+using bdetail::minAreaRect;
+using bdetail::signedArea;
 
 enum class RoofShape { Flat, Gabled, Hipped, Skillion };
 
@@ -40,22 +47,26 @@ const char* shapeName(RoofShape s) {
 
 struct Building {
     std::string osmId, type, name;
+    // spain-fetch build --steps catastro: osm, catastro or catastro+osm, and the cadastral attributes
+    std::string source, osmRef, catRef, catUse, catCondition;
+    double catYear = NAN, catDwellings = NAN, floorsBelow = NAN;
     double height = 6, levels = std::numeric_limits<double>::quiet_NaN();
     double groundMin = 0, groundMax = 0, groundMean = 0, area = 0;
     std::vector<std::vector<Ring>> polys;  // EPSG:25830, ring 0 exterior
+    double x = 0, y = 0;                   // centroid, EPSG:25830
     double lon = 0, lat = 0;               // centroid
     std::string roofShapeTag;              // OSM roof:shape
     int facade = 0, roof = 0;              // texture sets (with textures)
     RoofShape shape = RoofShape::Flat;
     double pitch = 0, maxRise = 0;         // slope (rise / run) and ridge-height cap of a pitched roof
     std::array<float, 3> tint{1, 1, 1};
+    int profile = 0;                       // BuildingProfiles index
+    const char* heightSource = "default";  // height, levels, profile or default
+    bool detailed = false;                 // gets the profile's details
+    double parapet = 0;                    // top part of `height` that is a parapet round a flat roof
+    double eave() const { return std::max(groundMean + height - parapet, groundMax + 1.0); }
+    double top() const { return eave() + parapet + (shape == RoofShape::Flat ? 0.0 : maxRise) + (detailed ? bdetail::kMaxRise : 0.0); }
 };
-
-double signedArea(const Ring& r) {
-    double a = 0;
-    for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++) a += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]);
-    return a / 2;  // > 0 for counter-clockwise
-}
 
 std::array<float, 3> colorFor(const std::string& type) {
     static const std::map<std::string, std::array<float, 3>> c = {
@@ -72,50 +83,6 @@ std::array<float, 3> colorFor(const std::string& type) {
     return it != c.end() ? it->second : std::array<float, 3>{0.80f, 0.79f, 0.77f};
 }
 
-// Minimum-area enclosing rectangle (rotating calipers over the convex hull) for coarse boxes.
-Ring minAreaRect(const Ring& pts) {
-    Ring p = pts;
-    std::sort(p.begin(), p.end());
-    p.erase(std::unique(p.begin(), p.end()), p.end());
-    if (p.size() < 3) return pts;
-    auto crossz = [](const Pt& o, const Pt& a, const Pt& b) {
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-    };
-    Ring hull(2 * p.size());
-    size_t k = 0;
-    for (size_t i = 0; i < p.size(); ++i) {
-        while (k >= 2 && crossz(hull[k - 2], hull[k - 1], p[i]) <= 0) --k;
-        hull[k++] = p[i];
-    }
-    for (size_t i = p.size() - 1, t = k + 1; i-- > 0;) {
-        while (k >= t && crossz(hull[k - 2], hull[k - 1], p[i]) <= 0) --k;
-        hull[k++] = p[i];
-    }
-    hull.resize(k - 1);
-    double best = 1e300;
-    Ring rect;
-    for (size_t i = 0; i < hull.size(); ++i) {
-        const Pt& a = hull[i];
-        const Pt& b = hull[(i + 1) % hull.size()];
-        double ex = b[0] - a[0], ey = b[1] - a[1], len = std::hypot(ex, ey);
-        if (len == 0) continue;
-        ex /= len; ey /= len;
-        double lo1 = 1e300, hi1 = -1e300, lo2 = 1e300, hi2 = -1e300;
-        for (auto& q : hull) {
-            const double u = q[0] * ex + q[1] * ey, v = -q[0] * ey + q[1] * ex;
-            lo1 = std::min(lo1, u); hi1 = std::max(hi1, u);
-            lo2 = std::min(lo2, v); hi2 = std::max(hi2, v);
-        }
-        const double area = (hi1 - lo1) * (hi2 - lo2);
-        if (area < best) {
-            best = area;
-            auto P = [&](double u, double v) { return Pt{u * ex - v * ey, u * ey + v * ex}; };
-            rect = {P(lo1, lo2), P(hi1, lo2), P(hi1, hi2), P(lo1, hi2)};
-        }
-    }
-    return rect;
-}
-
 struct MeshOut {
     std::vector<float> pos, nrm, col, uv, fid;
     std::vector<uint32_t> idx;
@@ -125,12 +92,14 @@ struct MeshOut {
 struct TexSet {
     std::string name, file;
     double sizeU = 1, sizeV = 1, bay = 0;  // metres per texture repeat; bay > 0: whole window bays per wall
+    double floor = 3.0;                    // facades: storey height of the window rows
     std::array<float, 3> avg{0.8f, 0.8f, 0.8f};
     std::vector<RoofShape> shapes;  // roofs: weighted shape list
     double pitch = 0, maxRise = 0;  // roofs: slope (rise / run), ridge-height cap
 };
 struct Rule {
-    std::set<std::string> types;  // "*" matches any
+    std::set<std::string> types;     // "*" matches any
+    std::set<std::string> profiles;  // empty: any profile
     double minArea = 0;
     std::vector<int> facades, roofs;
 };
@@ -159,6 +128,7 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
             ts.sizeU = v.at("size_m")[0];
             ts.sizeV = v.at("size_m")[1];
             if (v.value("windows", false)) ts.bay = v.at("bay_m");
+            ts.floor = v.value("floor_m", 3.0);
             for (auto& sh : v.value("shapes", json::array())) ts.shapes.push_back(parseShape(sh.get<std::string>()));
             ts.pitch = std::tan(v.value("pitch_deg", 0.0) * std::numbers::pi / 180.0);
             ts.maxRise = v.value("max_rise_m", 0.0);
@@ -177,6 +147,7 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
     for (auto& r : j.at("rules")) {
         Rule rule;
         for (auto& ty : r.at("types")) rule.types.insert(ty.get<std::string>());
+        for (auto& p : r.value("profiles", json::array())) rule.profiles.insert(p.get<std::string>());
         rule.minArea = r.value("min_area_m2", 0.0);
         for (auto& f : r.at("facades")) rule.facades.push_back(fIdx.at(f.get<std::string>()));
         for (auto& f : r.at("roofs")) rule.roofs.push_back(rIdx.at(f.get<std::string>()));
@@ -186,19 +157,14 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
     return t;
 }
 
-uint64_t fnv1a(const std::string& s, uint64_t salt) {
-    uint64_t h = 1469598103934665603ull ^ salt;
-    for (unsigned char c : s) { h ^= c; h *= 1099511628211ull; }
-    return h;
-}
-
 // Picks a facade and a roof for a building (stable: hash of osm_id).
-void assignTextures(Building& b, const Textures& t) {
+void assignTextures(Building& b, const Textures& t, const std::string& profile) {
     for (auto& r : t.rules) {
         if (!(r.types.count("*") || r.types.count(b.type))) continue;
+        if (!r.profiles.empty() && !r.profiles.count(profile)) continue;
         if (b.area < r.minArea) continue;
-        b.facade = r.facades[fnv1a(b.osmId, 1) % r.facades.size()];
-        b.roof = r.roofs[fnv1a(b.osmId, 2) % r.roofs.size()];
+        b.facade = r.facades[hash64(b.osmId, 1) % r.facades.size()];
+        b.roof = r.roofs[hash64(b.osmId, 2) % r.roofs.size()];
         if (b.height < t.minWindowsHeight)
             if (auto it = t.plain.find(b.facade); it != t.plain.end()) b.facade = it->second;
         break;
@@ -207,12 +173,12 @@ void assignTextures(Building& b, const Textures& t) {
     const TexSet& rs = t.roofs[b.roof];
     b.pitch = rs.pitch;
     b.maxRise = rs.maxRise;
-    if (!rs.shapes.empty()) b.shape = rs.shapes[fnv1a(b.osmId, 5) % rs.shapes.size()];
+    if (!rs.shapes.empty()) b.shape = rs.shapes[hash64(b.osmId, 5) % rs.shapes.size()];
     if (!b.roofShapeTag.empty() && rs.pitch > 0) b.shape = parseShape(b.roofShapeTag);
     if (b.pitch <= 0) b.shape = RoofShape::Flat;
     // small per-building brightness variation, so a street of the same facade isn't uniform
-    const float v = 0.88f + 0.12f * float(fnv1a(b.osmId, 3) % 1000) / 999.f;
-    b.tint = {v, v * (0.99f + 0.01f * float(fnv1a(b.osmId, 4) % 100) / 99.f), v * 0.985f};
+    const float v = 0.88f + 0.12f * float(hash64(b.osmId, 3) % 1000) / 999.f;
+    b.tint = {v, v * (0.99f + 0.01f * float(hash64(b.osmId, 4) % 100) / 99.f), v * 0.985f};
 }
 
 // One extruded surface: where its triangles go and how they are coloured and mapped.
@@ -286,13 +252,31 @@ std::vector<Pt> clipHalf(const std::vector<Pt>& poly, F f) {
     return out;
 }
 
+// Orientation normalised: exterior counter-clockwise, holes clockwise, no closing duplicate, degenerate rings dropped.
+std::vector<Ring> normalisedRings(const std::vector<Ring>& rings) {
+    std::vector<Ring> rs;
+    for (size_t i = 0; i < rings.size(); ++i) {
+        Ring r = rings[i];
+        if (r.size() > 1 && r.front() == r.back()) r.pop_back();
+        if (r.size() < 3) {
+            if (i == 0) return {};
+            continue;
+        }
+        const bool ccw = signedArea(r) > 0;
+        if ((i == 0) != ccw) std::reverse(r.begin(), r.end());
+        rs.push_back(r);
+    }
+    return rs;
+}
+
 // Extrude one polygon (rings in EPSG:25830) from base up to the eaves at `eave`, with a roof on top. Wall UVs are in
 // texture repeats: u along the wall (whole window bays when the facade has windows), v from the ground (1 at `ground`,
 // decreasing upwards, so image row 0 is the top of the repeat). Wall tops follow the roof, which also closes gable ends.
-// Roof UVs: u along each roof face's eave, v up the slope.
+// Roof UVs: u along each roof face's eave, v up the slope. A flat roof with `parapet` > 0 gets a parapet of that height
+// round it (outer face, inner face 0.2 m in and a coping), drawn with `par`.
 void extrude(const std::vector<Ring>& rings, double base, double eave, double ground, float featureId, const Surf& wall,
              const Surf& top, Pt roofDir, RoofShape shape, double pitch, double maxRise, double minRect,
-             const Projector& proj, const Vec3& center) {
+             const Projector& proj, const Vec3& center, double parapet = 0, const Surf* par = nullptr) {
     if (rings.empty() || rings[0].size() < 3) return;
     auto ecef = [&](const Pt& p, double h) {
         double x = p[0], y = p[1];
@@ -312,38 +296,49 @@ void extrude(const std::vector<Ring>& rings, double base, double eave, double gr
         m.fid.push_back(featureId);
         return uint32_t(m.pos.size() / 3 - 1);
     };
-    // Normalise orientation: exterior CCW, holes CW; drop the closing duplicate.
-    std::vector<Ring> rs;
-    for (size_t i = 0; i < rings.size(); ++i) {
-        Ring r = rings[i];
-        if (r.size() > 1 && r.front() == r.back()) r.pop_back();
-        if (r.size() < 3) continue;
-        const bool ccw = signedArea(r) > 0;
-        if ((i == 0) != ccw) std::reverse(r.begin(), r.end());
-        rs.push_back(r);
-    }
+    const std::vector<Ring> rs = normalisedRings(rings);
     if (rs.empty()) return;
     const Pt o = rs[0][0];
     const Vec3 up = upAt(o);
     const RoofModel roofM = makeRoof(rs[0], o, shape, pitch, maxRise, minRect);
     auto local = [&](const Pt& p) { return Pt{p[0] - o[0], p[1] - o[1]}; };
     auto world = [&](const Pt& p) { return Pt{p[0] + o[0], p[1] + o[1]}; };
+    if (roofM.n != 0 || !par) parapet = 0;
 
     // Walls: for CCW rings the outside is on the right of each edge, so u runs left to right seen from outside. Each
     // edge is split where the roof face above it changes, so its top follows the roof.
     MeshOut& wm = *wall.mesh;
-    auto vAt = [&](double h) { return wall.tex ? float(1.0 - (h - ground) / wall.tex->sizeV) : 0.f; };
-    for (auto& r : rs)
+    auto vAt = [&](const Surf& s, double h) { return s.tex ? float(1.0 - (h - ground) / s.tex->sizeV) : 0.f; };
+    auto uSpan = [&](const Surf& s, double len) {
+        if (!s.tex) return 0.f;
+        const double bays = s.tex->bay > 0 ? std::round(len / s.tex->bay) : 0;
+        // whole bays keep windows centred on each wall; very short walls just show a slice of the wall
+        return float(bays >= 1 ? bays * s.tex->bay / s.tex->sizeU : len / s.tex->sizeU);
+    };
+    for (auto& r : rs) {
+        // parapet: inner corners 0.2 m in from the walls, mitred (left of each edge is inside the solid)
+        std::vector<Pt> inner;
+        if (parapet > 0) {
+            const size_t n = r.size();
+            for (size_t i = 0; i < n; ++i) {
+                const Pt p = local(r[i]), pp = local(r[(i + n - 1) % n]), pn = local(r[(i + 1) % n]);
+                auto leftN = [](Pt a, Pt b) {
+                    const double dx = b[0] - a[0], dy = b[1] - a[1], l = std::hypot(dx, dy);
+                    return l > 0 ? Pt{-dy / l, dx / l} : Pt{0, 0};
+                };
+                const Pt n1 = leftN(pp, p), n2 = leftN(p, pn);
+                Pt m{n1[0] + n2[0], n1[1] + n2[1]};
+                const double ml = std::hypot(m[0], m[1]);
+                const double c = ml > 0 ? (m[0] * n1[0] + m[1] * n1[1]) / ml : 0;
+                const double t = c > 0.35 ? 0.2 / c : 0.0;  // very sharp corners: no thickness
+                inner.push_back(ml > 0 ? Pt{p[0] + m[0] / ml * t, p[1] + m[1] / ml * t} : p);
+            }
+        }
         for (size_t i = 0; i < r.size(); ++i) {
             const Pt a = local(r[i]), b = local(r[(i + 1) % r.size()]);
             const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
             if (len < 1e-6) continue;
-            float u1 = 0;
-            if (wall.tex) {
-                const double bays = wall.tex->bay > 0 ? std::round(len / wall.tex->bay) : 0;
-                // whole bays keep windows centred on each wall; very short walls just show a slice of the wall
-                u1 = float(bays >= 1 ? bays * wall.tex->bay / wall.tex->sizeU : len / wall.tex->sizeU);
-            }
+            const float u1 = uSpan(wall, len);
             std::vector<double> ts{0.0, 1.0};
             for (int p = 0; p < roofM.n; ++p)
                 for (int q = p + 1; q < roofM.n; ++q) {
@@ -359,13 +354,40 @@ void extrude(const std::vector<Ring>& rings, double base, double eave, double gr
                 const Pt pb{a[0] + ts[k + 1] * (b[0] - a[0]), a[1] + ts[k + 1] * (b[1] - a[1])};
                 const double ha = eave + roofM.h(pa), hb = eave + roofM.h(pb);
                 const float ua = float(ts[k]) * u1, ub = float(ts[k + 1]) * u1;
-                const uint32_t i0 = add(wm, ecef(world(pa), base), nOut, wall.color, ua, vAt(base)),
-                               i1 = add(wm, ecef(world(pb), base), nOut, wall.color, ub, vAt(base)),
-                               i2 = add(wm, ecef(world(pb), hb), nOut, wall.color, ub, vAt(hb)),
-                               i3 = add(wm, ecef(world(pa), ha), nOut, wall.color, ua, vAt(ha));
+                const uint32_t i0 = add(wm, ecef(world(pa), base), nOut, wall.color, ua, vAt(wall, base)),
+                               i1 = add(wm, ecef(world(pb), base), nOut, wall.color, ub, vAt(wall, base)),
+                               i2 = add(wm, ecef(world(pb), hb), nOut, wall.color, ub, vAt(wall, hb)),
+                               i3 = add(wm, ecef(world(pa), ha), nOut, wall.color, ua, vAt(wall, ha));
                 wm.idx.insert(wm.idx.end(), {i0, i1, i2, i0, i2, i3});
             }
+            if (parapet > 0) {
+                MeshOut& pm = *par->mesh;
+                const double h0 = eave, h1 = eave + parapet;
+                const float pu = uSpan(*par, len);
+                const Pt ia = inner[i], ib = inner[(i + 1) % r.size()];
+                const Vec3 nIn = nOut * -1.0;
+                // outer face
+                uint32_t q0 = add(pm, ecef(world(a), h0), nOut, par->color, 0, vAt(*par, h0)),
+                         q1 = add(pm, ecef(world(b), h0), nOut, par->color, pu, vAt(*par, h0)),
+                         q2 = add(pm, ecef(world(b), h1), nOut, par->color, pu, vAt(*par, h1)),
+                         q3 = add(pm, ecef(world(a), h1), nOut, par->color, 0, vAt(*par, h1));
+                pm.idx.insert(pm.idx.end(), {q0, q1, q2, q0, q2, q3});
+                // inner face, facing the roof
+                q0 = add(pm, ecef(world(ib), h0), nIn, par->color, 0, vAt(*par, h0));
+                q1 = add(pm, ecef(world(ia), h0), nIn, par->color, pu, vAt(*par, h0));
+                q2 = add(pm, ecef(world(ia), h1), nIn, par->color, pu, vAt(*par, h1));
+                q3 = add(pm, ecef(world(ib), h1), nIn, par->color, 0, vAt(*par, h1));
+                pm.idx.insert(pm.idx.end(), {q0, q1, q2, q0, q2, q3});
+                // coping
+                const float cv = par->tex ? float(0.2 / par->tex->sizeV) : 0.f;
+                q0 = add(pm, ecef(world(a), h1), up, par->color, 0, 0);
+                q1 = add(pm, ecef(world(b), h1), up, par->color, pu, 0);
+                q2 = add(pm, ecef(world(ib), h1), up, par->color, pu, cv);
+                q3 = add(pm, ecef(world(ia), h1), up, par->color, 0, cv);
+                pm.idx.insert(pm.idx.end(), {q0, q1, q2, q0, q2, q3});
+            }
         }
+    }
 
     // Roof: earcut the footprint (local coordinates keep precision), then cut each triangle into the roof faces.
     MeshOut& rm = *top.mesh;
@@ -432,24 +454,108 @@ Pt longAxis(const Building& b) {
     return l > 0 ? Pt{x / l, y / l} : Pt{1, 0};
 }
 
-std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, bool coarse, const Projector& proj,
-                              const Textures* tex, const std::string& assetPrefix) {
+// Tile contents: distant boxes, footprints (with the rooftop parts seen from afar), or the close-up details.
+enum class Level { Coarse, Fine, Detail };
+
+// What the detail geometry needs besides the buildings.
+struct DetailEnv {
+    const BuildingProfiles* profiles = nullptr;
+    const FootprintIndex* index = nullptr;
+    DemCache* dem = nullptr;  // per thread
+};
+
+// Appends local-frame detail triangles (bdetail::Mesh) to a tile mesh: x, y metres along the EPSG:25830 axes from
+// `o`, z ellipsoidal height. Linear over a building (sub-millimetre against the exact projection).
+void appendLocal(MeshOut& m, const bdetail::Mesh& d, const Pt& o, const Projector& proj, const Vec3& center,
+                 const std::array<float, 3>& tint, float featureId) {
+    if (d.empty()) return;
+    auto geo = [&](double x, double y) {
+        proj.toGeo(x, y);
+        return std::array<double, 2>{x, y};
+    };
+    const auto g0 = geo(o[0], o[1]), gx = geo(o[0] + 1, o[1]), gy = geo(o[0], o[1] + 1);
+    const Vec3 p0 = geodeticToEcef(g0[0], g0[1], 0);
+    const Vec3 ex = geodeticToEcef(gx[0], gx[1], 0) - p0, ey = geodeticToEcef(gy[0], gy[1], 0) - p0;
+    const Vec3 ez = ellipsoidNormal(g0[0], g0[1]);
+    const Vec3 rel = p0 - center;
+    const uint32_t base = uint32_t(m.pos.size() / 3);
+    for (size_t i = 0; i < d.pos.size(); i += 3) {
+        const Vec3 p = toYUp(rel + ex * d.pos[i] + ey * d.pos[i + 1] + ez * d.pos[i + 2]);
+        const Vec3 n = toYUp(normalize(ex * d.nrm[i] + ey * d.nrm[i + 1] + ez * d.nrm[i + 2]));
+        m.pos.insert(m.pos.end(), {float(p[0]), float(p[1]), float(p[2])});
+        m.nrm.insert(m.nrm.end(), {float(n[0]), float(n[1]), float(n[2])});
+        m.col.insert(m.col.end(), {d.col[i] * tint[0], d.col[i + 1] * tint[1], d.col[i + 2] * tint[2]});
+        m.uv.insert(m.uv.end(), {0.f, 0.f});
+        m.fid.push_back(featureId);
+    }
+    for (uint32_t k : d.idx) m.idx.push_back(base + k);
+}
+
+// The details of one building (all its polygons) at one level, into the tile's detail meshes.
+void addDetails(const Building& b, Level level, const Textures* tex, const DetailEnv& env, const Projector& proj,
+                const Vec3& center, float featureId, std::map<int, MeshOut>& meshes) {
+    const BuildingProfile& prof = (*env.profiles)[b.profile];
+    const DetailParams& dp = prof.details;
+    const TexSet* fac = tex ? &tex->facades[b.facade] : nullptr;
+    const std::array<float, 3> wall = fac ? std::array<float, 3>{fac->avg[0] * b.tint[0], fac->avg[1] * b.tint[1],
+                                                                 fac->avg[2] * b.tint[2]}
+                                          : colorFor(b.type);
+    auto typeIn = [&](const std::set<std::string>& s) { return s.count("*") || s.count(b.type); };
+    for (size_t k = 0; k < b.polys.size(); ++k) {
+        std::vector<Ring> rs = normalisedRings(b.polys[k]);
+        if (rs.empty() || std::abs(signedArea(rs[0])) < dp.minArea) continue;
+        const Pt o = rs[0][0];
+        for (auto& r : rs)
+            for (auto& p : r) p = {p[0] - o[0], p[1] - o[1]};
+        bdetail::Request req;
+        req.rings = std::move(rs);
+        req.ground = b.groundMean;
+        req.eave = b.eave();
+        req.parapet = b.parapet;
+        req.floorM = fac ? fac->floor : 3.0;
+        req.bayM = fac && fac->bay > 0 ? fac->bay : 3.5;
+        req.wall = wall;
+        req.seed = hash64(b.osmId, 100 + k);
+        req.balconies = typeIn(dp.balconyTypes) && (!fac || fac->bay > 0);
+        req.shops = typeIn(dp.shopTypes);
+        req.open = [&, o](Pt p) { return env.index->at({p[0] + o[0], p[1] + o[1]}) < 0; };
+        if (env.dem) req.terrain = [&, o](Pt p) { return env.dem->ell(p[0] + o[0], p[1] + o[1]); };
+        bdetail::Parts parts;
+        if (level == Level::Fine) bdetail::roofParts(req, dp, parts);
+        else bdetail::closeParts(req, dp, parts);
+        appendLocal(meshes[-2], parts.solid, o, proj, center, {1, 1, 1}, featureId);
+        appendLocal(meshes[-3], parts.thin, o, proj, center, {1, 1, 1}, featureId);
+    }
+}
+
+std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level level, const Projector& proj,
+                              const Textures* tex, const std::string& assetPrefix, const DetailEnv& env,
+                              size_t* triangles) {
     double lonS = 0, latS = 0, hS = 0;
     for (auto* b : bs) { lonS += b->lon; latS += b->lat; hS += b->groundMean; }
     const double n = double(bs.size());
     const Vec3 center = geodeticToEcef(lonS / n, latS / n, hS / n);
-    // Meshes by material: textured tiles get one per facade and roof set; boxes and untextured tiles one in all.
+    const bool coarse = level == Level::Coarse;
+    // Meshes by material: textured tiles get one per facade and roof set; boxes and untextured tiles one in all;
+    // details one single-sided (-2) and one double-sided (-3), coloured per vertex.
     const bool textured = tex && !coarse;
-    std::map<int, MeshOut> meshes;  // key: facade index, or 1000 + roof index; -1 untextured
+    std::map<int, MeshOut> meshes;  // key: facade index, or 1000 + roof index; -1 untextured; -2 / -3 details
     for (size_t i = 0; i < bs.size(); ++i) {
         const Building& b = *bs[i];
+        if (level == Level::Detail) {
+            addDetails(b, level, tex, env, proj, center, float(i), meshes);
+            continue;
+        }
         const double base = b.groundMin - 1.0;  // sink slightly: the terrain mesh has up to 0.5 m error
-        const double roof = std::max(b.groundMean + b.height, b.groundMax + 1.0);  // eaves
+        const double eave = b.eave();
         const double minRect = tex ? tex->minRectangularity : 1.0;
-        Surf wall{nullptr, colorFor(b.type)}, top{nullptr, {}};
+        Surf wall{nullptr, colorFor(b.type)}, top{nullptr, {}}, par{nullptr, {}};
         if (textured) {
             wall = {&meshes[b.facade], b.tint, &tex->facades[b.facade]};
             top = {&meshes[1000 + b.roof], b.tint, &tex->roofs[b.roof]};
+            const auto pl = tex->plain.find(b.facade);
+            const int pf = pl != tex->plain.end() ? pl->second : b.facade;
+            par = {&meshes[pf], b.tint, &tex->facades[pf]};
         } else {
             MeshOut* m = &meshes[-1];
             if (tex) {  // distant boxes: the texture sets' average colours, so the switch to textures is smooth
@@ -461,22 +567,25 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, bool coars
                 wall = {m, colorFor(b.type)};
                 top = {m, {wall.color[0] * 0.85f, wall.color[1] * 0.85f, wall.color[2] * 0.85f}};
             }
+            par = wall;
         }
         const Pt dir = textured ? longAxis(b) : Pt{1, 0};
         if (coarse) {
             Ring all;
             for (auto& p : b.polys) all.insert(all.end(), p[0].begin(), p[0].end());
-            extrude({minAreaRect(all)}, base, roof, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch, b.maxRise,
-                    minRect, proj, center);
+            extrude({minAreaRect(all)}, base, eave + b.parapet, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch,
+                    b.maxRise, minRect, proj, center);
         } else {
             for (auto& p : b.polys)
-                extrude(p, base, roof, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch, b.maxRise, minRect, proj,
-                        center);
+                extrude(p, base, eave, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch, b.maxRise, minRect, proj,
+                        center, b.parapet, &par);
+            if (b.detailed) addDetails(b, level, tex, env, proj, center, float(i), meshes);
         }
     }
     GltfBuilder g;
-    std::vector<std::string> ids, types, names, facades, roofs, shapes;
-    std::vector<float> heights, levels, ground;
+    std::vector<std::string> ids, types, names, facades, roofs, shapes, profiles, sources;
+    std::vector<std::string> dataSrc, osmRefs, catRefs, catUses, catConds;
+    std::vector<float> heights, levels, ground, years, dwellings, below;
     for (auto* b : bs) {
         ids.push_back(b->osmId);
         types.push_back(b->type);
@@ -484,6 +593,16 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, bool coars
         heights.push_back(float(b->height));
         levels.push_back(std::isnan(b->levels) ? -1.f : float(b->levels));
         ground.push_back(float(b->groundMin));
+        profiles.push_back((*env.profiles)[b->profile].name);
+        sources.push_back(b->heightSource);
+        dataSrc.push_back(b->source.empty() ? "osm" : b->source);
+        osmRefs.push_back(b->osmRef);
+        catRefs.push_back(b->catRef);
+        catUses.push_back(b->catUse);
+        catConds.push_back(b->catCondition);
+        years.push_back(std::isfinite(b->catYear) ? float(b->catYear) : -1.f);
+        dwellings.push_back(std::isfinite(b->catDwellings) ? float(b->catDwellings) : -1.f);
+        below.push_back(std::isfinite(b->floorsBelow) ? float(b->floorsBelow) : -1.f);
         if (tex) {
             facades.push_back(tex->facades[b->facade].name);
             roofs.push_back(tex->roofs[b->roof].name);
@@ -495,7 +614,17 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, bool coars
                        {"name", {{"type", "STRING"}}},
                        {"height", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},
                        {"levels", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}},
-                       {"ground_height", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}}};
+                       {"ground_height", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},
+                       {"profile", {{"type", "STRING"}, {"description", "area profile (zones/profiles.json): rural, town, metropolis..."}}},
+                       {"height_source", {{"type", "STRING"}, {"description", "height (OSM height), levels (OSM building:levels), catastro (Catastro floors), profile (floors from the area profile) or default (6 m)"}}},
+                       {"source", {{"type", "STRING"}, {"description", "osm, catastro (not in OSM) or catastro+osm (Catastro geometry and floors, OSM name and type)"}}},
+                       {"osm_ref", {{"type", "STRING"}, {"description", "the OSM building merged into this Catastro volume"}}},
+                       {"cat_ref", {{"type", "STRING"}, {"description", "Catastro cadastral reference of the building"}}},
+                       {"cat_use", {{"type", "STRING"}, {"description", "Catastro current use: 1_residential, 2_agriculture, 3_industrial, 4_1_office, 4_2_retail, 4_3_publicServices"}}},
+                       {"cat_condition", {{"type", "STRING"}, {"description", "functional, declined or ruin"}}},
+                       {"year_built", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}},
+                       {"dwellings", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}},
+                       {"floors_below", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}}};
     if (tex) {
         classProps["facade"] = {{"type", "STRING"}, {"description", "texture set of the walls (textures.json)"}};
         classProps["roof"] = {{"type", "STRING"}, {"description", "texture set of the roof (textures.json)"}};
@@ -505,7 +634,9 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, bool coars
     json props = {{"osm_id", g.stringColumn(ids)},
                   {"height", g.floatColumn(heights)},
                   {"levels", g.floatColumn(levels)},
-                  {"ground_height", g.floatColumn(ground)}};
+                  {"ground_height", g.floatColumn(ground)},
+                  {"profile", g.stringColumn(profiles)},
+                  {"height_source", g.stringColumn(sources)}};
     // A string column whose values are all empty would need a zero-length buffer view, which glTF
     // forbids; optional properties can simply be left out of the table instead.
     auto anyText = [](const std::vector<std::string>& v) {
@@ -513,6 +644,17 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, bool coars
     };
     if (anyText(types)) props["building"] = g.stringColumn(types);
     if (anyText(names)) props["name"] = g.stringColumn(names);
+    props["source"] = g.stringColumn(dataSrc);
+    // numeric columns always (noData -1): the validator cannot traverse a table that lacks a schema property
+    props["year_built"] = g.floatColumn(years);
+    props["dwellings"] = g.floatColumn(dwellings);
+    props["floors_below"] = g.floatColumn(below);
+    if (anyText(catRefs)) {
+        props["cat_ref"] = g.stringColumn(catRefs);
+        if (anyText(catUses)) props["cat_use"] = g.stringColumn(catUses);
+        if (anyText(catConds)) props["cat_condition"] = g.stringColumn(catConds);
+    }
+    if (anyText(osmRefs)) props["osm_ref"] = g.stringColumn(osmRefs);
     if (tex) {
         props["facade"] = g.stringColumn(facades);
         props["roof"] = g.stringColumn(roofs);
@@ -521,14 +663,24 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, bool coars
     json table = {{"class", "building"}, {"count", bs.size()}, {"properties", props}};
     g.doc()["extensions"]["EXT_structural_metadata"] = {{"schema", schema}, {"propertyTables", json::array({table})}};
 
-    const int sampler = textured ? g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497) : -1;  // REPEAT
+    const bool anyTextured = std::any_of(meshes.begin(), meshes.end(), [](auto& kv) { return kv.first >= 0 && !kv.second.idx.empty(); });
+    const int sampler = anyTextured ? g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497) : -1;  // REPEAT
     json prims = json::array();
+    size_t tris = 0;
     for (auto& [key, m] : meshes) {
         if (m.idx.empty()) continue;
+        tris += m.idx.size() / 3;
         json mat;
-        if (key < 0) {
+        if (key == -1) {
             mat = {{"name", coarse ? "building_box" : "building"},
                    {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.9}}}};
+        } else if (key == -2) {
+            mat = {{"name", "building_detail"},
+                   {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.8}}}};
+        } else if (key == -3) {
+            mat = {{"name", "building_detail_thin"},
+                   {"doubleSided", true},
+                   {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.7}}}};
         } else {
             const TexSet& ts = key >= 1000 ? tex->roofs[key - 1000] : tex->facades[key];
             const int t = g.addTexture(g.addImageUri(assetPrefix + ts.file), sampler);
@@ -549,9 +701,12 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, bool coars
                             {{"featureIds", json::array({{{"featureCount", bs.size()}, {"attribute", 0}, {"propertyTable", 0},
                                                           {"label", "building"}}})}}}}}});
     }
+    if (triangles) *triangles = tris;
+    if (prims.empty()) return {};
     g.useExtension("EXT_mesh_features");
     g.useExtension("EXT_structural_metadata");
-    const int mesh = g.addMesh({{"name", coarse ? "building boxes" : "buildings"}, {"primitives", prims}});
+    const char* meshName = level == Level::Coarse ? "building boxes" : level == Level::Fine ? "buildings" : "building details";
+    const int mesh = g.addMesh({{"name", meshName}, {"primitives", prims}});
     const Vec3 c = toYUp(center);
     g.addNode({{"mesh", mesh}, {"translation", {c[0], c[1], c[2]}}});
     return g.toGlb();
@@ -572,15 +727,24 @@ int runBuildings(const BuildingsOptions& o) {
     const fs::path out = fs::absolute(o.out) / "buildings";
     fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
     fs::create_directories(out);
+    // the sources and their attribution (Catastro) may have changed since the terrain was built
+    writeJson(fs::absolute(o.out) / "source_manifest.json", ws.manifestSummary(), 1);
     GDALDataset* db = GDALDataset::FromHandle(
         GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
     if (!db) throw std::runtime_error("cannot open " + ws.db().string());
     OGRLayer* layer = db->GetLayerByName("osm_buildings");
     if (!layer) throw std::runtime_error("no osm_buildings layer in the workspace database");
     Projector proj;
+    const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "buildings");
+
+    // Area profiles and the zones that set them; without a profiles file one built-in "town" (the old behaviour).
+    BuildingProfiles profiles = o.profiles.empty() ? BuildingProfiles() : BuildingProfiles::load(o.profiles);
+    if (!o.profile.empty()) profiles.fallback = profiles.index(o.profile);
+    ZoneMap zones;
+    for (auto& z : o.zones) zones.load(z, profiles);
 
     std::vector<Building> bs;
-    size_t skipped = 0;
+    size_t skipped = 0, replacedCount = 0;
     for (auto& f : *layer) {
         OGRGeometry* geom = f->GetGeometryRef();
         if (!geom) continue;
@@ -588,6 +752,15 @@ int runBuildings(const BuildingsOptions& o) {
         b.osmId = f->GetFieldAsString("osm_id");
         b.type = f->GetFieldAsString("building");
         b.name = f->GetFieldAsString("name");
+        auto text = [&](const char* k) { return f->GetFieldIndex(k) >= 0 ? std::string(f->GetFieldAsString(k)) : std::string(); };
+        b.source = text("source");
+        b.osmRef = text("osm_ref");
+        b.catRef = text("cat_ref");
+        b.catUse = text("cat_use");
+        b.catCondition = text("cat_condition");
+        b.catYear = field(f.get(), "cat_year", NAN);
+        b.catDwellings = field(f.get(), "cat_dwellings", NAN);
+        b.floorsBelow = field(f.get(), "floors_below", NAN);
         if (f->GetFieldIndex("roof_shape") >= 0) b.roofShapeTag = f->GetFieldAsString("roof_shape");
         b.groundMin = field(f.get(), "ground_min", NAN);
         b.groundMax = field(f.get(), "ground_max", b.groundMin);
@@ -595,8 +768,12 @@ int runBuildings(const BuildingsOptions& o) {
         if (std::isnan(b.groundMin)) { ++skipped; continue; }
         b.levels = field(f.get(), "levels", NAN);
         b.height = field(f.get(), "height", NAN);
-        if (std::isnan(b.height) || b.height <= 0) b.height = std::isnan(b.levels) ? 6.0 : b.levels * 3.0 + 1.0;
-        b.height = std::clamp(b.height, 2.0, 300.0);
+        if (std::isfinite(b.height) && b.height > 0) b.heightSource = "height";
+        else if (!std::isnan(b.levels)) {
+            b.height = b.levels * 3.0 + 1.0;
+            b.heightSource = b.source.starts_with("catastro") ? "catastro" : "levels";
+        }
+        else b.height = NAN;  // filled in from the profile below
         b.area = field(f.get(), "area_m2", 0);
         auto addPoly = [&](const OGRPolygon* p) {
             std::vector<Ring> rings;
@@ -627,20 +804,56 @@ int runBuildings(const BuildingsOptions& o) {
         }
         if (std::abs(aw) < 1e-9) { cx = b.polys[0][0][0][0]; cy = b.polys[0][0][0][1]; }
         else { cx /= 3 * aw; cy /= 3 * aw; }
+        if (replaced.covers({cx, cy})) { ++replacedCount; continue; }  // a placed landmark model stands here
+        b.x = cx;
+        b.y = cy;
         b.lon = cx;
         b.lat = cy;
         proj.toGeo(b.lon, b.lat);
+        b.profile = zones.profileAt(b.lon, b.lat, profiles.fallback);
         bs.push_back(std::move(b));
     }
     GDALClose(db);
-    std::printf("buildings: %zu footprints (%zu without ground height skipped)\n", bs.size(), skipped);
+    std::printf("buildings: %zu footprints (%zu without ground height skipped, %zu replaced by landmarks)\n", bs.size(),
+                skipped, replacedCount);
+
+    // Every footprint in a grid: free-standing or not (profile rules), and which walls face a street (details).
+    FootprintIndex index;
+    for (size_t i = 0; i < bs.size(); ++i)
+        for (auto& p : bs[i].polys) index.add(int(i), p);
+
+    // Heights of untagged buildings from the profile: floors from the first matching rule, similar within a block
+    // (80 m cells), so a street keeps a skyline rather than random steps.
+    std::vector<size_t> perProfile(profiles.size()), fromProfile(profiles.size());
+    for (size_t i = 0; i < bs.size(); ++i) {
+        Building& b = bs[i];
+        ++perProfile[size_t(b.profile)];
+        if (!std::isnan(b.height)) {
+            b.height = std::clamp(b.height, 2.0, 300.0);
+            continue;
+        }
+        const BuildingProfile& prof = profiles[b.profile];
+        int lv = 0;
+        if (!prof.levels.empty()) {
+            const bool detached = sharedOutline(index, int(i), b.polys) < 0.05;
+            const uint64_t cell = hash64(int64_t(std::floor(b.x / 80.0)), int64_t(std::floor(b.y / 80.0)), 7);
+            lv = defaultLevels(prof, b.type, b.area, detached, cell, hash64(b.osmId, 8));
+        }
+        if (lv > 0) {
+            b.height = lv * 3.0 + 1.0;
+            b.heightSource = "profile";
+            ++fromProfile[size_t(b.profile)];
+        } else {
+            b.height = 6.0;
+        }
+    }
 
     // Texture sets: copied once to buildings/assets/, referenced by every tile.
     const std::optional<Textures> tex = loadTextures(o.textures);
     if (tex) {
         std::map<std::string, size_t> perFacade;
         for (auto& b : bs) {
-            assignTextures(b, *tex);
+            assignTextures(b, *tex, profiles[b.profile].name);
             // metadata reports the roof actually built: the largest part decides
             if (b.shape != RoofShape::Flat) {
                 const Ring* ext = nullptr;
@@ -663,44 +876,90 @@ int runBuildings(const BuildingsOptions& o) {
         std::printf("buildings: no %s, untextured\n", (o.textures / "textures.json").string().c_str());
     }
 
-    std::map<TileId, std::vector<const Building*>> fine, coarse;
+    // Details: flat-roofed buildings of the profile's types, tall and large enough. The top of the walls becomes a
+    // parapet (the 1 m that `levels * 3 + 1` adds above the top floor).
+    size_t detailed = 0;
+    for (auto& b : bs) {
+        const DetailParams& dp = profiles[b.profile].details;
+        if (!dp.enabled || b.shape != RoofShape::Flat || b.area < dp.minArea) continue;
+        if (!(dp.types.count("*") || dp.types.count(b.type))) continue;
+        const double floorM = tex ? tex->facades[b.facade].floor : 3.0;
+        if (std::floor((b.height - dp.parapetM) / floorM + 1e-6) < dp.minLevels) continue;
+        b.detailed = true;
+        b.parapet = dp.parapetM;
+        ++detailed;
+    }
+    for (size_t p = 0; p < profiles.size(); ++p)
+        if (perProfile[p])
+            std::printf("buildings: profile %s: %zu buildings, %zu heights from the profile\n", profiles[int(p)].name.c_str(),
+                        perProfile[p], fromProfile[p]);
+    if (detailed) std::printf("buildings: %zu with details\n", detailed);
+
+    std::map<TileId, std::vector<const Building*>> fine, coarse, detail;
     for (auto& b : bs) {
         const TileId t = tileAt(o.contentLevel, b.lon, b.lat);
         fine[t].push_back(&b);
+        if (b.detailed) detail[tileAt(o.contentLevel + 1, b.lon, b.lat)].push_back(&b);  // smaller: loaded closer in
         if (b.area >= o.coarseMinArea) coarse[t.ancestor(o.coarseLevel)].push_back(&b);
     }
 
-    struct Job { TileId id; bool coarse; };
+    struct Job { TileId id; Level level; };
     std::vector<Job> jobs;
-    for (auto& [t, v] : fine) jobs.push_back({t, false});
-    for (auto& [t, v] : coarse) jobs.push_back({t, true});
+    for (auto& [t, v] : fine) jobs.push_back({t, Level::Fine});
+    for (auto& [t, v] : coarse) jobs.push_back({t, Level::Coarse});
+    for (auto& [t, v] : detail) jobs.push_back({t, Level::Detail});
     std::vector<Region> regions(jobs.size());
+    std::vector<size_t> tris(jobs.size());
+    std::vector<char> written(jobs.size());
     const unsigned threads = o.threads ? o.threads : defaultThreads();
     std::vector<std::unique_ptr<Projector>> projs;
-    for (unsigned i = 0; i < threads; ++i) projs.push_back(std::make_unique<Projector>());
+    std::vector<std::unique_ptr<Sampler>> samplers;
+    std::vector<std::unique_ptr<DemCache>> dems;
+    for (unsigned i = 0; i < threads; ++i) {
+        projs.push_back(std::make_unique<Projector>());
+        if (detailed) {
+            samplers.push_back(std::make_unique<Sampler>(ws));
+            dems.push_back(std::make_unique<DemCache>(*samplers.back()));
+        }
+    }
+    auto path = [](const Job& j) { return j.id.path() + (j.level == Level::Detail ? "_details.glb" : ".glb"); };
     parallelFor(jobs.size(), threads, [&](size_t i, unsigned t) {
         const auto& j = jobs[i];
-        const auto& list = j.coarse ? coarse[j.id] : fine[j.id];
-        writeFile(out / (j.id.path() + ".glb"), buildGlb(list, j.coarse, *projs[t], tex ? &*tex : nullptr, "../../assets/"));
+        const auto& list = j.level == Level::Coarse ? coarse[j.id] : j.level == Level::Fine ? fine[j.id] : detail[j.id];
+        const DetailEnv env{&profiles, &index, detailed ? dems[t].get() : nullptr};
+        const auto glb = buildGlb(list, j.level, *projs[t], tex ? &*tex : nullptr, "../../assets/", env, &tris[i]);
+        if (glb.empty()) return;
+        writeFile(out / path(j), glb);
+        written[i] = 1;
         Region r;
         for (auto* b : list) {
+            const double m = b->detailed ? 1.5 : 0.0;  // balconies and cornices stand out from the walls
+            const double dLat = m / 111320.0, dLon = dLat / std::cos(b->lat * kDeg);
             for (auto& p : b->polys)
                 for (auto& pt : p[0]) {
                     double x = pt[0], y = pt[1];
                     projs[t]->toGeo(x, y);
-                    r.addRect({x, y, x, y});
+                    r.addRect({x - dLon, y - dLat, x + dLon, y + dLat});
                 }
             r.addHeight(b->groundMin - 1.0);
-            r.addHeight(std::max(b->groundMean + b->height, b->groundMax + 1.0) +
-                        (b->shape == RoofShape::Flat ? 0.0 : b->maxRise));
+            r.addHeight(b->top());
         }
         regions[i] = r;
     });
 
-    // Tree: root -> coarse-level tiles (boxes of large buildings) -> content-level tiles (all buildings).
-    std::map<TileId, Region> fineR, coarseR;
+    // Tree: root -> coarse-level tiles (boxes of large buildings) -> content-level tiles (all buildings) -> detail
+    // tiles (ADD, close up, one level finer). A detail tile's buildings are in its parent content tile, so the
+    // parent's region holds the child's.
+    std::map<TileId, Region> fineR, coarseR, detailR;
     std::map<TileId, std::vector<TileId>> kids;
-    for (size_t i = 0; i < jobs.size(); ++i) (jobs[i].coarse ? coarseR : fineR)[jobs[i].id] = regions[i];
+    size_t fineTris = 0, coarseTris = 0, detailTris = 0;
+    for (size_t i = 0; i < jobs.size(); ++i) {
+        if (!written[i]) continue;
+        const Job& j = jobs[i];
+        if (j.level == Level::Coarse) { coarseR[j.id] = regions[i]; coarseTris += tris[i]; }
+        else if (j.level == Level::Fine) { fineR[j.id] = regions[i]; fineTris += tris[i]; }
+        else { detailR[j.id] = regions[i]; detailTris += tris[i]; }
+    }
     for (auto& [t, r] : fineR) kids[t.ancestor(o.coarseLevel)].push_back(t);
     Region total;
     json children = json::array();
@@ -709,8 +968,18 @@ int runBuildings(const BuildingsOptions& o) {
         json kj = json::array();
         for (auto& t : list) {
             cr.add(fineR[t]);
-            kj.push_back({{"boundingVolume", fineR[t].toJson()}, {"geometricError", 0.0},
-                          {"content", {{"uri", t.path() + ".glb"}}}});
+            json node = {{"boundingVolume", fineR[t].toJson()}, {"geometricError", 0.0}, {"content", {{"uri", t.path() + ".glb"}}}};
+            json dk = json::array();
+            for (const TileId& c : t.children())
+                if (auto it = detailR.find(c); it != detailR.end())
+                    dk.push_back({{"boundingVolume", it->second.toJson()}, {"geometricError", 0.0},
+                                  {"content", {{"uri", c.path() + "_details.glb"}}}});
+            if (!dk.empty()) {
+                node["geometricError"] = o.detailsError;
+                node["refine"] = "ADD";
+                node["children"] = dk;
+            }
+            kj.push_back(node);
         }
         json node = {{"geometricError", o.detailError}, {"refine", "REPLACE"}, {"children", kj}};
         if (coarseR.count(ct)) {
@@ -725,6 +994,11 @@ int runBuildings(const BuildingsOptions& o) {
                  {"children", children}};
     json extras = {{"layer", "buildings"}, {"buildings", bs.size()}, {"content_level", o.contentLevel},
                    {"coarse_level", o.coarseLevel}, {"textured", tex.has_value()}};
+    json profs = json::object();
+    for (size_t p = 0; p < profiles.size(); ++p)
+        if (perProfile[p]) profs[profiles[int(p)].name] = {{"buildings", perProfile[p]}, {"heights_from_profile", fromProfile[p]}};
+    extras["profiles"] = profs;
+    extras["detailed_buildings"] = detailed;
     if (tex) {
         extras["textures"] = {{"source", tex->source.value("name", std::string())}, {"files", "assets/"}};
         extras["credits"] = json::array({"Building textures: ambientCG (ambientcg.com), CC0 1.0"});
@@ -732,7 +1006,8 @@ int runBuildings(const BuildingsOptions& o) {
     writeJson(out / "tileset.json",
               tilesetDoc(root, 2000.0, extras),
               1);
-    std::printf("buildings: %zu content tiles + %zu coarse tiles in %.1fs\n", fine.size(), coarse.size(),
+    std::printf("buildings: %zu content tiles (%.2f M triangles) + %zu coarse tiles (%.2f M) + %zu detail tiles (%.2f M) in %.1fs\n",
+                fineR.size(), fineTris / 1e6, coarseR.size(), coarseTris / 1e6, detailR.size(), detailTris / 1e6,
                 timer.seconds());
     return 0;
 }

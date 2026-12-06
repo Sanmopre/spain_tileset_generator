@@ -1,0 +1,75 @@
+import numpy as np
+from shapely.geometry import box
+
+from spain_fetch.build.catastro import cat_type, merge, year_of
+from spain_fetch.fetchers.catastro import municipality_code, parse_feed
+
+
+def _osm(*rows):
+    keys = ("osm_id", "building", "name", "height", "levels", "min_height", "roof_shape", "area_m2")
+    d = {k: [r.get(k, "" if k in ("osm_id", "building", "name", "roof_shape") else np.nan) for r in rows] for k in keys}
+    d["geom"] = [r["geom"] for r in rows]
+    return d
+
+
+def _bld(geom, use="1_residential", dwellings=10):
+    return {"geom": geom, "use": use, "dwellings": dwellings, "units": dwellings, "condition": "functional",
+            "year": 1970.0, "floors": np.nan}
+
+
+def _parts(*rows):
+    return {"ref": [r[0] for r in rows], "id": [r[1] for r in rows], "geom": [r[2] for r in rows],
+            "above": [r[3] for r in rows], "below": [r[4] for r in rows]}
+
+
+def test_merge_replaces_covered_osm_and_keeps_the_rest():
+    osm = _osm({"osm_id": "w1", "building": "church", "name": "San Juan", "geom": box(0, 0, 10, 10)},
+               {"osm_id": "w2", "building": "yes", "geom": box(100, 100, 110, 110)})
+    blds = {"A": _bld(box(0, 0, 10, 10))}
+    parts = _parts(("A", "A_part1", box(0, 0, 10, 10), 3, 0))
+    geoms, cols, st = merge(osm, blds, parts)
+    assert st["osm_merged"] == 1 and st["osm_kept"] == 1
+    i = cols["cat_ref"].index("A")
+    assert cols["name"][i] == "San Juan" and cols["building"][i] == "church"
+    assert cols["source"][i] == "catastro+osm" and cols["osm_ref"][i] == "w1" and cols["levels"][i] == 3
+    j = cols["osm_id"].index("w2")
+    assert cols["source"][j] == "osm"
+
+
+def test_parts_with_same_floors_are_dissolved_and_underground_dropped():
+    blds = {"B": _bld(box(0, 0, 20, 10))}
+    parts = _parts(("B", "B_part1", box(0, 0, 10, 10), 6, 1), ("B", "B_part2", box(10, 0, 15, 10), 6, 0),
+                   ("B", "B_part3", box(15, 0, 20, 10), 2, 0), ("B", "B_part4", box(0, 0, 20, 10), 0, 2))
+    geoms, cols, st = merge(_osm(), blds, parts)
+    assert len(geoms) == 2
+    assert sorted(cols["levels"]) == [2, 6]
+    six = cols["levels"].index(6)
+    assert abs(geoms[six].area - 150) < 1e-6 and cols["floors_below"][six] == 1
+    assert st["underground_parts_skipped"] == 1 and st["catastro_buildings_added"] == 1
+    assert cols["building"][six] == "apartments"
+
+
+def test_osm_height_only_for_single_volume_and_bad_floor_counts():
+    osm = _osm({"osm_id": "w1", "height": 45.0, "geom": box(0, 0, 10, 10)})
+    blds = {"T": _bld(box(0, 0, 10, 10), use="4_3_publicServices")}
+    parts = _parts(("T", "T_part1", box(0, 0, 10, 10), 100, 0))
+    geoms, cols, st = merge(osm, blds, parts)
+    assert st["floor_errors"] == 1 and np.isnan(cols["levels"][0]) and cols["height"][0] == 45.0
+    assert cols["building"][0] == "public"
+
+
+def test_helpers():
+    assert cat_type("1_residential", 1) == "house" and cat_type("1_residential", 12) == "apartments"
+    assert cat_type("3_industrial", None) == "industrial" and cat_type("", None) == "yes"
+    assert year_of("1977-01-01T00:00:00") == 1977 and np.isnan(year_of(None))
+    assert municipality_code("http://x/21900-HUELVA/A.ES.SDGC.BU.21900.zip") == "21900"
+
+
+def test_parse_feed():
+    xml = """<feed><entry><title> 21004-ALMONASTER LA REAL buildings</title>
+    <link rel="enclosure" href="https://h/A.ES.SDGC.BU.21004.zip" type="x"/>
+    <updated>2026-08-21T00:00:00Z</updated>
+    <georss:polygon>37.7 -6.9 37.7 -6.6 37.9 -6.6 37.9 -6.9 37.7 -6.9</georss:polygon></entry></feed>"""
+    (e,) = parse_feed(xml)
+    assert e["title"].startswith("21004") and e["bbox"] == (-6.9, 37.7, -6.6, 37.9)
+    assert e["updated"].startswith("2026")

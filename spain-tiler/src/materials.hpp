@@ -1,0 +1,25 @@
+// Physical materials: one catalogue for every layer, so engines and sensor simulations can look up what a surface is
+// made of (thermal emissivity, solar albedo, LiDAR reflectivity at 905 and 1550 nm, radar permittivity, friction).
+//
+// Every glTF material the tiler writes carries extras.spain_material (the catalogue id) plus those values; the
+// assembled tileset ships the whole catalogue as materials.json. Values are typical figures for the material class
+// from the remote-sensing and building-physics literature, not measurements of these objects.
+#pragma once
+#include <string>
+
+#include <nlohmann/json.hpp>
+
+namespace st::materials {
+
+using json = nlohmann::json;
+
+// The catalogue: {"<id>": {"description", "thermal_emissivity", ...}}.
+const json& catalogue();
+// The id for a glTF material name the tiler uses ("road_asphalt", "facade_brick_apartments", "power", ...).
+std::string idForMaterialName(const std::string& name);
+// The id of a land-cover class name (classes.yaml): forest -> vegetation, built_up -> concrete, ...
+std::string idForLandcoverClass(const std::string& cls);
+// Adds extras.spain_material and the catalogue values to every material of a glTF document that has none.
+void annotate(json& gltf);
+
+}  // namespace st::materials

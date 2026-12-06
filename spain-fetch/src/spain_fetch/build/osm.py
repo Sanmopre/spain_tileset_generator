@@ -87,6 +87,107 @@ AEROWAY_AREAS = {"apron", "helipad", "aerodrome", "runway", "taxiway"}
 AEROWAY_POINTS = {"threshold", "holding_position", "navigationaid", "windsock", "parking_position", "papi"}
 
 
+# Power lines (OSM power=line / minor_line, and overhead power=cable) and the supports they hang from. Towers and poles
+# that carry a mapped line go to osm_power_supports (the tiler's power layer draws them with the line); the others
+# stay street furniture.
+POWER_LINES = {"line", "minor_line", "cable"}
+POWER_SUPPORTS = {"tower", "pole", "portal", "terminal"}
+
+
+def parse_voltage(v) -> float:
+    """OSM voltage=* ('400000', '220000;66000', '15 kV') -> the highest, in volts; NaN when absent or unparsable."""
+    best = np.nan
+    for part in str(v or "").replace(",", ";").split(";"):
+        part = part.strip().lower()
+        scale = 1.0
+        if part.endswith("kv"):
+            part, scale = part[:-2].strip(), 1000.0
+        elif part.endswith("v"):
+            part = part[:-1].strip()
+        try:
+            x = float(part) * scale
+        except ValueError:
+            continue
+        if x > 0 and not (x <= best):
+            best = x
+    return best
+
+
+def power_line_row(tags: dict):
+    """Fields of an overhead power line, or None (not a power line, or underground / underwater)."""
+    kind = tags.get("power")
+    if kind not in POWER_LINES:
+        return None
+    location = tags.get("location", "")
+    if kind == "cable" and location not in ("overhead", "outdoor"):
+        return None  # power=cable is underground unless tagged otherwise
+    if location in ("underground", "underwater", "indoor") or tags.get("tunnel", "no") != "no":
+        return None
+    return {"power": kind, "voltage": parse_voltage(tags.get("voltage")),
+            "cables": _f(parse_length(tags.get("cables"))), "circuits": _f(parse_length(tags.get("circuits"))),
+            "wires": tags.get("wires") or "", "name": tags.get("name") or "", "operator": tags.get("operator") or "",
+            "line": tags.get("line") or ""}
+
+
+# Railways drawn by the tiler's rail layer (abandoned, razed, proposed and construction are not). Metro lines are
+# underground unless they are on a bridge or tagged above ground.
+RAILWAYS = {"rail", "light_rail", "narrow_gauge", "tram", "subway", "monorail", "funicular", "preserved"}
+
+
+def railway_row(tags: dict):
+    """Fields of a railway track, or None (not a drawn railway, or a metro line underground)."""
+    kind = tags.get("railway")
+    if kind not in RAILWAYS:
+        return None
+    bridge = "" if tags.get("bridge", "no") == "no" else tags["bridge"]
+    tunnel = "" if tags.get("tunnel", "no") == "no" else tags["tunnel"]
+    if kind == "subway" and not bridge and tags.get("location") not in ("overground", "overhead", "surface"):
+        return None
+    if tags.get("location") == "underground" and not tunnel:
+        tunnel = "yes"
+    gauge = parse_length(str(tags.get("gauge") or "").split(";")[0])
+    return {"railway": kind, "name": tags.get("name") or "", "usage": tags.get("usage") or "",
+            "service": tags.get("service") or "", "gauge": _f(gauge), "electrified": tags.get("electrified") or "",
+            "voltage": parse_voltage(tags.get("voltage")), "tracks": _f(parse_length(tags.get("tracks"))),
+            "bridge": bridge, "tunnel": tunnel, "layer": _int_or_nan(tags.get("layer"))}
+
+
+# Walls, fences and hedges (OSM barrier=*): default heights in metres when not tagged.
+BARRIERS = {"wall": 1.8, "fence": 1.5, "hedge": 1.4, "retaining_wall": 1.5, "city_wall": 6.0, "guard_rail": 0.75,
+            "jersey_barrier": 0.8}
+
+
+def barrier_row(tags: dict):
+    kind = tags.get("barrier")
+    if kind not in BARRIERS:
+        return None
+    h = parse_length(tags.get("height"))
+    return {"barrier": kind, "height": float(h) if h and 0.2 <= h <= 25 else BARRIERS[kind],
+            "material": tags.get("material") or tags.get("wall") or "", "fence_type": tags.get("fence_type") or "",
+            "name": tags.get("name") or ""}
+
+
+# Energy: power plants and generators (solar fields, wind turbines) and substations, areas and points.
+ENERGY = {"plant", "generator", "substation"}
+
+
+def energy_row(tags: dict):
+    kind = tags.get("power")
+    if kind not in ENERGY:
+        return None
+    source = tags.get("plant:source") or tags.get("generator:source") or ""
+    return {"power": kind, "source": source.split(";")[0],
+            "method": tags.get("plant:method") or tags.get("generator:method") or "",
+            "substation": tags.get("substation") or "", "voltage": parse_voltage(tags.get("voltage")),
+            "height": _f(parse_length(tags.get("height"))),
+            "rotor_diameter": _f(parse_length(tags.get("rotor:diameter"))),
+            "name": tags.get("name") or "", "operator": tags.get("operator") or ""}
+
+
+def _vkey(x, y):
+    return (round(float(x), 2), round(float(y), 2))
+
+
 def _f(v):
     return np.nan if v is None else float(v)
 
@@ -129,6 +230,24 @@ def run(ws, log) -> dict:
                                      "roof_shape", "area_m2")}
     l_geom, l = [], {k: [] for k in ("osm_id", "class_id", "grp", "tag", "name", "area_m2")}
     a_geom, a = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface")}
+    gh_geom, gh = [], {k: [] for k in ("osm_id", "kind", "name", "height", "area_m2")}
+    en_geom, en = [], {k: [] for k in ("osm_id", "power", "source", "method", "substation", "voltage", "height",
+                                       "rotor_diameter", "name", "operator", "area_m2")}
+    ba_geom, ba = [], {k: [] for k in ("osm_id", "barrier", "height", "material", "fence_type", "name")}
+
+    def add_energy(g, oid, row):
+        en_geom.append(shapely.to_wkb(g))
+        en["osm_id"].append(oid)
+        for k, v in row.items():
+            en[k].append(v)
+        en["area_m2"].append(g.area)
+
+    def add_barrier(g, oid, row):
+        ba_geom.append(shapely.to_wkb(g))
+        ba["osm_id"].append(oid)
+        for k, v in row.items():
+            ba[k].append(v)
+
     for wkb, tags in read_layer(pbf, "multipolygons", bbox):
         g = project(wkb)
         if g is None or g.is_empty:
@@ -141,6 +260,21 @@ def run(ws, log) -> dict:
                 continue
         # OSM ids are prefixed with their element type: n<node>, w<way>, r<relation>
         oid = f"r{tags['osm_id']}" if tags.get("osm_id") else f"w{tags.get('osm_way_id')}"
+        erow = energy_row(tags)
+        if erow:
+            add_energy(g, oid, erow)
+        brow = barrier_row(tags)
+        if brow:  # a closed wall / hedge mapped as an area: its outline
+            add_barrier(shapely.boundary(g), oid, brow)
+        if tags.get("building") == "greenhouse" or tags.get("landuse") == "greenhouse_horticulture":
+            gh_geom.append(shapely.to_wkb(g))
+            gh["osm_id"].append(oid)
+            gh["kind"].append("building" if tags.get("building") == "greenhouse" else "landuse")
+            gh["name"].append(tags.get("name") or "")
+            gh["height"].append(_f(parse_length(tags.get("height"))))
+            gh["area_m2"].append(g.area)
+            if tags.get("building") == "greenhouse":
+                continue  # drawn by the greenhouses layer, not as a building
         aero = tags.get("aeroway") or tags.get("area:aeroway")
         if aero in AEROWAY_AREAS:
             a_geom.append(shapely.to_wkb(g))
@@ -176,7 +310,6 @@ def run(ws, log) -> dict:
     write_layer(db, "osm_buildings", b_geom,
                 {k: np.array(v, dtype=object if k in ("osm_id", "building", "name", "roof_shape") else float)
                  for k, v in b.items()}, "MultiPolygon")
-    write_layer(db, "osm_aeroway_areas", a_geom, {k: np.array(v, dtype=object) for k, v in a.items()}, "MultiPolygon")
     write_layer(db, "osm_land", l_geom,
                 {k: np.array(v, dtype=object if k in ("osm_id", "grp", "tag", "name") else
                              (np.int32 if k == "class_id" else float)) for k, v in l.items()}, "MultiPolygon")
@@ -187,9 +320,41 @@ def run(ws, log) -> dict:
                                     "oneway")}
     w_geom, wv = [], {k: [] for k in ("osm_id", "waterway", "name", "width")}
     ae_geom, ae = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface", "runway", "width")}
+    pw_geom, pw = [], {k: [] for k in ("osm_id", "power", "voltage", "cables", "circuits", "wires", "name", "operator", "line")}
+    power_vertices = set()  # line vertices (EPSG:25830, cm): the nodes that can be supports
+    rl_geom, rl = [], {k: [] for k in ("osm_id", "railway", "name", "usage", "service", "gauge", "electrified", "voltage",
+                                       "tracks", "bridge", "tunnel", "layer")}
     for wkb, tags in read_layer(pbf, "lines", bbox):
         g = project(wkb)
         if g is None:
+            continue
+        oid = f"w{tags.get('osm_id')}"
+        brow = barrier_row(tags)
+        if brow and g.geom_type == "LineString":
+            add_barrier(g, oid, brow)
+            continue
+        erow = energy_row(tags)
+        if erow and g.geom_type == "LineString" and g.is_closed and len(g.coords) >= 4:
+            # plants and substations GDAL keeps as closed lines (power=* is not one of its area keys)
+            poly = shapely.make_valid(shapely.Polygon(g.coords))
+            parts = [p for p in getattr(poly, "geoms", [poly]) if p.geom_type in ("Polygon", "MultiPolygon")]
+            if parts:
+                add_energy(shapely.union_all(parts), oid, erow)
+            continue
+        rrow = railway_row(tags) if g.geom_type == "LineString" else None
+        if rrow:
+            rl_geom.append(shapely.to_wkb(g))
+            rl["osm_id"].append(oid)
+            for k, v in rrow.items():
+                rl[k].append(v)
+            continue
+        prow = power_line_row(tags) if g.geom_type == "LineString" else None
+        if prow:
+            pw_geom.append(shapely.to_wkb(g))
+            pw["osm_id"].append(f"w{tags.get('osm_id')}")
+            for k, v in prow.items():
+                pw[k].append(v)
+            power_vertices.update(_vkey(x, y) for x, y in g.coords)
             continue
         if tags.get("aeroway") in AEROWAY_LINES and g.geom_type == "LineString":
             kind = tags["aeroway"]
@@ -230,8 +395,12 @@ def run(ws, log) -> dict:
             wv["width"].append(width)
     write_layer(db, "osm_roads", r_geom, {k: np.array(v, dtype=object if k in ("osm_id", "highway", "name", "surface", "bridge", "tunnel", "oneway") else float)
                                           for k, v in r.items()}, "LineString")
-    write_layer(db, "osm_aeroways", ae_geom, {k: np.array(v, dtype=object if k != "width" else float)
-                                              for k, v in ae.items()}, "LineString")
+    write_layer(db, "osm_railways", rl_geom,
+                {k: np.array(v, dtype=float if k in ("gauge", "voltage", "tracks", "layer") else object)
+                 for k, v in rl.items()}, "LineString")
+    write_layer(db, "osm_power_lines", pw_geom,
+                {k: np.array(v, dtype=float if k in ("voltage", "cables", "circuits") else object) for k, v in pw.items()},
+                "LineString")
     write_layer(db, "osm_waterways", w_geom, {k: np.array(v, dtype=object if k != "width" else float)
                                               for k, v in wv.items()}, "LineString")
 
@@ -240,7 +409,33 @@ def run(ws, log) -> dict:
     t_geom, t = [], {k: [] for k in ("osm_id", "leaf_type", "species", "height")}
     f_geom, fv = [], {k: [] for k in ("osm_id", "kind", "name", "tags")}
     ap_geom, ap = [], {k: [] for k in ("osm_id", "aeroway", "ref", "kind", "colour", "tags")}
+    ps_geom, ps = [], {k: [] for k in ("osm_id", "power", "height", "design", "structure", "material", "tags")}
+    ep_geom, ep = [], {k: [] for k in ("osm_id", "power", "source", "method", "substation", "voltage", "height",
+                                       "rotor_diameter", "name", "operator", "hub_height")}
     for wkb, tags in read_layer(pbf, "points", bbox):
+        erow = energy_row(tags)
+        if erow:
+            g = project(wkb)
+            if g is not None:
+                ep_geom.append(shapely.to_wkb(g))
+                ep["osm_id"].append(f"n{tags.get('osm_id')}")
+                for k, v in erow.items():
+                    ep[k].append(v)
+                ep["hub_height"].append(_f(parse_length(tags.get("hub_height") or tags.get("height:hub"))))
+            continue
+        if tags.get("power") in POWER_SUPPORTS and power_vertices:
+            g = project(wkb)
+            if g is not None and _vkey(g.x, g.y) in power_vertices:
+                ps_geom.append(shapely.to_wkb(g))
+                ps["osm_id"].append(f"n{tags.get('osm_id')}")
+                ps["power"].append(tags["power"])
+                ps["height"].append(_f(parse_length(tags.get("height"))))
+                ps["design"].append(tags.get("design") or "")
+                ps["structure"].append(tags.get("structure") or "")
+                ps["material"].append(tags.get("material") or "")
+                ps["tags"].append(json.dumps({k: v for k, v in tags.items() if k != "osm_id"}, ensure_ascii=False,
+                                             sort_keys=True))
+                continue
         aero = tags.get("aeroway")
         if aero in AEROWAY_POINTS:
             g = project(wkb)
@@ -278,12 +473,33 @@ def run(ws, log) -> dict:
     write_layer(db, "osm_trees", t_geom, {k: np.array(v, dtype=object if k != "height" else float)
                                           for k, v in t.items()}, "Point")
 
+    write_layer(db, "osm_power_supports", ps_geom,
+                {k: np.array(v, dtype=float if k == "height" else object) for k, v in ps.items()}, "Point")
     write_layer(db, "osm_street_furniture", f_geom, {k: np.array(v, dtype=object) for k, v in fv.items()}, "Point")
+    # Airports drawn by hand (overrides/aeroways/*.geojson) replace and add to OSM's aeroways
+    from . import aeroway_overrides
+    over = aeroway_overrides.apply(aeroway_overrides.load(to_w.transform, buf_w),
+                                   {"lines": (ae_geom, ae), "areas": (a_geom, a), "points": (ap_geom, ap)}, log)
+    write_layer(db, "osm_aeroways", ae_geom, {k: np.array(v, dtype=object if k != "width" else float)
+                                              for k, v in ae.items()}, "LineString")
+    write_layer(db, "osm_aeroway_areas", a_geom, {k: np.array(v, dtype=object) for k, v in a.items()}, "MultiPolygon")
     write_layer(db, "osm_aeroway_points", ap_geom, {k: np.array(v, dtype=object) for k, v in ap.items()}, "Point")
+    num = ("voltage", "height", "rotor_diameter", "area_m2", "hub_height")
+    write_layer(db, "osm_energy", en_geom, {k: np.array(v, dtype=float if k in num else object) for k, v in en.items()},
+                "MultiPolygon")
+    write_layer(db, "osm_energy_points", ep_geom,
+                {k: np.array(v, dtype=float if k in num else object) for k, v in ep.items()}, "Point")
+    write_layer(db, "osm_greenhouses", gh_geom,
+                {k: np.array(v, dtype=float if k in ("height", "area_m2") else object) for k, v in gh.items()},
+                "MultiPolygon")
+    write_layer(db, "osm_barriers", ba_geom,
+                {k: np.array(v, dtype=float if k == "height" else object) for k, v in ba.items()}, "MultiLineString")
 
     counts = {"buildings": len(b_geom), "land_polygons": len(l_geom), "roads": len(r_geom),
               "waterways": len(w_geom), "trees": len(t_geom),
               "street_furniture": len(f_geom), "aeroway_lines": len(ae_geom), "aeroway_areas": len(a_geom),
-              "aeroway_points": len(ap_geom)}
+              "aeroway_points": len(ap_geom), "power_lines": len(pw_geom), "power_supports": len(ps_geom),
+              "railways": len(rl_geom), "barriers": len(ba_geom), "greenhouses": len(gh_geom),
+              "energy_areas": len(en_geom), "energy_points": len(ep_geom)}
     log(f"  OSM -> {db.name}: {counts}")
-    return {"pbf": pbf.name, "database": ws.rel(db), "counts": counts}
+    return {"pbf": pbf.name, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}

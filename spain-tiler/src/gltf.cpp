@@ -1,8 +1,13 @@
 #include "gltf.hpp"
 
+#include "materials.hpp"
+
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <limits>
+
+#include <meshoptimizer.h>
 
 namespace st {
 
@@ -58,6 +63,55 @@ int GltfBuilder::addVec3(const std::vector<float>& xyz, bool withBounds, std::op
     return addAccessor(addBufferView(xyz.data(), xyz.size() * 4, target), gl::FLOAT, n, "VEC3", mn, mx);
 }
 
+std::vector<float> computeTangents(const std::vector<float>& pos, const std::vector<float>& nrm,
+                                   const std::vector<float>& uv, const std::vector<uint32_t>& idx) {
+    const size_t n = pos.size() / 3;
+    std::vector<double> t(3 * n, 0.0), b(3 * n, 0.0);
+    for (size_t i = 0; i + 2 < idx.size(); i += 3) {
+        const uint32_t v[3] = {idx[i], idx[i + 1], idx[i + 2]};
+        double e1[3], e2[3];
+        for (int k = 0; k < 3; ++k) {
+            e1[k] = double(pos[3 * v[1] + k]) - pos[3 * v[0] + k];
+            e2[k] = double(pos[3 * v[2] + k]) - pos[3 * v[0] + k];
+        }
+        const double du1 = double(uv[2 * v[1]]) - uv[2 * v[0]], dv1 = double(uv[2 * v[1] + 1]) - uv[2 * v[0] + 1];
+        const double du2 = double(uv[2 * v[2]]) - uv[2 * v[0]], dv2 = double(uv[2 * v[2] + 1]) - uv[2 * v[0] + 1];
+        const double det = du1 * dv2 - du2 * dv1;
+        if (std::abs(det) < 1e-12) continue;
+        const double r = 1.0 / det;  // area weighting comes with the unnormalised edges
+        for (int k = 0; k < 3; ++k) {
+            const double tk = (e1[k] * dv2 - e2[k] * dv1) * r, bk = (e2[k] * du1 - e1[k] * du2) * r;
+            for (uint32_t vi : v) {
+                t[3 * vi + k] += tk;
+                b[3 * vi + k] += bk;
+            }
+        }
+    }
+    std::vector<float> out(4 * n);
+    for (size_t i = 0; i < n; ++i) {
+        const double N[3] = {nrm[3 * i], nrm[3 * i + 1], nrm[3 * i + 2]};
+        double T[3] = {t[3 * i], t[3 * i + 1], t[3 * i + 2]};
+        const double nt = N[0] * T[0] + N[1] * T[1] + N[2] * T[2];
+        for (int k = 0; k < 3; ++k) T[k] -= N[k] * nt;  // Gram-Schmidt
+        double len = std::sqrt(T[0] * T[0] + T[1] * T[1] + T[2] * T[2]);
+        if (len < 1e-9) {  // degenerate UVs: any vector perpendicular to the normal
+            const double a[3] = {std::abs(N[0]) < 0.9 ? 1.0 : 0.0, std::abs(N[0]) < 0.9 ? 0.0 : 1.0, 0.0};
+            const double d = a[0] * N[0] + a[1] * N[1];
+            for (int k = 0; k < 3; ++k) T[k] = a[k] - N[k] * d;
+            len = std::sqrt(T[0] * T[0] + T[1] * T[1] + T[2] * T[2]);
+        }
+        for (int k = 0; k < 3; ++k) T[k] /= len;
+        const double C[3] = {N[1] * T[2] - N[2] * T[1], N[2] * T[0] - N[0] * T[2], N[0] * T[1] - N[1] * T[0]};
+        // b runs along +v (image down); the normal map's +y is image up
+        const double up = -(C[0] * b[3 * i] + C[1] * b[3 * i + 1] + C[2] * b[3 * i + 2]);
+        out[4 * i] = float(T[0]);
+        out[4 * i + 1] = float(T[1]);
+        out[4 * i + 2] = float(T[2]);
+        out[4 * i + 3] = up < 0 ? -1.f : 1.f;
+    }
+    return out;
+}
+
 int GltfBuilder::addVec2(const std::vector<float>& xy) {
     return addAccessor(addBufferView(xy.data(), xy.size() * 4, gl::ARRAY_BUFFER), gl::FLOAT, xy.size() / 2, "VEC2");
 }
@@ -95,6 +149,10 @@ int GltfBuilder::addSampler(int mag, int min, int wrapS, int wrapT) {
     return push("samplers", {{"magFilter", mag}, {"minFilter", min}, {"wrapS", wrapS}, {"wrapT", wrapT}});
 }
 int GltfBuilder::addTexture(int image, int sampler) { return push("textures", {{"source", image}, {"sampler", sampler}}); }
+int GltfBuilder::addTextureBasisu(int image, int sampler) {
+    useExtension("KHR_texture_basisu", true);
+    return push("textures", {{"sampler", sampler}, {"extensions", {{"KHR_texture_basisu", {{"source", image}}}}}});
+}
 int GltfBuilder::addMaterial(const json& m) { return push("materials", m); }
 int GltfBuilder::addMesh(const json& m) { return push("meshes", m); }
 int GltfBuilder::addNode(const json& n) {
@@ -139,13 +197,109 @@ json GltfBuilder::boolColumn(const std::vector<bool>& values) {
     return {{"values", addBufferView(bits.data(), bits.size())}};
 }
 
+// EXT_meshopt_compression: every vertex attribute view (element size a multiple of 4) and every index view is
+// encoded into the BIN chunk; the views themselves move to a data-less fallback buffer. Lossless.
+void GltfBuilder::compressMeshopt() {
+    if (!doc_.contains("bufferViews") || !doc_.contains("accessors")) return;
+    static const bool init = [] { meshopt_encodeVertexVersion(0); meshopt_encodeIndexVersion(1); return true; }();
+    (void)init;
+    auto& views = doc_["bufferViews"];
+    struct Use { int stride = 0; size_t count = 0; int users = 0; bool indices = false, triangles = true; };
+    std::vector<Use> use(views.size());
+    auto compSize = [](int ct) { return ct == gl::FLOAT || ct == gl::UNSIGNED_INT ? 4 : ct == gl::SHORT || ct == gl::UNSIGNED_SHORT ? 2 : 1; };
+    auto compCount = [](const std::string& t) { return t == "SCALAR" ? 1 : t == "VEC2" ? 2 : t == "VEC3" ? 3 : t == "VEC4" ? 4 : t == "MAT4" ? 16 : 0; };
+    for (const auto& a : doc_["accessors"]) {
+        if (!a.contains("bufferView") || a.value("byteOffset", 0) != 0) continue;
+        Use& u = use[a["bufferView"].get<int>()];
+        ++u.users;
+        u.stride = compSize(a["componentType"].get<int>()) * compCount(a["type"].get<std::string>());
+        u.count = a["count"].get<size_t>();
+    }
+    if (doc_.contains("meshes"))
+        for (const auto& m : doc_["meshes"])
+            for (const auto& p : m["primitives"])
+                if (p.contains("indices")) {
+                    const auto& a = doc_["accessors"][p["indices"].get<int>()];
+                    if (!a.contains("bufferView")) continue;
+                    Use& u = use[a["bufferView"].get<int>()];
+                    u.indices = true;
+                    if (p.value("mode", 4) != 4 || u.count % 3) u.triangles = false;
+                }
+    std::vector<uint8_t> bin, fallback;
+    bool any = false;
+    for (size_t i = 0; i < views.size(); ++i) {
+        json& bv = views[i];
+        if (bv["buffer"].get<int>() != 0) continue;
+        const size_t off = bv["byteOffset"].get<size_t>(), len = bv["byteLength"].get<size_t>();
+        const uint8_t* src = bin_.data() + off;
+        const Use& u = use[i];
+        const int target = bv.value("target", 0);
+        std::vector<uint8_t> enc;
+        std::string mode;
+        if (u.users == 1 && u.count > 0 && !bv.contains("byteStride")) {
+            if (target == gl::ELEMENT_ARRAY_BUFFER && u.indices && (u.stride == 2 || u.stride == 4) &&
+                len == u.count * size_t(u.stride)) {
+                std::vector<uint32_t> idx(u.count);
+                uint32_t maxV = 0;
+                for (size_t k = 0; k < u.count; ++k) {
+                    if (u.stride == 2) { uint16_t v; std::memcpy(&v, src + 2 * k, 2); idx[k] = v; }
+                    else std::memcpy(&idx[k], src + 4 * k, 4);
+                    maxV = std::max(maxV, idx[k]);
+                }
+                if (u.triangles) {
+                    enc.resize(meshopt_encodeIndexBufferBound(u.count, size_t(maxV) + 1));
+                    enc.resize(meshopt_encodeIndexBuffer(enc.data(), enc.size(), idx.data(), u.count));
+                    mode = "TRIANGLES";
+                } else {
+                    enc.resize(meshopt_encodeIndexSequenceBound(u.count, size_t(maxV) + 1));
+                    enc.resize(meshopt_encodeIndexSequence(enc.data(), enc.size(), idx.data(), u.count));
+                    mode = "INDICES";
+                }
+            } else if (target == gl::ARRAY_BUFFER && u.stride > 0 && u.stride % 4 == 0 && u.stride <= 256 &&
+                       len == u.count * size_t(u.stride)) {
+                enc.resize(meshopt_encodeVertexBufferBound(u.count, size_t(u.stride)));
+                enc.resize(meshopt_encodeVertexBuffer(enc.data(), enc.size(), src, u.count, size_t(u.stride)));
+                mode = "ATTRIBUTES";
+            }
+        }
+        if (!mode.empty() && !enc.empty() && enc.size() < len) {
+            while (bin.size() % 4) bin.push_back(0);
+            while (fallback.size() % 8) fallback.push_back(0);
+            json ext = {{"buffer", 0}, {"byteOffset", bin.size()}, {"byteLength", enc.size()},
+                        {"byteStride", u.stride}, {"count", u.count}, {"mode", mode}};
+            bin.insert(bin.end(), enc.begin(), enc.end());
+            bv["buffer"] = -1;  // the fallback buffer, numbered below
+            bv["byteOffset"] = fallback.size();
+            fallback.resize(fallback.size() + len);
+            bv["extensions"]["EXT_meshopt_compression"] = ext;
+            any = true;
+        } else {
+            while (bin.size() % 8) bin.push_back(0);
+            bv["byteOffset"] = bin.size();
+            bin.insert(bin.end(), src, src + len);
+        }
+    }
+    bin_ = std::move(bin);  // the views' offsets now point into it
+    if (!any) return;
+    const int fb = 1 + int(external_.size());
+    for (auto& bv : views)
+        if (bv["buffer"].get<int>() == -1) bv["buffer"] = fb;
+    fallbackBytes_ = fallback.size();
+    useExtension("EXT_meshopt_compression", true);
+}
+
 std::vector<uint8_t> GltfBuilder::toGlb() {
+    fallbackBytes_ = 0;
+    if (Compression::meshopt) compressMeshopt();
     // Buffer 0 is the BIN chunk; it must exist (and be non-empty) when external buffers follow it.
     if (bin_.empty() && !external_.empty()) bin_.assign(4, 0);
     while (bin_.size() % 4) bin_.push_back(0);
+    materials::annotate(doc_);  // every material says what it is made of (materials.hpp)
     doc_["buffers"] = json::array();
     if (!bin_.empty()) doc_["buffers"].push_back({{"byteLength", bin_.size()}});
     for (auto& b : external_) doc_["buffers"].push_back(b);
+    if (fallbackBytes_)
+        doc_["buffers"].push_back({{"byteLength", fallbackBytes_}, {"extensions", {{"EXT_meshopt_compression", {{"fallback", true}}}}}});
     if (doc_["buffers"].empty()) doc_.erase("buffers");
     std::string js = doc_.dump();
     while (js.size() % 4) js.push_back(' ');

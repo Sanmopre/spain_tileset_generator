@@ -1,0 +1,19 @@
+# Placed 3D models: see spain-fetch/src/spain_fetch/build/landmarks.py for every option.
+landmarks:
+  - id: bernabeu
+    name: Estadio Santiago Bernabéu (placeholder model)
+    model: models/camp_nou_stadium.glb      # placeholder: the Camp Nou model, in inches
+    anchor: {lon: -3.688273, lat: 40.453055}  # centroid of the OSM stadium outline (way 21041481)
+    heading_deg: 4                          # the model's pitch runs along its +Y; the Bernabéu's runs ~4 deg east of north
+    scale: 0.0254
+    origin: base_centre
+    ground: terrain
+    replace:
+      footprint: auto
+      buffer_m: 5
+      drop: [buildings, trees, furniture, roads]
+      terrain: flatten
+    visible_from_m: 4000
+    license: CC-BY-4.0
+    attribution: "Camp Nou Stadium by farhad.Guli"
+    source: https://sketchfab.com/3d-models/camp-nou-stadium-37c9bfbd9ee64b90bd67ab7f500317e1

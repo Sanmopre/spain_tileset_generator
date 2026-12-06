@@ -21,7 +21,18 @@ struct TerrainOptions {
     unsigned threads = 0;
     bool unlit = false;
     bool metadata = true;
-    bool implicit = false, ktx2 = false, meshopt = false;  // M7 opt-ins (not implemented)
+    bool implicit = false;  // M7 opt-in (not implemented)
+    bool ktx2 = false;      // the imagery as KTX2 / Basis ETC1S (KHR_texture_basisu); the class map stays PNG
+    bool meshopt = false;   // EXT_meshopt_compression (same as the global --meshopt)
+    // Normal map baked from the DEM (glTF normalTexture, tangent = east): slopes shade with the sun even where the
+    // mesh is coarse. 0 turns it off. Left out with --unlit.
+    int normalPx = 128;
+    // Roads (the land-cover "road" class, dilated by one grid cell) are draped 0.25 m above the DEM. The simplified
+    // mesh may pass above the DEM by up to its error (0.5 m), which would cover them; in tiles whose geometric error is
+    // at most roadMaxError (those drawn while the roads layer is loaded) it may rise at most roadClearance above the
+    // DEM over road. 0 turns it off.
+    double roadClearance = 0.15;
+    double roadMaxError = 80.0;
     // Area masks (GeoJSON or workspace directories, see mask.hpp): keep only the inside of `clip`, cut out every
     // `exclude`. A low-resolution background excludes the high-resolution areas, which clip to the same polygons.
     std::filesystem::path clip;
@@ -35,6 +46,12 @@ struct BuildingsOptions {
     double coarseMinArea = 0.0;  // m^2; every building gets a box at the coarse level, so none vanish with distance
     double detailError = 100.0;  // coarse-tile error: footprints replace boxes within ~3 km (720 px, SSE 16)
     std::filesystem::path textures = "assets/textures";  // textures.json from tools/import_building_textures.py; "" = untextured
+    // Area profiles (zones/profiles.json): floors for untagged buildings and architectural details, by area type.
+    // Without a file every building is "town": 6 m when untagged, no details (the behaviour before profiles).
+    std::filesystem::path profiles;
+    std::vector<std::filesystem::path> zones;  // GeoJSON polygons with a "profile" property; later ones win
+    std::string profile;                       // profile outside every zone (default: the file's default_profile)
+    double detailsError = 20.0;  // content-tile error with details below: balconies etc. within ~600 m (720 px, SSE 16)
     unsigned threads = 0;
 };
 
@@ -43,6 +60,8 @@ struct TreesOptions {
     int contentLevel = 15;
     bool instancing = true;
     double densityScale = 1.0;
+    bool canopy = true;              // use norm/forest.tif (canopy height, species) when the workspace has it
+    double canopyMaxDensity = 400;   // trees per ha under a closed canopy
     unsigned threads = 0;
     unsigned seed = 1;
     // Distance LOD, coarse to fine, refine REPLACE. Each coarse level holds a nested random share of the trees as
@@ -96,6 +115,13 @@ struct RoadsOptions {
     double surfaceOffset = 0.25; // m above the DEM, so the ribbon stays above the terrain mesh
     double rankOffset = 0.04;    // m more per road rank (track 0 ... motorway 7): major roads draw on top at junctions
     double lineLift = 0.03;      // m painted lines sit above the road surface
+    // Sidewalks (off by default): raised paving with a kerb along town streets, on each side that has buildings
+    // within sidewalkReach of the road edge; narrower where a building is closer, left out at junctions.
+    bool sidewalks = false;
+    bool normalMaps = true;      // the texture set's normal maps (+ a TANGENT attribute: ~30% more vertex data)
+    double sidewalkWidth = 2.0;  // m, at most
+    double kerbHeight = 0.15;    // m above the road surface
+    double sidewalkReach = 12.0; // m from the road edge to the nearest building for a side to get a sidewalk
     unsigned threads = 0;
 };
 
@@ -141,6 +167,35 @@ struct AirportOptions {
     unsigned threads = 0;
 };
 int runAirport(const AirportOptions& o);
+
+// Placed 3D models from the workspace's landmarks layer (spain-fetch build --steps landmarks).
+struct PowerOptions {
+    std::filesystem::path ws, out;
+    int contentLevel = 15;
+    double viewError = 80.0;  // per-tile parents: towers and wires load within ~29x this (m)
+    unsigned threads = 0;
+};
+int runPower(const PowerOptions& o);
+
+// Procedural object layers from OSM (objmesh.hpp): rail, barriers, greenhouses, energy.
+struct ObjectLayerOptions {
+    std::filesystem::path ws, out;
+    int contentLevel = 15;
+    double viewError = 80.0;  // per-tile parents: the layer loads within ~29x this (m)
+    unsigned threads = 0;
+};
+int runRail(const ObjectLayerOptions& o);
+int runBarriers(const ObjectLayerOptions& o);
+int runGreenhouses(const ObjectLayerOptions& o);
+int runEnergy(const ObjectLayerOptions& o);
+int runStructures(const ObjectLayerOptions& o);  // road bridge piers and parapets, road tunnel portals
+
+struct LandmarksOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path clip;                  // keep landmarks anchored inside (default: the buffered AOI)
+    std::vector<std::filesystem::path> exclude;  // and not inside these (a low-res area leaves them to the full ones)
+};
+int runLandmarks(const LandmarksOptions& o);
 int runAssemble(const AssembleOptions& o);
 
 }  // namespace st

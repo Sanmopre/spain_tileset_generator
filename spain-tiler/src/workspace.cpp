@@ -1,5 +1,7 @@
 #include "workspace.hpp"
 
+#include "materials.hpp"
+
 #include <atomic>
 #include <cmath>
 #include <fstream>
@@ -81,7 +83,7 @@ json Workspace::landcoverClassesJson() const {
     for (auto& c : classes)
         arr.push_back({{"id", c.id}, {"name", c.name}, {"color", c.color}, {"roughness", c.roughness},
                        {"friction", c.friction}, {"is_water", c.isWater}, {"tree_density_per_ha", c.treeDensity},
-                       {"extras", c.extras}});
+                       {"material", materials::idForLandcoverClass(c.name)}, {"extras", c.extras}});
     return {{"version", classesDoc.value("version", 1)},
             {"description", "Land-cover class id -> material properties. The class map texture of each terrain tile "
                             "stores these ids (8-bit, nearest sampled, same UVs as the colour texture)."},
@@ -159,6 +161,7 @@ Sampler::Sampler(const Workspace& ws) : ws_(ws) {
     ortho_ = openRaster(ws.ortho());
     lc_ = openRaster(ws.landcover());
     demOrtho_ = openRaster(ws.demOrthometric());
+    forest_ = openRaster(ws.forest());
     if (!dem_) throw std::runtime_error("cannot open " + ws.dem().string());
 }
 Sampler::~Sampler() {
@@ -166,6 +169,7 @@ Sampler::~Sampler() {
     if (ortho_) GDALClose(ortho_);
     if (lc_) GDALClose(lc_);
     if (demOrtho_) GDALClose(demOrtho_);
+    if (forest_) GDALClose(forest_);
 }
 
 bool Sampler::warp(GDALDataset* src, const GeoRect& te, int w, int h, const char* resampling, const char* dstNodata,
@@ -223,7 +227,7 @@ bool Sampler::classes(const GeoRect& r, int px, bool mode, std::vector<uint8_t>&
     return warp(lc_, r, px, px, mode ? "mode" : "near", nullptr, 1, GDT_Byte, cls.data());
 }
 
-bool Sampler::readNative(GDALDataset* src, double x0, double y0, double x1, double y1, Window& out) {
+bool Sampler::readNative(GDALDataset* src, double x0, double y0, double x1, double y1, Window& out, int band) {
     if (!src) return false;
     double gt[6];
     src->GetGeoTransform(gt);
@@ -239,11 +243,14 @@ bool Sampler::readNative(GDALDataset* src, double x0, double y0, double x1, doub
     out.y1 = gt[3] + r0 * gt[5];
     out.data.assign(size_t(std::max(out.w, 0)) * std::max(out.h, 0), 0.f);
     if (out.w <= 0 || out.h <= 0) return false;
-    return src->GetRasterBand(1)->RasterIO(GF_Read, c0, r0, out.w, out.h, out.data.data(), out.w, out.h, GDT_Float32,
+    return src->GetRasterBand(band)->RasterIO(GF_Read, c0, r0, out.w, out.h, out.data.data(), out.w, out.h, GDT_Float32,
                                            0, 0, nullptr) == CE_None;
 }
 bool Sampler::readDem(double x0, double y0, double x1, double y1, Window& out) { return readNative(dem_, x0, y0, x1, y1, out); }
 bool Sampler::readClasses(double x0, double y0, double x1, double y1, Window& out) { return readNative(lc_, x0, y0, x1, y1, out); }
+bool Sampler::readForest(int band, double x0, double y0, double x1, double y1, Window& out) {
+    return forest_ && band <= forest_->GetRasterCount() && readNative(forest_, x0, y0, x1, y1, out, band);
+}
 bool Sampler::readDemOrthometric(double x0, double y0, double x1, double y1, Window& out) {
     return readNative(demOrtho_, x0, y0, x1, y1, out);
 }

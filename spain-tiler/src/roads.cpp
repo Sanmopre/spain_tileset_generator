@@ -6,8 +6,11 @@
 // close the ends, so junctions have no gaps. Bridges (OSM bridge=*) don't follow the DEM: the deck runs straight
 // between the heights at its two ends, with concrete sides and underside. Tunnels are left out.
 //
-// Surfaces are textured in metres (u across the road, v along it) with the road sets of assets/textures; painted
-// lines are separate thin strips (white material), placed with the same height function as the surface.
+// Surfaces are textured in metres (u across the road, v along it) with the road sets of assets/textures: a colour map
+// and, when the set has one, a tangent-space normal map (with a TANGENT attribute), so the aggregate catches the light.
+// The images are shared by every tile (external URIs, loaded once by clients that cache by URI); with --ktx2 they are
+// converted to KTX2 / Basis Universal once, at copy time, and stay compressed in video memory. Painted lines are
+// separate thin strips (white material), placed with the same height function as the surface.
 //
 // Tiles: triangles go to content tiles by centroid. Each content tile sits under a contentless parent whose
 // geometric error sets the view distance (~1.2 km): beyond it cesium-native draws nothing for the roads (the
@@ -18,12 +21,15 @@
 #include <numbers>
 #include <optional>
 #include <set>
+#include <unordered_map>
 
 #include <ogrsf_frmts.h>
 
 #include "commands.hpp"
 #include "common.hpp"
 #include "gltf.hpp"
+#include "ktx2.hpp"
+#include "landmarks.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -35,8 +41,8 @@ using Line = std::vector<Pt>;
 
 // --- textures (assets/textures/textures.json: road_surfaces, road_rules, road_markings) -------------------------
 struct Surface {
-    std::string name, file;
-    double size = 4;
+    std::string name, file, normalFile;  // normalFile empty: no normal map
+    double size = 4, roughness = 0.95;
     std::array<float, 3> avg{0.3f, 0.3f, 0.3f};
 };
 struct RoadRule {
@@ -47,18 +53,25 @@ struct RoadStyle {
     std::vector<Surface> surfaces;
     std::vector<RoadRule> rules;
     int concrete = -1;  // bridge sides
+    int sidewalk = -1, kerb = -1;  // --sidewalks (concrete, else the first surface, when the set has none)
     double lineWidth = 0.15, edgeInset = 0.3, dash = 3.5, gap = 9.0, endTrim = 5.0, minMarkedWidth = 5.0;
     std::array<float, 3> lineColor{0.8f, 0.8f, 0.78f};
     std::map<std::string, std::set<std::string>> markings;  // highway -> {"edges", "centre"}
     fs::path dir;
+    bool ktx2 = false;  // the copied assets are .ktx2 (Compression::ktx2), not the .jpg named in textures.json
 };
+
+// The image a tile references for a texture file of the set: the .ktx2 written next to it with --ktx2.
+std::string assetFile(const RoadStyle& s, const std::string& file) {
+    return s.ktx2 ? fs::path(file).replace_extension(".ktx2").generic_string() : file;
+}
 
 RoadStyle loadStyle(const fs::path& dir) {
     RoadStyle s;
     const fs::path manifest = dir / "textures.json";
     if (dir.empty() || !fs::exists(manifest)) {
         // untextured fallback: one grey asphalt-coloured surface, no painted lines
-        s.surfaces.push_back({"asphalt", "", 4, {0.05f, 0.05f, 0.05f}});
+        s.surfaces.push_back({"asphalt", "", "", 4, 0.95, {0.05f, 0.05f, 0.05f}});
         s.rules.push_back({{}, {"*"}, 0});
         return s;
     }
@@ -73,11 +86,20 @@ RoadStyle loadStyle(const fs::path& dir) {
         sf.size = v.at("size_m")[0];
         const auto& c = v.at("avg_color_linear");
         sf.avg = {c[0].get<float>(), c[1].get<float>(), c[2].get<float>()};
+        sf.normalFile = v.value("normal_file", std::string());
+        sf.roughness = v.value("roughness", sf.roughness);
         if (!fs::exists(dir / sf.file)) throw std::runtime_error("texture missing: " + (dir / sf.file).string());
+        if (!sf.normalFile.empty() && !fs::exists(dir / sf.normalFile)) {
+            std::printf("roads: %s missing, %s drawn without a normal map (re-run tools/import_textures.py)\n",
+                        (dir / sf.normalFile).string().c_str(), name.c_str());
+            sf.normalFile.clear();
+        }
         idx[name] = int(s.surfaces.size());
         s.surfaces.push_back(sf);
     }
     if (idx.count("concrete")) s.concrete = idx["concrete"];
+    if (idx.count("sidewalk")) s.sidewalk = idx["sidewalk"];
+    if (idx.count("kerb")) s.kerb = idx["kerb"];
     for (auto& r : j.at("road_rules")) {
         RoadRule rule;
         for (auto& v : r.value("surface", json::array())) rule.surface.insert(v.get<std::string>());
@@ -99,6 +121,22 @@ RoadStyle loadStyle(const fs::path& dir) {
     for (auto& [hw, kinds] : m.value("by_highway", json::object()).items())
         for (auto& k : kinds) s.markings[hw].insert(k.get<std::string>());
     return s;
+}
+
+// A JPEG of the texture set as KTX2 (GDAL decodes it).
+std::vector<uint8_t> toKtx2(const fs::path& jpg, bool normalMap) {
+    GDALDataset* d = GDALDataset::FromHandle(GDALOpen(jpg.string().c_str(), GA_ReadOnly));
+    if (!d || d->GetRasterCount() < 3) {
+        if (d) GDALClose(d);
+        throw std::runtime_error("cannot read RGB image " + jpg.string());
+    }
+    const int w = d->GetRasterXSize(), h = d->GetRasterYSize();
+    std::vector<uint8_t> px(size_t(w) * h * 3);
+    int bands[3] = {1, 2, 3};
+    const CPLErr err = d->RasterIO(GF_Read, 0, 0, w, h, px.data(), w, h, GDT_Byte, 3, bands, 3, 3 * w, 1, nullptr);
+    GDALClose(d);
+    if (err != CE_None) throw std::runtime_error("cannot read " + jpg.string());
+    return encodeKtx2(px, w, h, 3, !normalMap, normalMap);
 }
 
 int pickSurface(const RoadStyle& s, const std::string& highway, const std::string& surface) {
@@ -129,6 +167,97 @@ struct Road {
     int surface = 0, rank = 0;
     bool edges = false, centre = false;
     std::vector<double> crossings;  // zebra crossings: distance along the way
+};
+
+// --- sidewalks ----------------------------------------------------------------------------------------------------
+// Where a street gets a sidewalk: buildings (point in footprint) and the corridors of the other drivable roads
+// (junctions: no sidewalk across a side street), both in 20 m grids.
+class SidewalkEnv {
+public:
+    static constexpr double kCell = 20.0;
+
+    void addBuilding(std::vector<Line> rings) {
+        const uint32_t id = uint32_t(bld_.size());
+        double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+        for (auto& p : rings.front()) {
+            x0 = std::min(x0, p[0]); y0 = std::min(y0, p[1]);
+            x1 = std::max(x1, p[0]); y1 = std::max(y1, p[1]);
+        }
+        bld_.push_back(std::move(rings));
+        forCells(x0, y0, x1, y1, [&](uint64_t k) { bgrid_[k].push_back(id); });
+    }
+    void addRoad(const Line& l, double half, int road) {
+        for (size_t i = 0; i + 1 < l.size(); ++i) {
+            const uint32_t id = uint32_t(segs_.size());
+            segs_.push_back({l[i], l[i + 1], half, road});
+            const double m = half + 1;
+            forCells(std::min(l[i][0], l[i + 1][0]) - m, std::min(l[i][1], l[i + 1][1]) - m,
+                     std::max(l[i][0], l[i + 1][0]) + m, std::max(l[i][1], l[i + 1][1]) + m,
+                     [&](uint64_t k) { rgrid_[k].push_back(id); });
+        }
+    }
+    bool inBuilding(const Pt& p) const {
+        auto it = bgrid_.find(key(cell(p[0]), cell(p[1])));
+        if (it == bgrid_.end()) return false;
+        for (uint32_t id : it->second) {
+            bool in = false;
+            for (auto& r : bld_[id])
+                for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
+                    if ((r[i][1] > p[1]) != (r[j][1] > p[1]) &&
+                        p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
+                        in = !in;
+            if (in) return true;
+        }
+        return false;
+    }
+    // Inside the surface (plus margin) of a drivable road other than `self`.
+    bool inOtherRoad(const Pt& p, int self, double margin) const {
+        auto it = rgrid_.find(key(cell(p[0]), cell(p[1])));
+        if (it == rgrid_.end()) return false;
+        for (uint32_t id : it->second) {
+            const Seg& s = segs_[id];
+            if (s.road == self) continue;
+            const double dx = s.b[0] - s.a[0], dy = s.b[1] - s.a[1], l2 = dx * dx + dy * dy;
+            const double t = l2 > 0 ? std::clamp(((p[0] - s.a[0]) * dx + (p[1] - s.a[1]) * dy) / l2, 0.0, 1.0) : 0.0;
+            if (std::hypot(p[0] - s.a[0] - t * dx, p[1] - s.a[1] - t * dy) < s.half + margin) return true;
+        }
+        return false;
+    }
+    size_t buildings() const { return bld_.size(); }
+
+private:
+    struct Seg {
+        Pt a, b;
+        double half;
+        int road;
+    };
+    std::vector<std::vector<Line>> bld_;
+    std::vector<Seg> segs_;
+    std::unordered_map<uint64_t, std::vector<uint32_t>> bgrid_, rgrid_;
+    static int64_t cell(double v) { return int64_t(std::floor(v / kCell)); }
+    static uint64_t key(int64_t x, int64_t y) { return (uint64_t(uint32_t(x)) << 32) | uint32_t(y); }
+    template <class F> static void forCells(double x0, double y0, double x1, double y1, F f) {
+        for (int64_t x = cell(x0); x <= cell(x1); ++x)
+            for (int64_t y = cell(y0); y <= cell(y1); ++y) f(key(x, y));
+    }
+};
+
+// Streets that get sidewalks, and the roads whose surface a sidewalk must not cross.
+bool sidewalkStreet(const std::string& hw) {
+    static const std::set<std::string> s = {"residential", "living_street", "unclassified", "tertiary", "tertiary_link",
+                                            "secondary", "secondary_link", "primary", "primary_link"};
+    return s.count(hw) > 0;
+}
+bool drivable(const std::string& hw) {
+    static const std::set<std::string> no = {"footway", "path", "cycleway", "steps", "bridleway", "corridor", "track",
+                                             "sidewalk", "crossing", "platform"};
+    return !no.count(hw);
+}
+
+struct SidewalkParams {
+    const SidewalkEnv* env = nullptr;
+    double width = 2.0, kerb = 0.15, reach = 12.0;
+    int surface = 0, kerbSurface = 0;
 };
 
 // --- mesh -------------------------------------------------------------------------------------------------------
@@ -178,6 +307,11 @@ public:
         cap(sts_.front(), -1, mat);
         cap(sts_.back(), 1, mat);
         if (r.bridge && st_.concrete >= 0) bridgeSides(st_.concrete);
+        if (sw_.env && !r.bridge && sidewalkStreet(r.highway)) {
+            const std::string& sn = st_.surfaces[r.surface].name;
+            if (sn == "asphalt" || sn == "concrete" || sn == "setts")
+                for (int side : {1, -1}) sidewalkMetres_ += sidewalk(side);
+        }
         // painted lines, on paved surfaces only
         const std::string& sname = st_.surfaces[mat].name;
         if ((sname == "asphalt" || sname == "concrete") && r.width >= st_.minMarkedWidth) {
@@ -204,7 +338,12 @@ public:
         return true;
     }
 
+    void setSidewalks(const SidewalkParams& p) { sw_ = p; }
+    double sidewalkMetres() const { return sidewalkMetres_; }
+
 private:
+    SidewalkParams sw_;
+    double sidewalkMetres_ = 0;
     Projector& proj_;
     DemCache& dem_;
     const RoadStyle& st_;
@@ -264,9 +403,17 @@ private:
         }
         const double L = sts_.back().s;
         for (auto& st : sts_) {
+            // Bridge deck: straight between the end heights, but never below the ground across it (embankments and
+            // approach ramps rise above that line near the abutments, and the terrain would cover the deck there).
+            double deck = NAN;
+            if (bridge_) {
+                deck = h0_ + (h1_ - h0_) * (L > 0 ? st.s / L : 0);
+                for (double c : cols_)
+                    if (const double g = dem(across(st, c)); std::isfinite(g)) deck = std::max(deck, g);
+            }
             for (double c : cols_) {
                 double h;
-                if (bridge_) h = h0_ + (h1_ - h0_) * (L > 0 ? st.s / L : 0);
+                if (bridge_) h = deck;
                 else h = dem(across(st, c));
                 if (!std::isfinite(h)) {
                     h = dem(st.c);  // edge off the DEM: use the centre
@@ -387,6 +534,120 @@ private:
             // the end cap at the start runs clockwise seen from above in this order: flip it there
             if (dir > 0) m_.t.push_back({centre, rim[i + 1], rim[i], mat});
             else m_.t.push_back({centre, rim[i], rim[i + 1], mat});
+        }
+    }
+
+    // Raised sidewalk on one side (+1 left, -1 right): a kerb face up from the road edge, the paved top, an outer face
+    // down into the ground, and closed ends. Only where buildings stand within reach of the edge and no other road
+    // surface is crossed. Returns the metres of sidewalk made.
+    double sidewalk(int side) {
+        const SidewalkEnv& env = *sw_.env;
+        const size_t n = sts_.size();
+        std::vector<double> w(n, 0.0);
+        std::vector<char> junction(n, 0);
+        for (size_t i = 0; i < n; ++i) {
+            const Station& st = sts_[i];
+            const Pt dir{st.n[0] * side, st.n[1] * side};
+            auto off = [&](double d) {  // d metres beyond the road edge
+                const double k = (half_ + d) * st.miter;
+                return Pt{st.c[0] + dir[0] * k, st.c[1] + dir[1] * k};
+            };
+            if (env.inOtherRoad(off(0.0), road_, 0.2)) { junction[i] = 1; continue; }
+            double db = -1;
+            for (double d = 0.5; d <= sw_.reach + 1e-9; d += 0.5)
+                if (env.inBuilding(off(d))) { db = d; break; }
+            if (db < 0) continue;
+            const double ww = std::min(sw_.width, db - 0.2);
+            if (ww < 0.8) continue;
+            if (env.inOtherRoad(off(ww), road_, 0.0) || env.inOtherRoad(off(ww / 2), road_, 0.0)) {
+                junction[i] = 1;
+                continue;
+            }
+            w[i] = ww;
+        }
+        // a street keeps its sidewalk past a gap between buildings (up to ~12 m), not across a junction
+        for (size_t i = 1; i < n;) {
+            if (w[i] > 0 || w[i - 1] <= 0) { ++i; continue; }
+            size_t j = i;
+            bool cross = false;
+            while (j < n && w[j] <= 0) cross |= junction[j++] != 0;
+            if (j < n && !cross && sts_[j].s - sts_[i - 1].s <= 16.0)
+                for (size_t k = i; k < j; ++k) w[k] = std::min(w[i - 1], w[j]);
+            i = j;
+        }
+        double made = 0;
+        for (size_t i0 = 0; i0 < n;) {
+            if (w[i0] <= 0) { ++i0; continue; }
+            size_t i1 = i0;
+            while (i1 + 1 < n && w[i1 + 1] > 0) ++i1;
+            if (i1 > i0 && sts_[i1].s - sts_[i0].s >= 8.0) {  // no stubs
+                std::vector<double> ws(w.begin() + long(i0), w.begin() + long(i1) + 1);
+                for (size_t k = 1; k + 1 < ws.size(); ++k)  // smooth single-station dips and peaks
+                    ws[k] = std::clamp(ws[k], std::min(ws[k - 1], ws[k + 1]), std::max(ws[k - 1], ws[k + 1]));
+                sidewalkRun(i0, i1, ws, side);
+                made += sts_[i1].s - sts_[i0].s;
+            }
+            i0 = i1 + 1;
+        }
+        return made;
+    }
+
+    void sidewalkRun(size_t i0, size_t i1, const std::vector<double>& ws, int side) {
+        struct Sec { uint32_t kb, kt, ti, to, ot, ob; Pt pi, po; double hb, ht, hq, hg; Vec3 out, up; };
+        std::vector<Sec> secs;
+        for (size_t i = i0; i <= i1; ++i) {
+            const Station& st = sts_[i];
+            const double w = ws[i - i0];
+            const Pt dir{st.n[0] * side, st.n[1] * side};
+            const Pt pi{st.c[0] + dir[0] * half_ * st.miter, st.c[1] + dir[1] * half_ * st.miter};
+            const Pt po{st.c[0] + dir[0] * (half_ + w) * st.miter, st.c[1] + dir[1] * (half_ + w) * st.miter};
+            const double he = heightAt(st, double(side));         // road surface at the edge
+            const double ht = he + sw_.kerb;                       // kerb top
+            double g = dem(po);
+            if (!std::isfinite(g)) g = he - offset_;
+            const double hq = std::max(ht, g + offset_ + 0.02);    // outer edge of the top, never under the ground
+            double lon = st.c[0], lat = st.c[1];
+            proj_.toGeo(lon, lat);
+            const Enu f = enuFrame(lon, lat, 0);
+            const Vec3 out = normalize(f.east * dir[0] + f.north * dir[1]);
+            Sec s{};
+            s.pi = pi; s.po = po; s.hb = he - 0.05; s.ht = ht; s.hq = hq; s.hg = std::min(g, he) - 0.3;
+            s.out = out; s.up = f.up;
+            // kerb face (faces the road), top (up), outer face (faces away)
+            s.kb = vertex(pi, s.hb, out * -1.0, st.s, 0);
+            s.kt = vertex(pi, ht, out * -1.0, st.s, sw_.kerb + 0.05);
+            s.ti = vertex(pi, ht, f.up, 0, st.s);
+            s.to = vertex(po, hq, f.up, w, st.s);
+            s.ot = vertex(po, hq, out, st.s, 0);
+            s.ob = vertex(po, s.hg, out, st.s, hq - s.hg);
+            secs.push_back(s);
+        }
+        // winding: + side runs with the tangent, so its CCW order flips with the side
+        auto quad = [&](uint32_t a, uint32_t b, uint32_t c, uint32_t d, int mat) {  // a,b along at one edge; d,c the other
+            if (side > 0) { m_.t.push_back({a, b, c, mat}); m_.t.push_back({a, c, d, mat}); }
+            else { m_.t.push_back({a, c, b, mat}); m_.t.push_back({a, d, c, mat}); }
+        };
+        for (size_t k = 0; k + 1 < secs.size(); ++k) {
+            const Sec& a = secs[k];
+            const Sec& b = secs[k + 1];
+            quad(a.kb, b.kb, b.kt, a.kt, sw_.kerbSurface);  // kerb: bottom -> top is towards +out
+            quad(a.ti, b.ti, b.to, a.to, sw_.surface);      // top: inner -> outer
+            quad(a.ot, b.ot, b.ob, a.ob, sw_.kerbSurface);  // outer face: top -> bottom
+        }
+        // ends: a plate across the section (inner bottom, inner top, outer top, outer bottom)
+        for (int e : {0, 1}) {
+            const Sec& s = e == 0 ? secs.front() : secs.back();
+            const Station& st = sts_[e == 0 ? i0 : i1];
+            double lon = st.c[0], lat = st.c[1];
+            proj_.toGeo(lon, lat);
+            const Enu f = enuFrame(lon, lat, 0);
+            const Vec3 nrm = normalize((f.east * st.t[0] + f.north * st.t[1]) * (e == 0 ? -1.0 : 1.0));
+            const uint32_t a = vertex(s.pi, s.hb, nrm, 0, 0), b = vertex(s.pi, s.ht, nrm, 0, s.ht - s.hb);
+            const uint32_t c = vertex(s.po, s.hq, nrm, 1, s.hq - s.hb), d = vertex(s.po, s.hg, nrm, 1, 0);
+            // seen from outside the end, inner->outer runs to the right on the + side at the far end
+            const bool flip = (side > 0) != (e == 1);
+            if (flip) { m_.t.push_back({a, b, c, sw_.kerbSurface}); m_.t.push_back({a, c, d, sw_.kerbSurface}); }
+            else { m_.t.push_back({a, c, b, sw_.kerbSurface}); m_.t.push_back({a, d, c, sw_.kerbSurface}); }
         }
     }
 
@@ -532,16 +793,24 @@ std::vector<uint8_t> buildGlb(const Mesh& mesh, const std::vector<uint32_t>& tri
             m = {{"name", "road_marking"},
                  {"pbrMetallicRoughness", {{"baseColorFactor", {c[0], c[1], c[2], 1.0}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.6}}}};
         } else if (textured) {
-            const int t = g.addTexture(g.addImageUri(assetPrefix + sf->file), sampler);
+            auto tex = [&](const std::string& file) {
+                const int img = g.addImageUri(assetPrefix + assetFile(style, file));
+                return style.ktx2 ? g.addTextureBasisu(img, sampler) : g.addTexture(img, sampler);
+            };
             m = {{"name", "road_" + sf->name},
-                 {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", t}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.95}}}};
+                 {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", tex(sf->file)}}}, {"metallicFactor", 0.0},
+                                          {"roughnessFactor", sf->roughness}}}};
+            if (!sf->normalFile.empty()) m["normalTexture"] = {{"index", tex(sf->normalFile)}};
         } else {
             m = {{"name", "road_" + sf->name},
                  {"pbrMetallicRoughness", {{"baseColorFactor", {sf->avg[0], sf->avg[1], sf->avg[2], 1.0}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.95}}}};
         }
         if (!anyBridge) m["extras"] = {{"cast_shadows", false}};
         json attrs = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nrm, false)}, {"_FEATURE_ID_0", g.addScalarF(fid)}};
-        if (mat >= 0 && textured) attrs["TEXCOORD_0"] = g.addVec2(uv);
+        if (mat >= 0 && textured) {
+            attrs["TEXCOORD_0"] = g.addVec2(uv);
+            if (!sf->normalFile.empty()) attrs["TANGENT"] = g.addVec4(computeTangents(pos, nrm, uv, idx));
+        }
         prims.push_back({{"attributes", attrs},
                          {"indices", g.addIndices(idx, uint32_t(pos.size() / 3))},
                          {"material", g.addMaterial(m)},
@@ -614,7 +883,10 @@ int runRoads(const RoadsOptions& o) {
     const Workspace ws = Workspace::load(o.ws);
     const fs::path out = fs::absolute(o.out) / "roads";
     fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
-    const RoadStyle style = loadStyle(o.textures);
+    RoadStyle style = loadStyle(o.textures);
+    style.ktx2 = Compression::ktx2 && !style.dir.empty();
+    if (!o.normalMaps)
+        for (Surface& sf : style.surfaces) sf.normalFile.clear();
 
     // Read the ways.
     std::vector<Road> roads;
@@ -626,6 +898,7 @@ int runRoads(const RoadsOptions& o) {
         OGRLayer* layer = db->GetLayerByName("osm_roads");
         if (!layer) throw std::runtime_error("no osm_roads layer in the workspace database");
         const bool hasBridge = layer->GetLayerDefn()->GetFieldIndex("bridge") >= 0;
+        const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "roads");
         if (!hasBridge) std::printf("roads: osm_roads has no bridge/tunnel fields (re-run spain-fetch build --steps osm)\n");
         for (auto& f : *layer) {
             OGRGeometry* geom = f->GetGeometryRef();
@@ -649,7 +922,12 @@ int runRoads(const RoadsOptions& o) {
                 r.edges = it->second.count("edges") > 0;
                 r.centre = it->second.count("centre") > 0;
             }
-            roads.push_back(std::move(r));
+            if (replaced.empty()) { roads.push_back(std::move(r)); continue; }
+            for (auto& piece : replaced.outside(r.line)) {  // the parts outside placed landmark models
+                Road part = r;
+                part.line = std::move(piece);
+                roads.push_back(std::move(part));
+            }
         }
         GDALClose(db);
     }
@@ -666,6 +944,47 @@ int runRoads(const RoadsOptions& o) {
     Projector proj;
     Mesh mesh;
     RoadMesher mesher(proj, dem, style, mesh, o.step, o.surfaceOffset, o.rankOffset, o.lineLift);
+    SidewalkEnv swEnv;
+    if (o.sidewalks) {
+        GDALDataset* db = GDALDataset::FromHandle(
+            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        OGRLayer* bl = db ? db->GetLayerByName("osm_buildings") : nullptr;
+        if (bl)
+            for (auto& f : *bl) {
+                OGRGeometry* g = f->GetGeometryRef();
+                if (!g) continue;
+                auto addPoly = [&](const OGRPolygon* p) {
+                    std::vector<Line> rings;
+                    auto conv = [](const OGRLinearRing* lr) {
+                        Line r;
+                        for (int i = 0; i < lr->getNumPoints(); ++i) r.push_back({lr->getX(i), lr->getY(i)});
+                        return r;
+                    };
+                    if (!p->getExteriorRing() || p->getExteriorRing()->getNumPoints() < 4) return;
+                    rings.push_back(conv(p->getExteriorRing()));
+                    for (int i = 0; i < p->getNumInteriorRings(); ++i) rings.push_back(conv(p->getInteriorRing(i)));
+                    swEnv.addBuilding(std::move(rings));
+                };
+                const auto gt = wkbFlatten(g->getGeometryType());
+                if (gt == wkbPolygon) addPoly(g->toPolygon());
+                else if (gt == wkbMultiPolygon)
+                    for (auto* p : *g->toMultiPolygon()) addPoly(p);
+            }
+        if (db) GDALClose(db);
+        for (size_t i = 0; i < roads.size(); ++i)
+            if (drivable(roads[i].highway) && !roads[i].bridge) swEnv.addRoad(roads[i].line, roads[i].width / 2, int(i));
+        SidewalkParams sp;
+        sp.env = &swEnv;
+        sp.width = o.sidewalkWidth;
+        sp.kerb = o.kerbHeight;
+        sp.reach = o.sidewalkReach;
+        const int fallback = style.concrete >= 0 ? style.concrete : 0;
+        sp.surface = style.sidewalk >= 0 ? style.sidewalk : fallback;
+        sp.kerbSurface = style.kerb >= 0 ? style.kerb : fallback;
+        mesher.setSidewalks(sp);
+        std::printf("roads: sidewalks along streets with buildings within %.0f m (%zu footprints)\n", o.sidewalkReach,
+                    swEnv.buildings());
+    }
     size_t meshed = 0, bridges = 0;
     std::map<std::string, size_t> perSurface;
     for (size_t i = 0; i < roads.size(); ++i)
@@ -674,6 +993,8 @@ int runRoads(const RoadsOptions& o) {
             bridges += roads[i].bridge;
             ++perSurface[style.surfaces[roads[i].surface].name];
         }
+
+    if (o.sidewalks) std::printf("roads: %.1f km of sidewalk\n", mesher.sidewalkMetres() / 1000.0);
 
     // Content tiles by triangle centroid, inside the buffered AOI (where the terrain is).
     std::map<TileId, std::vector<uint32_t>> tiles;
@@ -693,6 +1014,14 @@ int runRoads(const RoadsOptions& o) {
         fs::create_directories(out / "assets");
         fs::copy(style.dir / "roads", out / "assets" / "roads", fs::copy_options::recursive);
         if (fs::exists(style.dir / "LICENSE.txt")) fs::copy_file(style.dir / "LICENSE.txt", out / "assets" / "LICENSE.txt");
+        if (style.ktx2) {
+            // once per layer, not per tile: colour as ETC1S (sRGB), normal maps as UASTC (linear), full mip chains
+            for (const Surface& sf : style.surfaces) {
+                writeFile(out / "assets" / assetFile(style, sf.file), toKtx2(style.dir / sf.file, false));
+                if (!sf.normalFile.empty())
+                    writeFile(out / "assets" / assetFile(style, sf.normalFile), toKtx2(style.dir / sf.normalFile, true));
+            }
+        }
     }
 
     std::vector<std::pair<TileId, std::vector<uint32_t>>> jobs(tiles.begin(), tiles.end());
@@ -740,7 +1069,8 @@ int runRoads(const RoadsOptions& o) {
                    {"view_error", o.viewError},
                    {"surface_offset_m", o.surfaceOffset},
                    {"rank_offset_m", o.rankOffset},
-                   {"textured", !style.dir.empty()}};
+                   {"textured", !style.dir.empty()},
+                   {"normal_maps", !style.dir.empty() && o.normalMaps}};
     if (!style.dir.empty()) extras["credits"] = json::array({"Road textures: ambientCG (ambientcg.com), CC0 1.0"});
     writeJson(out / "tileset.json", tilesetDoc(root, rootErr, extras), 1);
     std::printf("roads: %zu ways (%zu bridges, %zu tunnels skipped, %zu zebra crossings);", meshed, bridges, tunnels, zebras);

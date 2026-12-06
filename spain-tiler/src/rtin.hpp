@@ -17,7 +17,9 @@ public:
     };
     // heights: gridSize*gridSize, row-major, row 0 = north. Returns the simplified mesh where every
     // removed vertex has an interpolation error <= maxError.
-    Mesh build(const std::vector<float>& heights, float maxError) const;
+    // upScale (optional, gridSize*gridSize): where the mesh would pass ABOVE a sample, that excess counts upScale times,
+    // so it stays <= maxError / upScale there (e.g. under roads, which are draped a little above the DEM).
+    Mesh build(const std::vector<float>& heights, float maxError, const std::vector<float>* upScale = nullptr) const;
 
 private:
     int size_;

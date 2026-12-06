@@ -598,6 +598,81 @@ void ribbon(Builder& b, const Line& in, double width, double lift, int mat) {
     }
 }
 
+// Junction fillets: where taxiways meet each other or a runway at a shared OSM node, the inner corner between each
+// pair of neighbouring strips is filled out to a curve (ICAO taxiway fillets), at the taxiway's surface and lift.
+struct Strip {
+    const ALine* l;
+    double half;
+    bool taxiway;
+    int feat, mat;
+};
+size_t fillets(Builder& b, const std::vector<Strip>& strips) {
+    struct Ray { double angle; Pt d; double reach; const Strip* s; };
+    auto key = [](Pt p) { return std::pair{std::llround(p[0] * 100), std::llround(p[1] * 100)}; };
+    std::map<std::pair<long long, long long>, std::vector<Ray>> nodes;
+    // a ray along a way from vertex i, forwards (step +1) or backwards: its direction (to the point 10 m along)
+    // and how far it stays within 1 m of that line
+    auto ray = [](const Line& l, size_t i, int step) {
+        const Pt j = l[i];
+        Pt d{0, 0};
+        double walked = 0;
+        for (size_t k = i; k + step < l.size(); k += step) {
+            walked += len2(l[k + step] - l[k]);
+            d = l[k + step] - j;
+            if (walked >= 10) break;
+        }
+        d = unit(d);
+        double reach = 0;
+        for (size_t k = i + step; k < l.size(); k += step) {  // size_t: k wraps past 0 and ends the loop
+            const Pt q = l[k] - j;
+            if (std::fabs(dot2(q, leftOf(d))) > 1.0) break;
+            reach = dot2(q, d);
+        }
+        return std::pair{d, reach};
+    };
+    for (const Strip& s : strips) {
+        const Line& l = s.l->line;
+        for (size_t i = 0; i < l.size(); ++i)
+            for (int step : {-1, 1}) {
+                if ((step < 0 && i == 0) || (step > 0 && i + 1 == l.size())) continue;
+                const auto [d, reach] = ray(l, i, step);
+                if (reach < 1) continue;
+                nodes[key(l[i])].push_back({std::atan2(d[1], d[0]), d, reach, &s});
+            }
+    }
+    size_t made = 0;
+    for (auto& [k, rays] : nodes) {
+        bool junction = false;
+        for (const Ray& r : rays) junction |= r.s != rays[0].s;
+        if (!junction) continue;
+        std::sort(rays.begin(), rays.end(), [](const Ray& a, const Ray& b) { return a.angle < b.angle; });
+        const Pt j{double(k.first) / 100, double(k.second) / 100};
+        for (size_t i = 0; i < rays.size(); ++i) {
+            const Ray& a = rays[i];
+            const Ray& c = rays[(i + 1) % rays.size()];
+            if (!a.s->taxiway && !c.s->taxiway) continue;  // runway crossings have no fillets
+            const Strip& t = a.s->taxiway ? *a.s : *c.s;
+            const double radius = std::clamp(3.0 * std::min(a.s->half, c.s->half), 15.0, 50.0);
+            const auto f = ap::junctionFillet(j, a.d, a.s->half, c.d, c.s->half, radius, a.reach, c.reach);
+            if (!f) continue;
+            b.feat = t.feat;
+            for (size_t q = 0; q + 1 < f->arc.size(); ++q) b.subdividedTri(f->corner, f->arc[q], f->arc[q + 1], kLiftTaxiway, t.mat, 0);
+            for (size_t q = 0; q + 1 < f->arc.size(); ++q) {  // skirt along the arc, out toward its centre
+                const Pt p0 = f->arc[q], p1 = f->arc[q + 1];
+                const Pt f0 = p0 + unit(f->centre - p0) * kSkirtOut, f1 = p1 + unit(f->centre - p1) * kSkirtOut;
+                const uint32_t i0 = b.vert(p0, b.ground(p0) + kLiftTaxiway), i1 = b.vert(p1, b.ground(p1) + kLiftTaxiway),
+                               o0 = b.vert(f0, b.ground(f0) - kSkirtDown), o1 = b.vert(f1, b.ground(f1) - kSkirtDown);
+                // CCW from above whichever way the arc turns
+                const double cr = (p1 - p0)[0] * (f0 - p0)[1] - (p1 - p0)[1] * (f0 - p0)[0];
+                if (cr > 0) { b.tri(i0, i1, o1, t.mat); b.tri(i0, o1, o0, t.mat); }
+                else { b.tri(i0, o1, i1, t.mat); b.tri(i0, o0, o1, t.mat); }
+            }
+            ++made;
+        }
+    }
+    return made;
+}
+
 // Point-in-polygon (even-odd over all rings).
 bool inside(const std::vector<Line>& rings, Pt p) {
     bool in = false;
@@ -900,11 +975,14 @@ int runAirport(const AirportOptions& o) {
 
     // Taxiway pavement (coarse).
     std::vector<const ALine*> taxi;
+    std::vector<Strip> strips;
     for (const ALine& l : lines)
         if ((l.aeroway == "taxiway" || l.aeroway == "taxilane") && l.line.size() >= 2) {
             const double w = l.width > 0 ? l.width : (l.aeroway == "taxiway" ? 23.0 : 15.0);
             b.feat = b.addFeature({l.osmId, l.aeroway, l.ref, l.aeroway, l.name, w});
-            ribbon(b, l.line, w, kLiftTaxiway, l.surface == "concrete" ? MConcrete : MAsphalt);
+            const int mat = l.surface == "concrete" ? MConcrete : MAsphalt;
+            ribbon(b, l.line, w, kLiftTaxiway, mat);
+            strips.push_back({&l, w / 2, true, b.feat, mat});
             taxi.push_back(&l);
             ++counts["taxiway"];
         }
@@ -920,6 +998,16 @@ int runAirport(const AirportOptions& o) {
                     r.c.length(), r.width, r.thr[0], r.thr[1], r.des[0] ? r.des[0]->text().c_str() : "?",
                     r.des[1] ? r.des[1]->text().c_str() : "?");
     }
+    // Fillets where taxiways meet taxiways or runways (a runway way takes its runway's width).
+    for (const ALine& l : lines) {
+        if ((l.aeroway != "runway" && l.aeroway != "stopway") || l.line.size() < 2) continue;
+        for (const Runway& r : runways)
+            if (std::get<2>(r.c.project((l.line.front() + l.line.back()) * 0.5)) < 5.0) {
+                strips.push_back({&l, r.width / 2, false, r.feature, MAsphalt});
+                break;
+            }
+    }
+    counts["fillet"] = fillets(b, strips);
     auto onRunway = [&](Pt p, double margin) {
         for (const Runway& r : runways) {
             const auto [s, t, d] = r.c.project(p);

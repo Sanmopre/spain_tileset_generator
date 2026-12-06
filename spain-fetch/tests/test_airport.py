@@ -41,3 +41,37 @@ def test_grading_never_moves_ground_more_than_the_limit():
 def test_weight_blends_smoothly():
     w = weight(np.array([0.0, 10.0, 35.0, 50.0, 100.0]), 10.0, 50.0)
     assert w[0] == 1 and w[1] == 1 and 0 < w[2] < 1 and 0 < w[3] < w[2] and w[4] == 0
+
+
+def test_straight_grade_removes_every_bump():
+    from spain_fetch.build.airport import straight_profile
+    dem, grid = _noisy_slope()
+    xs = (np.arange(400) + 0.5) * 5
+    dem += 3.0 * np.exp(-((xs - 1000) / 150) ** 2)  # a 3 m hump mid-runway, beyond the smooth grade's limit
+    orig = dem.copy()
+    line = shapely.LineString([(200, 1000), (1800, 1000)])
+    prof = straight_profile(grid, orig, line)
+    grade_band(grid, dem, orig, line, 30.0, RUNWAY_MARGIN, 0, prof=prof, max_change=None)
+    row = int((2000 - 1000) / 5)
+    along = dem[row, 40:360]                                  # the whole runway
+    assert np.abs(np.diff(along, 2)).max() < 1e-6             # one constant slope: no bump at all
+    assert abs(prof[1][0] - (100 + 0.005 * 200)) < 0.3        # the ends sit on the ground
+    # given end heights win
+    dem = orig.copy()
+    prof = straight_profile(grid, orig, line, 95.0, 97.0)
+    grade_band(grid, dem, orig, line, 30.0, RUNWAY_MARGIN, 0, prof=prof, max_change=None)
+    assert abs(dem[row, 40] - 95.0) < 0.01 and abs(dem[row, 359] - 97.0) < 0.01  # cell centres 2.5 m in
+
+
+def test_override_grade_options(tmp_path, monkeypatch):
+    import json
+    from spain_fetch.build.airport import override_grades
+    fc = {"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"aeroway": "taxiway"}, "geometry": None},
+        {"type": "Feature", "properties": {"aeroway": "runway", "grade": "straight", "ele:end": 60},
+         "geometry": None}]}
+    (tmp_path / "x.geojson").write_text(json.dumps(fc))
+    monkeypatch.setenv("SPAIN_AEROWAY_OVERRIDES", str(tmp_path))
+    ids = np.array(["w1", "override:x:0", "override:x:1"], dtype=object)
+    kinds = np.array(["runway", "taxiway", "runway"], dtype=object)
+    assert override_grades(ids, kinds, lambda m: None) == {2: {"ele:end": 60.0}}

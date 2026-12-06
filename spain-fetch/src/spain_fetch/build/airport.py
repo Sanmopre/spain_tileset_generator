@@ -8,12 +8,20 @@ and is level across it. This step replaces the DEM under the pavement with that 
   centreline and smoothed (Gaussian, RUNWAY_SIGMA_M / TAXIWAY_SIGMA_M), the same height across the width;
 * aprons and helipads: the DEM smoothed in 2D (APRON_SIGMA_M).
 
+Runways drawn in overrides/aeroways/*.geojson can ask for a straight grade instead ("grade": "straight"): one
+constant slope from end to end, level across, with no limit on the change, so no bump of the DEM survives. The ends
+sit on the ground (median of the first / last END_SAMPLE_M of the centreline) unless "ele:start" / "ele:end" give
+their orthometric heights in metres (start: the line's first vertex). These options are read from the override
+file at this step, so changing them needs only `spain-fetch build --steps airport`.
+
 Each piece moves the ground by at most MAX_CHANGE_M and is blended back into the untouched DEM over a margin (smoothstep), painted aprons -> taxiways ->
 runways so runways win where they meet. Both DEMs are rewritten (the ellipsoidal one keeps its geoid undulation),
 so the terrain, the airport layer and building ground heights all use the graded surface. Running it again
 changes almost nothing (the graded surface is already smooth).
 """
 from __future__ import annotations
+
+import json
 
 import numpy as np
 import rasterio
@@ -30,6 +38,7 @@ TAXIWAY_SIGMA_M = 15.0   # short: taxiways climb ramps and cross bridges
 MAX_CHANGE_M = 2.0
 APRON_SIGMA_M = 25.0
 PROFILE_STEP_M = 5.0
+END_SAMPLE_M = 60.0      # straight grade: the ground height of each end is the median over this much centreline
 # (fully graded beyond the half width, blend to the natural ground) in metres
 RUNWAY_MARGIN = (20.0, 50.0)   # the graded runway strip
 TAXIWAY_MARGIN = (8.0, 25.0)
@@ -132,8 +141,28 @@ def chains(geoms, widths):
     return out
 
 
-def grade_band(grid, dem, orig, line, half, margin, sigma_m) -> int:
-    prof = profile(grid, orig, line, sigma_m)
+def straight_profile(grid: Grid, orig: np.ndarray, line, ele_start=None, ele_end=None):
+    """A constant slope between the two ends: given heights, or the median ground over END_SAMPLE_M at each end."""
+    n = max(2, int(np.ceil(line.length / PROFILE_STEP_M)) + 1)
+    s = np.linspace(0.0, line.length, n)
+    pts = shapely.line_interpolate_point(line, s)
+    h = grid.bilinear(orig, shapely.get_x(pts), shapely.get_y(pts))
+    span = min(END_SAMPLE_M, line.length / 4)
+
+    def end(given, m):
+        if given is not None and np.isfinite(given):
+            return float(given)
+        v = h[m & np.isfinite(h)]
+        return float(np.median(v)) if len(v) else None
+
+    h0, h1 = end(ele_start, s <= span), end(ele_end, s >= line.length - span)
+    if h0 is None or h1 is None:
+        return None
+    return np.array([0.0, line.length]), np.array([h0, h1])
+
+
+def grade_band(grid, dem, orig, line, half, margin, sigma_m, prof=None, max_change=MAX_CHANGE_M) -> int:
+    prof = prof or profile(grid, orig, line, sigma_m)
     if prof is None:
         return 0
     core, blend = half + margin[0], margin[1]
@@ -151,7 +180,9 @@ def grade_band(grid, dem, orig, line, half, margin, sigma_m) -> int:
     s = shapely.line_locate_point(line, pts[ok])
     target = np.interp(s, *prof)
     w = weight(d[ok], core, blend)
-    target = np.clip(target, orig[rs, cs].ravel()[ok] - MAX_CHANGE_M, orig[rs, cs].ravel()[ok] + MAX_CHANGE_M)
+    if max_change is not None:
+        o = orig[rs, cs].ravel()[ok]
+        target = np.clip(target, o - max_change, o + max_change)
     sub[ok] = sub[ok] * (1 - w) + target * w
     dem[rs, cs] = sub.reshape(dem[rs, cs].shape)
     return int((w > 0.999).sum())
@@ -174,6 +205,31 @@ def grade_area(grid, dem, orig, poly, margin) -> int:
     sub[ok] = sub[ok] * (1 - w) + np.clip(target[ok], o - MAX_CHANGE_M, o + MAX_CHANGE_M) * w
     dem[rs, cs] = sub.reshape(dem[rs, cs].shape)
     return int((w > 0.999).sum())
+
+
+def override_grades(osm_ids, kinds, log) -> dict[int, dict]:
+    """{row: options} for the runway rows that came from an override feature with "grade": "straight"."""
+    from . import aeroway_overrides
+    files: dict[str, list] = {}
+    out = {}
+    for row, oid in enumerate(osm_ids):
+        if not str(oid).startswith("override:") or kinds[row] not in ("runway", "stopway"):
+            continue
+        _, stem, idx = str(oid).split(":")
+        if stem not in files:
+            f = aeroway_overrides.overrides_dir() / f"{stem}.geojson"
+            files[stem] = json.loads(f.read_text(encoding="utf-8")).get("features", []) if f.exists() else []
+        feats = files[stem]
+        p = (feats[int(idx)].get("properties") or {}) if int(idx) < len(feats) else {}
+        if p.get("aeroway") != kinds[row]:
+            log(f"  {oid}: the override file changed since the osm step (run spain-fetch build --steps osm)")
+            continue
+        grade = p.get("grade", "smooth")
+        if grade == "straight":
+            out[row] = {k: float(p[k]) for k in ("ele:start", "ele:end") if p.get(k) not in (None, "")}
+        elif grade != "smooth":
+            raise ValueError(f"{stem}.geojson feature {idx}: grade {grade!r}, use 'smooth' or 'straight'")
+    return out
 
 
 def run(ws, log) -> dict:
@@ -211,10 +267,25 @@ def run(ws, log) -> dict:
     taxi_chains = chains(lg[taxi], widths[taxi]) if taxi.any() else []
     for line, w in taxi_chains:
         graded_px += grade_band(grid, dem, orig, line, w / 2, TAXIWAY_MARGIN, TAXIWAY_SIGMA_M)
+    # runways with a straight grade from their override file, graded on their own
+    opts = override_grades(np.asarray(lf.get("osm_id", []), dtype=object), kinds, log)
     rw = np.isin(kinds, ["runway", "stopway"])
-    rw_chains = chains(lg[rw], widths[rw]) if rw.any() else []
+    straight = np.array([i in opts for i in range(len(kinds))], dtype=bool)
+    rw_chains = chains(lg[rw & ~straight], widths[rw & ~straight]) if (rw & ~straight).any() else []
     for line, w in rw_chains:
         graded_px += grade_band(grid, dem, orig, line, w / 2, RUNWAY_MARGIN, RUNWAY_SIGMA_M)
+    straight_report = []
+    for i, o in opts.items():
+        prof = straight_profile(grid, orig, lg[i], o.get("ele:start"), o.get("ele:end"))
+        if prof is None:
+            continue
+        graded_px += grade_band(grid, dem, orig, lg[i], widths[i] / 2, RUNWAY_MARGIN, 0, prof=prof, max_change=None)
+        (h0, h1), L = prof[1], float(lg[i].length)
+        straight_report.append({"osm_id": str(lf["osm_id"][i]), "length_m": round(L), "ele_start": round(h0, 2),
+                                "ele_end": round(h1, 2), "slope_pct": round(100 * (h1 - h0) / L, 3)})
+        log(f"  straight grade {lf['osm_id'][i]}: {h0:.2f} m -> {h1:.2f} m over {L:.0f} m "
+            f"({100 * (h1 - h0) / L:+.2f} %)")
+        rw_chains.append((lg[i], widths[i]))
 
     change = dem - orig
     changed = np.isfinite(change) & (np.abs(change) > 1e-6)
@@ -234,4 +305,5 @@ def run(ws, log) -> dict:
     return {"runways": len(rw_chains), "taxiway_chains": len(taxi_chains), "aprons": n_aprons,
             "graded_km2": round(graded_px * res * res / 1e6, 3),
             "changed_km2": round(float(changed.sum()) * res * res / 1e6, 3), "dh": stats,
+            **({"straight_grade": straight_report} if straight_report else {}),
             "outputs": ["norm/dem_orthometric.tif", "norm/dem_ellipsoidal.tif"]}

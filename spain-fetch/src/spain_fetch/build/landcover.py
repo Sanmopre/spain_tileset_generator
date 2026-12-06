@@ -1,7 +1,9 @@
 """Land-cover fusion: SIOSE AR base, OSM overlay, ESA WorldCover gap filler -> norm/landcover.tif.
 
 Paint order (lowest priority first, later layers overwrite):
-  WorldCover -> OSM other land polygons -> SIOSE AR -> OSM buildings -> OSM roads (buffered) -> OSM water
+  WorldCover -> OSM other land polygons -> SIOSE AR -> hand-drawn overrides (overrides/landcover/*.geojson, see
+  landcover_overrides.py) -> OSM buildings -> OSM roads (buffered) -> OSM water
+  -> landmark footprints (built-up: no generated trees under a placed model; see landmarks.py)
 Processed per chunk (with a 1 px margin for the majority filter) so memory stays flat at province scale.
 """
 from __future__ import annotations
@@ -21,7 +23,8 @@ from .. import config
 from ..classes import ClassMap
 from .rasters import workspace_grid, write_cog
 
-SOURCES = {0: "none", 1: "worldcover", 2: "osm_land", 3: "siose", 4: "osm_building", 5: "osm_road", 6: "osm_water"}
+SOURCES = {0: "none", 1: "worldcover", 2: "osm_land", 3: "siose", 4: "osm_building", 5: "osm_road", 6: "osm_water",
+           7: "landmark", 8: "override"}
 NCLASSES = 12
 WATER = 1
 
@@ -129,6 +132,12 @@ def collect(ws, cm: ClassMap, log):
         wc.extend([1] * len(g))
     if wg:
         groups.append((6, np.array(wg, dtype=object), np.array(wc)))
+    # Landmark footprints that replace trees: built-up
+    g, f = _load(db, "landmarks")
+    if len(g):
+        keep = np.array(["trees" in str(d).split(",") for d in f["drop"]], dtype=bool)
+        if keep.any():
+            groups.append((7, g[keep], np.full(int(keep.sum()), 7)))
     return groups, sorted(svint)
 
 
@@ -156,6 +165,16 @@ def run(ws, log) -> dict:
     cm = ClassMap(ws.classes())
     groups, siose_years = collect(ws, cm, log)
     write_polygon_table(ws, groups, siose_years)
+    # hand-drawn overrides replace the base sources; buildings, roads (aeroways), water and landmarks paint on top
+    from pyproj import Transformer
+    from . import landcover_overrides
+    to_w = Transformer.from_crs(config.GEO_CRS, config.WORK_CRS, always_xy=True)
+    og, oc, ofiles = landcover_overrides.load(to_w.transform, shapely.box(*workspace_grid(ws, RES)[3]),
+                                              cm.doc["classes"])
+    if og:
+        at = next((i for i, (sid, _, _) in enumerate(groups) if sid > 3), len(groups))
+        groups.insert(at, (8, np.array(og, dtype=object), np.array(oc)))
+        log(f"  overrides: {len(og)} polygons from {', '.join(ofiles)}")
     trees = [(sid, shapely.STRtree(g), g, c) for sid, g, c in groups]
     wc_lut = np.zeros(256, dtype=np.uint8)
     for k, v in cm.worldcover.items():
@@ -219,7 +238,8 @@ def run(ws, log) -> dict:
         "source_share": {SOURCES[i]: round(float(source_px[i] / total), 4) for i in range(len(SOURCES)) if source_px[i]},
         "worldcover_fallback_share": round(float(source_px[1] / total), 4),
         "siose_observation_years": siose_years,
-        "priority": ["osm_water", "osm_road", "osm_building", "siose", "osm_land", "worldcover"],
+        "priority": ["landmark", "osm_water", "osm_road", "osm_building", "override", "siose", "osm_land", "worldcover"],
+        **({"overrides": ofiles} if og else {}),
         "outputs": ["norm/landcover.tif"] + ([f"{ws.rel(ws.db_path)}#landcover"] if ws.db_path.exists() else []),
     }
     log(f"  classes: {report['class_area_km2']}")

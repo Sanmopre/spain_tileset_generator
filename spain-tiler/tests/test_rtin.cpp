@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 
@@ -58,3 +59,44 @@ TEST(Rtin, ErrorBoundHolds) {
 }
 
 TEST(Rtin, RejectsBadGridSize) { EXPECT_THROW(Rtin(100), std::invalid_argument); }
+
+// Mesh height at every grid sample (barycentric over the emitted triangles).
+static std::vector<float> meshHeights(const Rtin::Mesh& m, const std::vector<float>& h, int n) {
+    std::vector<float> out(n * n, NAN);
+    for (size_t i = 0; i < m.triangles.size(); i += 3) {
+        int ax = m.vertices[2 * m.triangles[i]], ay = m.vertices[2 * m.triangles[i] + 1];
+        int bx = m.vertices[2 * m.triangles[i + 1]], by = m.vertices[2 * m.triangles[i + 1] + 1];
+        int cx = m.vertices[2 * m.triangles[i + 2]], cy = m.vertices[2 * m.triangles[i + 2] + 1];
+        const double det = double(by - cy) * (ax - cx) + double(cx - bx) * (ay - cy);
+        for (int y = std::min({ay, by, cy}); y <= std::max({ay, by, cy}); ++y)
+            for (int x = std::min({ax, bx, cx}); x <= std::max({ax, bx, cx}); ++x) {
+                const double l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / det;
+                const double l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / det;
+                const double l3 = 1 - l1 - l2;
+                if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+                out[y * n + x] = float(l1 * h[ay * n + ax] + l2 * h[by * n + bx] + l3 * h[cy * n + cx]);
+            }
+    }
+    return out;
+}
+
+TEST(Rtin, UpScaleKeepsMeshDownInARoadCut) {
+    // Flat ground with a 0.4 m deep cut (a street) along rows 31..33. At 0.5 m tolerance the mesh bridges the cut;
+    // with upScale 5 there it may pass at most 0.1 m above those samples.
+    const int n = 65;
+    Rtin r(n);
+    std::vector<float> h(n * n, 600.f), up(n * n, 1.f);
+    for (int y = 31; y <= 33; ++y)
+        for (int x = 0; x < n; ++x) h[y * n + x] = 599.6f, up[y * n + x] = 5.f;
+    const auto plain = meshHeights(r.build(h, 0.5f), h, n);
+    float worst = 0;
+    for (int i = 0; i < n * n; ++i) worst = std::max(worst, plain[i] - h[i]);
+    EXPECT_GT(worst, 0.3f);  // the bridging this guards against
+    const auto m = r.build(h, 0.5f, &up);
+    const auto road = meshHeights(m, h, n);
+    for (int i = 0; i < n * n; ++i) {
+        ASSERT_FALSE(std::isnan(road[i]));
+        EXPECT_LE(std::abs(road[i] - h[i]), 0.5f + 1e-3f);           // the ordinary bound still holds
+        if (up[i] > 1) EXPECT_LE(road[i] - h[i], 0.1f + 1e-3f);    // and the one-sided one over the road
+    }
+}

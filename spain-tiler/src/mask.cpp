@@ -38,6 +38,8 @@ void append(MultiPolygon& a, const MultiPolygon& b) { a.polys.insert(a.polys.end
 
 }  // namespace
 
+MultiPolygon parseGeoJsonGeometry(const json& geometry) { return parse(geometry); }
+
 MultiPolygon readMaskPolygons(const fs::path& in) {
     fs::path p = fs::is_directory(in) ? in / "aoi.geojson" : in;
     std::ifstream f(p);

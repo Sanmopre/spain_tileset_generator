@@ -137,4 +137,52 @@ inline double headingDiff(double a, double b) {
     return d > 180 ? 360 - d : d;
 }
 
+// Junction fillet between two pavement strips leaving a junction j along unit directions d1 and d2, d2 between
+// 20 and 150 degrees counter-clockwise from d1, of half widths h1 and h2. The strip edges facing each other meet
+// at a corner; the fillet is the corner's area cut off by an arc of radius `radius` tangent to both edges. Its
+// tangent points stay within reach1 / reach2 of j along each strip (where the strips stop being straight), which
+// may shrink the radius. Outline: the corner, then the arc from strip 1's edge to strip 2's; centre: the arc's.
+struct Fillet {
+    std::array<double, 2> corner, centre;
+    std::vector<std::array<double, 2>> arc;
+    double radius = 0;
+};
+
+inline std::optional<Fillet> junctionFillet(std::array<double, 2> j, std::array<double, 2> d1, double h1,
+                                            std::array<double, 2> d2, double h2, double radius, double reach1,
+                                            double reach2, int segments = 12) {
+    constexpr double pi = 3.14159265358979323846;
+    const double cr = d1[0] * d2[1] - d1[1] * d2[0], dt = d1[0] * d2[0] + d1[1] * d2[1];
+    const double phi = std::atan2(cr, dt);
+    if (phi < 20 * pi / 180 || phi > 150 * pi / 180) return std::nullopt;
+    // corner: j + n1 h1 + d1 s == j - n2 h2 + d2 u, with n = d rotated left
+    const double n1x = -d1[1], n1y = d1[0], n2x = -d2[1], n2y = d2[0];
+    const double rx = -n2x * h2 - n1x * h1, ry = -n2y * h2 - n1y * h1;
+    const double det = -cr;
+    const double s = (rx * -d2[1] + d2[0] * ry) / det, u = (d1[0] * ry - d1[1] * rx) / det;
+    if (std::fabs(s) > 2 * (h1 + h2) || std::fabs(u) > 2 * (h1 + h2)) return std::nullopt;
+    const double tanHalf = std::tan(phi / 2);
+    const double tangent = std::min({radius / tanHalf, reach1 - s, reach2 - u});
+    if (tangent < 2.0) return std::nullopt;
+    Fillet f;
+    f.radius = tangent * tanHalf;
+    f.corner = {j[0] + n1x * h1 + d1[0] * s, j[1] + n1y * h1 + d1[1] * s};
+    double bx = d1[0] + d2[0], by = d1[1] + d2[1];
+    const double bl = std::hypot(bx, by);
+    bx /= bl; by /= bl;
+    const double oc = f.radius / std::sin(phi / 2);
+    f.centre = {f.corner[0] + bx * oc, f.corner[1] + by * oc};
+    const std::array<double, 2> t1{f.corner[0] + d1[0] * tangent, f.corner[1] + d1[1] * tangent};
+    const std::array<double, 2> t2{f.corner[0] + d2[0] * tangent, f.corner[1] + d2[1] * tangent};
+    const double a1 = std::atan2(t1[1] - f.centre[1], t1[0] - f.centre[0]);
+    double sweep = std::atan2(t2[1] - f.centre[1], t2[0] - f.centre[0]) - a1;
+    while (sweep > pi) sweep -= 2 * pi;
+    while (sweep < -pi) sweep += 2 * pi;
+    for (int i = 0; i <= segments; ++i) {
+        const double a = a1 + sweep * i / segments;
+        f.arc.push_back({f.centre[0] + f.radius * std::cos(a), f.centre[1] + f.radius * std::sin(a)});
+    }
+    return f;
+}
+
 }  // namespace st::airport

@@ -19,6 +19,19 @@ constexpr int ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963;
 constexpr int NEAREST = 9728, LINEAR = 9729, LINEAR_MIPMAP_LINEAR = 9987, CLAMP_TO_EDGE = 33071;
 }  // namespace gl
 
+// Process-wide output switches (set once from the command line, before any tile is written).
+// meshopt: vertex and index buffer views are written with EXT_meshopt_compression (lossless, required extension).
+// ktx2: layers that bake their own imagery write it as KTX2 / Basis Universal (KHR_texture_basisu, required).
+struct Compression {
+    static inline bool meshopt = false;
+    static inline bool ktx2 = false;
+};
+
+// Per-vertex TANGENT (xyzw) for a normal-mapped triangle list: xyz along +u, w the handedness that makes
+// cross(normal, tangent) * w point to image up (-v), the glTF / MikkTSpace convention for OpenGL-style normal maps.
+std::vector<float> computeTangents(const std::vector<float>& pos, const std::vector<float>& nrm,
+                                   const std::vector<float>& uv, const std::vector<uint32_t>& idx);
+
 class GltfBuilder {
 public:
     GltfBuilder();
@@ -49,6 +62,7 @@ public:
     int addImageUri(const std::string& uri);
     int addSampler(int mag, int min, int wrapS = gl::CLAMP_TO_EDGE, int wrapT = gl::CLAMP_TO_EDGE);
     int addTexture(int image, int sampler);
+    int addTextureBasisu(int ktx2Image, int sampler);  // KHR_texture_basisu (marks the extension required)
     int addMaterial(const json& m);
     int addMesh(const json& m);
     int addNode(const json& n);
@@ -68,7 +82,9 @@ private:
     json doc_;
     std::vector<uint8_t> bin_;
     json external_ = json::array();  // buffers after the GLB BIN chunk
+    size_t fallbackBytes_ = 0;       // EXT_meshopt_compression fallback buffer (last buffer, no data)
     int push(const char* array, const json& j);
+    void compressMeshopt();
 };
 
 }  // namespace st

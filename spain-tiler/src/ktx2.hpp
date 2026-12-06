@@ -1,0 +1,14 @@
+// KTX2 / Basis Universal textures (glTF KHR_texture_basisu): GPU-compressed images that stay compressed in video
+// memory (about 4-8x smaller than decoded JPEG / PNG), with a full mip chain.
+#pragma once
+#include <cstdint>
+#include <vector>
+
+namespace st {
+
+// pixels: w x h x channels (3 or 4), row-major, top row first. ETC1S (small files, for colour imagery) or UASTC + zstd
+// (higher quality, for normal maps); srgb marks colour data.
+std::vector<uint8_t> encodeKtx2(const std::vector<uint8_t>& pixels, int w, int h, int channels, bool srgb, bool uastc,
+                                int quality = 128);
+
+}  // namespace st

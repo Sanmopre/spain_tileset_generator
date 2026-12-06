@@ -1,0 +1,161 @@
+#include <gtest/gtest.h>
+
+#include <filesystem>
+#include <fstream>
+
+#include "building_details.hpp"
+#include "building_profiles.hpp"
+
+using namespace st;
+using bdetail::Obb;
+using bdetail::Pt;
+using bdetail::Ring;
+
+namespace {
+
+BuildingProfile metropolis() {
+    BuildingProfile p;
+    p.name = "metropolis";
+    LevelRule small;
+    small.types = {"*"};
+    small.maxArea = 40;
+    small.lo = small.hi = 1;
+    LevelRule house;
+    house.types = {"yes"};
+    house.maxArea = 200;
+    house.detached = 1;
+    house.lo = 2;
+    house.hi = 3;
+    LevelRule flats;
+    flats.types = {"yes", "apartments"};
+    flats.lo = 5;
+    flats.hi = 8;
+    p.levels = {small, house, flats};
+    p.details.enabled = true;
+    p.details.types = {"*"};
+    p.details.balconyTypes = {"*"};
+    p.details.shopTypes = {"*"};
+    return p;
+}
+
+Ring rect(double x0, double y0, double x1, double y1) { return {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}; }
+
+}  // namespace
+
+TEST(BuildingProfiles, DefaultLevelsFollowTheRules) {
+    const BuildingProfile p = metropolis();
+    for (uint64_t cell = 0; cell < 50; ++cell)
+        for (uint64_t own = 0; own < 12; ++own) {
+            const int flats = defaultLevels(p, "apartments", 400, false, cell, own);
+            EXPECT_GE(flats, 5);
+            EXPECT_LE(flats, 8);
+            const int house = defaultLevels(p, "yes", 150, true, cell, own);  // small and free-standing
+            EXPECT_GE(house, 2);
+            EXPECT_LE(house, 3);
+        }
+    EXPECT_GE(defaultLevels(p, "yes", 150, false, 3, 3), 5);  // small, but in a block
+    EXPECT_EQ(defaultLevels(p, "kiosk", 20, false, 0, 0), 1);
+    EXPECT_EQ(defaultLevels(p, "church", 400, false, 0, 0), 0);  // no rule: the caller's default
+    // the same cell gives the same floors, give or take one
+    for (uint64_t own = 0; own < 12; ++own)
+        EXPECT_LE(std::abs(defaultLevels(p, "yes", 400, false, 9, own) - defaultLevels(p, "yes", 400, false, 9, 2)), 1);
+}
+
+TEST(BuildingProfiles, LoadFile) {
+    const auto path = std::filesystem::temp_directory_path() / "spain_tiler_test_profiles.json";
+    std::ofstream(path) << R"({"default_profile": "town", "profiles": {
+        "town": {},
+        "metropolis": {"default_levels": [{"types": ["*"], "max_area_m2": 40, "levels": [1, 1]},
+                                          {"types": ["yes"], "detached": false, "levels": [5, 8]}],
+                       "details": {"types": ["yes"], "balcony_share": 0.5, "parapet_m": 1.2}}}})";
+    const BuildingProfiles p = BuildingProfiles::load(path);
+    std::filesystem::remove(path);
+    ASSERT_EQ(p.size(), 2u);
+    EXPECT_EQ(p[p.fallback].name, "town");
+    const BuildingProfile& m = p[p.index("metropolis")];
+    ASSERT_EQ(m.levels.size(), 2u);
+    EXPECT_EQ(m.levels[1].detached, 0);
+    EXPECT_EQ(m.levels[1].lo, 5);
+    EXPECT_TRUE(m.details.enabled);
+    EXPECT_DOUBLE_EQ(m.details.balconyShare, 0.5);
+    EXPECT_DOUBLE_EQ(m.details.parapetM, 1.2);
+    EXPECT_FALSE(p[p.index("town")].details.enabled);
+    EXPECT_THROW(p.index("suburb"), std::runtime_error);
+}
+
+TEST(BuildingProfiles, LaterZonesWin) {
+    ZoneMap z;
+    MultiPolygon big, small;
+    big.polys.push_back({{{{0, 0}, {10, 0}, {10, 10}, {0, 10}, {0, 0}}}});
+    small.polys.push_back({{{{4, 4}, {6, 4}, {6, 6}, {4, 6}, {4, 4}}}});
+    z.add(big, 1, "city");
+    z.add(small, 2, "park");
+    EXPECT_EQ(z.profileAt(1, 1, 0), 1);
+    EXPECT_EQ(z.profileAt(5, 5, 0), 2);
+    EXPECT_EQ(z.profileAt(20, 5, 0), 0);
+}
+
+TEST(BuildingProfiles, SharedOutline) {
+    FootprintIndex idx;
+    const std::vector<Ring> a{rect(0, 0, 10, 10)}, b{rect(10, 0, 20, 10)}, c{rect(50, 0, 60, 10)};
+    idx.add(0, a);
+    idx.add(1, b);
+    idx.add(2, c);
+    EXPECT_EQ(idx.at({5, 5}), 0);
+    EXPECT_EQ(idx.at({5, 5}, 0), -1);
+    EXPECT_NEAR(sharedOutline(idx, 0, {a}), 0.25, 1e-9);  // the east wall
+    EXPECT_NEAR(sharedOutline(idx, 2, {c}), 0.0, 1e-9);
+}
+
+TEST(BuildingDetails, Fits) {
+    // L shape: 20 x 20 with the north-east 10 x 10 quarter missing
+    const std::vector<Ring> l{{{0, 0}, {20, 0}, {20, 10}, {10, 10}, {10, 20}, {0, 20}}};
+    EXPECT_TRUE(bdetail::fits(l, Obb{{5, 5}, {1, 0}, 2, 2}, 1.0));
+    EXPECT_FALSE(bdetail::fits(l, Obb{{15, 15}, {1, 0}, 2, 2}, 1.0));  // in the notch
+    EXPECT_FALSE(bdetail::fits(l, Obb{{10, 10}, {1, 0}, 2, 2}, 0.5));  // across the inner corner
+    EXPECT_FALSE(bdetail::fits(l, Obb{{1.2, 5}, {1, 0}, 1, 1}, 0.5));  // too close to the west wall
+}
+
+TEST(BuildingDetails, ObbOverlap) {
+    EXPECT_TRUE(bdetail::obbOverlap({{0, 0}, {1, 0}, 2, 1}, {{3, 0}, {1, 0}, 1.5, 1}));
+    EXPECT_FALSE(bdetail::obbOverlap({{0, 0}, {1, 0}, 2, 1}, {{4, 0}, {1, 0}, 1.5, 1}));
+    const double s = std::sqrt(0.5);
+    EXPECT_FALSE(bdetail::obbOverlap({{0, 0}, {1, 0}, 1, 1}, {{2.5, 2.5}, {s, s}, 1, 1}));
+}
+
+TEST(BuildingDetails, PartsStayOffPartyWalls) {
+    // 24 x 12 m block, 6 floors (eave 18 m), with a neighbour against its east wall (x = 24)
+    bdetail::Request r;
+    r.rings = {rect(0, 0, 24, 12)};
+    r.ground = 0;
+    r.eave = 18;
+    r.floorM = 3;
+    r.bayM = 4;
+    r.balconies = r.shops = true;
+    r.open = [](Pt p) { return !(p[0] > 24 && p[0] < 40 && p[1] > -5 && p[1] < 17); };
+    DetailParams p;
+    p.enabled = true;
+    p.balconyShare = p.shopShare = p.entranceShare = p.clutterShare = p.antennaShare = p.housingShare = 1.0;
+    p.facadeAcShare = 0.3;
+    size_t total = 0;
+    for (uint64_t seed = 0; seed < 20; ++seed) {
+        r.seed = seed;
+        bdetail::Parts close, roof;
+        bdetail::closeParts(r, p, close);
+        bdetail::roofParts(r, p, roof);
+        total += close.solid.triangles() + close.thin.triangles();
+        for (const bdetail::Mesh* m : {&close.solid, &close.thin, &roof.solid, &roof.thin})
+            for (size_t i = 0; i < m->pos.size(); i += 3) {
+                EXPECT_LE(m->pos[i], 24.0 + 1e-6) << "seed " << seed;  // nothing in front of the party wall
+                EXPECT_GE(m->pos[i + 2], -0.5);                        // nothing far below the ground floor
+                EXPECT_LE(m->pos[i + 2], 18 + bdetail::kMaxRise + 1e-6);
+            }
+        // the rooftop parts stand on the roof, inside the footprint
+        for (const bdetail::Mesh* m : {&roof.solid, &roof.thin})
+            for (size_t i = 0; i < m->pos.size(); i += 3) {
+                EXPECT_GE(m->pos[i + 2], 18 - 0.4 - 1e-6);
+                EXPECT_GE(m->pos[i + 1], -0.3 - 1e-6);  // cornices stand 0.3 m out at most
+            }
+    }
+    EXPECT_GT(total, 0u);  // balconies, shopfronts and an entrance on the open walls
+}

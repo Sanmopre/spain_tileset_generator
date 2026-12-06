@@ -41,6 +41,8 @@ struct Workspace {
     fs::path demOrthometric() const { return root / "norm" / "dem_orthometric.tif"; }
     fs::path ortho() const { return root / "norm" / "ortho.tif"; }
     fs::path landcover() const { return root / "norm" / "landcover.tif"; }
+    // spain-fetch build --steps forest: canopy height m / species group / MFE cover %, uint8, 255 = no data
+    fs::path forest() const { return root / "norm" / "forest.tif"; }
     fs::path db() const;
     json landcoverClassesJson() const;  // the plain fallback table written next to the tileset
     json manifestSummary() const;       // what goes in asset.extras
@@ -88,6 +90,9 @@ public:
     bool readClasses(double x0, double y0, double x1, double y1, Window& out);
     // Orthometric (REDNAP) DEM; false if the workspace has none.
     bool readDemOrthometric(double x0, double y0, double x1, double y1, Window& out);
+    // Forest raster band (1 canopy height, 2 species group, 3 MFE cover); false if the workspace has none.
+    bool readForest(int band, double x0, double y0, double x1, double y1, Window& out);
+    bool hasForest() const { return forest_ != nullptr; }
 
 private:
     const Workspace& ws_;
@@ -95,9 +100,10 @@ private:
     GDALDataset* ortho_ = nullptr;
     GDALDataset* lc_ = nullptr;
     GDALDataset* demOrtho_ = nullptr;
+    GDALDataset* forest_ = nullptr;
     bool warp(GDALDataset* src, const GeoRect& te, int w, int h, const char* resampling, const char* dstNodata,
               int bands, int gdalType, void* out);
-    bool readNative(GDALDataset* src, double x0, double y0, double x1, double y1, Window& out);
+    bool readNative(GDALDataset* src, double x0, double y0, double x1, double y1, Window& out, int band = 1);
 };
 
 // Ellipsoidal and orthometric DEM in 1 km blocks, loaded on demand (only where needed).

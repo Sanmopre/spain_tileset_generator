@@ -1,0 +1,32 @@
+// Placed 3D models (spain-fetch build --steps landmarks, from landmarks/landmarks.yaml): the footprints they
+// replace, which the generated layers (buildings, trees, furniture, roads) leave empty.
+#pragma once
+#include <array>
+#include <string>
+#include <vector>
+
+namespace st {
+
+struct Workspace;
+
+class LandmarkFootprints {
+public:
+    using Pt = std::array<double, 2>;  // EPSG:25830
+    // The footprints of the workspace's landmarks whose `drop` list names `layer` (none without the db layer).
+    static LandmarkFootprints load(const Workspace& ws, const std::string& layer);
+    void add(std::vector<std::vector<Pt>> rings);  // one polygon, exterior first
+    bool empty() const { return polys_.empty(); }
+    size_t size() const { return polys_.size(); }
+    bool covers(Pt p) const;
+    // The pieces of a polyline outside every footprint, cut to within `step` metres of the footprint edges.
+    std::vector<std::vector<Pt>> outside(const std::vector<Pt>& line, double step = 1.0) const;
+
+private:
+    struct Poly {
+        std::vector<std::vector<Pt>> rings;
+        double x0, y0, x1, y1;
+    };
+    std::vector<Poly> polys_;
+};
+
+}  // namespace st

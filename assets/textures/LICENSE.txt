@@ -7,6 +7,6 @@ licensed CC0 1.0 Universal (public domain dedication). Windows, shutters and bli
   CorrugatedSteel005: https://ambientcg.com/a/CorrugatedSteel005
   RoofingTiles014B: https://ambientcg.com/a/RoofingTiles014B
   Concrete034: https://ambientcg.com/a/Concrete034
-  Asphalt024A: https://ambientcg.com/a/Asphalt024A
+  Asphalt015: https://ambientcg.com/a/Asphalt015
   PavingStones070: https://ambientcg.com/a/PavingStones070
   Ground054: https://ambientcg.com/a/Ground054

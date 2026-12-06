@@ -1,0 +1,31 @@
+{
+  "type": "FeatureCollection",
+  "name": "building_zones",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Huelva city (the dense blocks between the Odiel and the Tinto; leaves out the port and the chemical park to the south)",
+        "profile": "metropolis"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-6.967, 37.246], [-6.948, 37.244], [-6.932, 37.250], [-6.925, 37.258], [-6.924, 37.276],
+                         [-6.928, 37.288], [-6.940, 37.293], [-6.958, 37.292], [-6.966, 37.282], [-6.968, 37.262],
+                         [-6.967, 37.246]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "name": "Madrid inside the M-30 (approximate), with Chamartín and Plaza de Castilla",
+        "profile": "metropolis"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-3.724, 40.390], [-3.675, 40.390], [-3.658, 40.405], [-3.660, 40.440], [-3.665, 40.470],
+                         [-3.685, 40.478], [-3.710, 40.472], [-3.720, 40.450], [-3.725, 40.420], [-3.724, 40.390]]]
+      }
+    }
+  ]
+}

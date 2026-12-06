@@ -1,0 +1,14 @@
+{
+  "type": "FeatureCollection",
+  "name": "bernabeu",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Estadio Santiago Bernabéu 3 x 3 km (Chamartín, Castellana, Nuevos Ministerios), centred on 40.4531 N, 3.6883 W"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-3.7060, 40.4396], [-3.6706, 40.4396], [-3.6706, 40.4666], [-3.7060, 40.4666], [-3.7060, 40.4396]]]
+      }
+    }
+  ]
+}

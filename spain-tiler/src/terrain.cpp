@@ -1,4 +1,5 @@
 // spain-tiler terrain: textured terrain tiles with baked PNOA imagery and land-cover class maps.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -8,6 +9,8 @@
 #include "commands.hpp"
 #include "common.hpp"
 #include "gltf.hpp"
+#include "ktx2.hpp"
+#include "materials.hpp"
 #include "mask.hpp"
 #include "rtin.hpp"
 #include "workspace.hpp"
@@ -56,12 +59,13 @@ void markHoles(std::vector<float>& h, std::vector<uint8_t>& valid) {
 }
 
 json classPropertyTable(GltfBuilder& g, const Workspace& ws) {
-    std::vector<std::string> names;
+    std::vector<std::string> names, mats;
     std::vector<float> fr, ro, td;
     std::vector<bool> wat;
     std::vector<uint8_t> ids, col;
     for (auto& c : ws.classes) {
         names.push_back(c.name);
+        mats.push_back(materials::idForLandcoverClass(c.name));
         fr.push_back(c.friction);
         ro.push_back(c.roughness);
         td.push_back(c.treeDensity);
@@ -80,7 +84,8 @@ json classPropertyTable(GltfBuilder& g, const Workspace& ws) {
                          {"friction", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},
                          {"roughness", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},
                          {"is_water", {{"type", "BOOLEAN"}}},
-                         {"tree_density_per_ha", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}}}}}}}}};
+                         {"tree_density_per_ha", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},
+                         {"material", {{"type", "STRING"}, {"description", "materials.json id (thermal, LiDAR, radar)"}}}}}}}}}};
     json table = {{"name", "landcover_classes"},
                   {"class", "landcover"},
                   {"count", ws.classes.size()},
@@ -91,12 +96,61 @@ json classPropertyTable(GltfBuilder& g, const Workspace& ws) {
                     {"friction", g.floatColumn(fr)},
                     {"roughness", g.floatColumn(ro)},
                     {"is_water", g.boolColumn(wat)},
-                    {"tree_density_per_ha", g.floatColumn(td)}}}};
+                    {"tree_density_per_ha", g.floatColumn(td)},
+                    {"material", g.stringColumn(mats)}}}};
     return {{"schema", schema}, {"propertyTables", json::array({table})}};
 }
 
+// Tangent-space normal map of the DEM over the tile: tangent = east, bitangent = north (image up), normal = up.
+// Each pixel takes the slope of the 2 x 2 height samples at its corners. Holes stay flat.
+std::vector<uint8_t> normalMap(const GeoRect& r, int z, int px, Sampler& sampler) {
+    std::vector<uint8_t> out(size_t(px) * px * 3);
+    for (size_t i = 0; i < out.size(); i += 3) { out[i] = 128; out[i + 1] = 128; out[i + 2] = 255; }
+    std::vector<float> h;
+    const int n = px + 1;
+    if (!sampler.heights(r, n, h)) return out;
+    const double lat = (r.south + r.north) / 2;
+    const double dx = tileWidthM(z, lat) / px, dy = tileHeightM(z) / px;
+    auto H = [&](int x, int y) { return h[size_t(y) * n + x]; };
+    for (int y = 0; y < px; ++y)
+        for (int x = 0; x < px; ++x) {
+            const float a = H(x, y), b = H(x + 1, y), c = H(x, y + 1), d = H(x + 1, y + 1);  // rows run north to south
+            if (!std::isfinite(a) || !std::isfinite(b) || !std::isfinite(c) || !std::isfinite(d)) continue;
+            const double gx = ((b + d) - (a + c)) / (2 * dx), gy = ((a + b) - (c + d)) / (2 * dy);  // east, north
+            const double l = std::sqrt(gx * gx + gy * gy + 1);
+            uint8_t* p = &out[(size_t(y) * px + x) * 3];
+            p[0] = uint8_t(std::lround((-gx / l * 0.5 + 0.5) * 255));
+            p[1] = uint8_t(std::lround((-gy / l * 0.5 + 0.5) * 255));
+            p[2] = uint8_t(std::lround((1 / l * 0.5 + 0.5) * 255));
+        }
+    return out;
+}
+
+// Per grid sample: `scale` where a road pixel (1 m class map) lies within one grid cell of the sample, else 1. Empty
+// when the tile has no road.
+std::vector<float> roadUpScale(Sampler& sampler, const GeoRect& r, int n, int roadClass, float scale) {
+    constexpr int k = 4;  // class pixels per grid cell (~1.2 m at the 5 m grid)
+    const int px = (n - 1) * k;
+    std::vector<uint8_t> cls;
+    if (!sampler.classes(r, px, false, cls)) return {};
+    if (std::find(cls.begin(), cls.end(), uint8_t(roadClass)) == cls.end()) return {};
+    std::vector<float> up(size_t(n) * n, 1.f);
+    for (int j = 0; j < n; ++j)
+        for (int i = 0; i < n; ++i) {
+            // sample (i, j) sits on the pixel corner (i*k, j*k): look at the pixels within one cell of it
+            const int x0 = std::max(0, (i - 1) * k), x1 = std::min(px, (i + 1) * k);
+            const int y0 = std::max(0, (j - 1) * k), y1 = std::min(px, (j + 1) * k);
+            bool road = false;
+            for (int y = y0; y < y1 && !road; ++y)
+                for (int x = x0; x < x1; ++x)
+                    if (cls[size_t(y) * px + x] == roadClass) { road = true; break; }
+            if (road) up[size_t(j) * n + i] = scale;
+        }
+    return up;
+}
+
 TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler,
-                     std::map<int, Rtin>& rtins, const AreaMask& mask, const fs::path& outDir) {
+                     std::map<int, Rtin>& rtins, const AreaMask& mask, const fs::path& outDir, int roadClass) {
     TileResult res;
     const GeoRect r = tileRect(t);
     // Area mask: a tile no mask edge comes near is either all kept or all dropped.
@@ -112,7 +166,13 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     markHoles(h, valid);
     auto it = rtins.find(n);
     if (it == rtins.end()) it = rtins.emplace(n, Rtin(n)).first;
-    const Rtin::Mesh mesh = it->second.build(h, float(meshError(t.z, o.geomLevel, o.meshError)));
+    const double maxErr = meshError(t.z, o.geomLevel, o.meshError);
+    std::vector<float> upScale;
+    if (roadClass >= 0 && o.roadClearance > 0 && maxErr > o.roadClearance &&
+        (t.z == o.leafLevel ||
+         geometricError(t.z, o.geomLevel, o.meshError, o.tex, (r.south + r.north) / 2, o.texelError) <= o.roadMaxError))
+        upScale = roadUpScale(sampler, r, n, roadClass, float(maxErr / o.roadClearance));
+    const Rtin::Mesh mesh = it->second.build(h, float(maxErr), upScale.empty() ? nullptr : &upScale);
 
     // Keep triangles whose three vertices are valid samples.
     const size_t nv = mesh.vertices.size() / 2;
@@ -147,12 +207,18 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     for (auto& v : vs) { hMin = std::min(hMin, v.h); hMax = std::max(hMax, v.h); }
     const Vec3 center = geodeticToEcef(cLon, cLat, (hMin + hMax) / 2);
 
-    std::vector<float> pos, nrm, uv;
+    const bool normals = o.normalPx > 0 && !o.unlit;
+    std::vector<float> pos, nrm, uv, tan;
     auto pushVertex = [&](double lon, double lat, double hh) {
         const Vec3 p = toYUp(geodeticToEcef(lon, lat, hh) - center);
         const Vec3 nn = toYUp(ellipsoidNormal(lon, lat));
         pos.insert(pos.end(), {float(p[0]), float(p[1]), float(p[2])});
         nrm.insert(nrm.end(), {float(nn[0]), float(nn[1]), float(nn[2])});
+        if (normals) {
+            const double l = lon * 3.14159265358979323846 / 180;
+            const Vec3 east = toYUp(Vec3{-std::sin(l), std::cos(l), 0.0});
+            tan.insert(tan.end(), {float(east[0]), float(east[1]), float(east[2]), 1.f});
+        }
         uv.insert(uv.end(), {float((lon - r.west) / r.width()), float((r.north - lat) / r.height())});
     };
     for (auto& v : vs) pushVertex(v.lon, v.lat, v.h);
@@ -219,22 +285,32 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     const int nrmAcc = g.addVec3(nrm, false);
     const int uvAcc = g.addVec2(uv);
     const int idxAcc = g.addIndices(tris, uint32_t(pos.size() / 3));
-    const int colorImg = g.addImage(encodeJpeg(rgb, o.tex, o.tex, o.jpegQuality), "image/jpeg");
+    const bool ktx2 = o.ktx2 || Compression::ktx2;
+    const int colorImg = ktx2 ? g.addImage(encodeKtx2(rgb, o.tex, o.tex, 3, true, false), "image/ktx2")
+                              : g.addImage(encodeJpeg(rgb, o.tex, o.tex, o.jpegQuality), "image/jpeg");
     const int classImg = g.addImage(encodePng(cls, o.classTex, o.classTex), "image/png");
     const int linear = g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR);
     const int nearest = g.addSampler(gl::NEAREST, gl::NEAREST);
-    const int colorTex = g.addTexture(colorImg, linear);
+    const int colorTex = ktx2 ? g.addTextureBasisu(colorImg, linear) : g.addTexture(colorImg, linear);
     const int classTex = g.addTexture(classImg, nearest);
     json mat = {{"name", "terrain"},
                 {"pbrMetallicRoughness",
                  {{"baseColorTexture", {{"index", colorTex}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 1.0}}},
                 {"extras", {{"landcover_class_texture", classTex}}}};
+    if (normals) {
+        const auto nm = normalMap(r, t.z, o.normalPx, sampler);
+        const int img = ktx2 ? g.addImage(encodeKtx2(nm, o.normalPx, o.normalPx, 3, false, true), "image/ktx2")
+                             : g.addImage(encodeJpeg(nm, o.normalPx, o.normalPx, 92), "image/jpeg");
+        mat["normalTexture"] = {{"index", ktx2 ? g.addTextureBasisu(img, linear) : g.addTexture(img, linear)}};
+    }
     if (o.unlit) {
         mat["extensions"] = {{"KHR_materials_unlit", json::object()}};
         g.useExtension("KHR_materials_unlit");
     }
     const int matIdx = g.addMaterial(mat);
-    json prim = {{"attributes", {{"POSITION", posAcc}, {"NORMAL", nrmAcc}, {"TEXCOORD_0", uvAcc}}},
+    json attrs = {{"POSITION", posAcc}, {"NORMAL", nrmAcc}, {"TEXCOORD_0", uvAcc}};
+    if (normals) attrs["TANGENT"] = g.addVec4(tan);
+    json prim = {{"attributes", attrs},
                  {"indices", idxAcc},
                  {"material", matIdx},
                  {"mode", 4}};
@@ -275,9 +351,8 @@ int runTerrain(const TerrainOptions& o) {
     const fs::path tdir = out / "terrain";
     fs::remove_all(tdir);  // a layer is always rebuilt whole: no stale tiles
     fs::create_directories(tdir);
-    if (o.implicit || o.ktx2 || o.meshopt)
-        std::printf("warning: --implicit / --ktx2 / --meshopt are planned for M7 and not implemented yet; "
-                    "writing the default explicit tileset with plain glb\n");
+    if (o.implicit) std::printf("warning: --implicit is not implemented yet; writing the default explicit tileset\n");
+    if (o.meshopt) Compression::meshopt = true;
 
     const GeoRect aoiR = ws.aoiBuffered.bounds();
     const double lat = (aoiR.south + aoiR.north) / 2;
@@ -325,6 +400,13 @@ int runTerrain(const TerrainOptions& o) {
     for (auto& l : levels) all.insert(all.end(), l.begin(), l.end());
     std::printf("terrain: %zu candidate tiles\n", all.size());
 
+    int roadClass = -1;
+    for (const LandClass& c : ws.classes)
+        if (c.name == "road") roadClass = c.id;
+    if (o.roadClearance > 0 && roadClass >= 0)
+        std::printf("terrain: over roads the mesh stays within %.2f m above the DEM (tiles with error <= %.0f m)\n",
+                    o.roadClearance, o.roadMaxError);
+
     // Generate in parallel. One Sampler (GDAL handles) per thread.
     const unsigned threads = o.threads ? o.threads : defaultThreads();
     std::vector<std::unique_ptr<Sampler>> samplers;
@@ -334,7 +416,7 @@ int runTerrain(const TerrainOptions& o) {
     Progress prog("terrain tiles", all.size());
     parallelFor(all.size(), threads, [&](size_t i, unsigned t) {
         try {
-            results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, tdir);
+            results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, tdir, roadClass);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "tile %s failed: %s\n", all[i].path().c_str(), e.what());
         }
@@ -416,6 +498,9 @@ int runTerrain(const TerrainOptions& o) {
                    {"leaf_level", o.leafLevel},
                    {"texture_px", o.tex},
                    {"class_texture_px", o.classTex},
+                   {"normal_map_px", o.unlit ? 0 : o.normalPx},
+                   {"imagery_format", (o.ktx2 || Compression::ktx2) ? "ktx2" : "jpeg"},
+                   {"meshopt", Compression::meshopt},
                    {"clip", o.clip.empty() ? json() : json(fs::absolute(o.clip).generic_string())},
                    {"exclude", [&] { json a = json::array(); for (auto& e : o.exclude) a.push_back(fs::absolute(e).generic_string()); return a; }()},
                    {"landcover_classes", "../landcover_classes.json"}};

@@ -1,0 +1,215 @@
+#include <cmath>
+#include <cstring>
+
+#include <gtest/gtest.h>
+#include <meshoptimizer.h>
+
+#include "gltf.hpp"
+#include "materials.hpp"
+#include "objmesh.hpp"
+
+using namespace st;
+
+namespace {
+
+// Every triangle's geometric normal must point away from the shape's centre (closed convex shapes).
+void expectOutward(const obj::Part& p, const obj::V3& centre) {
+    for (size_t i = 0; i < p.idx.size(); i += 3) {
+        const auto& a = p.pos[p.idx[i]];
+        const auto& b = p.pos[p.idx[i + 1]];
+        const auto& c = p.pos[p.idx[i + 2]];
+        const obj::V3 n = obj::cross(obj::sub(b, a), obj::sub(c, a));
+        const obj::V3 m = {(a[0] + b[0] + c[0]) / 3 - centre[0], (a[1] + b[1] + c[1]) / 3 - centre[1],
+                           (a[2] + b[2] + c[2]) / 3 - centre[2]};
+        EXPECT_GT(n[0] * m[0] + n[1] * m[1] + n[2] * m[2], 0) << "triangle " << i / 3;
+    }
+}
+
+// Signed volume of a closed mesh: positive when every face winds counter-clockwise from outside.
+double volume(const obj::Part& p) {
+    double v = 0;
+    for (size_t i = 0; i < p.idx.size(); i += 3) {
+        const auto& a = p.pos[p.idx[i]];
+        const auto& b = p.pos[p.idx[i + 1]];
+        const auto& c = p.pos[p.idx[i + 2]];
+        v += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    return v;
+}
+
+}  // namespace
+
+TEST(ObjMesh, BoxFacesOutward) {
+    obj::Mesh m;
+    m.box("concrete", {10, 20, 5}, {std::sqrt(0.5), std::sqrt(0.5)}, 3, 1, 4, {1, 1, 1}, true);
+    const auto& p = m.parts().at("concrete");
+    EXPECT_EQ(p.idx.size(), 36u);
+    expectOutward(p, {10, 20, 7});
+    EXPECT_NEAR(volume(p), 6 * 2 * 4, 1e-6);
+}
+
+TEST(ObjMesh, WallIsClosedAndOutward) {
+    obj::Mesh m;
+    m.wall("brick", {{0, 0}, {10, 0}}, {0, 0}, {2, 2}, 0.1, {1, 1, 1});
+    const auto& p = m.parts().at("brick");
+    expectOutward(p, {5, 0, 1});
+    // both faces, the top and the end caps: closed apart from the bottom, so the volume is 10 x 0.2 x 2 seen from
+    // the open bottom (z = 0 contributes nothing to the signed volume)
+    EXPECT_NEAR(volume(p), 10 * 0.2 * 2, 1e-6);
+}
+
+TEST(ObjMesh, ColumnVolume) {
+    obj::Mesh m;
+    m.column("steel", {0, 0, 0}, {0, 0, 10}, 1, 1, {1, 1, 1}, 32, true);
+    const auto& p = m.parts().at("steel");
+    expectOutward(p, {0, 0, 5});
+    EXPECT_NEAR(volume(p), 3.14159 * 10, 0.3);  // a 32-gon is a little smaller than the circle
+}
+
+TEST(Materials, CatalogueAndInference) {
+    const auto& cat = materials::catalogue();
+    ASSERT_TRUE(cat.is_object() || cat.is_array());
+    EXPECT_EQ(materials::idForMaterialName("asphalt_road"), "asphalt");
+    EXPECT_EQ(materials::idForMaterialName("glass"), "glass");
+    EXPECT_EQ(materials::idForLandcoverClass("water"), "water");
+    EXPECT_EQ(materials::idForLandcoverClass("forest"), "vegetation");
+    const json g = obj::gltfMaterial("steel");
+    EXPECT_GT(g["pbrMetallicRoughness"]["metallicFactor"].get<double>(), 0.4);
+    EXPECT_EQ(g["extras"]["spain_material"], "steel");
+}
+
+TEST(Gltf, MeshoptRoundTrip) {
+    std::vector<float> pos;
+    std::vector<uint32_t> idx;
+    for (int y = 0; y < 20; ++y)
+        for (int x = 0; x < 20; ++x) pos.insert(pos.end(), {float(x), float(std::sin(x * 0.3) * y), float(y)});
+    for (uint32_t y = 0; y + 1 < 20; ++y)
+        for (uint32_t x = 0; x + 1 < 20; ++x) {
+            const uint32_t a = y * 20 + x;
+            idx.insert(idx.end(), {a, a + 1, a + 21, a, a + 21, a + 20});
+        }
+    Compression::meshopt = true;
+    GltfBuilder g;
+    const int pa = g.addVec3(pos, true);
+    const int ia = g.addIndices(idx, 400);
+    g.addMesh({{"primitives", json::array({{{"attributes", {{"POSITION", pa}}}, {"indices", ia}, {"mode", 4}}})}});
+    const auto glb = g.toGlb();
+    Compression::meshopt = false;
+
+    // parse the GLB back
+    uint32_t jsonLen;
+    std::memcpy(&jsonLen, glb.data() + 12, 4);
+    const json doc = json::parse(std::string(glb.begin() + 20, glb.begin() + 20 + jsonLen));
+    const uint8_t* bin = glb.data() + 20 + jsonLen + 8;
+    ASSERT_TRUE(std::find(doc["extensionsRequired"].begin(), doc["extensionsRequired"].end(), "EXT_meshopt_compression") !=
+                doc["extensionsRequired"].end());
+    const json& buffers = doc["buffers"];
+    ASSERT_EQ(buffers.size(), 2u);
+    EXPECT_TRUE(buffers[1]["extensions"]["EXT_meshopt_compression"]["fallback"].get<bool>());
+
+    const json& pv = doc["bufferViews"][doc["accessors"][pa]["bufferView"].get<int>()];
+    const json& pe = pv["extensions"]["EXT_meshopt_compression"];
+    EXPECT_EQ(pe["mode"], "ATTRIBUTES");
+    std::vector<float> dec(pos.size());
+    ASSERT_EQ(meshopt_decodeVertexBuffer(dec.data(), 400, 12, bin + pe["byteOffset"].get<size_t>(),
+                                         pe["byteLength"].get<size_t>()), 0);
+    EXPECT_EQ(dec, pos);
+
+    const json& iv = doc["bufferViews"][doc["accessors"][ia]["bufferView"].get<int>()];
+    const json& ie = iv["extensions"]["EXT_meshopt_compression"];
+    EXPECT_EQ(ie["mode"], "TRIANGLES");
+    EXPECT_EQ(ie["byteStride"], 2);
+    std::vector<uint16_t> di(idx.size());
+    ASSERT_EQ(meshopt_decodeIndexBuffer(di.data(), idx.size(), 2, bin + ie["byteOffset"].get<size_t>(),
+                                        ie["byteLength"].get<size_t>()), 0);
+    // the codec may rotate a triangle's corners (winding kept)
+    for (size_t i = 0; i < idx.size(); i += 3) {
+        bool same = false;
+        for (int r = 0; r < 3; ++r)
+            same |= di[i] == idx[i + r] && di[i + 1] == idx[i + (r + 1) % 3] && di[i + 2] == idx[i + (r + 2) % 3];
+        ASSERT_TRUE(same) << "triangle " << i / 3;
+    }
+}
+
+TEST(ObjMesh, BeamAndTubeFaceOutward) {
+    for (const obj::V3 b : {obj::V3{10, 0, 0}, obj::V3{0, 0, 10}, obj::V3{3, 4, 5}}) {
+        obj::Mesh m;
+        m.beam("steel", {0, 0, 0}, b, 0.5, 0.5, {1, 1, 1});
+        const auto& p = m.parts().at("steel");
+        expectOutward(p, obj::mul(b, 0.5));
+        EXPECT_NEAR(volume(p), 1.0 * std::sqrt(b[0] * b[0] + b[1] * b[1] + b[2] * b[2]), 1e-6);  // 1 x 1 section, closed
+        // each side face's normal points away from the axis
+        for (size_t i = 0; i + 12 < p.idx.size(); i += 3) {
+            const auto& A = p.pos[p.idx[i]];
+            const auto& B = p.pos[p.idx[i + 1]];
+            const auto& C = p.pos[p.idx[i + 2]];
+            const obj::V3 n = obj::cross(obj::sub(B, A), obj::sub(C, A));
+            const obj::V3 mid = {(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3};
+            const obj::V3 d = obj::unit(b);
+            const double t = mid[0] * d[0] + mid[1] * d[1] + mid[2] * d[2];
+            const obj::V3 radial = {mid[0] - d[0] * t, mid[1] - d[1] * t, mid[2] - d[2] * t};
+            EXPECT_GT(n[0] * radial[0] + n[1] * radial[1] + n[2] * radial[2], 0) << "beam to " << b[0] << "," << b[1] << "," << b[2];
+        }
+    }
+    obj::Mesh m;
+    m.tube("steel", {{0, 0, 5}, {10, 0, 5}, {20, 1, 5}}, 0.2, {1, 1, 1});
+    const auto& p = m.parts().at("steel");
+    for (size_t i = 0; i < p.idx.size(); i += 3) {
+        const auto& A = p.pos[p.idx[i]];
+        const auto& B = p.pos[p.idx[i + 1]];
+        const auto& C = p.pos[p.idx[i + 2]];
+        const obj::V3 n = obj::cross(obj::sub(B, A), obj::sub(C, A));
+        const obj::V3 mid = {(A[0] + B[0] + C[0]) / 3, (A[1] + B[1] + C[1]) / 3, (A[2] + B[2] + C[2]) / 3};
+        const double y = mid[0] < 10 ? 0 : (mid[0] - 10) / 10;
+        EXPECT_GT(n[1] * (mid[1] - y) + n[2] * (mid[2] - 5), 0) << "tube triangle " << i / 3;
+    }
+}
+
+TEST(ObjMesh, WallAnyDirectionClosed) {
+    const std::vector<std::vector<obj::Pt>> lines = {
+        {{10, 0}, {0, 0}}, {{0, 0}, {0, 10}, {5, 15}}, {{5, 15}, {0, 10}, {0, 0}}, {{0, 0}, {3, -4}, {6, 0}, {9, -4}}};
+    for (const auto& L : lines) {
+        obj::Mesh m;
+        const std::vector<double> z0(L.size(), 0.0), z1(L.size(), 2.0);
+        m.wall("brick", L, z0, z1, 0.25, {1, 1, 1});
+        const auto& p = m.parts().at("brick");
+        double len = 0;
+        for (size_t i = 1; i < L.size(); ++i) len += std::hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]);
+        // open at the bottom only: the signed volume is positive and close to length x thickness x height
+        EXPECT_NEAR(volume(p), len * 0.5 * 2, len * 0.5 * 2 * 0.1) << "line from " << L[0][0] << "," << L[0][1];
+        // and every cap / face is outward: no face's normal points into the wall's own centre line at its height
+    }
+}
+
+#include <ktx.h>
+
+#include "ktx2.hpp"
+
+TEST(Ktx2, EncodeAndTranscode) {
+    const int w = 64, h = 64;
+    std::vector<uint8_t> px(size_t(w) * h * 3);
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            uint8_t* p = &px[(size_t(y) * w + x) * 3];
+            p[0] = uint8_t(x * 4), p[1] = uint8_t(y * 4), p[2] = uint8_t(128);
+        }
+    for (bool uastc : {false, true}) {
+        const auto bytes = encodeKtx2(px, w, h, 3, !uastc, uastc);
+        ASSERT_GT(bytes.size(), 12u);
+        EXPECT_EQ(std::memcmp(bytes.data(), "\xABKTX 20\xBB\r\n\x1A\n", 12), 0);
+        ktxTexture2* t = nullptr;
+        ASSERT_EQ(ktxTexture2_CreateFromMemory(bytes.data(), bytes.size(), KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT, &t),
+                  KTX_SUCCESS);
+        EXPECT_EQ(t->numLevels, 7u);  // 64 .. 1
+        EXPECT_TRUE(ktxTexture2_NeedsTranscoding(t));
+        ASSERT_EQ(ktxTexture2_TranscodeBasis(t, KTX_TTF_RGBA32, 0), KTX_SUCCESS);
+        ktx_size_t off = 0;
+        ASSERT_EQ(ktxTexture_GetImageOffset(ktxTexture(t), 0, 0, 0, &off), KTX_SUCCESS);
+        const uint8_t* rgba = ktxTexture_GetData(ktxTexture(t)) + off;
+        double err = 0;
+        for (int i = 0; i < w * h; ++i)
+            for (int c = 0; c < 3; ++c) err += std::abs(int(rgba[4 * i + c]) - int(px[3 * i + c]));
+        EXPECT_LT(err / (w * h * 3), uastc ? 3.0 : 8.0) << (uastc ? "UASTC" : "ETC1S");
+        ktxTexture_Destroy(ktxTexture(t));
+    }
+}

@@ -44,3 +44,23 @@ TEST(Gltf, PropertyTableColumns) {
     EXPECT_EQ(g.doc()["bufferViews"][s["stringOffsets"].get<int>()]["byteLength"], 16);  // 4 x uint32
     EXPECT_EQ(g.doc()["bufferViews"][b["values"].get<int>()]["byteLength"], 1);
 }
+
+TEST(Gltf, TangentsFollowUAndImageUp) {
+    // Flat quad facing +Y: u runs along +X, v along +Z. Image up (-v) is -Z = cross(+Y, +X): handedness +1.
+    const std::vector<float> pos = {0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1};
+    const std::vector<float> nrm = {0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+    std::vector<float> uv = {0, 0, 1, 0, 1, 1, 0, 1};
+    const std::vector<uint32_t> idx = {0, 2, 1, 0, 3, 2};
+    auto t = computeTangents(pos, nrm, uv, idx);
+    ASSERT_EQ(t.size(), 16u);
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_NEAR(t[4 * i], 1.f, 1e-5);
+        EXPECT_NEAR(t[4 * i + 1], 0.f, 1e-5);
+        EXPECT_NEAR(t[4 * i + 2], 0.f, 1e-5);
+        EXPECT_EQ(t[4 * i + 3], 1.f);
+    }
+    // v running the other way (along -Z) mirrors the basis
+    uv = {0, 1, 1, 1, 1, 0, 0, 0};
+    t = computeTangents(pos, nrm, uv, idx);
+    for (int i = 0; i < 4; ++i) EXPECT_EQ(t[4 * i + 3], -1.f);
+}

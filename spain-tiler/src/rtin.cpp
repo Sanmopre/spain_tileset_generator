@@ -40,7 +40,7 @@ Rtin::Rtin(int gridSize) : size_(gridSize) {
     }
 }
 
-Rtin::Mesh Rtin::build(const std::vector<float>& h, float maxError) const {
+Rtin::Mesh Rtin::build(const std::vector<float>& h, float maxError, const std::vector<float>* upScale) const {
     const int size = size_;
     std::vector<float> errors(size_t(size) * size, 0.f);
     for (int i = numTriangles_ - 1; i >= 0; --i) {
@@ -50,7 +50,9 @@ Rtin::Mesh Rtin::build(const std::vector<float>& h, float maxError) const {
         const int cx = mx + my - ay, cy = my + ax - mx;
         const float interp = (h[size_t(ay) * size + ax] + h[size_t(by) * size + bx]) * 0.5f;
         const size_t mid = size_t(my) * size + mx;
-        errors[mid] = std::max(errors[mid], std::abs(interp - h[mid]));
+        float e = std::abs(interp - h[mid]);
+        if (upScale && interp > h[mid]) e = std::max(e, (interp - h[mid]) * (*upScale)[mid]);
+        errors[mid] = std::max(errors[mid], e);
         if (i < numParentTriangles_) {
             const size_t l = size_t((ay + cy) >> 1) * size + ((ax + cx) >> 1);
             const size_t r = size_t((by + cy) >> 1) * size + ((bx + cx) >> 1);

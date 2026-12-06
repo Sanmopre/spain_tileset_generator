@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "geo.hpp"
 
 namespace st {
@@ -12,6 +14,8 @@ namespace st {
 // Polygons of a GeoJSON file (lon/lat). An AOI file written by spain-fetch (workspace aoi.geojson) gives its
 // "buffered" polygon; any other file gives all its polygons. A directory is read as <dir>/aoi.geojson.
 MultiPolygon readMaskPolygons(const std::filesystem::path& p);
+// A GeoJSON Polygon or MultiPolygon geometry (anything else, or null, gives no polygon).
+MultiPolygon parseGeoJsonGeometry(const nlohmann::json& geometry);
 
 struct MaskSeg {
     double ax, ay, bx, by;

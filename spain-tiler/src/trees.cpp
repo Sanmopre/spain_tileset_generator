@@ -16,6 +16,7 @@
 // tree is a few pixels tall, and the models' ~110 triangles were 95% of the frame's triangles.
 // Asset tiles reference the model geometry and textures in trees/assets/ by relative URI, so every model
 // is stored once per tileset instead of once per tile.
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -30,6 +31,7 @@
 #include "commands.hpp"
 #include "common.hpp"
 #include "gltf.hpp"
+#include "landmarks.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -38,6 +40,24 @@ namespace {
 
 enum Group { Conifer = 0, Broadleaf = 1, Shrub = 2, NumGroups = 3 };
 const char* kGroupNames[NumGroups] = {"conifer", "broadleaf", "shrub"};
+
+// Species groups of norm/forest.tif band 2 (spain-fetch build/forest.py SPECIES_GROUPS): model group and the
+// height range used where the canopy raster has no height.
+struct SpeciesGroup { const char* name; int group; float h0, h1; };
+const SpeciesGroup kSpecies[] = {{"", Broadleaf, 6, 12},
+                                 {"pine", Conifer, 8, 18},
+                                 {"other_conifer", Conifer, 10, 22},
+                                 {"juniper", Conifer, 3, 7},
+                                 {"evergreen_oak", Broadleaf, 5, 10},
+                                 {"deciduous_oak", Broadleaf, 8, 16},
+                                 {"eucalyptus", Broadleaf, 15, 30},
+                                 {"riparian", Broadleaf, 10, 20},
+                                 {"mediterranean_small", Broadleaf, 3, 7},
+                                 {"palm", Broadleaf, 6, 12},
+                                 {"other_broadleaf", Broadleaf, 6, 14}};
+constexpr int kNumSpecies = int(std::size(kSpecies));
+// Land-cover classes where canopy pixels never become trees: water, roads, snow.
+constexpr bool canopyAllowed(int cls) { return cls != 1 && cls != 8 && cls != 11; }
 
 struct Instance {
     double lon, lat, h;
@@ -652,6 +672,15 @@ int runTrees(const TreesOptions& o) {
         maxD = std::max(maxD, density[c.id]);
     }
 
+    // Forest raster (canopy height, species, cover): trees where the canopy is, at its height.
+    const bool haveForest = fs::exists(ws.forest()) && o.canopy;
+    if (haveForest) {
+        maxD = std::max(maxD, float(o.canopyMaxDensity));
+        std::printf("trees: canopy height and species from %s (up to %.0f trees/ha under the canopy)\n",
+                    ws.forest().string().c_str(), o.canopyMaxDensity);
+    }
+    std::atomic<size_t> canopyTrees{0}, speciesTrees{0};
+
     // OSM single trees, grouped by content tile.
     std::map<TileId, std::vector<Instance>> osmTrees;
     {
@@ -659,6 +688,7 @@ int runTrees(const TreesOptions& o) {
         GDALDataset* db = GDALDataset::FromHandle(
             GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
         if (db) {
+            const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "trees");
             if (OGRLayer* l = db->GetLayerByName("osm_trees")) {
                 std::mt19937 rng(o.seed);
                 std::uniform_real_distribution<float> U(0, 1);
@@ -666,6 +696,7 @@ int runTrees(const TreesOptions& o) {
                     auto* p = f->GetGeometryRef();
                     if (!p || wkbFlatten(p->getGeometryType()) != wkbPoint) continue;
                     double x = p->toPoint()->getX(), y = p->toPoint()->getY();
+                    if (replaced.covers({x, y})) continue;
                     proj.toGeo(x, y);
                     const std::string leaf = f->GetFieldAsString("leaf_type");
                     const double ht = f->GetFieldAsDouble("height");
@@ -739,19 +770,54 @@ int runTrees(const TreesOptions& o) {
         std::vector<Instance> inst;
         std::mt19937 rng(o.seed * 2654435761u ^ uint32_t(t.x) * 40503u ^ uint32_t(t.y) * 9973u);
         std::uniform_real_distribution<float> U(0, 1);
+        Sampler::Window chm, spw, cvw;
+        const bool forest = haveForest && smp.readForest(1, x0, y0, x1, y1, chm) &&
+                            smp.readForest(2, x0, y0, x1, y1, spw) && smp.readForest(3, x0, y0, x1, y1, cvw);
         if (haveLc && r > 0) {
             auto pts = poissonDisc(x1 - x0, y1 - y0, r, rng);
             const double genD = pts.size() / ((x1 - x0) * (y1 - y0)) * 10000.0;  // per ha
             for (auto& p : pts) {
                 const double x = x0 + p[0], y = y0 + p[1];
                 const int cls = int(lc.at(x, y, 0));
-                const float d = density[cls & 255];
+                float d = density[cls & 255];
+                double height = NAN;
+                int sp = 0;
+                bool fromCanopy = false;
+                if (forest) {
+                    sp = int(spw.at(x, y, 0));
+                    if (sp < 0 || sp >= kNumSpecies) sp = 0;
+                    const float ch = chm.at(x, y, 255), cv = cvw.at(x, y, 255);
+                    if (ch < 255) {
+                        // canopy known: trees only under crowns of 3 m or more, spaced by their crown size
+                        if (ch >= 3 && canopyAllowed(cls)) {
+                            const double cr = std::clamp(0.3 * ch, 1.5, 6.0);
+                            d = float(std::min(o.canopyMaxDensity, 10000.0 / (3.14159 * cr * cr)));
+                            height = ch * (0.85 + 0.15 * U(rng));
+                            fromCanopy = true;
+                        } else if (cls != 4) {
+                            d = 0;  // shrubland keeps its class density for the bushes
+                        }
+                    } else if (cv < 255 && d > 0) {
+                        d *= std::clamp(cv / 50.f, 0.3f, 1.6f);  // MFE stand cover where the canopy map has a gap
+                    }
+                }
                 if (d <= 0 || U(rng) > d / genD) continue;
                 double lon = x, lat = y;
                 proj.toGeo(lon, lat);
                 if (!gr.contains(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
-                const int group = cls == 4 ? (U(rng) < 0.85f ? Shrub : Broadleaf) : (U(rng) < 0.5f ? Conifer : Broadleaf);
-                const auto [m, s] = choose(group, NAN, rng);
+                int group;
+                if (sp > 0 && (fromCanopy || cls != 4)) {
+                    group = kSpecies[sp].group;
+                    if (!std::isfinite(height)) height = kSpecies[sp].h0 + (kSpecies[sp].h1 - kSpecies[sp].h0) * U(rng);
+                    ++speciesTrees;
+                } else if (fromCanopy) {
+                    group = height < 6 && cls == 4 ? Shrub : (U(rng) < 0.5f ? Conifer : Broadleaf);
+                } else {
+                    group = cls == 4 ? (U(rng) < 0.85f ? Shrub : Broadleaf) : (U(rng) < 0.5f ? Conifer : Broadleaf);
+                }
+                if (group == Shrub) height = NAN;
+                if (fromCanopy) ++canopyTrees;
+                const auto [m, s] = choose(group, height, rng);
                 inst.push_back({lon, lat, 0, U(rng) * 6.2832f, s, m, U(rng)});
             }
         }
@@ -898,6 +964,14 @@ int runTrees(const TreesOptions& o) {
         if (textured) extras["models"]["files"] = "assets/";
         extras["credits"] = json::array({"Tree models: " + assets->source.value("name", std::string()) + ", " +
                                          assets->source.value("license", std::string())});
+    }
+    if (haveForest) {
+        extras["forest"] = {{"canopy_trees", canopyTrees.load()}, {"species_trees", speciesTrees.load()},
+                            {"canopy_max_density_per_ha", o.canopyMaxDensity}};
+        if (!extras.contains("credits")) extras["credits"] = json::array();
+        extras["credits"].push_back("Canopy height: Meta and World Resources Institute, global canopy height map v2, CC BY 4.0");
+        extras["credits"].push_back("Forest stands: Mapa Forestal de España 1:25.000 (MFE25), MITECO, CC BY 4.0");
+        std::printf("trees: %zu placed from the canopy map, %zu with MFE species\n", canopyTrees.load(), speciesTrees.load());
     }
     writeJson(out / "tileset.json", tilesetDoc(root, o.rootError * 2, extras), 1);
     std::printf("trees: %zu trees;", total);

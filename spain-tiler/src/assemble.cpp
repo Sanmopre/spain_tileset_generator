@@ -1,4 +1,4 @@
-// spain-tiler assemble: root tileset.json over terrain/buildings/trees/water/roads/furniture/airport, attribution, viewer, validation.
+// spain-tiler assemble: root tileset.json over terrain/buildings/trees/water/roads/furniture/airport/landmarks, attribution, viewer, validation.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -7,6 +7,7 @@
 
 #include "commands.hpp"
 #include "common.hpp"
+#include "materials.hpp"
 
 namespace st {
 
@@ -41,6 +42,7 @@ const char* kViewer = R"HTML(<!DOCTYPE html>
   <label><input type="checkbox" id="tRoads" checked> roads</label>
   <label><input type="checkbox" id="tFurniture" checked> street furniture</label>
   <label><input type="checkbox" id="tAirport" checked> airport</label>
+  <label><input type="checkbox" id="tLandmarks" checked> landmarks (placed models)</label>
   <label><input type="checkbox" id="tClasses"> colour terrain by land-cover class</label>
   <label><input type="checkbox" id="tLit"> lit terrain (orthos already contain sun shadows)</label>
   <label>screen-space error <input type="range" id="sse" min="1" max="32" value="16"> <span id="sseV">16</span></label>
@@ -88,7 +90,8 @@ const water = await load('water/tileset.json');
 const roads = await load('roads/tileset.json');
 const furniture = await load('furniture/tileset.json');
 const airport = await load('airport/tileset.json');
-const sets = { tTerrain: terrain, tBuildings: buildings, tTrees: trees, tWater: water, tRoads: roads, tFurniture: furniture, tAirport: airport };
+const landmarks = await load('landmarks/tileset.json');
+const sets = { tTerrain: terrain, tBuildings: buildings, tTrees: trees, tWater: water, tRoads: roads, tFurniture: furniture, tAirport: airport, tLandmarks: landmarks };
 // URL parameters: ?lon=&lat=&h=&heading=&pitch= sets the camera, ?classes=1 starts in class mode
 const q = new URLSearchParams(window.location.search);
 if (q.has('classes')) document.getElementById('tClasses').checked = true;
@@ -127,6 +130,10 @@ new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas).setInputAction(ev => {
   }
   if (f instanceof Cesium.Cesium3DTileFeature)
     for (const k of f.getPropertyIds()) txt += `${k}: ${f.getProperty(k)}\n`;
+  else if (f && f.content && f.content.tile && f.content.tile.metadata) {  // landmarks: tile metadata
+    const m = f.content.tile.metadata;
+    for (const k of m.getPropertyIds()) txt += `${k}: ${m.getProperty(k)}\n`;
+  }
   info.textContent = txt || 'nothing picked';
 }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
 </script>
@@ -164,7 +171,14 @@ int runAssemble(const AssembleOptions& o) {
                                         {"water", "water", true},
                                         {"roads", "road", false},
                                         {"furniture", "furniture", false},
-                                        {"airport", "airport", false}};
+                                        {"airport", "airport", false},
+                                        {"power", "power", false},
+                                        {"rail", "rail", false},
+                                        {"barriers", "barrier", false},
+                                        {"greenhouses", "greenhouse", false},
+                                        {"energy", "energy", false},
+                                        {"structures", "structure", false},
+                                        {"landmarks", "model", false}};
     json groups = json::array();
     for (const auto& [layer, material, isWater] : kLayers) {
         const fs::path p = out / layer / "tileset.json";
@@ -186,6 +200,14 @@ int runAssemble(const AssembleOptions& o) {
     if (children.empty()) throw std::runtime_error("nothing to assemble in " + out.string());
 
     json extras = {{"spain_digital_twin", {{"generated", nowIso()}, {"layers", layers}}}};
+    // Physical material catalogue: every glTF material carries extras.spain_material = one of its ids.
+    writeJson(out / "materials.json",
+              {{"description", "Physical surface materials for sensor simulation (thermal IR, LiDAR, radar, friction). "
+                               "Each glTF material names its entry in extras.spain_material; terrain pixels through "
+                               "landcover_classes.json (material)."},
+               {"materials", materials::catalogue()}},
+              1);
+    extras["spain_digital_twin"]["materials"] = "materials.json";
     if (fs::exists(out / "source_manifest.json")) extras["spain_digital_twin"]["sources"] = readJsonFile(out / "source_manifest.json");
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", maxErr}, {"refine", "ADD"}, {"children", children}};
     json doc = tilesetDoc(root, maxErr * 2, extras);
@@ -194,7 +216,7 @@ int runAssemble(const AssembleOptions& o) {
                       {{"layer",
                         {{"name", "Tileset layer"},
                          {"properties",
-                          {{"name", {{"type", "STRING"}, {"description", "terrain, buildings, trees, water, roads, furniture or airport"}}},
+                          {{"name", {{"type", "STRING"}, {"description", "terrain, buildings, trees, water, roads, furniture, airport or landmarks"}}},
                            {"material",
                             {{"type", "STRING"}, {"description", "material family a client should render it with"}}},
                            {"is_water", {{"type", "BOOLEAN"}}}}}}}}}};
@@ -210,6 +232,12 @@ int runAssemble(const AssembleOptions& o) {
                  "ESA WorldCover 2021 v200, © ESA WorldCover project, CC BY 4.0",
                  "© OpenStreetMap contributors, ODbL 1.0"};
     for (auto& l : lines) att << "- " << l.get<std::string>() << "\n";
+    if (fs::exists(out / "landmarks" / "tileset.json")) {  // placed models carry their own credits and licences
+        const json lm = readJsonFile(out / "landmarks" / "tileset.json");
+        const json credits = lm["asset"].value("extras", json::object()).value("spain_digital_twin", json::object()).value("attribution", json::array());
+        if (!credits.empty()) att << "\n3D models placed as landmarks:\n";
+        for (auto& l : credits) att << "- " << l.get<std::string>() << "\n";
+    }
     att << "\nThis tileset is a derived database of OpenStreetMap data: if you share it, the ODbL terms apply to it.\n";
     std::ofstream(out / "ATTRIBUTION.txt", std::ios::binary) << att.str();
 

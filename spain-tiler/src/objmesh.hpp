@@ -1,0 +1,97 @@
+// Procedural object layers (power, rail, barriers, greenhouses, energy): meshes built in workspace coordinates
+// (EPSG:25830 x, y and ellipsoidal height), one primitive per physical material (materials.hpp), vertex colours, a
+// feature id per vertex and a property table per tile; content tiles at one level, each under a contentless parent
+// whose geometric error sets the view distance, grouped by spatialTree.
+#pragma once
+#include <array>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "common.hpp"
+#include "gltf.hpp"
+#include "workspace.hpp"
+
+namespace st::obj {
+
+using Pt = std::array<double, 2>;
+using V3 = std::array<double, 3>;
+using Rgb = std::array<float, 3>;
+
+inline V3 sub(const V3& a, const V3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+inline V3 add(const V3& a, const V3& b) { return {a[0] + b[0], a[1] + b[1], a[2] + b[2]}; }
+inline V3 mul(const V3& a, double k) { return {a[0] * k, a[1] * k, a[2] * k}; }
+inline V3 cross(const V3& a, const V3& b) {
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+V3 unit(const V3& a);
+
+// One material's geometry.
+struct Part {
+    std::vector<V3> pos, nrm;
+    std::vector<Rgb> col;
+    std::vector<float> fid;
+    std::vector<uint32_t> idx;
+};
+
+class Mesh {
+public:
+    float feature = 0;  // feature id given to the vertices added from now on
+
+    Part& part(const std::string& material) { return parts_[material]; }
+    const std::map<std::string, Part>& parts() const { return parts_; }
+    bool empty() const;
+    size_t triangles() const;
+
+    uint32_t vert(Part& p, const V3& x, const V3& n, const Rgb& c);
+    void tri(const std::string& mat, const V3& a, const V3& b, const V3& c, const Rgb& col);  // flat, CCW from outside
+    void quad(const std::string& mat, const V3& a, const V3& b, const V3& c, const V3& d, const Rgb& col);  // flat
+    // Square-section bar from a to b, half thickness ta at a and tb at b (sides only).
+    void beam(const std::string& mat, const V3& a, const V3& b, double ta, double tb, const Rgb& c);
+    // Tube with `sides` faces along a polyline, smooth normals.
+    void tube(const std::string& mat, const std::vector<V3>& line, double r, const Rgb& c, int sides = 3);
+    // Tapered round column from a (radius ra) to b (radius rb), smooth sides, optional top cap.
+    void column(const std::string& mat, const V3& a, const V3& b, double ra, double rb, const Rgb& c, int sides = 8,
+                bool cap = true);
+    // Box: bottom centre o, horizontal unit axis ax (length direction), half length hl, half width hw, height h.
+    // Bottom face left out unless `bottom`.
+    void box(const std::string& mat, const V3& o, const Pt& ax, double hl, double hw, double h, const Rgb& c,
+             bool bottom = false);
+    // Vertical wall strip along a polyline: bottom heights z0[i], top z1[i], half thickness t (both faces and the top).
+    void wall(const std::string& mat, const std::vector<Pt>& line, const std::vector<double>& z0,
+              const std::vector<double>& z1, double t, const Rgb& c);
+
+private:
+    std::map<std::string, Part> parts_;
+};
+
+// glTF material for a catalogue id: vertex-coloured PBR (white base), with the id in extras.spain_material.
+json gltfMaterial(const std::string& id);
+
+// A layer: items (pieces of geometry, each in one tile by its anchor) grouped into property-table rows (features).
+struct LayerSpec {
+    std::string layer;   // folder and tileset extras.layer
+    std::string schemaId, className, label;
+    json classProps;     // EXT_structural_metadata class properties
+    int contentLevel = 15;
+    double viewError = 80;
+    unsigned threads = 0;
+    size_t items = 0;
+    std::function<Pt(size_t)> anchor;                 // item -> EPSG:25830 point that picks its tile
+    std::function<int(size_t)> featureOf;             // item -> property table row key
+    std::function<void(size_t, Mesh&)> emit;          // item -> geometry
+    std::function<json(GltfBuilder&, const std::vector<int>& rows)> columns;  // row keys -> property table columns
+    json extras;                                      // tileset asset extras (layer, credits, counts)
+};
+
+struct LayerResult {
+    size_t tiles = 0, triangles = 0;
+};
+// Writes <out>/<layer>/{z}/{x}/{y}.glb and tileset.json (the folder is cleared first). No tiles: nothing written.
+LayerResult writeLayer(const Workspace& ws, const fs::path& out, const LayerSpec& spec);
+
+// Helpers for column building.
+bool anyText(const std::vector<std::string>& v);
+
+}  // namespace st::obj

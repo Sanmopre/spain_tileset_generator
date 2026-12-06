@@ -47,6 +47,27 @@ TEST(Airport, TouchdownZone) {
     EXPECT_TRUE(touchdownLayout(800, 30).pairs.empty());
 }
 
+TEST(Airport, JunctionFillet) {
+    // a 23 m taxiway (d2, north) leaving a 60 m runway (d1, east) at right angles
+    auto f = junctionFillet({0, 0}, {1, 0}, 30, {0, 1}, 11.5, 35, 1000, 1000);
+    ASSERT_TRUE(f);
+    EXPECT_NEAR(f->corner[0], 11.5, 1e-9);  // runway edge (y = 30) meets the taxiway's right edge (x = 11.5)
+    EXPECT_NEAR(f->corner[1], 30, 1e-9);
+    EXPECT_NEAR(f->radius, 35, 1e-9);
+    EXPECT_NEAR(f->arc.front()[0], 46.5, 1e-9);  // tangent on the runway edge
+    EXPECT_NEAR(f->arc.front()[1], 30, 1e-9);
+    EXPECT_NEAR(f->arc.back()[0], 11.5, 1e-9);   // tangent on the taxiway edge
+    EXPECT_NEAR(f->arc.back()[1], 65, 1e-9);
+    for (const auto& p : f->arc) EXPECT_NEAR(std::hypot(p[0] - f->centre[0], p[1] - f->centre[1]), 35, 1e-9);
+    // a short straight stretch shrinks the radius
+    f = junctionFillet({0, 0}, {1, 0}, 30, {0, 1}, 11.5, 35, 1000, 50);
+    ASSERT_TRUE(f);
+    EXPECT_NEAR(f->radius, 20, 1e-9);
+    // nearly straight on, or doubling back: no fillet
+    EXPECT_FALSE(junctionFillet({0, 0}, {1, 0}, 10, {-1, 0.05}, 10, 35, 1000, 1000));
+    EXPECT_FALSE(junctionFillet({0, 0}, {1, 0}, 10, {1, 0.1}, 10, 35, 1000, 1000));
+}
+
 TEST(Airport, Glyphs) {
     for (char c : std::string("0123456789LRC-H")) EXPECT_FALSE(glyph(c).empty()) << c;
     EXPECT_TRUE(glyph('Z').empty());

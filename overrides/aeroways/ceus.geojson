@@ -1,0 +1,189 @@
+{
+ "type": "FeatureCollection",
+ "name": "ceus",
+ "description": "CEUS (Centro de Ensayos de Sistemas no Tripulados, INTA), Moguer, Huelva. OSM still tags it construction:aeroway with the lines 10-20 m off; traced here from the PNOA 0.5 m orthophoto (runway asphalt 1996 x ~45 m, centreline paint; taxiway centreline paint at 0.2 m/px, apron). No holding position or windsock is visible, so none are drawn. Designators 18/36 from the runway bearing (true ~359 deg), not from the AIP.",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "replace"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -6.771219,
+       37.2074303
+      ],
+      [
+       -6.7655964,
+       37.2076094
+      ],
+      [
+       -6.7666487,
+       37.2287467
+      ],
+      [
+       -6.7722729,
+       37.2285674
+      ],
+      [
+       -6.771219,
+       37.2074303
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "role": "replace"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -6.7763242,
+       37.2081683
+      ],
+      [
+       -6.7712639,
+       37.2083298
+      ],
+      [
+       -6.7713984,
+       37.2110281
+      ],
+      [
+       -6.7764589,
+       37.2108667
+      ],
+      [
+       -6.7763242,
+       37.2081683
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "aeroway": "runway",
+    "ref": "18/36",
+    "width": 45,
+    "surface": "asphalt",
+    "name": "CEUS",
+    "grade": "straight"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -6.7685466,
+      37.2095348
+     ],
+     [
+      -6.7690004,
+      37.2274985
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "aeroway": "taxiway",
+    "width": 23,
+    "surface": "asphalt"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      -6.7748123,
+      37.2094688
+     ],
+     [
+      -6.7685494,
+      37.2096685
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "aeroway": "apron",
+    "surface": "concrete",
+    "name": "CEUS apron"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -6.776127,
+       37.2100845
+      ],
+      [
+       -6.7755198,
+       37.2101039
+      ],
+      [
+       -6.7754471,
+       37.2086468
+      ],
+      [
+       -6.7746262,
+       37.208673
+      ],
+      [
+       -6.7747267,
+       37.2106877
+      ],
+      [
+       -6.7761549,
+       37.2106421
+      ],
+      [
+       -6.776127,
+       37.2100845
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "aeroway": "threshold",
+    "ref": "36"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -6.7685466,
+     37.2095348
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "aeroway": "threshold",
+    "ref": "18"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -6.7690004,
+     37.2274985
+    ]
+   }
+  }
+ ]
+}

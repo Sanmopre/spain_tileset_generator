@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import sys
 import time
 from pathlib import Path
 from typing import Optional
@@ -20,7 +22,9 @@ ALL_SOURCES = config.ALL_SOURCES
 
 
 def log(msg: str) -> None:
-    typer.echo(msg)
+    # a console in a legacy code page (cp1252) cannot print every character: replace those rather than fail
+    enc = getattr(sys.stdout, "encoding", None) or "utf-8"
+    typer.echo(msg.encode(enc, "replace").decode(enc))
 
 
 @app.command()
@@ -67,7 +71,12 @@ def fetch(ws: Path = typer.Option(..., help="workspace directory"),
     from .http import Http
 
     w = Workspace(ws)
-    sources = w.manifest["workspace"].get("sources", ALL_SOURCES) if not only else [s.strip() for s in only.split(",")]
+    if only:
+        sources = [s.strip() for s in only.split(",")]
+    else:
+        # the profile's current source list (workspaces made before a source was added get it too)
+        prof = config.PROFILES.get(w.manifest["workspace"].get("profile", "full"))
+        sources = prof["sources"] if prof else w.manifest["workspace"].get("sources", ALL_SOURCES)
     bad = [s for s in sources if s not in FETCHERS]
     if bad:
         raise typer.BadParameter(f"unknown sources {bad}")
@@ -94,9 +103,13 @@ def fetch(ws: Path = typer.Option(..., help="workspace directory"),
 
 @app.command()
 def build(ws: Path = typer.Option(..., help="workspace directory"),
-          steps: Optional[str] = typer.Option(None, help="comma list: sea,dem,ortho,osm,airport,landcover,heights")):
+          steps: Optional[str] = typer.Option(None, help="comma list: sea,dem,ortho,osm,airport,landmarks,landcover,heights"),
+          landmarks: Optional[Path] = typer.Option(None, exists=True, help="landmarks YAML (default: the one used "
+                                                    "last, else landmarks/landmarks.yaml in the repository)")):
     """Normalize rasters, load vectors into the workspace database, fuse land cover."""
     from .build import run_build
+    if landmarks:
+        os.environ["SPAIN_LANDMARKS"] = str(landmarks.resolve())
     w = Workspace(ws)
     if steps:
         step_list = steps.split(",")

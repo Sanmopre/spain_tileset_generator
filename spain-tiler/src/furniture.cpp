@@ -26,6 +26,7 @@
 #include "commands.hpp"
 #include "common.hpp"
 #include "gltf.hpp"
+#include "landmarks.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -341,9 +342,11 @@ int runFurniture(const FurnitureOptions& o) {
             std::printf("furniture: no osm_street_furniture layer (re-run spain-fetch build --steps osm), layer not written\n");
             return 0;
         }
+        const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "furniture");
         for (auto& f : *layer) {
             OGRGeometry* geom = f->GetGeometryRef();
             if (!geom || wkbFlatten(geom->getGeometryType()) != wkbPoint) continue;
+            if (replaced.covers({geom->toPoint()->getX(), geom->toPoint()->getY()})) continue;
             Item it;
             it.osmId = text(f.get(), "osm_id");
             it.kind = text(f.get(), "kind");
