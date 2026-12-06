@@ -52,6 +52,8 @@ $geomLevel = if ($LowRes) { 12 } else { 14 }   # mesh grid close to the DEM step
 $meshError = if ($LowRes) { 2.0 } else { 0.5 }   # mesh height tolerance: 25 m DEM data does not need 0.5 m
 $profiles = @("--profiles", (Join-Path $root "zones\profiles.json"), "--zones", (Join-Path $root "zones\zones.geojson"))
 if ($BuildingProfile) { $profiles += @("--profile", $BuildingProfile) }
+# low-res areas get no roads layer: no extra terrain detail kept under roads
+$roadRoom = if ($LowRes) { @("--road-clearance", "0") } else { @() }
 $mask = if ($LowRes) { @($Exclude | ForEach-Object { "--exclude"; (Join-Path $root "ws\$_") }) } else { @("--clip", $ws) }
 
 function Step($label, [scriptblock]$block) {
@@ -67,7 +69,7 @@ Step "init"      { & $fetch init --aoi (Join-Path $root $Aoi) --ws $ws --profile
 Step "fetch"     { & $fetch fetch --ws $ws }
 Step "status"    { & $fetch status --ws $ws }
 Step "build"     { & $fetch build --ws $ws }
-Step "terrain"   { & $tiler @comp terrain --ws $ws --out $out --leaf-level $LeafLevel --geom-level $geomLevel --mesh-error $meshError --tex 256 @mask }
+Step "terrain"   { & $tiler @comp terrain --ws $ws --out $out --leaf-level $LeafLevel --geom-level $geomLevel --mesh-error $meshError --tex 256 @mask @roadRoom }
 Step "water"     { & $tiler @comp water --ws $ws --out $out @mask }   # sea (from the OSM coastline), and OSM water in full runs
 if (-not $LowRes) {
     Step "buildings" { & $tiler @comp buildings --ws $ws --out $out --textures (Join-Path $root "assets\textures") @profiles }

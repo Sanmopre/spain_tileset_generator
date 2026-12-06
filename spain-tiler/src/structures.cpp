@@ -1,5 +1,6 @@
 #include "structures.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <set>
 
@@ -108,7 +109,8 @@ std::string field(OGRFeature* f, const char* name) {
     return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
 }
 
-// The roads layer's deck: straight between the DEM at the two ends, 0.25 m + rank lift above it; 1.2 m deep.
+// The roads layer's deck: straight between the DEM at the two ends but never below the ground across it, 0.25 m +
+// rank lift above that; 1.2 m deep.
 void bridge(obj::Mesh& m, DemCache& dem, const RoadPiece& r) {
     const auto& L = r.line;
     const double h0 = dem.ell(L.front()[0], L.front()[1]), h1 = dem.ell(L.back()[0], L.back()[1]);
@@ -134,7 +136,16 @@ void bridge(obj::Mesh& m, DemCache& dem, const RoadPiece& r) {
         const double dx = b[0] - a[0], dy = b[1] - a[1], l = std::hypot(dx, dy);
         nrm[i] = l > 1e-9 ? obj::Pt{-dy / l, dx / l} : obj::Pt{0, 1};
     }
-    auto deck = [&](size_t i) { return h0 + (h1 - h0) * s[i] / len + lift; };
+    std::vector<double> deckH(pts.size());
+    for (size_t i = 0; i < pts.size(); ++i) {
+        double h = h0 + (h1 - h0) * s[i] / len;
+        for (double c : {-1.0, -0.5, 0.0, 0.5, 1.0}) {
+            const double g = dem.ell(pts[i][0] + nrm[i][0] * c * half, pts[i][1] + nrm[i][1] * c * half);
+            if (std::isfinite(g)) h = std::max(h, g);
+        }
+        deckH[i] = h + lift;
+    }
+    auto deck = [&](size_t i) { return deckH[i]; };
     // parapets on both edges
     for (double side : {1.0, -1.0}) {
         std::vector<obj::Pt> e;
