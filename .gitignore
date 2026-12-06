@@ -10,3 +10,7 @@ node_modules/
 .pytest_cache/
 .cache/
 logs/
+
+# notes kept locally, out of git (only README.md is tracked)
+*.md
+!README.md

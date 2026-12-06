@@ -269,8 +269,48 @@ cd spain-fetch && ..\.venv\Scripts\python -m pytest     # 17 tests
 spain-tiler\build.cmd test                              # 20 GoogleTest tests
 ```
 
-## Attribution
+## Sources, licences and attribution
 
-IGN/CNIG data (MDT05, PNOA, SIOSE AR, EGM08-REDNAP) is CC BY 4.0, © Instituto Geográfico Nacional.
-ESA WorldCover 2021 is CC BY 4.0. OSM data is © OpenStreetMap contributors, ODbL. `ATTRIBUTION.txt` and the root tileset's
-`asset.extras` carry these lines.
+Every source the pipeline reads, its licence and the credit it asks for. The data credits are written to
+`ATTRIBUTION.txt` next to the root `tileset.json` and to the root tileset's `asset.extras` (from the workspace
+manifest, so only the sources a workspace actually used are listed); landmark models add their own credit lines.
+
+| Source | Used for | Provider / access | Licence | Attribution to show | Commercial use |
+|---|---|---|---|---|---|
+| MDT05 / MDT25 / MDT200 | terrain elevation | IGN / CNIG, API-Coverages (`api-coverages.idee.es`) | CC BY 4.0 | © Instituto Geográfico Nacional de España (scne.es) | yes, with attribution |
+| PNOA orthophotos (0.5 m; 4 m in low-res areas) | terrain imagery | IGN, WMS `www.ign.es/wms-inspire/pnoa-ma` | CC BY 4.0 | PNOA © Instituto Geográfico Nacional de España (scne.es) | yes, with attribution |
+| SIOSE AR (CODIIGE land cover) | land-cover classes, tree density | IGN, WFS `servicios.idee.es/wfs-inspire/ocupacion-suelo` | CC BY 4.0 | SIOSE © Instituto Geográfico Nacional de España | yes, with attribution |
+| EGM08-REDNAP geoid | ellipsoidal ↔ orthometric heights | IGN, via PROJ-data (`cdn.proj.org`) | CC BY 4.0 | © Instituto Geográfico Nacional de España | yes, with attribution |
+| ESA WorldCover 2021 v200 | land cover where SIOSE has none; low-res areas | ESA, public S3 bucket | CC BY 4.0 | © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium | yes, with attribution |
+| OpenStreetMap | buildings, roads, water, rail, power, aeroways, barriers, furniture, coastline | Geofabrik extracts, Overpass API (coastline) | ODbL 1.0 | © OpenStreetMap contributors (openstreetmap.org/copyright) | yes, with attribution; **share-alike** on derived databases (see below) |
+| Catastro INSPIRE Buildings | building footprints, floors, use, year | Dirección General del Catastro, ATOM feeds (`catastro.hacienda.gob.es/INSPIRE`) | Catastro free reuse terms (open reuse, citing the source) | Fuente: Dirección General del Catastro (Ministerio de Hacienda) | yes, with attribution, without altering the meaning of the data |
+| Global Canopy Height Map v2 | tree positions and heights | Meta and World Resources Institute, public S3 bucket `dataforgood-fb-data` | CC BY 4.0 | Meta and World Resources Institute (WRI), Global Canopy Height Map v2 | yes, with attribution |
+| Mapa Forestal de España 1:25.000 (MFE25) | tree species and cover (when files are in `data/mfe25/`) | MITECO, manual download | CC BY 4.0 | © MITECO, Mapa Forestal de España 1:25.000 | yes, with attribution |
+| ambientCG materials | facade, roof, road, sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
+| Poly Haven models | street lamp, picnic table, utility box (`assets/furniture`) | polyhaven.com | CC0 1.0 | none required | yes |
+| Stylized Nature MegaKit (Quaternius) | tree models (`assets/trees`) | quaternius.com | CC0 1.0 | none required | yes |
+| Hand-drawn overrides (`overrides/`) | land cover and aeroway fixes | this project | project's own | – | yes |
+| Landmark models (`landmarks/`) | placed 3D models, per entry | per entry in `landmarks.yaml` | per entry (the Bernabéu placeholder: "Camp Nou Stadium" by farhad.Guli, Sketchfab, CC BY 4.0) | per entry, written to `ATTRIBUTION.txt` | depends on the model; see below |
+
+### Can the output be used commercially?
+
+Yes, as far as the licences go: every data source allows commercial use, and the bundled assets are public domain
+(CC0). The conditions that come with it:
+
+* **Attribution.** CC BY 4.0, ODbL and the Catastro terms all require the credit to be shown where the tiles are
+  used or distributed (an about box, credits screen or map corner), with a note that the data were modified. Ship
+  `ATTRIBUTION.txt` with the tileset and show its lines in the product.
+* **OpenStreetMap share-alike (ODbL).** Rendered output (images, video, a game scene) is a *Produced Work*: only
+  attribution is needed. The tileset itself carries OSM-derived data as per-feature metadata (`osm_id`, names,
+  tags, geometry), so distributing the tiles, or the workspace GeoPackage, publicly is most safely treated as
+  distributing a *derivative database*: that database (not the rest of the product) must then be offered under the
+  ODbL. Keeping the tiles inside your own service, or showing only rendered views, does not trigger this. Mixing
+  OSM with Catastro buildings does not remove the obligation for the OSM part.
+* **Catastro.** Free reuse, commercial included, citing the Dirección General del Catastro as the source and the
+  date of the data, and without presenting the result as official cadastral information.
+* **No endorsement.** CC BY does not allow implying that IGN, ESA, Meta / WRI or MITECO endorse the product.
+* **Landmark models** are not covered by the above: each one has its own licence and source in `landmarks.yaml`.
+  The Bernabéu entry is a placeholder (a Camp Nou model) and, being a model of a real, branded building, should be
+  replaced or cleared before any commercial release.
+
+This is a reading of the licences, not legal advice; check the current terms of each provider before a release.
