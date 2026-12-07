@@ -1,6 +1,7 @@
 // spain-tiler buildings: extruded OSM footprints with per-building metadata (EXT_mesh_features), filled in and
 // dressed by area profile (zones/profiles.json): heights for untagged buildings, and in city profiles parapets,
 // cornices, rooftop housings, solar panels, balconies, entrances, shopfronts, AC units and antennas.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -53,6 +54,7 @@ struct Building {
     double height = 6, levels = std::numeric_limits<double>::quiet_NaN();
     double groundMin = 0, groundMax = 0, groundMean = 0, area = 0;
     std::vector<std::vector<Ring>> polys;  // EPSG:25830, ring 0 exterior
+    std::vector<char> boxPart;             // per polygon: drawn as a distant box (it fills its rectangle well enough)
     double x = 0, y = 0;                   // centroid, EPSG:25830
     double lon = 0, lat = 0;               // centroid
     std::string roofShapeTag;              // OSM roof:shape
@@ -571,10 +573,13 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
         }
         const Pt dir = textured ? longAxis(b) : Pt{1, 0};
         if (coarse) {
-            Ring all;
-            for (auto& p : b.polys) all.insert(all.end(), p[0].begin(), p[0].end());
-            extrude({minAreaRect(all)}, base, eave + b.parapet, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch,
-                    b.maxRise, minRect, proj, center);
+            // One box per separate piece (a box around all of them covered the streets and yards between), and only
+            // for pieces that fill their rectangle well: a box over a courtyard block or an L is a slab that is not
+            // there. Those pieces are left out from afar and appear as footprints closer in.
+            for (size_t k = 0; k < b.polys.size(); ++k)
+                if (b.boxPart[k])
+                    extrude({minAreaRect(b.polys[k][0])}, base, eave + b.parapet, b.groundMean, float(i), wall, top, dir,
+                            b.shape, b.pitch, b.maxRise, minRect, proj, center);
         } else {
             for (auto& p : b.polys)
                 extrude(p, base, eave, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch, b.maxRise, minRect, proj,
@@ -896,12 +901,29 @@ int runBuildings(const BuildingsOptions& o) {
     if (detailed) std::printf("buildings: %zu with details\n", detailed);
 
     std::map<TileId, std::vector<const Building*>> fine, coarse, detail;
+    size_t boxed = 0, boxedParts = 0, allParts = 0;
     for (auto& b : bs) {
         const TileId t = tileAt(o.contentLevel, b.lon, b.lat);
         fine[t].push_back(&b);
         if (b.detailed) detail[tileAt(o.contentLevel + 1, b.lon, b.lat)].push_back(&b);  // smaller: loaded closer in
-        if (b.area >= o.coarseMinArea) coarse[t.ancestor(o.coarseLevel)].push_back(&b);
+        if (b.area < o.coarseMinArea) continue;
+        b.boxPart.assign(b.polys.size(), 0);
+        for (size_t k = 0; k < b.polys.size(); ++k) {
+            const auto& p = b.polys[k];
+            double a = std::abs(signedArea(p[0]));
+            for (size_t h = 1; h < p.size(); ++h) a -= std::abs(signedArea(p[h]));
+            const double ra = std::abs(signedArea(minAreaRect(p[0])));
+            b.boxPart[k] = ra > 0 && a / ra >= o.coarseMinFill;
+        }
+        if (std::find(b.boxPart.begin(), b.boxPart.end(), 1) != b.boxPart.end()) {
+            coarse[t.ancestor(o.coarseLevel)].push_back(&b);
+            ++boxed;
+        }
+        boxedParts += size_t(std::count(b.boxPart.begin(), b.boxPart.end(), 1));
+        allParts += b.polys.size();
     }
+    std::printf("buildings: distant boxes for %zu buildings, %zu of %zu pieces (pieces filling under %.0f%% of their "
+                "rectangle are left out from afar)\n", boxed, boxedParts, allParts, 100.0 * o.coarseMinFill);
 
     struct Job { TileId id; Level level; };
     std::vector<Job> jobs;
