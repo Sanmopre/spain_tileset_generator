@@ -1,13 +1,20 @@
 // spain-tiler water: separate layer of water surfaces for engines that render water with their own material.
 //
-// Standing water (OSM water polygons: reservoirs, lakes, ponds) becomes a flat surface at the body's level.
+// Input: the build step hydro's water_bodies and water_courses (OSM water fused with IGN hydrography and satellite
+// water, with `draw` = 0 for water that is mostly not there), or in workspaces without that step the OSM water
+// polygons (osm_land) and waterways (osm_waterways); and the sea (norm/sea.gpkg).
+//
+// Standing water (reservoirs, lakes, ponds) becomes a flat surface at the body's level.
 // The level is the median orthometric DEM height inside the polygon: MDT05 is hydro-flattened over water, so
-// this is the water level at LiDAR time. The surface is level in orthometric heights (a true water level), and
-// is converted per vertex to ellipsoidal heights with N = DEM_ellipsoidal - DEM_orthometric.
+// this is the water level at LiDAR time. When IGN gives the body a level above that (its mapped level: a reservoir
+// that was low when the LiDAR flew), at most --max-level-raise above and not above a dam crest touching it, the IGN
+// level is used: the water then reaches the mapped shore instead of the drought-time one.
+// The surface is level in orthometric heights (a true water level), and is converted per vertex to ellipsoidal
+// heights with N = DEM_ellipsoidal - DEM_orthometric.
 // Banks inside the polygon that rise above the level keep hiding the surface, so the shoreline comes from the
 // terrain, not from the polygon edge.
 //
-// Flowing water (OSM waterways buffered to their width) becomes a ribbon that follows the channel downhill.
+// Flowing water (waterways buffered to their width) becomes a ribbon that follows the channel downhill.
 // Each cross-section takes the lowest DEM height across the width, never higher than the one upstream.
 //
 // Surfaces are tessellated to short edges (so they follow the ellipsoid) and cut into content tiles by
@@ -35,6 +42,10 @@ using Ring = std::vector<Pt>;
 
 struct Body {
     std::string osmId, name, waterway;  // waterway empty for standing water
+    std::string source = "osm";         // osm, ign, osm+ign, gsw (satellite), coastline
+    std::string persistence;            // permanent, seasonal, sporadic, intermittent or "" (unknown)
+    std::string levelSource;            // dem, ign, sea, channel
+    double ignLevel = NAN, damCrest = NAN, occurrence = NAN;
     bool flowing = false;
     bool sea = false;  // the sea from the OSM coastline (norm/sea.gpkg): level 0 m, large triangles
     double width = 0, area = 0;
@@ -372,10 +383,14 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
                                                           {"propertyTable", 0}, {"label", "water"}}})}}}}}});
     }
 
-    std::vector<std::string> ids, names, types, waterways;
-    std::vector<float> levels, widths, areas;
+    std::vector<std::string> ids, names, types, waterways, sources, persistences, levelSources;
+    std::vector<float> levels, widths, areas, occurrences;
     for (int bi : features) {
         const Body& b = bodies[bi];
+        sources.push_back(b.source);
+        persistences.push_back(b.persistence);
+        levelSources.push_back(b.levelSource);
+        occurrences.push_back(std::isfinite(b.occurrence) ? float(b.occurrence) : -1.f);
         ids.push_back(b.osmId);
         names.push_back(b.name);
         types.push_back(b.flowing ? "flowing" : "standing");
@@ -389,7 +404,19 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
                     {{"water",
                       {{"name", "Water body"},
                        {"properties",
-                        {{"osm_id", {{"type", "STRING"}}},
+                        {{"osm_id", {{"type", "STRING"},
+                                     {"description", "OSM id (n/w/r prefix), ign:<IGN local id>, gsw:<n> or coastline"}}},
+                         {"source", {{"type", "STRING"},
+                                     {"description", "osm, ign, osm+ign (OSM geometry, IGN name / level / permanence), "
+                                                     "gsw (JRC Global Surface Water + ESA WorldCover), coastline"}}},
+                         {"persistence", {{"type", "STRING"},
+                                          {"description", "permanent, seasonal, sporadic, intermittent; empty if unknown"}}},
+                         {"level_source", {{"type", "STRING"},
+                                           {"description", "dem (median DEM in the body), ign (IGN mapped level), "
+                                                           "sea (0 m), channel (lowest DEM across the channel)"}}},
+                         {"occurrence_pct", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0},
+                                             {"description", "share of 1984-2021 satellite observations that saw "
+                                                             "water (JRC GSW); -1: not measured (small or no data)"}}},
                          {"name", {{"type", "STRING"}}},
                          {"water_type", {{"type", "STRING"}, {"description", "standing or flowing"}}},
                          {"waterway", {{"type", "STRING"}, {"description", "OSM waterway=* (flowing water)"}}},
@@ -399,6 +426,9 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
                          {"width", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}},
                          {"area_m2", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}}}}}}}}};
     json props = {{"osm_id", g.stringColumn(ids)},
+                  {"source", g.stringColumn(sources)},
+                  {"level_source", g.stringColumn(levelSources)},
+                  {"occurrence_pct", g.floatColumn(occurrences)},
                   {"water_type", g.stringColumn(types)},
                   {"level_orthometric", g.floatColumn(levels)},
                   {"width", g.floatColumn(widths)},
@@ -408,6 +438,7 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
     };
     if (anyText(names)) props["name"] = g.stringColumn(names);
     if (anyText(waterways)) props["waterway"] = g.stringColumn(waterways);
+    if (anyText(persistences)) props["persistence"] = g.stringColumn(persistences);
     g.doc()["extensions"]["EXT_structural_metadata"] = {
         {"schema", schema},
         {"propertyTables", json::array({{{"class", "water"}, {"count", features.size()}, {"properties", props}}})}};
@@ -449,16 +480,35 @@ int runWater(const WaterOptions& o) {
         if (r.size() > 1 && r.front() == r.back()) r.pop_back();
         return r;
     };
-    // Standing water: OSM land polygons in the water group whose class is water.
-    if (OGRLayer* land = db ? db->GetLayerByName("osm_land") : nullptr) {
+    // Standing water: the fused water_bodies of the build step hydro, else OSM land polygons in the water group.
+    OGRLayer* fusedBodies = db ? db->GetLayerByName("water_bodies") : nullptr;
+    OGRLayer* fusedCourses = db ? db->GetLayerByName("water_courses") : nullptr;
+    const bool fused = fusedBodies != nullptr;
+    size_t hidden = 0;  // draw = 0 (mostly not there) and left out
+    auto text = [](OGRFeature* f, const char* name) {
+        const int i = f->GetFieldIndex(name);
+        return i >= 0 && f->IsFieldSetAndNotNull(i) ? std::string(f->GetFieldAsString(i)) : std::string();
+    };
+    if (OGRLayer* land = fusedBodies ? fusedBodies : db ? db->GetLayerByName("osm_land") : nullptr) {
         for (auto& f : *land) {
             OGRGeometry* geom = f->GetGeometryRef();
-            if (!geom || std::string(f->GetFieldAsString("grp")) != "water") continue;
-            const int cls = int(field(f.get(), "class_id", -1));
-            if (std::find(waterClasses.begin(), waterClasses.end(), cls) == waterClasses.end()) continue;
+            if (!geom) continue;
             Body b;
-            b.osmId = f->GetFieldAsString("osm_id");
-            b.name = f->GetFieldAsString("name");
+            if (fusedBodies) {
+                if (field(f.get(), "draw", 1) == 0 && !o.seasonal) { ++hidden; continue; }
+                b.osmId = text(f.get(), "id");
+                b.source = text(f.get(), "source");
+                b.persistence = text(f.get(), "persistence");
+                b.ignLevel = field(f.get(), "ign_level", NAN);
+                b.damCrest = field(f.get(), "dam_crest", NAN);
+                b.occurrence = field(f.get(), "occurrence_pct", NAN);
+            } else {
+                if (std::string(f->GetFieldAsString("grp")) != "water") continue;
+                const int cls = int(field(f.get(), "class_id", -1));
+                if (std::find(waterClasses.begin(), waterClasses.end(), cls) == waterClasses.end()) continue;
+                b.osmId = f->GetFieldAsString("osm_id");
+            }
+            b.name = text(f.get(), "name");
             b.area = field(f.get(), "area_m2", 0);
             auto addPoly = [&](const OGRPolygon* p) {
                 std::vector<Ring> rings{conv(p->getExteriorRing())};
@@ -484,6 +534,9 @@ int runWater(const WaterOptions& o) {
                 Body b;
                 b.sea = true;
                 b.osmId = "coastline";
+                b.source = "coastline";
+                b.persistence = "permanent";
+                b.levelSource = "sea";
                 b.name = "sea";
                 b.level = 0.0;
                 b.area = field(f.get(), "area_m2", 0);
@@ -503,17 +556,26 @@ int runWater(const WaterOptions& o) {
     }
     std::vector<int> standing;
     for (size_t i = 0; i < bodies.size(); ++i) standing.push_back(int(i));
-    // Flowing water: OSM waterway lines of the selected kinds.
-    if (OGRLayer* ways = db ? db->GetLayerByName("osm_waterways") : nullptr) {
+    // Flowing water: the fused water_courses (OSM waterways and IGN permanent watercourses), else OSM waterways;
+    // only the selected kinds.
+    if (OGRLayer* ways = fusedCourses ? fusedCourses : db ? db->GetLayerByName("osm_waterways") : nullptr) {
         for (auto& f : *ways) {
             OGRGeometry* geom = f->GetGeometryRef();
             if (!geom || wkbFlatten(geom->getGeometryType()) != wkbLineString) continue;
             const std::string kind = f->GetFieldAsString("waterway");
             if (std::find(o.waterways.begin(), o.waterways.end(), kind) == o.waterways.end()) continue;
             Body b;
+            if (fusedCourses) {
+                if (field(f.get(), "draw", 1) == 0 && !o.seasonal) { ++hidden; continue; }
+                b.osmId = text(f.get(), "id");
+                b.source = text(f.get(), "source");
+                b.persistence = text(f.get(), "persistence");
+            } else {
+                b.osmId = f->GetFieldAsString("osm_id");
+            }
             b.flowing = true;
-            b.osmId = f->GetFieldAsString("osm_id");
-            b.name = f->GetFieldAsString("name");
+            b.levelSource = "channel";
+            b.name = text(f.get(), "name");
             b.waterway = kind;
             b.width = field(f.get(), "width", defaultWidth(kind));
             if (!(b.width > 0)) b.width = defaultWidth(kind);
@@ -551,7 +613,7 @@ int runWater(const WaterOptions& o) {
     }
 
     MeshBuilder mb(proj, dem, geoid, o.surfaceOffset, o.maxEdge);
-    size_t nStanding = 0, nFlowing = 0, skipped = 0;
+    size_t nStanding = 0, nFlowing = 0, skipped = 0, raised = 0;
     for (size_t i = 0; i < bodies.size(); ++i) {
         Body& b = bodies[i];
         const size_t before = mb.t.size();
@@ -569,6 +631,14 @@ int runWater(const WaterOptions& o) {
                     }
             }
             if (!std::isfinite(b.level)) { ++skipped; continue; }
+            b.levelSource = "dem";
+            // IGN's mapped level, when it is above the LiDAR-time level by a plausible amount and below the dam.
+            if (std::isfinite(b.ignLevel) && b.ignLevel > b.level && b.ignLevel - b.level <= o.maxLevelRaise &&
+                !(b.ignLevel > b.damCrest)) {
+                b.level = b.ignLevel;
+                b.levelSource = "ign";
+                ++raised;
+            }
             buildStanding(mb, b, int(i), fallbackN);
         } else {
             buildFlowing(mb, b, int(i), dem, o.step, bodies, standing, fallbackN);
@@ -649,6 +719,19 @@ int runWater(const WaterOptions& o) {
         mb.v = std::move(nv);
         mb.t = std::move(nt);
     }
+    // Count what is left inside the area (bodies in the chunk margin outside it are gone), by source.
+    std::map<std::string, size_t> bySource;
+    {
+        std::vector<bool> kept(bodies.size(), false);
+        for (const Tri& t : mb.t) kept[size_t(mb.v[t.a].body)] = true;
+        nStanding = nFlowing = raised = 0;
+        for (size_t i = 0; i < bodies.size(); ++i) {
+            if (!kept[i]) continue;
+            (bodies[i].flowing ? nFlowing : nStanding)++;
+            if (bodies[i].levelSource == "ign") ++raised;
+            ++bySource[bodies[i].source + (bodies[i].flowing ? " flowing" : " standing")];
+        }
+    }
 
     // Cut into content tiles by triangle centroid.
     std::map<TileId, std::vector<uint32_t>> tiles;
@@ -706,6 +789,10 @@ int runWater(const WaterOptions& o) {
                    {"standing_bodies", nStanding},
                    {"flowing_bodies", nFlowing},
                    {"waterways", o.waterways},
+                   {"ign_levels_used", raised},
+                   {"bodies_by_source", bySource},
+                   {"not_always_water_left_out", hidden},
+                   {"water_sources", fused ? "build step hydro: OSM, IGN hydrography, JRC GSW + ESA WorldCover" : "OSM"},
                    {"content_level", o.contentLevel},
                    {"surface_offset_m", o.surfaceOffset},
                    {"sea", std::any_of(bodies.begin(), bodies.end(), [](const Body& b) { return b.sea; })},
@@ -736,8 +823,12 @@ int runWater(const WaterOptions& o) {
                          {"standing_bodies", nStanding},
                          {"flowing_bodies", nFlowing}}}};
     writeJson(out / "tileset.json", doc, 1);
-    std::printf("water: %zu standing + %zu flowing bodies (%zu skipped), %zu triangles in %zu tiles, %.1fs\n",
-                nStanding, nFlowing, skipped, kept, jobs.size(), timer.seconds());
+    std::printf("water: %zu standing + %zu flowing bodies (%zu skipped, %zu not always water left out, %zu at the IGN "
+                "level), %zu triangles in %zu tiles, %.1fs\n",
+                nStanding, nFlowing, skipped, hidden, raised, kept, jobs.size(), timer.seconds());
+    std::string src;
+    for (auto& [k, n] : bySource) src += (src.empty() ? "" : ", ") + k + " " + std::to_string(n);
+    std::printf("water: inside the area by source: %s\n", src.c_str());
     return 0;
 }
 

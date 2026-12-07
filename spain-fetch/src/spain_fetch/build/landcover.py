@@ -1,8 +1,10 @@
 """Land-cover fusion: SIOSE AR base, OSM overlay, ESA WorldCover gap filler -> norm/landcover.tif.
 
 Paint order (lowest priority first, later layers overwrite):
-  WorldCover -> OSM other land polygons -> SIOSE AR -> hand-drawn overrides (overrides/landcover/*.geojson, see
-  landcover_overrides.py) -> OSM buildings -> OSM roads (buffered) -> OSM water
+  WorldCover -> OSM other land polygons -> SIOSE AR -> IGN wetlands (only over bare ground, sand or unknown) ->
+  hand-drawn overrides (overrides/landcover/*.geojson, see landcover_overrides.py) -> OSM buildings -> OSM roads
+  (buffered) -> water (the sea, and the drawn water_bodies and water_courses of the build step hydro: OSM, IGN and
+  satellite water; without that step, OSM water polygons and waterways)
   -> landmark footprints (built-up: no generated trees under a placed model; see landmarks.py)
 Processed per chunk (with a 1 px margin for the majority filter) so memory stays flat at province scale.
 """
@@ -23,8 +25,10 @@ from .. import config
 from ..classes import ClassMap
 from .rasters import workspace_grid, write_cog
 
-SOURCES = {0: "none", 1: "worldcover", 2: "osm_land", 3: "siose", 4: "osm_building", 5: "osm_road", 6: "osm_water",
-           7: "landmark", 8: "override"}
+SOURCES = {0: "none", 1: "worldcover", 2: "osm_land", 3: "siose", 4: "osm_building", 5: "osm_road", 6: "water",
+           7: "landmark", 8: "override", 9: "ign_wetland"}
+WETLAND = 2
+WETLAND_OVER = (0, 9, 10)  # IGN wetlands repaint only unknown, bare ground (bare_rock) and sand: tidal mud flats
 NCLASSES = 12
 WATER = 1
 
@@ -84,6 +88,10 @@ def collect(ws, cm: ClassMap, log):
     if sg:
         groups.append((3, np.array(sg, dtype=object), np.array(sc)))
     log(f"  SIOSE AR polygons: {len(sg)} (years {sorted(svint)})")
+    # IGN wetlands (build step hydro)
+    g, f = _load(db, "hydro_wetlands")
+    if len(g):
+        groups.append((9, g, np.full(len(g), WETLAND)))
     # Buildings
     g, f = _load(db, "osm_buildings")
     if len(g):
@@ -121,15 +129,24 @@ def collect(ws, cm: ClassMap, log):
     for g in load_sea(ws):
         wg.append(g)
         wc.append(WATER)
-    g, f = _load(db, "osm_land")
-    if len(g):
-        m = np.asarray(f["grp"]) == "water"
-        wg.extend(g[m])
-        wc.extend(np.asarray(f["class_id"])[m])
-    g, f = _load(db, "osm_waterways")
-    if len(g):
-        wg.extend(shapely.buffer(g, np.asarray(f["width"], dtype=float) / 2))
-        wc.extend([1] * len(g))
+    has_fusion = db.exists() and "water_bodies" in {l[0] for l in pyogrio.list_layers(db)}
+    if has_fusion:  # build step hydro: OSM + IGN + satellite water, without water that is mostly not there
+        for layer, buffered in (("water_bodies", False), ("water_courses", True)):
+            g, f = _load(db, layer)
+            if len(g):
+                m = np.asarray(f["draw"]) == 1
+                wg.extend(shapely.buffer(g[m], np.asarray(f["width"], dtype=float)[m] / 2) if buffered else g[m])
+                wc.extend([WATER] * int(m.sum()))
+    else:
+        g, f = _load(db, "osm_land")
+        if len(g):
+            m = np.asarray(f["grp"]) == "water"
+            wg.extend(g[m])
+            wc.extend(np.asarray(f["class_id"])[m])
+        g, f = _load(db, "osm_waterways")
+        if len(g):
+            wg.extend(shapely.buffer(g, np.asarray(f["width"], dtype=float) / 2))
+            wc.extend([1] * len(g))
     if wg:
         groups.append((6, np.array(wg, dtype=object), np.array(wc)))
     # Landmark footprints that replace trees: built-up
@@ -172,7 +189,7 @@ def run(ws, log) -> dict:
     og, oc, ofiles = landcover_overrides.load(to_w.transform, shapely.box(*workspace_grid(ws, RES)[3]),
                                               cm.doc["classes"])
     if og:
-        at = next((i for i, (sid, _, _) in enumerate(groups) if sid > 3), len(groups))
+        at = next((i for i, (sid, _, _) in enumerate(groups) if sid > 3 and sid != 9), len(groups))  # after SIOSE + wetlands
         groups.insert(at, (8, np.array(og, dtype=object), np.array(oc)))
         log(f"  overrides: {len(og)} polygons from {', '.join(ofiles)}")
     trees = [(sid, shapely.STRtree(g), g, c) for sid, g, c in groups]
@@ -216,6 +233,8 @@ def run(ws, log) -> dict:
                 burn = rasterize(((g[i], int(c[i]) + 1) for i in idx), out_shape=(n, n), transform=ct,
                                  fill=0, dtype="uint8")
                 m = burn > 0
+                if sid == 9:  # wetlands: only where the other sources say bare ground, sand or nothing
+                    m &= np.isin(cls, WETLAND_OVER)
                 cls[m] = burn[m] - 1
                 src[m] = sid
             out = majority_filter(cls)
@@ -238,7 +257,8 @@ def run(ws, log) -> dict:
         "source_share": {SOURCES[i]: round(float(source_px[i] / total), 4) for i in range(len(SOURCES)) if source_px[i]},
         "worldcover_fallback_share": round(float(source_px[1] / total), 4),
         "siose_observation_years": siose_years,
-        "priority": ["landmark", "osm_water", "osm_road", "osm_building", "override", "siose", "osm_land", "worldcover"],
+        "priority": ["landmark", "water", "osm_road", "osm_building", "override", "ign_wetland", "siose", "osm_land",
+                     "worldcover"],
         **({"overrides": ofiles} if og else {}),
         "outputs": ["norm/landcover.tif"] + ([f"{ws.rel(ws.db_path)}#landcover"] if ws.db_path.exists() else []),
     }

@@ -33,7 +33,7 @@
         "type": "object",
         "required": ["source", "url", "chunk", "crs", "bytes", "sha256", "fetched_at", "vintage"],
         "properties": {
-          "source": { "enum": ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid"] },
+          "source": { "enum": ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline", "catastro", "hydro", "gsw", "bathymetry"] },
           "url": { "type": ["string", "null"] },
           "chunk": { "type": ["string", "null"] },
           "crs": { "type": ["string", "null"] },
@@ -55,7 +55,7 @@
     },
     "vintages": { "type": "object" },
     "build": {
-      "description": "One report per build step (dem, ortho, osm, landcover, heights).",
+      "description": "One report per build step (sea, dem, ortho, osm, catastro, airport, landmarks, hydro, landcover, heights, forest).",
       "type": "object",
       "additionalProperties": { "type": "object", "required": ["built_at"] }
     },

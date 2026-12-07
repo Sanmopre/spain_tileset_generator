@@ -7,7 +7,7 @@ and why, is recorded in the project journal (kept outside the repository).
 
 | app | language | what it does |
 |---|---|---|
-| [spain-fetch](spain-fetch/) | Python 3.13 | AOI → chunk grid → downloads MDT05, PNOA, OSM (Geofabrik), SIOSE AR, ESA WorldCover and the EGM08-REDNAP geoid → normalized COGs, fused land cover, GeoPackage database, `manifest.json` |
+| [spain-fetch](spain-fetch/) | Python 3.13 | AOI → chunk grid → downloads MDT05, PNOA, OSM (Geofabrik), SIOSE AR, ESA WorldCover, IGN hydrography, JRC Global Surface Water, EMODnet bathymetry and the EGM08-REDNAP geoid → normalized COGs, fused water and land cover, GeoPackage database, `manifest.json` |
 | [spain-tiler](spain-tiler/) | C++23 (CMake + vcpkg) | workspace → ECEF/RTC terrain with baked PNOA and land-cover class maps, textured OSM buildings with pitched roofs, instanced trees, water surfaces, draped textured roads with markings and bridges, instanced street furniture, power lines (pylons, poles, sagging conductors), root `tileset.json`, viewer, validation |
 
 The two apps never call each other. The workspace contract (the workspace folder layout and `manifest.json`) is the only interface
@@ -35,6 +35,9 @@ flowchart LR
         OSM["OpenStreetMap<br/>(Geofabrik extract)"]
         SIOSE["SIOSE AR<br/>land cover"]
         WC["ESA WorldCover"]
+        HY["IGN hydrography<br/>lakes, rivers, dams"]
+        GSW["JRC Global<br/>Surface Water"]
+        EMOD["EMODnet<br/>bathymetry"]
         GEOID["EGM08-REDNAP<br/>geoid"]
     end
     AOI["AOI polygon<br/>(GeoJSON)"] --> FETCH
@@ -61,13 +64,13 @@ flowchart TB
     INIT --> FETCH
     subgraph FETCH["fetch (per source, per chunk, cached)"]
         direction LR
-        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro"]
+        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro"] ~~~ F8["hydro, gsw,<br/>bathymetry"]
     end
     FETCH --> RAW[("raw/<br/>one file per chunk")]
     RAW --> BUILD
     subgraph BUILD["build"]
         direction LR
-        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"]
+        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied, sea floor<br/>from EMODnet)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B7["hydro<br/>OSM + IGN + satellite<br/>water fused"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"]
     end
     BUILD --> NORM[("norm/*.tif<br/>db/ws_*.gpkg<br/>manifest.json")]
 ```
@@ -102,7 +105,7 @@ flowchart LR
     T --> LT["terrain/tileset.json<br/>quadtree, REPLACE<br/>mesh + baked PNOA<br/>+ class map"]
     B --> LB["buildings/tileset.json<br/>extruded footprints,<br/>facade + roof textures"]
     TR --> LTR["trees/tileset.json<br/>instanced models,<br/>nested LOD subsets"]
-    W --> LW["water/tileset.json<br/>lakes and rivers,<br/>material = water"]
+    W --> LW["water/tileset.json<br/>sea, lakes and rivers,<br/>material = water"]
     R --> LRO["roads/tileset.json<br/>draped ribbons, markings,<br/>zebras, bridges"]
     F --> LF["furniture/tileset.json<br/>instanced signs, lamps,<br/>bins, shelters, gates"]
     LT & LB & LTR & LW & LRO & LF --> A["assemble"]
@@ -133,7 +136,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | layer | appears within | how |
 |---|---|---|
 | terrain | always; full detail near the camera | quadtree, REPLACE |
-| buildings | ~3 km with textures, boxes further out; city details (balconies, shops, rooftop clutter) ~600 m | REPLACE; details ADD below a content tile with error 20 |
+| buildings | ~3 km with textures, boxes further out (one per footprint piece, and only for pieces that fill at least 70 % of their box: courtyard blocks and L shapes are left out from afar, `--box-min-fill`); city details (balconies, shops, rooftop clutter) ~600 m | REPLACE; details ADD below a content tile with error 20 |
 | trees | billboards: 1/16 of them to ~12 km, 1/4 to ~6 km, all within ~2 km; low-poly models within ~800 m (at 1080 px) | nested random subsets, REPLACE |
 | water | always | surface meshes |
 | roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |
@@ -173,8 +176,8 @@ Individual commands:
 
 ```
 spain-fetch init   --aoi examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,airport,landmarks,landcover,heights] [--landmarks landmarks/landmarks.yaml]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid,coastline,catastro,hydro,gsw,bathymetry]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,airport,landmarks,hydro,landcover,heights,forest] [--landmarks landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 
 spain-tiler terrain   --ws ws/manzanares --out tiles/manzanares --leaf-level 17 --tex 256 [--unlit]
@@ -182,6 +185,7 @@ spain-tiler buildings --ws ws/manzanares --out tiles/manzanares [--textures asse
                       [--profiles zones/profiles.json --zones zones/zones.geojson] [--profile metropolis]
 spain-tiler trees     --ws ws/manzanares --out tiles/manzanares [--assets assets/trees] [--textured] [--no-instancing]
 spain-tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river canal stream] [--surface-offset 0.3]
+                      [--seasonal] [--max-level-raise 10]
 spain-tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
 spain-tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
 spain-tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
@@ -215,6 +219,48 @@ existing workspace can be updated or rebuilt step by step (`-Only`). Jobs run on
 each one: the step it is on, the chunks fetched per source, the build step, the files written by the current tiler
 layer and the end of the log. Jobs and logs are kept in `ws\_atlas\jobs\`. `#ws=<name>` (and `&tab=jobs`) in the URL
 opens an area.
+
+### Water: OSM, IGN hydrography, satellites and bathymetry
+
+OSM alone misses water (unmapped ponds, salt pans, marsh lagoons, river stretches), draws dry stream beds as water,
+and the DEM's water level is the one the LiDAR saw, often a low reservoir. Three more sources fix this:
+
+| source | fetch | what it adds |
+|---|---|---|
+| IGN Hidrografía (INSPIRE HY-P, the BTN25 water), OGC API Features | `hydro` | lakes, reservoirs and ponds with name, type, permanence (permanent / seasonal / sporadic) and mapped water level; permanent and seasonal watercourses; wetlands (marshes); dams with crest height |
+| JRC Global Surface Water 1984-2021 (Landsat, 30 m) | `gsw` | how often each place was water (occurrence %) |
+| EMODnet Digital Bathymetry (~115 m) | `bathymetry` | the sea floor (only where the coastline download found a coast) |
+
+The build step `hydro` (after `osm`, before `landcover`) fuses them with OSM into `water_bodies` and
+`water_courses` (see [contract/workspace.md](contract/workspace.md) and `build/hydro.py`):
+
+* **Matching.** An OSM water polygon that overlaps an IGN body takes IGN's name (if OSM has none), type,
+  permanence and level, and the crest of a dam touching it. IGN bodies OSM lacks are added.
+* **Satellite water.** Places that GSW saw as water at least half the time *and* that ESA WorldCover 2021 classes
+  as water, away from all mapped water, become water bodies (salt pans, marsh lagoons). Requiring both keeps out
+  land reclaimed since 1984 and one-off floods.
+* **Permanence.** Water that is mostly not there gets `draw = 0`: OSM `intermittent=yes` / `seasonal=*`,
+  IGN sporadic or seasonal bodies (unless GSW saw them wet at least 40 % of the time), and OSM streams that run
+  along IGN seasonal watercourses. The land cover leaves it to SIOSE, and the water layer leaves it out
+  (`--seasonal` draws it anyway).
+* **Watercourses.** IGN permanent natural watercourses with no OSM water within 40 m (150 m for the same river
+  name) are added as rivers, 5 m wide (IGN's class for permanent axes is 5-20 m), turned to run downhill.
+* **Wetlands.** IGN wetlands are painted as wetland where SIOSE says bare ground or sand (tidal mud flats).
+
+In the tiler, a standing body whose IGN level is above the DEM's median, by at most `--max-level-raise` (10 m)
+and not above its dam's crest, is drawn at the IGN level: the water reaches the mapped shore instead of the
+drought-time one in the photo. Each water feature's metadata says `source` (osm, ign, osm+ign, gsw, coastline),
+`persistence`, `level_source` (dem, ign, sea, channel) and `occurrence_pct`. Under the sea the DEM is EMODnet's
+sea floor (never above -1 m) instead of a flat -5 m, so depth-based water shading has real depths there.
+Workspaces built before this step still work: the tiler and the land cover fall back to the OSM layers.
+
+Results (December 2026), inside each buffered AOI (what the tiles hold):
+
+| area | before (OSM) | after |
+|---|---|---|
+| Manzanares | 22 standing, 4 rivers | 21 standing (+1 IGN reservoir, La Garganta; -2 OSM ponds tagged intermittent), the same 4 rivers; Santillana, La Garganta and one pond at their IGN level (Santillana 895 m instead of 892 m, dam crest 897 m). Land cover: 29 km of OSM streams that are intermittent (OSM tag) or seasonal (IGN) are no longer painted as water. The 5 IGN river pieces OSM lacks (1.7 km) lie in the chunk margin, outside the AOI |
+| Huelva 10 x 10 km | 66 standing (24.1 km2), 14 rivers (98.5 km) | 92 standing: +27 satellite pieces (+6.0 km2, +25 %: the Bacuta salt pans and lagoons in the Odiel marshes, which SIOSE calls built-up or wetland), +1 IGN pond, -2 OSM ponds tagged intermittent and seen wet under 30 % of the time; 5 sporadic IGN ponds not added. 37 rivers: +23 IGN marsh channels (caños, esteros) and streams, +21.9 km. IGN wetland repaints 0.7 % of the area (mud flats SIOSE calls bare) |
+| Huelva low resolution (100 km) | sea floor flat at -5 m | sea floor from EMODnet: mean -12.6 m, -4.8 m near the coast at 37.15 N to -22.7 m 10 km out |
 
 ### Power lines
 
@@ -539,7 +585,7 @@ The area has to be in peninsular Spain or the Balearics (the IGN services used h
   containers (Spanish colour code), benches, bins, post boxes, fountains, farm gates and lift gates across tracks, guideposts,
   power poles, street lamps... 30 models in `assets/furniture` (`tools/import_furniture.py`: 3 Poly Haven CC0 models, the
   rest built from simple shapes), instanced, with OSM tags as metadata. Loaded within about 600 m.
-* water: 22 standing bodies (Embalse de Santillana and ponds) and 4 river lines, 54,817 triangles in 66 tiles, 0.2 s.
+* water: 21 standing bodies (Embalse de Santillana at its IGN level, the IGN reservoir of La Garganta, ponds) and 4 river lines, 55,631 triangles in 65 tiles, 0.3 s (before the hydro step: 22 standing, 4 river lines).
 * `3d-tiles-validator`: **0 errors, 0 warnings**. The 4 infos say the validator cannot check `EXT_mesh_gpu_instancing`, `EXT_mesh_features` and `EXT_structural_metadata`.
 
 ## Tests
@@ -564,6 +610,9 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | ESA WorldCover 2021 v200 | land cover where SIOSE has none; low-res areas | ESA, public S3 bucket | CC BY 4.0 | © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium | yes, with attribution |
 | OpenStreetMap | buildings, roads, water, rail, power, aeroways, barriers, furniture, coastline | Geofabrik extracts, Overpass API (coastline) | ODbL 1.0 | © OpenStreetMap contributors (openstreetmap.org/copyright) | yes, with attribution; **share-alike** on derived databases (see below) |
 | Catastro INSPIRE Buildings | building footprints, floors, use, year | Dirección General del Catastro, ATOM feeds (`catastro.hacienda.gob.es/INSPIRE`) | Catastro free reuse terms (open reuse, citing the source) | Fuente: Dirección General del Catastro (Ministerio de Hacienda) | yes, with attribution, without altering the meaning of the data |
+| IGN Hidrografía (INSPIRE HY-P, BTN25 water network) | lakes, reservoirs, watercourses, wetlands, dams (build step hydro) | IGN, OGC API Features `api-features.idee.es` | CC BY 4.0 | Hydrography: © Instituto Geográfico Nacional de España (scne.es) | yes, with attribution |
+| JRC Global Surface Water 1984-2021 v1.4 (occurrence) | how often each place was water: permanence, unmapped water (with WorldCover) | EC JRC / Google, public bucket `storage.googleapis.com/global-surface-water` | Copernicus programme data: free of charge, without restriction of use; cite the source and Pekel et al. (2016) | EC JRC / Google, Global Surface Water; Pekel et al. (2016), Nature 540, 418-422 | yes, with the citation |
+| EMODnet Digital Bathymetry (DTM) | sea floor under the sea | EMODnet, WCS `ows.emodnet-bathymetry.eu` | CC BY 4.0 | EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM) | yes, with attribution; not for navigation |
 | Global Canopy Height Map v2 | tree positions and heights | Meta and World Resources Institute, public S3 bucket `dataforgood-fb-data` | CC BY 4.0 | Meta and World Resources Institute (WRI), Global Canopy Height Map v2 | yes, with attribution |
 | Mapa Forestal de España 1:25.000 (MFE25) | tree species and cover (when files are in `data/mfe25/`) | MITECO, manual download | CC BY 4.0 | © MITECO, Mapa Forestal de España 1:25.000 | yes, with attribution |
 | ambientCG materials | facade, roof, road, sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
@@ -589,7 +638,9 @@ Yes, as far as the licences go: every data source allows commercial use, and the
   OSM with Catastro buildings does not remove the obligation for the OSM part.
 * **Catastro.** Free reuse, commercial included, citing the Dirección General del Catastro as the source and the
   date of the data, and without presenting the result as official cadastral information.
-* **No endorsement.** CC BY does not allow implying that IGN, ESA, Meta / WRI or MITECO endorse the product.
+* **No endorsement.** CC BY does not allow implying that IGN, ESA, Meta / WRI, MITECO or EMODnet endorse the
+  product, and the JRC Global Surface Water terms ask for the source to be cited, not for an endorsement to be
+  implied either.
 * **Landmark models** are not covered by the above: each one has its own licence and source in `landmarks.yaml`.
   The Bernabéu entry is a placeholder (a Camp Nou model) and, being a model of a real, branded building, should be
   replaced or cleared before any commercial release.

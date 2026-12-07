@@ -37,22 +37,26 @@ PNOA_DEFAULT_RES_M = 0.5
 # "full": everything (terrain at 0.5 m imagery, buildings, trees, roads, furniture).
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
-ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline", "catastro"]
-# airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover)
-ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "airport", "landmarks", "landcover", "heights", "forest"]
+ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline", "catastro", "hydro", "gsw",
+               "bathymetry"]
+# airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover);
+# hydro fuses the water sources into water_bodies / water_courses, which landcover paints
+ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "airport", "landmarks", "hydro", "landcover", "heights",
+                   "forest"]
 LANDCOVER_RES_M = 1.0
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},
     "lowres": {"pnoa_res_m": 4.0, "dem_res_m": 25.0, "landcover_res_m": 10.0,
-               "sources": ["mdt", "pnoa", "worldcover", "geoid", "coastline"],
+               "sources": ["mdt", "pnoa", "worldcover", "geoid", "coastline", "bathymetry"],
                "build_steps": ["sea", "dem", "ortho", "landmarks", "landcover"]},
 }
 
 # --- Sea (OSM coastline from Overpass, see fetchers/coastline.py and build/sea.py) -------------------------
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 OVERPASS_TIMEOUT_S = 180
-SEA_FLOOR_M = -5.0          # orthometric DEM height under the sea: the water surface (0 m) always covers it
+SEA_FLOOR_M = -5.0          # orthometric DEM height under the sea without bathymetry: the water surface (0 m) covers it
+SEA_FLOOR_MAX_M = -1.0      # with bathymetry: the sea floor is never above this (EMODnet calls tidal flats land)
 SEA_RGB = (24, 50, 72)      # replaces the PNOA "no coverage" white over the sea
 
 # --- Catastro INSPIRE Buildings (fetchers/catastro.py, build/catastro.py) ---------------------------------------
@@ -68,6 +72,36 @@ GEOFABRIK_MIN_AGE_S = 24 * 3600           # download Geofabrik files at most onc
 LANDCOVER_WFS_URL = "https://servicios.idee.es/wfs-inspire/ocupacion-suelo"
 LANDCOVER_TYPENAME = "lcv:LandCoverUnit"
 LANDCOVER_PAGE = 1000
+
+# --- Water: IGN hydrography, JRC Global Surface Water, EMODnet bathymetry (fetchers hydro, gsw, bathymetry) ----
+# IGN "Hidrografía" (INSPIRE HY-P, the BTN25 water) over OGC API Features, GeoJSON in WGS84 (CRS84).
+HYDRO_API_URL = "https://api-features.idee.es/collections/{collection}/items"
+HYDRO_COLLECTIONS = ["standingwater", "watercourse", "wetland", "damorweir"]
+HYDRO_PAGE = 1000
+HYDRO_ATTRIBUTION = ("Hydrography (lakes, reservoirs, watercourses, wetlands, dams): "
+                     "© Instituto Geográfico Nacional de España, CC BY 4.0, scne.es")
+# JRC Global Surface Water 1984-2021 v1.4, occurrence (% of valid observations that saw water), 10x10 degree tiles
+# named by their north-west corner; tiled GeoTIFFs read by window like WorldCover.
+GSW_URL = ("https://storage.googleapis.com/global-surface-water/downloads2021/occurrence/"
+           "occurrence_{tile}v1_4_2021.tif")
+GSW_ATTRIBUTION = ("Surface water occurrence: EC JRC / Google, Global Surface Water 1984-2021 v1.4 (Copernicus "
+                   "Programme, free of charge without restriction of use); Pekel et al. (2016), Nature 540, 418-422")
+# EMODnet Digital Bathymetry (DTM), mean depth, 1/16 arc minute (~115 m), WCS 2.0.1 (metres, negative below sea level)
+BATHY_WCS_URL = "https://ows.emodnet-bathymetry.eu/wcs"
+BATHY_COVERAGE = "emodnet__mean"
+BATHY_ATTRIBUTION = "Bathymetry: EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM), CC BY 4.0"
+# Fusion thresholds (build step hydro, see build/hydro.py)
+HYDRO_MATCH_SHARE = 0.3        # an IGN body overlapping OSM water by this share of the smaller one is the same body
+HYDRO_NEW_SHARE = 0.5          # an IGN body is new when less than this share of it is OSM water already
+GSW_MIN_PX = 10                # fewer GSW pixels (~600 m2 each) inside a body: its occurrence is not measured
+GSW_DRAW_MIN_PCT = 40          # a sporadic (IGN) body is drawn only when water this often
+GSW_GAP_MIN_PCT = 50           # unmapped water: GSW occurrence at least this ...
+GSW_GAP_MIN_M2 = 3000          # ... and WorldCover 2021 water too, in pieces of at least this area
+IGN_COURSE_MATCH_M = 40        # an IGN watercourse within this distance of OSM water is already mapped (the two
+                               # often draw the same river 30 m apart)
+IGN_COURSE_NAME_MATCH_M = 150  # ... or within this distance of an OSM waterway with the same name
+IGN_COURSE_MIN_M = 100         # shorter unmapped pieces are dropped
+IGN_COURSE_WIDTH_M = 5.0       # IGN permanent centre lines are 5-20 m wide (ancho_min 5, ancho_max 20)
 
 # --- ESA WorldCover --------------------------------------------------------------------
 WORLDCOVER_URL = (
@@ -91,3 +125,5 @@ ATTRIBUTION = [
     CATASTRO_ATTRIBUTION,
     "Geoid EGM08-REDNAP: © Instituto Geográfico Nacional de España, via PROJ-data (CC BY 4.0)",
 ]
+# HYDRO_ATTRIBUTION, GSW_ATTRIBUTION and BATHY_ATTRIBUTION are added to a workspace's list by the build steps that
+# use them (hydro, dem), like the canopy and MFE credits (forest).

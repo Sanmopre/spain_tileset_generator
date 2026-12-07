@@ -54,6 +54,10 @@ int main(int argc, char** argv) {
         ->capture_default_str();
     buildings->add_option("--box-min-area", bo.coarseMinArea, "smallest footprint (m^2) that gets a distant box")
         ->capture_default_str();
+    buildings->add_option("--box-min-fill", bo.coarseMinFill,
+                          "a footprint piece gets a distant box only if it fills this share of the box (0: all; "
+                          "courtyard blocks and L shapes are left out from afar instead of drawn as slabs)")
+        ->capture_default_str();
     buildings->add_option("--detail-error", bo.detailError, "geometric error of the box level (sets the detail distance)")
         ->capture_default_str();
     buildings->add_option("--profiles", bo.profiles, "building profiles (zones/profiles.json): floors for untagged buildings, details");
@@ -84,12 +88,16 @@ int main(int argc, char** argv) {
     trees->add_option("--threads", tro.threads);
 
     WaterOptions wo;
-    auto* water = app.add_subcommand("water", "water surfaces (OSM water polygons + waterways) for engine water materials");
+    auto* water = app.add_subcommand("water", "water surfaces (the sea, and the fused OSM / IGN / satellite water of the build step hydro) for engine water materials");
     water->add_option("--ws", wo.ws, "workspace directory")->required();
     water->add_option("--out", wo.out, "output tileset directory")->required();
     water->add_option("--waterways", wo.waterways, "OSM waterway kinds drawn as flowing water (e.g. river canal stream)")
         ->capture_default_str();
     water->add_option("--surface-offset", wo.surfaceOffset, "metres above the water level")->capture_default_str();
+    water->add_flag("--seasonal", wo.seasonal,
+                    "also draw intermittent, seasonal and sporadic water (the build step hydro's draw = 0)");
+    water->add_option("--max-level-raise", wo.maxLevelRaise,
+                      "metres an IGN water level may lie above the DEM's and replace it (0: never)")->capture_default_str();
     water->add_option("--max-edge", wo.maxEdge, "longest triangle edge on lakes (m)")->capture_default_str();
     water->add_option("--sea-max-edge", wo.seaMaxEdge, "longest triangle edge on the sea (m)")->capture_default_str();
     water->add_option("--clip", wo.clip, "keep only the inside of this polygon (default: the buffered AOI)");

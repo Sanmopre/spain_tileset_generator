@@ -70,7 +70,7 @@ Step "fetch"     { & $fetch fetch --ws $ws }
 Step "status"    { & $fetch status --ws $ws }
 Step "build"     { & $fetch build --ws $ws }
 Step "terrain"   { & $tiler @comp terrain --ws $ws --out $out --leaf-level $LeafLevel --geom-level $geomLevel --mesh-error $meshError --tex 256 @mask @roadRoom }
-Step "water"     { & $tiler @comp water --ws $ws --out $out @mask }   # sea (from the OSM coastline), and OSM water in full runs
+Step "water"     { & $tiler @comp water --ws $ws --out $out @mask }   # sea (from the OSM coastline); in full runs the fused OSM / IGN / satellite water of the build step hydro
 if (-not $LowRes) {
     Step "buildings" { & $tiler @comp buildings --ws $ws --out $out --textures (Join-Path $root "assets\textures") @profiles }
     $treeArgs = @("--assets", (Join-Path $root "assets\trees"))

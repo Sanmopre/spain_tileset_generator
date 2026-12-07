@@ -184,6 +184,14 @@ def energy_row(tags: dict):
             "name": tags.get("name") or "", "operator": tags.get("operator") or ""}
 
 
+def intermittent(tags: dict) -> str:
+    """"yes" when OSM says the water is not always there (intermittent=yes, seasonal=yes or a month list), else ""."""
+    if tags.get("intermittent") == "yes" or tags.get("water") == "intermittent":
+        return "yes"
+    seasonal = tags.get("seasonal")
+    return "yes" if seasonal and seasonal != "no" else ""
+
+
 def _vkey(x, y):
     return (round(float(x), 2), round(float(y), 2))
 
@@ -228,7 +236,7 @@ def run(ws, log) -> dict:
     log(f"  reading multipolygons from {pbf.name} (bbox {', '.join(f'{v:.3f}' for v in bbox)})")
     b_geom, b = [], {k: [] for k in ("osm_id", "building", "name", "height", "levels", "min_height",
                                      "roof_shape", "area_m2")}
-    l_geom, l = [], {k: [] for k in ("osm_id", "class_id", "grp", "tag", "name", "area_m2")}
+    l_geom, l = [], {k: [] for k in ("osm_id", "class_id", "grp", "tag", "name", "area_m2", "intermittent")}
     a_geom, a = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface")}
     gh_geom, gh = [], {k: [] for k in ("osm_id", "kind", "name", "height", "area_m2")}
     en_geom, en = [], {k: [] for k in ("osm_id", "power", "source", "method", "substation", "voltage", "height",
@@ -307,18 +315,19 @@ def run(ws, log) -> dict:
             l["tag"].append(key)
             l["name"].append(tags.get("name") or "")
             l["area_m2"].append(g.area)
+            l["intermittent"].append(intermittent(tags))
     write_layer(db, "osm_buildings", b_geom,
                 {k: np.array(v, dtype=object if k in ("osm_id", "building", "name", "roof_shape") else float)
                  for k, v in b.items()}, "MultiPolygon")
     write_layer(db, "osm_land", l_geom,
-                {k: np.array(v, dtype=object if k in ("osm_id", "grp", "tag", "name") else
+                {k: np.array(v, dtype=object if k in ("osm_id", "grp", "tag", "name", "intermittent") else
                              (np.int32 if k == "class_id" else float)) for k, v in l.items()}, "MultiPolygon")
 
     # ---- lines: roads, waterways ------------------------------------------------------------------
     log("  reading lines")
     r_geom, r = [], {k: [] for k in ("osm_id", "highway", "name", "width", "lanes", "surface", "bridge", "tunnel", "layer",
                                     "oneway")}
-    w_geom, wv = [], {k: [] for k in ("osm_id", "waterway", "name", "width")}
+    w_geom, wv = [], {k: [] for k in ("osm_id", "waterway", "name", "width", "intermittent")}
     ae_geom, ae = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface", "runway", "width")}
     pw_geom, pw = [], {k: [] for k in ("osm_id", "power", "voltage", "cables", "circuits", "wires", "name", "operator", "line")}
     power_vertices = set()  # line vertices (EPSG:25830, cm): the nodes that can be supports
@@ -393,6 +402,7 @@ def run(ws, log) -> dict:
             wv["waterway"].append(tags["waterway"])
             wv["name"].append(tags.get("name") or "")
             wv["width"].append(width)
+            wv["intermittent"].append(intermittent(tags))
     write_layer(db, "osm_roads", r_geom, {k: np.array(v, dtype=object if k in ("osm_id", "highway", "name", "surface", "bridge", "tunnel", "oneway") else float)
                                           for k, v in r.items()}, "LineString")
     write_layer(db, "osm_railways", rl_geom,

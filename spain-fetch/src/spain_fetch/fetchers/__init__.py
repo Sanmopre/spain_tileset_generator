@@ -1,5 +1,5 @@
 """One module per source. Each exposes `async def fetch(ws, http, log) -> dict` (a summary)."""
-from . import catastro, coastline, geoid, mdt, osm, pnoa, siose, worldcover
+from . import bathymetry, catastro, coastline, geoid, gsw, hydro, mdt, osm, pnoa, siose, worldcover
 
 FETCHERS = {
     "mdt": mdt.fetch,
@@ -10,4 +10,7 @@ FETCHERS = {
     "geoid": geoid.fetch,
     "coastline": coastline.fetch,
     "catastro": catastro.fetch,
+    "hydro": hydro.fetch,
+    "gsw": gsw.fetch,
+    "bathymetry": bathymetry.fetch,
 }

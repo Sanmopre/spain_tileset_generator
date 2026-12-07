@@ -44,6 +44,7 @@ struct BuildingsOptions {
     int contentLevel = 15;
     int coarseLevel = 13;
     double coarseMinArea = 0.0;  // m^2; every building gets a box at the coarse level, so none vanish with distance
+    double coarseMinFill = 0.7;  // a piece gets a distant box only when its footprint fills this share of the box
     double detailError = 100.0;  // coarse-tile error: footprints replace boxes within ~3 km (720 px, SSE 16)
     std::filesystem::path textures = "assets/textures";  // textures.json from tools/import_building_textures.py; "" = untextured
     // Area profiles (zones/profiles.json): floors for untagged buildings and architectural details, by area type.
@@ -99,6 +100,8 @@ struct WaterOptions {
     double surfaceOffset = 0.3;  // m above the water level, so the surface never z-fights the flat terrain
     double maxEdge = 60.0;       // m, longest triangle edge on flat surfaces (follows the ellipsoid)
     double step = 10.0;          // m between river cross-sections
+    bool seasonal = false;       // also draw water the build step hydro marks as mostly not there (draw = 0)
+    double maxLevelRaise = 10.0; // m: an IGN water level at most this far above the DEM's replaces it (reservoirs)
     int seaContentLevel = 11;    // the sea goes into fewer, larger tiles (~20 km): every water tile loads when in view
     double seaMaxEdge = 500.0;   // m, longest triangle edge on the sea (sags 5 mm below the ellipsoid at 500 m)
     std::filesystem::path clip;                // keep only the inside (default: the buffered AOI); see terrain

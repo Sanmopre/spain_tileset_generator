@@ -103,7 +103,7 @@ def fetch(ws: Path = typer.Option(..., help="workspace directory"),
 
 @app.command()
 def build(ws: Path = typer.Option(..., help="workspace directory"),
-          steps: Optional[str] = typer.Option(None, help="comma list: sea,dem,ortho,osm,airport,landmarks,landcover,heights"),
+          steps: Optional[str] = typer.Option(None, help="comma list: " + ",".join(config.ALL_BUILD_STEPS)),
           landmarks: Optional[Path] = typer.Option(None, exists=True, help="landmarks YAML (default: the one used "
                                                     "last, else landmarks/landmarks.yaml in the repository)")):
     """Normalize rasters, load vectors into the workspace database, fuse land cover."""
@@ -143,7 +143,8 @@ def status(ws: Path = typer.Option(..., help="workspace directory")):
             else:
                 missing += 1
         log(f"  {src:<11} done {done:>4}  missing {missing:>4}  failed {failed:>4}")
-    for src in (s for s in ("osm", "worldcover", "geoid", "coastline") if s in sources):
+    for src in (s for s in ("osm", "worldcover", "geoid", "coastline", "catastro", "hydro", "gsw", "bathymetry")
+                if s in sources):
         files = [k for k, v in m["files"].items() if v["source"] == src]
         fails = [k for k, v in m["failures"].items() if v["source"] == src]
         log(f"  {src:<11} files {len(files):>3}  failed {len(fails):>3}")
