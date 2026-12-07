@@ -14,3 +14,4 @@ logs/
 # notes kept locally, out of git (only README.md is tracked)
 *.md
 !README.md
+!NEXT_STEPS.md

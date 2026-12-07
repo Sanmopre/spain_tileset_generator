@@ -3,7 +3,8 @@
 Two command-line apps turn an area of Spain into one self-contained **3D Tiles 1.1** folder that loads from disk
 in any 3D Tiles client. They implement the plan in
 `Spain Digital Twin — Source Downloader & Tileset Generator Plan.pdf`. Where this prototype departs from the plan,
-and why, is recorded in the project journal (kept outside the repository).
+and why, is recorded in the project journal (kept outside the repository). Open work, ranked, is in
+[NEXT_STEPS.md](NEXT_STEPS.md).
 
 | app | language | what it does |
 |---|---|---|

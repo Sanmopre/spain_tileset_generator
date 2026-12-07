@@ -243,8 +243,9 @@ def run(ws, log) -> dict:
     rows = []  # dicts with geom + fields
     ign_tree = shapely.STRtree([g for g, _ in ign_sw]) if ign_sw else None
     ign_used = np.zeros(len(ign_sw), dtype=bool)
+    osm_ints = osm_f.get("intermittent", [""] * len(osm_g))
     for i, g in enumerate(osm_g):
-        osm_int = str(osm_f.get("intermittent", np.array([""] * len(osm_g)))[i] or "") == "yes"
+        osm_int = str(osm_ints[i] or "") == "yes"
         row = {"geom": g, "id": str(osm_f["osm_id"][i]), "source": "osm", "name": str(osm_f["name"][i] or ""),
                "kind": str(osm_f["tag"][i] or ""), "persistence": "intermittent" if osm_int else "",
                "ign_level": float("nan"), "ign_id": ""}
@@ -328,8 +329,9 @@ def run(ws, log) -> dict:
                 ign_lines.append((part, p))
     osm_pers = course_persistence(list(wg_osm), [g for g, _ in ign_lines],
                                   [persistence(p.get("persistd")) for _, p in ign_lines])
+    wg_ints = wf_osm.get("intermittent", [""] * len(wg_osm))
     for i, g in enumerate(wg_osm):
-        osm_int = str(wf_osm.get("intermittent", np.array([""] * len(wg_osm)))[i] or "") == "yes"
+        osm_int = str(wg_ints[i] or "") == "yes"
         pers = "intermittent" if osm_int else osm_pers[i]
         courses.append({"geom": g, "id": str(wf_osm["osm_id"][i]), "source": "osm", "waterway": str(wf_osm["waterway"][i]),
                         "name": str(wf_osm["name"][i] or ""), "width": float(wf_osm["width"][i]), "persistence": pers,

@@ -613,7 +613,7 @@ int runWater(const WaterOptions& o) {
     }
 
     MeshBuilder mb(proj, dem, geoid, o.surfaceOffset, o.maxEdge);
-    size_t nStanding = 0, nFlowing = 0, skipped = 0, raised = 0;
+    size_t skipped = 0;
     for (size_t i = 0; i < bodies.size(); ++i) {
         Body& b = bodies[i];
         const size_t before = mb.t.size();
@@ -637,14 +637,12 @@ int runWater(const WaterOptions& o) {
                 !(b.ignLevel > b.damCrest)) {
                 b.level = b.ignLevel;
                 b.levelSource = "ign";
-                ++raised;
             }
             buildStanding(mb, b, int(i), fallbackN);
         } else {
             buildFlowing(mb, b, int(i), dem, o.step, bodies, standing, fallbackN);
         }
-        if (mb.t.size() == before) { ++skipped; continue; }
-        (b.flowing ? nFlowing : nStanding)++;
+        if (mb.t.size() == before) ++skipped;
     }
 
     // Area: the buffered AOI (or --clip) minus --exclude, the same polygons as the terrain. Standing water and the
@@ -721,10 +719,10 @@ int runWater(const WaterOptions& o) {
     }
     // Count what is left inside the area (bodies in the chunk margin outside it are gone), by source.
     std::map<std::string, size_t> bySource;
+    size_t nStanding = 0, nFlowing = 0, raised = 0;
     {
         std::vector<bool> kept(bodies.size(), false);
         for (const Tri& t : mb.t) kept[size_t(mb.v[t.a].body)] = true;
-        nStanding = nFlowing = raised = 0;
         for (size_t i = 0; i < bodies.size(); ++i) {
             if (!kept[i]) continue;
             (bodies[i].flowing ? nFlowing : nStanding)++;
