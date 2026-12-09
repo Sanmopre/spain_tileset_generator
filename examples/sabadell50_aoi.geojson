@@ -1,0 +1,14 @@
+{
+  "type": "FeatureCollection",
+  "name": "sabadell50",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Sabadell 50 x 50 km (Sabadell, Terrassa, Rubí, Sant Cugat, Cerdanyola, Mollet, Granollers, Montcada, northern Barcelona, Collserola, Sant Llorenç del Munt, eastern Montserrat), centred on 41.5486 N, 2.1074 E"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[1.8074, 41.3238], [2.4074, 41.3238], [2.4074, 41.7734], [1.8074, 41.7734], [1.8074, 41.3238]]]
+      }
+    }
+  ]
+}

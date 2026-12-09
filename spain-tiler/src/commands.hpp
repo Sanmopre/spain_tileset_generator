@@ -45,6 +45,9 @@ struct BuildingsOptions {
     int coarseLevel = 13;
     double coarseMinArea = 0.0;  // m^2; every building gets a box at the coarse level, so none vanish with distance
     double coarseMinFill = 0.7;  // a piece gets a distant box only when its footprint fills this share of the box
+    bool farFootprints = true;   // the other pieces: their footprint simplified by farSimplifyM (else left out)
+    double farSimplifyM = 2.0;   // ~a pixel at 3 km on a 1080 px, 60 degree view, where the distant level starts
+    double farMinHoleM2 = 50.0;  // courtyards smaller than this are filled in at the distant level
     double detailError = 100.0;  // coarse-tile error: footprints replace boxes within ~3 km (720 px, SSE 16)
     std::filesystem::path textures = "assets/textures";  // textures.json from tools/import_building_textures.py; "" = untextured
     // Area profiles (zones/profiles.json): floors for untagged buildings and architectural details, by area type.

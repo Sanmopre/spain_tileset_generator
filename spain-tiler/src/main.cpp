@@ -55,8 +55,14 @@ int main(int argc, char** argv) {
     buildings->add_option("--box-min-area", bo.coarseMinArea, "smallest footprint (m^2) that gets a distant box")
         ->capture_default_str();
     buildings->add_option("--box-min-fill", bo.coarseMinFill,
-                          "a footprint piece gets a distant box only if it fills this share of the box (0: all; "
-                          "courtyard blocks and L shapes are left out from afar instead of drawn as slabs)")
+                          "a footprint piece gets a distant box only if it fills this share of the box (0: all); "
+                          "courtyard blocks and L shapes get a simplified footprint instead of a slab")
+        ->capture_default_str();
+    buildings->add_flag("!--no-far-footprints", bo.farFootprints,
+                        "leave the pieces that do not fit a box out of the distant level instead of simplifying them");
+    buildings->add_option("--far-simplify", bo.farSimplifyM, "simplification of the distant footprints, m")
+        ->capture_default_str();
+    buildings->add_option("--far-min-hole", bo.farMinHoleM2, "smallest courtyard kept at the distant level, m^2")
         ->capture_default_str();
     buildings->add_option("--detail-error", bo.detailError, "geometric error of the box level (sets the detail distance)")
         ->capture_default_str();

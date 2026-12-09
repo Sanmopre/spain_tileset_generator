@@ -159,3 +159,14 @@ TEST(BuildingDetails, PartsStayOffPartyWalls) {
     }
     EXPECT_GT(total, 0u);  // balconies, shopfronts and an entrance on the open walls
 }
+
+TEST(BuildingDetails, SimplifyRingKeepsCornersDropsNoise) {
+    using st::bdetail::Ring;
+    // An L of 40 x 40 m with a 20 x 20 m notch, its edges jittered by 0.5 m and closed with a repeated point.
+    Ring l = {{0, 0}, {20, 0.4}, {40, 0}, {39.6, 10}, {40, 20}, {20, 20}, {20.5, 30}, {20, 40}, {10, 39.5}, {0, 40}, {0.3, 20}, {0, 0}};
+    const Ring s = st::bdetail::simplifyRing(l, 1.0);
+    ASSERT_EQ(s.size(), 6u);  // the six corners
+    EXPECT_NEAR(std::abs(st::bdetail::signedArea(s)), 1200.0, 1e-9);
+    EXPECT_EQ(st::bdetail::simplifyRing(l, 0.1).size(), 11u);  // nothing within 0.1 m: all points stay
+    EXPECT_TRUE(st::bdetail::simplifyRing({{0, 0}, {10, 0}, {20, 0.1}}, 1.0).empty());  // collapses to a line
+}

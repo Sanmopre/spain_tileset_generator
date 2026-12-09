@@ -137,7 +137,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | layer | appears within | how |
 |---|---|---|
 | terrain | always; full detail near the camera | quadtree, REPLACE |
-| buildings | ~3 km with textures, boxes further out (one per footprint piece, and only for pieces that fill at least 70 % of their box: courtyard blocks and L shapes are left out from afar, `--box-min-fill`); city details (balconies, shops, rooftop clutter) ~600 m | REPLACE; details ADD below a content tile with error 20 |
+| buildings | ~3 km with textures, boxes further out (one per footprint piece, and only for pieces that fill at least 70 % of their box: courtyard blocks and L shapes get a simplified footprint instead, `--box-min-fill`, `--far-simplify`, `--no-far-footprints`); city details (balconies, shops, rooftop clutter) ~600 m | REPLACE; details ADD below a content tile with error 20 |
 | trees | billboards: 1/16 of them to ~12 km, 1/4 to ~6 km, all within ~2 km; low-poly models within ~800 m (at 1080 px) | nested random subsets, REPLACE |
 | water | always | surface meshes |
 | roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |

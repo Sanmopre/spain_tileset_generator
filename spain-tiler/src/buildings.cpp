@@ -27,6 +27,7 @@ namespace {
 using Pt = std::array<double, 2>;
 using Ring = std::vector<Pt>;
 using bdetail::minAreaRect;
+using bdetail::simplifyRing;
 using bdetail::signedArea;
 
 enum class RoofShape { Flat, Gabled, Hipped, Skillion };
@@ -54,7 +55,10 @@ struct Building {
     double height = 6, levels = std::numeric_limits<double>::quiet_NaN();
     double groundMin = 0, groundMax = 0, groundMean = 0, area = 0;
     std::vector<std::vector<Ring>> polys;  // EPSG:25830, ring 0 exterior
-    std::vector<char> boxPart;             // per polygon: drawn as a distant box (it fills its rectangle well enough)
+    // Per polygon at the distant level: 0 left out, 1 a box (it fills its rectangle well enough), 2 its simplified
+    // footprint (farPolys).
+    std::vector<char> boxPart;
+    std::vector<std::vector<Ring>> farPolys;
     double x = 0, y = 0;                   // centroid, EPSG:25830
     double lon = 0, lat = 0;               // centroid
     std::string roofShapeTag;              // OSM roof:shape
@@ -575,11 +579,15 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
         if (coarse) {
             // One box per separate piece (a box around all of them covered the streets and yards between), and only
             // for pieces that fill their rectangle well: a box over a courtyard block or an L is a slab that is not
-            // there. Those pieces are left out from afar and appear as footprints closer in.
-            for (size_t k = 0; k < b.polys.size(); ++k)
-                if (b.boxPart[k])
+            // there. Those pieces get their footprint simplified by a few metres instead, courtyards kept.
+            for (size_t k = 0; k < b.polys.size(); ++k) {
+                if (b.boxPart[k] == 1)
                     extrude({minAreaRect(b.polys[k][0])}, base, eave + b.parapet, b.groundMean, float(i), wall, top, dir,
                             b.shape, b.pitch, b.maxRise, minRect, proj, center);
+                else if (b.boxPart[k] == 2)
+                    extrude(b.farPolys[k], base, eave + b.parapet, b.groundMean, float(i), wall, top, dir, b.shape,
+                            b.pitch, b.maxRise, minRect, proj, center);
+            }
         } else {
             for (auto& p : b.polys)
                 extrude(p, base, eave, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch, b.maxRise, minRect, proj,
@@ -901,29 +909,45 @@ int runBuildings(const BuildingsOptions& o) {
     if (detailed) std::printf("buildings: %zu with details\n", detailed);
 
     std::map<TileId, std::vector<const Building*>> fine, coarse, detail;
-    size_t boxed = 0, boxedParts = 0, allParts = 0;
+    size_t boxed = 0, boxedParts = 0, farParts = 0, allParts = 0;
     for (auto& b : bs) {
         const TileId t = tileAt(o.contentLevel, b.lon, b.lat);
         fine[t].push_back(&b);
         if (b.detailed) detail[tileAt(o.contentLevel + 1, b.lon, b.lat)].push_back(&b);  // smaller: loaded closer in
         if (b.area < o.coarseMinArea) continue;
         b.boxPart.assign(b.polys.size(), 0);
+        b.farPolys.assign(b.polys.size(), {});
         for (size_t k = 0; k < b.polys.size(); ++k) {
             const auto& p = b.polys[k];
             double a = std::abs(signedArea(p[0]));
             for (size_t h = 1; h < p.size(); ++h) a -= std::abs(signedArea(p[h]));
             const double ra = std::abs(signedArea(minAreaRect(p[0])));
-            b.boxPart[k] = ra > 0 && a / ra >= o.coarseMinFill;
+            if (ra > 0 && a / ra >= o.coarseMinFill) {
+                b.boxPart[k] = 1;
+                continue;
+            }
+            if (!o.farFootprints) continue;
+            Ring ext = simplifyRing(p[0], o.farSimplifyM);
+            if (ext.empty()) continue;
+            std::vector<Ring> rings{std::move(ext)};
+            for (size_t h = 1; h < p.size(); ++h) {  // courtyards too small to see from afar are filled in
+                Ring hole = simplifyRing(p[h], o.farSimplifyM);
+                if (!hole.empty() && std::abs(signedArea(hole)) >= o.farMinHoleM2) rings.push_back(std::move(hole));
+            }
+            b.farPolys[k] = std::move(rings);
+            b.boxPart[k] = 2;
         }
-        if (std::find(b.boxPart.begin(), b.boxPart.end(), 1) != b.boxPart.end()) {
+        if (std::find_if(b.boxPart.begin(), b.boxPart.end(), [](char c) { return c != 0; }) != b.boxPart.end()) {
             coarse[t.ancestor(o.coarseLevel)].push_back(&b);
             ++boxed;
         }
         boxedParts += size_t(std::count(b.boxPart.begin(), b.boxPart.end(), 1));
+        farParts += size_t(std::count(b.boxPart.begin(), b.boxPart.end(), 2));
         allParts += b.polys.size();
     }
-    std::printf("buildings: distant boxes for %zu buildings, %zu of %zu pieces (pieces filling under %.0f%% of their "
-                "rectangle are left out from afar)\n", boxed, boxedParts, allParts, 100.0 * o.coarseMinFill);
+    std::printf("buildings: distant level for %zu buildings: %zu of %zu pieces as boxes, %zu as footprints simplified "
+                "by %.1f m (pieces filling under %.0f%% of their rectangle), %zu left out\n", boxed, boxedParts,
+                allParts, farParts, o.farSimplifyM, 100.0 * o.coarseMinFill, allParts - boxedParts - farParts);
 
     struct Job { TileId id; Level level; };
     std::vector<Job> jobs;

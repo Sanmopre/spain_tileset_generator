@@ -13,6 +13,52 @@ double signedArea(const Ring& r) {
     return a / 2;
 }
 
+namespace {
+double segDist(Pt p, Pt a, Pt b) {
+    const double dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    double t = l2 > 0 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0;
+    t = std::clamp(t, 0.0, 1.0);
+    return std::hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}
+// Marks the points of pts[i0..i1] (indices modulo n) to keep between the kept ends i0 and i1.
+void dpMark(const Ring& pts, size_t i0, size_t i1, double tol, std::vector<char>& keep) {
+    const size_t n = pts.size();
+    double best = -1;
+    size_t bi = 0;
+    for (size_t k = i0 + 1; k < i1; ++k) {
+        const double d = segDist(pts[k % n], pts[i0 % n], pts[i1 % n]);
+        if (d > best) { best = d; bi = k; }
+    }
+    if (best <= tol) return;
+    keep[bi % n] = 1;
+    dpMark(pts, i0, bi, tol, keep);
+    dpMark(pts, bi, i1, tol, keep);
+}
+}  // namespace
+
+Ring simplifyRing(const Ring& r, double tol) {
+    Ring pts = r;
+    while (pts.size() > 1 && pts.front() == pts.back()) pts.pop_back();
+    const size_t n = pts.size();
+    if (n < 3) return {};
+    // Anchors: the first point and the one farthest from it, so the two halves are simplified separately.
+    size_t far = 0;
+    double fd = -1;
+    for (size_t k = 1; k < n; ++k) {
+        const double d = std::hypot(pts[k][0] - pts[0][0], pts[k][1] - pts[0][1]);
+        if (d > fd) { fd = d; far = k; }
+    }
+    std::vector<char> keep(n, 0);
+    keep[0] = keep[far] = 1;
+    dpMark(pts, 0, far, tol, keep);
+    dpMark(pts, far, n, tol, keep);
+    Ring out;
+    for (size_t k = 0; k < n; ++k)
+        if (keep[k]) out.push_back(pts[k]);
+    if (out.size() < 3 || std::abs(signedArea(out)) <= 0) return {};
+    return out;
+}
+
 Ring minAreaRect(const Ring& pts) {
     Ring p = pts;
     std::sort(p.begin(), p.end());
@@ -67,13 +113,6 @@ bool insideRings(const std::vector<Ring>& rings, Pt p) {
 }
 
 namespace {
-
-double segDist(Pt p, Pt a, Pt b) {
-    const double dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
-    double t = l2 > 0 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2 : 0;
-    t = std::clamp(t, 0.0, 1.0);
-    return std::hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
-}
 
 bool segsCross(Pt a, Pt b, Pt c, Pt d) {
     auto o = [](Pt p, Pt q, Pt r) { return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]); };
