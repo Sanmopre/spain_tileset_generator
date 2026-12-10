@@ -84,6 +84,16 @@ def run(ws, log) -> dict:
         lines.append(list(zip(xs, ys)))
     x0, y0, x1, y1 = chunks_extent(ws.chunks)
     box = shapely.box(x0, y0, x1, y1)
+    # Every open end of the coastline must lie outside the box, or the coast cannot split it into land and sea
+    # faces and the whole box would be voted sea.
+    merged_coast = shapely.line_merge(shapely.union_all([shapely.LineString(c) for c in lines if len(c) >= 2]))
+    inner = box.buffer(-1.0)
+    dangling = [e for g in shapely.get_parts(merged_coast) if not g.is_closed
+                for e in (g.coords[0], g.coords[-1]) if inner.contains(shapely.Point(e))]
+    if dangling:
+        raise RuntimeError(f"coastline ends inside the workspace at {len(dangling)} point(s), e.g. "
+                           f"({dangling[0][0]:.0f}, {dangling[0][1]:.0f}): the coastline download does not cover "
+                           "the chunk extent; re-run fetch (coastline)")
     sea = sea_polygons(lines, box)
     if not sea:
         log(f"  {len(lines)} coastline ways, no sea inside the workspace")

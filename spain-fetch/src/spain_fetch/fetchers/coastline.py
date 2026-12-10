@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import json
 
+import shapely
+from pyproj import Transformer
 from shapely.geometry import shape
 
 from .. import config
+from ..grid import chunks_extent
 
 
 async def fetch(ws, http, log) -> dict:
@@ -19,8 +22,17 @@ async def fetch(ws, http, log) -> dict:
     dest = out / "coastline.json"
     aoi = json.loads(ws.p("aoi.geojson").read_text(encoding="utf-8"))
     buffered = shape(next(f for f in aoi["features"] if f["properties"].get("role") == "buffered")["geometry"])
-    m = 0.02  # degrees: a little more than the chunk extent around the buffered AOI
+    # The sea step closes the coastline against the chunk extent (EPSG:25830), which is rotated against lon/lat far
+    # from the zone's central meridian (about 3 degrees in Catalonia): take the bbox of the whole extent in lon/lat,
+    # not only of the buffered AOI, or the ways crossing the extent's far corners are missing and the coast stops
+    # short of the border.
+    x0, y0, x1, y1 = chunks_extent(ws.chunks)
+    ring = shapely.segmentize(shapely.box(x0, y0, x1, y1).exterior, 500.0)
+    to_ll = Transformer.from_crs(config.WORK_CRS, "EPSG:4326", always_xy=True)
+    lon, lat = to_ll.transform(*zip(*ring.coords))
+    m = 0.02  # degrees of margin, so the ways reach past the extent
     w, s, e, n = buffered.bounds
+    w, s, e, n = min(w, min(lon)), min(s, min(lat)), max(e, max(lon)), max(n, max(lat))
     bbox = [round(v, 5) for v in (s - m, w - m, n + m, e + m)]
     entry = ws.entry(dest)
     if entry and entry.get("bbox") == bbox and ws.is_done(dest):
