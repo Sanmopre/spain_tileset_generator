@@ -56,6 +56,15 @@ struct BuildingsOptions {
     std::vector<std::filesystem::path> zones;  // GeoJSON polygons with a "profile" property; later ones win
     std::string profile;                       // profile outside every zone (default: the file's default_profile)
     double detailsError = 20.0;  // content-tile error with details below: balconies etc. within ~600 m (720 px, SSE 16)
+    // Distant mass model above the boxes (hierarchical LOD): a banded height field of all buildings per massLevel
+    // tile, drawn from ~29x massError (boxes) to ~29x the root's 1000 m. 0 = no mass level (boxes up to the root).
+    int massLevel = 11;
+    double massCell = 25.0;   // m: grid cell (about a pixel at 12 km on a 720 px, 60 degree view)
+    double massStep = 4.0;    // m: height band; cells of one band merge
+    double massError = 300.0; // mass-tile error: boxes replace the mass within ~9 km (720 px, SSE 16)
+    // A box or building tile over this many triangles is replaced by its four children one level finer (boxes down to
+    // contentLevel - 1, buildings to contentLevel + 1), so no single tile stalls loading. 0 = no limit.
+    size_t tileMaxTris = 150000;
     unsigned threads = 0;
 };
 
@@ -131,6 +140,12 @@ struct RoadsOptions {
     unsigned threads = 0;
 };
 
+struct MaterialsOptions {
+    std::vector<std::filesystem::path> dirs;  // tileset directories whose materials.json is rewritten
+};
+// Rewrites materials.json (the physical material catalogue) in existing tileset folders, without rebuilding them.
+int runMaterials(const MaterialsOptions& o);
+
 struct WorldOptions {
     std::filesystem::path out;                    // directory of the world tileset.json
     std::vector<std::filesystem::path> tilesets;  // area tilesets (directories with tileset.json)
@@ -140,6 +155,8 @@ struct AssembleOptions {
     std::filesystem::path out;
     std::string validator;  // command; empty = auto (npx 3d-tiles-validator)
     bool validate = true;
+    unsigned validateJobs = 3;  // layer validators run at once
+    bool revalidate = false;    // validate every layer, even those unchanged since their last report
 };
 
 int runTerrain(const TerrainOptions& o);

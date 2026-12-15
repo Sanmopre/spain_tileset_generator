@@ -15,6 +15,9 @@ using json = nlohmann::json;
 
 // The catalogue: {"<id>": {"description", "thermal_emissivity", ...}}.
 const json& catalogue();
+// The whole materials.json document (description, units of the thermal properties, catalogue), as `assemble` and
+// `world` write it next to a root tileset.json.
+json catalogueDocument();
 // The id for a glTF material name the tiler uses ("road_asphalt", "facade_brick_apartments", "power", ...).
 std::string idForMaterialName(const std::string& name);
 // The id of a land-cover class name (classes.yaml): forest -> vegetation, built_up -> concrete, ...

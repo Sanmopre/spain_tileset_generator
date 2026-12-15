@@ -20,6 +20,7 @@
 #include <map>
 #include <numbers>
 #include <optional>
+#include <unordered_map>
 
 #include <ogrsf_frmts.h>
 
@@ -138,27 +139,62 @@ struct Nearest {
     Pt q{}, t{};                     // closest point and unit direction of the way there
 };
 
-Nearest nearestWay(const std::vector<Way>& ways, const Pt& p) {
-    Nearest best;
-    double bestAbs = 1e18;
-    for (auto& w : ways)
-        for (size_t i = 0; i + 1 < w.line.size(); ++i) {
-            const Pt a = w.line[i], b = w.line[i + 1];
-            const double dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
-            if (len2 < 1e-9) continue;
-            const double s = std::clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2, 0.0, 1.0);
-            const Pt q{a[0] + s * dx, a[1] + s * dy};
-            const double d = std::hypot(p[0] - q[0], p[1] - q[1]);
-            if (d < bestAbs) {
-                bestAbs = d;
-                const double len = std::sqrt(len2);
-                const Pt t{dx / len, dy / len};
-                const double side = t[0] * (p[1] - q[1]) - t[1] * (p[0] - q[0]);  // > 0: left of the way
-                best = {&w, side >= 0 ? d : -d, w.chain[i] + s * len, q, t};
+// Nearest way segment to a point, looked up in a grid of segments. Only ways within kReach matter: every placement
+// rule needs the way within 25 m (the bridge-deck test within half the width + 1.5 m, at most 21.5 m), so a point with
+// no way that close gets none, as a far way gave "free" before. A brute-force scan of every segment per object took
+// hours in dense areas (Sabadell: ~140k objects x 1.3M segments). Ties go to the lowest (way, segment) index, the one
+// the scan in way order found first.
+class WayIndex {
+public:
+    static constexpr double kReach = 30.0;  // m; also the cell size
+
+    explicit WayIndex(const std::vector<Way>& ways) : ways_(ways) {
+        for (uint32_t w = 0; w < ways.size(); ++w)
+            for (uint32_t i = 0; i + 1 < ways[w].line.size(); ++i) {
+                const Pt a = ways[w].line[i], b = ways[w].line[i + 1];
+                const int64_t x0 = cell(std::min(a[0], b[0])), x1 = cell(std::max(a[0], b[0]));
+                const int64_t y0 = cell(std::min(a[1], b[1])), y1 = cell(std::max(a[1], b[1]));
+                for (int64_t x = x0; x <= x1; ++x)
+                    for (int64_t y = y0; y <= y1; ++y) cells_[key(x, y)].push_back({w, i});
             }
-        }
-    return best;
-}
+    }
+
+    Nearest nearest(const Pt& p) const {
+        Nearest best;
+        double bestAbs = 1e18;
+        uint64_t bestRank = UINT64_MAX;
+        for (int64_t x = cell(p[0] - kReach); x <= cell(p[0] + kReach); ++x)
+            for (int64_t y = cell(p[1] - kReach); y <= cell(p[1] + kReach); ++y) {
+                const auto it = cells_.find(key(x, y));
+                if (it == cells_.end()) continue;
+                for (const auto& [wi, i] : it->second) {
+                    const Way& w = ways_[wi];
+                    const Pt a = w.line[i], b = w.line[i + 1];
+                    const double dx = b[0] - a[0], dy = b[1] - a[1], len2 = dx * dx + dy * dy;
+                    if (len2 < 1e-9) continue;
+                    const double s = std::clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2, 0.0, 1.0);
+                    const Pt q{a[0] + s * dx, a[1] + s * dy};
+                    const double d = std::hypot(p[0] - q[0], p[1] - q[1]);
+                    const uint64_t rank = (uint64_t(wi) << 32) | i;
+                    if (d > kReach || d > bestAbs || (d == bestAbs && rank >= bestRank)) continue;
+                    bestAbs = d;
+                    bestRank = rank;
+                    const double len = std::sqrt(len2);
+                    const Pt t{dx / len, dy / len};
+                    const double side = t[0] * (p[1] - q[1]) - t[1] * (p[0] - q[0]);  // > 0: left of the way
+                    best = {&w, side >= 0 ? d : -d, w.chain[i] + s * len, q, t};
+                }
+            }
+        return best;
+    }
+
+private:
+    struct Seg { uint32_t way, i; };
+    static int64_t cell(double v) { return int64_t(std::floor(v / kReach)); }
+    static uint64_t key(int64_t x, int64_t y) { return (uint64_t(uint32_t(int32_t(x))) << 32) | uint32_t(int32_t(y)); }
+    const std::vector<Way>& ways_;
+    std::unordered_map<uint64_t, std::vector<Seg>> cells_;
+};
 
 // --- instances --------------------------------------------------------------------------------------------------
 struct Item {  // one OSM object
@@ -384,6 +420,7 @@ int runFurniture(const FurnitureOptions& o) {
     Sampler sampler(ws);
     DemCache dem(sampler);
     Projector proj;
+    const WayIndex wayIndex(ways);
     std::vector<Instance> inst;
     std::map<std::string, size_t> perModel;
     std::map<std::string, size_t> skipped;  // kinds without a model
@@ -399,7 +436,7 @@ int runFurniture(const FurnitureOptions& o) {
         }
         if (rule->modelIndex < 0) { ++notDrawn; continue; }
         const Pt p0 = points[ii];
-        const Nearest nr = ways.empty() ? Nearest{} : nearestWay(ways, p0);
+        const Nearest nr = wayIndex.nearest(p0);
         const double hw = nr.way ? nr.way->width / 2 : 0;
         const Pt left = {-nr.t[1], nr.t[0]};
         const std::string dirTag = tags.value("direction", std::string());
@@ -531,7 +568,7 @@ int runFurniture(const FurnitureOptions& o) {
                    {"content_level", o.contentLevel},
                    {"view_error", o.viewError},
                    {"credits", json::array({"Street furniture models: Poly Haven (polyhaven.com), CC0 1.0; others procedural"})}};
-    writeJson(out / "tileset.json", tilesetDoc(root, rootErr, extras), 1);
+    writeLayerTileset(out, tilesetDoc(root, rootErr, extras));
 
     std::printf("furniture: %zu objects of %zu OSM nodes in %zu tiles;", inst.size(), items.size(), jobs.size());
     for (auto& [m, n] : perModel) std::printf(" %s %zu;", m.c_str(), n);

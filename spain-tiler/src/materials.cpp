@@ -56,6 +56,55 @@ const std::vector<Row> kRows = {
     {"generic", "unspecified", 0.90, 0.30, 0.30, 0.28, 5.0, 0.60, 0.005},
 };
 
+// Thermal properties, for transient heat-conduction models of the surface (thermal infrared simulation).
+//   emissivity_mwir: 3-5 um band emissivity (thermal_emissivity above is the 8-14 um one);
+//   conductivity W/(m K), density kg/m3, specific heat J/(kg K) of the outer layer;
+//   thickness_m: the layer's thickness; 0 = a half-space (the ground, to a depth where the annual mean holds);
+//   backing: what is behind the layer: "ground" (half-space), "indoor" (a heated or cooled room), "air" (the outside
+//            air on both faces: sheets, poles, leaves, panels), "water" (a well-mixed water body);
+//   evaporation: the fraction of potential evaporation the surface sustains (0 dry .. 1 open water).
+// Typical handbook values (ASHRAE, Incropera, remote-sensing literature), not measurements of these objects.
+struct Thermal {
+    const char* id;
+    double emissivityMwir, conductivity, density, specificHeat, thickness;
+    const char* backing;
+    double evaporation;
+};
+
+const std::vector<Thermal> kThermal = {
+    {"asphalt", 0.92, 0.75, 2300, 920, 0, "ground", 0.0},
+    {"concrete", 0.90, 1.40, 2300, 880, 0, "ground", 0.02},
+    {"road_paint", 0.88, 0.75, 2300, 920, 0, "ground", 0.0},
+    {"stone_paving", 0.90, 2.00, 2500, 850, 0, "ground", 0.02},
+    {"gravel", 0.90, 0.70, 1800, 850, 0, "ground", 0.05},
+    {"soil", 0.90, 0.90, 1500, 1300, 0, "ground", 0.25},
+    {"sand", 0.85, 0.30, 1600, 800, 0, "ground", 0.03},
+    {"rock", 0.88, 2.50, 2600, 800, 0, "ground", 0.01},
+    {"vegetation", 0.95, 0.50, 700, 3000, 0.003, "air", 0.80},
+    {"grass", 0.95, 0.40, 1200, 1500, 0, "ground", 0.55},
+    {"wetland", 0.96, 1.00, 1600, 2500, 0, "ground", 0.90},
+    {"water", 0.97, 0.60, 1000, 4186, 0, "water", 1.0},
+    {"snow", 0.98, 0.20, 300, 2090, 0, "ground", 0.30},
+    {"brick", 0.90, 0.70, 1800, 840, 0.24, "indoor", 0.0},
+    {"stone", 0.88, 2.30, 2600, 850, 0.40, "indoor", 0.0},
+    {"plaster", 0.88, 0.80, 1700, 900, 0.25, "indoor", 0.0},
+    {"roof_tile", 0.88, 1.00, 1900, 800, 0.02, "air", 0.0},
+    {"metal_sheet", 0.25, 50.0, 7850, 470, 0.001, "air", 0.0},
+    {"steel", 0.35, 50.0, 7850, 470, 0.010, "air", 0.0},
+    {"wire_mesh", 0.35, 50.0, 7850, 470, 0.003, "air", 0.0},
+    {"aluminium", 0.09, 200.0, 2700, 900, 0.002, "air", 0.0},
+    {"glass", 0.85, 1.00, 2500, 840, 0.006, "indoor", 0.0},
+    {"porcelain", 0.90, 1.50, 2400, 1000, 0.020, "air", 0.0},
+    {"wood", 0.88, 0.15, 600, 1700, 0.10, "air", 0.0},
+    {"plastic_film", 0.35, 0.33, 950, 1900, 0.0002, "indoor", 0.0},
+    {"plastic", 0.90, 0.20, 1200, 1500, 0.003, "air", 0.0},
+    {"solar_panel", 0.85, 1.00, 2400, 800, 0.040, "air", 0.0},
+    {"rubber", 0.88, 0.20, 1200, 1500, 0.020, "air", 0.0},
+    {"light", 0.90, 1.00, 2500, 840, 0.005, "air", 0.0},
+    {"terrain", 0.90, 1.00, 1600, 1100, 0, "ground", 0.15},
+    {"generic", 0.88, 1.00, 1800, 900, 0, "ground", 0.05},
+};
+
 bool has(const std::string& s, const char* k) { return s.find(k) != std::string::npos; }
 
 }  // namespace
@@ -79,9 +128,42 @@ const json& catalogue() {
             }
             c[r.id] = p;
         }
+        for (const Thermal& t : kThermal) {
+            if (!c.contains(t.id)) continue;
+            json& p = c[t.id];
+            p["thermal_emissivity_mwir"] = t.emissivityMwir;
+            p["thermal_conductivity_w_mk"] = t.conductivity;
+            p["density_kg_m3"] = t.density;
+            p["specific_heat_j_kgk"] = t.specificHeat;
+            p["thermal_thickness_m"] = t.thickness;
+            p["thermal_backing"] = t.backing;
+            p["evaporation_factor"] = t.evaporation;
+            // Glass and greenhouse film let most of the sun through (what is transmitted is not absorbed)
+            const std::string id = t.id;
+            p["solar_transmittance"] = id == "glass" ? 0.75 : id == "plastic_film" ? 0.80 : 0.0;
+        }
         return c;
     }();
     return cat;
+}
+
+json catalogueDocument() {
+    return {{"description", "Physical surface materials for sensor simulation (thermal IR, LiDAR, radar, friction). "
+                            "Each glTF material names its entry in extras.spain_material; terrain pixels through "
+                            "landcover_classes.json (material)."},
+            {"version", 2},
+            {"units",
+             {{"thermal_emissivity", "8-14 um band emissivity"},
+              {"thermal_emissivity_mwir", "3-5 um band emissivity"},
+              {"solar_albedo", "broadband solar reflectance"},
+              {"thermal_conductivity_w_mk", "W/(m K), outer layer"},
+              {"density_kg_m3", "kg/m3, outer layer"},
+              {"specific_heat_j_kgk", "J/(kg K), outer layer"},
+              {"thermal_thickness_m", "m; 0 = a half-space (ground)"},
+              {"thermal_backing", "ground | indoor | air | water: what is behind the layer"},
+              {"evaporation_factor", "fraction of potential evaporation (0 dry .. 1 open water)"},
+              {"solar_transmittance", "broadband solar transmittance (glass, film)"}}},
+            {"materials", catalogue()}};
 }
 
 std::string idForMaterialName(const std::string& raw) {

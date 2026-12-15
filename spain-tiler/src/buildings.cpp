@@ -2,6 +2,8 @@
 // dressed by area profile (zones/profiles.json): heights for untagged buildings, and in city profiles parapets,
 // cornices, rooftop housings, solar panels, balconies, entrances, shopfronts, AC units and antennas.
 #include <algorithm>
+#include <climits>
+#include <set>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -643,6 +645,16 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
         classProps["roof"] = {{"type", "STRING"}, {"description", "texture set of the roof (textures.json)"}};
         classProps["roof_shape"] = {{"type", "STRING"}, {"description", "flat, gabled, hipped or skillion (flat when the footprint is not rectangular enough)"}};
     }
+    if (coarse) {
+        // distant boxes: just enough to pick a building (the full table is in the content tiles)
+        json schema = {{"id", "spain_buildings_far"},
+                       {"classes", {{"building_far", {{"properties", {{"osm_id", classProps["osm_id"]},
+                                                                        {"building", classProps["building"]},
+                                                                        {"height", classProps["height"]}}}}}}}};
+        json props = {{"osm_id", g.stringColumn(ids)}, {"building", g.stringColumn(types)}, {"height", g.floatColumn(heights)}};
+        json table = {{"class", "building_far"}, {"count", bs.size()}, {"properties", props}};
+        g.doc()["extensions"]["EXT_structural_metadata"] = {{"schema", schema}, {"propertyTables", json::array({table})}};
+    } else {
     json schema = {{"id", "spain_buildings"}, {"classes", {{"building", {{"properties", classProps}}}}}};
     json props = {{"osm_id", g.stringColumn(ids)},
                   {"height", g.floatColumn(heights)},
@@ -675,6 +687,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
     }
     json table = {{"class", "building"}, {"count", bs.size()}, {"properties", props}};
     g.doc()["extensions"]["EXT_structural_metadata"] = {{"schema", schema}, {"propertyTables", json::array({table})}};
+    }
 
     const bool anyTextured = std::any_of(meshes.begin(), meshes.end(), [](auto& kv) { return kv.first >= 0 && !kv.second.idx.empty(); });
     const int sampler = anyTextured ? g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497) : -1;  // REPEAT
@@ -720,6 +733,173 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
     g.useExtension("EXT_structural_metadata");
     const char* meshName = level == Level::Coarse ? "building boxes" : level == Level::Fine ? "buildings" : "building details";
     const int mesh = g.addMesh({{"name", meshName}, {"primitives", prims}});
+    const Vec3 c = toYUp(center);
+    g.addNode({{"mesh", mesh}, {"translation", {c[0], c[1], c[2]}}});
+    return g.toGlb();
+}
+
+// --- distant mass model (hierarchical LOD above the boxes) -------------------------------------------------------
+// From far away a city is drawn as a height field: every building is sampled on a grid of `cell` m (3 x 3 samples per
+// cell; a cell is built when at least 3 of them fall inside buildings), the cell's height is the mean roof height
+// (eaves + parapet + half the roof rise) banded to `step` m, cells of one band merge into rectangles, and walls are
+// drawn only where the neighbour is lower. Blocks with narrow streets merge into one mass, as they look from that far.
+// No per-building metadata: the level carries no features.
+bool insideRings(const std::vector<Ring>& rings, double x, double y) {
+    bool in = false;
+    for (auto& r : rings)
+        for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
+            if ((r[i][1] > y) != (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
+                in = !in;
+    return in;
+}
+
+std::vector<uint8_t> buildMassGlb(const std::vector<const Building*>& bs, double cell, double step, const Projector& proj,
+                                  const Textures* tex, size_t* triangles) {
+    if (triangles) *triangles = 0;
+    if (bs.empty()) return {};
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300, hSum = 0;
+    for (auto* b : bs) {
+        hSum += b->groundMean;
+        for (auto& p : b->polys)
+            for (auto& q : p[0]) {
+                x0 = std::min(x0, q[0]); y0 = std::min(y0, q[1]);
+                x1 = std::max(x1, q[0]); y1 = std::max(y1, q[1]);
+            }
+    }
+    x0 = std::floor(x0 / cell) * cell;  // on a global grid: neighbouring tiles share cell edges
+    y0 = std::floor(y0 / cell) * cell;
+    const int nx = int(std::ceil((x1 - x0) / cell)) + 1, ny = int(std::ceil((y1 - y0) / cell)) + 1;
+    struct Acc { int n = 0; double top = 0, base = 1e300; std::array<double, 3> wall{}, roof{}; };
+    std::vector<Acc> acc(size_t(nx) * ny);
+    constexpr int kS = 3, kMinSamples = 3;
+    for (auto* b : bs) {
+        const double topH = b->eave() + b->parapet + (b->shape == RoofShape::Flat ? 0.0 : 0.5 * b->maxRise);
+        std::array<float, 3> wc, rc;  // as the boxes: the texture sets' average colours, so the switch is smooth
+        if (tex) {
+            const auto& fa = tex->facades[b->facade].avg;
+            const auto& ra = tex->roofs[b->roof].avg;
+            wc = {fa[0] * b->tint[0], fa[1] * b->tint[1], fa[2] * b->tint[2]};
+            rc = {ra[0] * b->tint[0], ra[1] * b->tint[1], ra[2] * b->tint[2]};
+        } else {
+            wc = colorFor(b->type);
+            rc = {wc[0] * 0.85f, wc[1] * 0.85f, wc[2] * 0.85f};
+        }
+        for (auto& p : b->polys) {
+            double px0 = 1e300, py0 = 1e300, px1 = -1e300, py1 = -1e300;
+            for (auto& q : p[0]) {
+                px0 = std::min(px0, q[0]); py0 = std::min(py0, q[1]);
+                px1 = std::max(px1, q[0]); py1 = std::max(py1, q[1]);
+            }
+            const int ix0 = std::max(0, int((px0 - x0) / cell)), ix1 = std::min(nx - 1, int((px1 - x0) / cell));
+            const int iy0 = std::max(0, int((py0 - y0) / cell)), iy1 = std::min(ny - 1, int((py1 - y0) / cell));
+            for (int iy = iy0; iy <= iy1; ++iy)
+                for (int ix = ix0; ix <= ix1; ++ix)
+                    for (int sy = 0; sy < kS; ++sy)
+                        for (int sx = 0; sx < kS; ++sx) {
+                            const double x = x0 + (ix + (sx + 0.5) / kS) * cell, y = y0 + (iy + (sy + 0.5) / kS) * cell;
+                            if (!insideRings(p, x, y)) continue;
+                            Acc& a = acc[size_t(iy) * nx + ix];
+                            ++a.n;
+                            a.top += topH;
+                            a.base = std::min(a.base, b->groundMin - 1.0);
+                            for (int c = 0; c < 3; ++c) { a.wall[c] += wc[c]; a.roof[c] += rc[c]; }
+                        }
+        }
+    }
+    constexpr int kEmpty = INT_MIN;
+    std::vector<int> band(acc.size(), kEmpty);
+    for (size_t i = 0; i < acc.size(); ++i)
+        if (acc[i].n >= kMinSamples) band[i] = int(std::lround(acc[i].top / acc[i].n / step));
+    auto bandAt = [&](int ix, int iy) { return ix < 0 || iy < 0 || ix >= nx || iy >= ny ? kEmpty : band[size_t(iy) * nx + ix]; };
+
+    double lonC = x0 + nx * cell / 2, latC = y0 + ny * cell / 2;
+    proj.toGeo(lonC, latC);
+    const Vec3 center = geodeticToEcef(lonC, latC, hSum / double(bs.size()));
+    auto P = [&](double x, double y, double h) {
+        proj.toGeo(x, y);
+        return toYUp(geodeticToEcef(x, y, h) - center);
+    };
+    MeshOut m;
+    auto quad = [&](std::array<Vec3, 4> v, const Vec3& n, const std::array<float, 3>& c) {
+        if (dot(cross(v[1] - v[0], v[2] - v[0]), n) < 0) std::swap(v[1], v[3]);  // counter-clockwise seen from outside
+        const uint32_t i0 = uint32_t(m.pos.size() / 3);
+        for (auto& p : v) {
+            m.pos.insert(m.pos.end(), {float(p[0]), float(p[1]), float(p[2])});
+            m.nrm.insert(m.nrm.end(), {float(n[0]), float(n[1]), float(n[2])});
+            m.col.insert(m.col.end(), c.begin(), c.end());
+        }
+        m.idx.insert(m.idx.end(), {i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3});
+    };
+
+    // greedy rectangles of one band; walls where the neighbour is lower, merged along runs of equal neighbours
+    std::vector<char> used(acc.size(), 0);
+    for (int iy = 0; iy < ny; ++iy)
+        for (int ix = 0; ix < nx; ++ix) {
+            const int bd = band[size_t(iy) * nx + ix];
+            if (bd == kEmpty || used[size_t(iy) * nx + ix]) continue;
+            int w = 1, h = 1;
+            while (ix + w < nx && bandAt(ix + w, iy) == bd && !used[size_t(iy) * nx + ix + w]) ++w;
+            for (bool grow = true; grow && iy + h < ny;) {
+                for (int k = 0; k < w && grow; ++k)
+                    grow = bandAt(ix + k, iy + h) == bd && !used[size_t(iy + h) * nx + ix + k];
+                if (grow) ++h;
+            }
+            double base = 1e300;
+            std::array<double, 3> wsum{}, rsum{};
+            for (int ky = iy; ky < iy + h; ++ky)
+                for (int kx = ix; kx < ix + w; ++kx) {
+                    const size_t i = size_t(ky) * nx + kx;
+                    used[i] = 1;
+                    base = std::min(base, acc[i].base);
+                    for (int c = 0; c < 3; ++c) { wsum[c] += acc[i].wall[c] / acc[i].n; rsum[c] += acc[i].roof[c] / acc[i].n; }
+                }
+            const double cells = double(w) * h, top = bd * step;
+            const std::array<float, 3> wcol{float(wsum[0] / cells), float(wsum[1] / cells), float(wsum[2] / cells)};
+            const std::array<float, 3> rcol{float(rsum[0] / cells), float(rsum[1] / cells), float(rsum[2] / cells)};
+            const double xa = x0 + ix * cell, xb = x0 + (ix + w) * cell, ya = y0 + iy * cell, yb = y0 + (iy + h) * cell;
+            double lon = (xa + xb) / 2, lat = (ya + yb) / 2;
+            proj.toGeo(lon, lat);
+            quad({P(xa, ya, top), P(xb, ya, top), P(xb, yb, top), P(xa, yb, top)}, toYUp(ellipsoidNormal(lon, lat)), rcol);
+            // one side: cells along it (k), neighbour cell index and the wall's end points as a function of k
+            auto side = [&](int count, auto neighbour, auto at, double ox, double oy) {
+                int k = 0;
+                while (k < count) {
+                    const int nb = neighbour(k);
+                    const double lo = std::max(nb == kEmpty ? -1e300 : nb * step, base);
+                    if (lo >= top) { ++k; continue; }
+                    int e = k + 1;
+                    while (e < count) {
+                        const int nb2 = neighbour(e);
+                        if (std::max(nb2 == kEmpty ? -1e300 : nb2 * step, base) != lo) break;
+                        ++e;
+                    }
+                    const auto [pa, pb] = at(k, e);
+                    const Vec3 n = normalize(P(pa[0] + ox, pa[1] + oy, top) - P(pa[0], pa[1], top));
+                    quad({P(pa[0], pa[1], lo), P(pb[0], pb[1], lo), P(pb[0], pb[1], top), P(pa[0], pa[1], top)}, n, wcol);
+                    k = e;
+                }
+            };
+            using Seg = std::pair<Pt, Pt>;
+            side(w, [&](int k) { return bandAt(ix + k, iy - 1); },
+                 [&](int a, int b) { return Seg{{x0 + (ix + a) * cell, ya}, {x0 + (ix + b) * cell, ya}}; }, 0.0, -1.0);
+            side(w, [&](int k) { return bandAt(ix + k, iy + h); },
+                 [&](int a, int b) { return Seg{{x0 + (ix + a) * cell, yb}, {x0 + (ix + b) * cell, yb}}; }, 0.0, 1.0);
+            side(h, [&](int k) { return bandAt(ix - 1, iy + k); },
+                 [&](int a, int b) { return Seg{{xa, y0 + (iy + a) * cell}, {xa, y0 + (iy + b) * cell}}; }, -1.0, 0.0);
+            side(h, [&](int k) { return bandAt(ix + w, iy + k); },
+                 [&](int a, int b) { return Seg{{xb, y0 + (iy + a) * cell}, {xb, y0 + (iy + b) * cell}}; }, 1.0, 0.0);
+        }
+    if (m.idx.empty()) return {};
+    if (triangles) *triangles = m.idx.size() / 3;
+    GltfBuilder g;
+    const json mat = {{"name", "building_mass"},
+                      {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.9}}}};
+    json prim = {{"attributes", {{"POSITION", g.addVec3(m.pos, true)}, {"NORMAL", g.addVec3(m.nrm, false)},
+                                 {"COLOR_0", g.addVec3(m.col, false)}}},
+                 {"indices", g.addIndices(m.idx, uint32_t(m.pos.size() / 3))},
+                 {"material", g.addMaterial(mat)},
+                 {"mode", 4}};
+    const int mesh = g.addMesh({{"name", "building mass"}, {"primitives", json::array({prim})}});
     const Vec3 c = toYUp(center);
     g.addNode({{"mesh", mesh}, {"translation", {c[0], c[1], c[2]}}});
     return g.toGlb();
@@ -908,11 +1088,13 @@ int runBuildings(const BuildingsOptions& o) {
                         perProfile[p], fromProfile[p]);
     if (detailed) std::printf("buildings: %zu with details\n", detailed);
 
-    std::map<TileId, std::vector<const Building*>> fine, coarse, detail;
+    std::map<TileId, std::vector<const Building*>> fine, coarse, detail, mass;
     size_t boxed = 0, boxedParts = 0, farParts = 0, allParts = 0;
+    const bool useMass = o.massLevel > 0 && o.massLevel < o.coarseLevel;
     for (auto& b : bs) {
         const TileId t = tileAt(o.contentLevel, b.lon, b.lat);
         fine[t].push_back(&b);
+        if (useMass) mass[t.ancestor(o.massLevel)].push_back(&b);
         if (b.detailed) detail[tileAt(o.contentLevel + 1, b.lon, b.lat)].push_back(&b);  // smaller: loaded closer in
         if (b.area < o.coarseMinArea) continue;
         b.boxPart.assign(b.polys.size(), 0);
@@ -954,9 +1136,9 @@ int runBuildings(const BuildingsOptions& o) {
     for (auto& [t, v] : fine) jobs.push_back({t, Level::Fine});
     for (auto& [t, v] : coarse) jobs.push_back({t, Level::Coarse});
     for (auto& [t, v] : detail) jobs.push_back({t, Level::Detail});
-    std::vector<Region> regions(jobs.size());
-    std::vector<size_t> tris(jobs.size());
-    std::vector<char> written(jobs.size());
+    std::vector<Region> regions;
+    std::vector<size_t> tris;
+    std::vector<char> written;
     const unsigned threads = o.threads ? o.threads : defaultThreads();
     std::vector<std::unique_ptr<Projector>> projs;
     std::vector<std::unique_ptr<Sampler>> samplers;
@@ -969,28 +1151,78 @@ int runBuildings(const BuildingsOptions& o) {
         }
     }
     auto path = [](const Job& j) { return j.id.path() + (j.level == Level::Detail ? "_details.glb" : ".glb"); };
-    parallelFor(jobs.size(), threads, [&](size_t i, unsigned t) {
-        const auto& j = jobs[i];
-        const auto& list = j.level == Level::Coarse ? coarse[j.id] : j.level == Level::Fine ? fine[j.id] : detail[j.id];
-        const DetailEnv env{&profiles, &index, detailed ? dems[t].get() : nullptr};
-        const auto glb = buildGlb(list, j.level, *projs[t], tex ? &*tex : nullptr, "../../assets/", env, &tris[i]);
-        if (glb.empty()) return;
-        writeFile(out / path(j), glb);
-        written[i] = 1;
+    auto regionOf = [](const std::vector<const Building*>& list, const Projector& proj, double pad, double raise) {
         Region r;
         for (auto* b : list) {
-            const double m = b->detailed ? 1.5 : 0.0;  // balconies and cornices stand out from the walls
+            const double m = b->detailed ? std::max(pad, 1.5) : pad;  // balconies and cornices stand out from the walls
             const double dLat = m / 111320.0, dLon = dLat / std::cos(b->lat * kDeg);
             for (auto& p : b->polys)
                 for (auto& pt : p[0]) {
                     double x = pt[0], y = pt[1];
-                    projs[t]->toGeo(x, y);
+                    proj.toGeo(x, y);
                     r.addRect({x - dLon, y - dLat, x + dLon, y + dLat});
                 }
             r.addHeight(b->groundMin - 1.0);
-            r.addHeight(b->top());
+            r.addHeight(b->top() + raise);
         }
-        regions[i] = r;
+        return r;
+    };
+    // Tiles over the triangle budget are not written: their four children (one level finer, at most to just above the
+    // content level for boxes and one below it for buildings) are built instead, in the next round.
+    std::set<TileId> splitCoarse, splitFine;
+    size_t splitCount = 0;
+    for (size_t first = 0; first < jobs.size();) {
+        const size_t last = jobs.size();
+        regions.resize(last);
+        tris.resize(last);
+        written.resize(last);
+        std::vector<char> over(last - first, 0);
+        parallelFor(last - first, threads, [&](size_t k, unsigned t) {
+            const size_t i = first + k;
+            const auto& j = jobs[i];
+            const auto& list = j.level == Level::Coarse ? coarse.at(j.id) : j.level == Level::Fine ? fine.at(j.id) : detail.at(j.id);
+            const DetailEnv env{&profiles, &index, detailed ? dems[t].get() : nullptr};
+            const auto glb = buildGlb(list, j.level, *projs[t], tex ? &*tex : nullptr, "../../assets/", env, &tris[i]);
+            if (glb.empty()) return;
+            const int maxZ = j.level == Level::Coarse ? o.contentLevel - 1 : j.level == Level::Fine ? o.contentLevel + 1 : 0;
+            if (o.tileMaxTris > 0 && tris[i] > o.tileMaxTris && j.id.z < maxZ && list.size() > 1) {
+                over[k] = 1;
+                return;
+            }
+            writeFile(out / path(j), glb);
+            written[i] = 1;
+            regions[i] = regionOf(list, *projs[t], 0.0, 0.0);
+        });
+        for (size_t i = first; i < last; ++i) {
+            if (!over[i - first]) continue;
+            const Job j = jobs[i];
+            auto& lists = j.level == Level::Coarse ? coarse : fine;
+            (j.level == Level::Coarse ? splitCoarse : splitFine).insert(j.id);
+            ++splitCount;
+            for (const TileId& c : j.id.children()) {
+                std::vector<const Building*> sub;
+                for (auto* b : lists.at(j.id))
+                    if (tileAt(c.z, b->lon, b->lat) == c) sub.push_back(b);
+                if (sub.empty()) continue;
+                lists[c] = std::move(sub);
+                jobs.push_back({c, j.level});
+            }
+        }
+        first = last;
+    }
+    // mass tiles: the grid cells reach up to a cell beyond the footprints
+    std::vector<TileId> massIds;
+    for (auto& [t, v] : mass) massIds.push_back(t);
+    std::vector<Region> massRegions(massIds.size());
+    std::vector<size_t> massTris(massIds.size());
+    std::vector<char> massWritten(massIds.size());
+    parallelFor(massIds.size(), threads, [&](size_t i, unsigned t) {
+        const auto& list = mass[massIds[i]];
+        const auto glb = buildMassGlb(list, o.massCell, o.massStep, *projs[t], tex ? &*tex : nullptr, &massTris[i]);
+        if (glb.empty()) return;
+        writeFile(out / (massIds[i].path() + ".glb"), glb);
+        massWritten[i] = 1;
+        massRegions[i] = regionOf(list, *projs[t], 2 * o.massCell, o.massStep);  // heights rounded to a band
     });
 
     // Tree: root -> coarse-level tiles (boxes of large buildings) -> content-level tiles (all buildings) -> detail
@@ -1006,9 +1238,18 @@ int runBuildings(const BuildingsOptions& o) {
         else if (j.level == Level::Fine) { fineR[j.id] = regions[i]; fineTris += tris[i]; }
         else { detailR[j.id] = regions[i]; detailTris += tris[i]; }
     }
-    for (auto& [t, r] : fineR) kids[t.ancestor(o.coarseLevel)].push_back(t);
+    // the box-level node above a content tile: the coarse tile, or the finer one it was split into
+    auto boxKey = [&](const TileId& t) {
+        TileId k = t.ancestor(o.coarseLevel);
+        while (splitCoarse.count(k) && k.z + 1 < t.z) k = t.ancestor(k.z + 1);
+        return k;
+    };
+    for (auto& [t, r] : fineR) kids[boxKey(t)].push_back(t);
+    constexpr double kRootError = 1000.0;
     Region total;
     json children = json::array();
+    std::map<TileId, json> massKids;  // mass tile -> its box-level nodes
+    std::map<TileId, Region> massKidR;
     for (auto& [ct, list] : kids) {
         Region cr;
         json kj = json::array();
@@ -1016,7 +1257,11 @@ int runBuildings(const BuildingsOptions& o) {
             cr.add(fineR[t]);
             json node = {{"boundingVolume", fineR[t].toJson()}, {"geometricError", 0.0}, {"content", {{"uri", t.path() + ".glb"}}}};
             json dk = json::array();
-            for (const TileId& c : t.children())
+            // details are one level below the content level: under a content tile that was split, the same tile
+            std::vector<TileId> dids;
+            if (t.z == o.contentLevel) { auto ch = t.children(); dids.assign(ch.begin(), ch.end()); }
+            else dids.push_back(t);
+            for (const TileId& c : dids)
                 if (auto it = detailR.find(c); it != detailR.end())
                     dk.push_back({{"boundingVolume", it->second.toJson()}, {"geometricError", 0.0},
                                   {"content", {{"uri", c.path() + "_details.glb"}}}});
@@ -1031,15 +1276,43 @@ int runBuildings(const BuildingsOptions& o) {
         if (coarseR.count(ct)) {
             cr.add(coarseR[ct]);
             node["content"] = {{"uri", ct.path() + ".glb"}};
+        } else if (useMass) {
+            node["geometricError"] = o.massError;  // nothing to show at this level: refine with the mass tile above
         }
         node["boundingVolume"] = cr.toJson();
         total.add(cr);
+        if (useMass) {
+            massKids[ct.ancestor(o.massLevel)].push_back(node);
+            massKidR[ct.ancestor(o.massLevel)].add(cr);
+        } else {
+            children.push_back(node);
+        }
+    }
+    // Mass level: root -> mass tiles (error massError) -> box tiles. A tile whose mass came out empty (only buildings
+    // too small for the grid) carries the root's error, so its boxes show from as far as before.
+    size_t massTileCount = 0, massTriCount = 0;
+    for (size_t i = 0; i < massIds.size(); ++i) {
+        const TileId& mt = massIds[i];
+        auto it = massKids.find(mt);
+        if (it == massKids.end()) continue;
+        Region r = massKidR[mt];
+        json node = {{"geometricError", kRootError}, {"refine", "REPLACE"}, {"children", it->second}};
+        if (massWritten[i]) {
+            r.add(massRegions[i]);
+            node["geometricError"] = o.massError;
+            node["content"] = {{"uri", mt.path() + ".glb"}};
+            ++massTileCount;
+            massTriCount += massTris[i];
+        }
+        node["boundingVolume"] = r.toJson();
+        total.add(r);
         children.push_back(node);
     }
-    json root = {{"boundingVolume", total.toJson()}, {"geometricError", 1000.0}, {"refine", "REPLACE"},
+    json root = {{"boundingVolume", total.toJson()}, {"geometricError", kRootError}, {"refine", "REPLACE"},
                  {"children", children}};
     json extras = {{"layer", "buildings"}, {"buildings", bs.size()}, {"content_level", o.contentLevel},
                    {"coarse_level", o.coarseLevel}, {"textured", tex.has_value()}};
+    if (useMass) extras["mass"] = {{"level", o.massLevel}, {"cell_m", o.massCell}, {"step_m", o.massStep}, {"tiles", massTileCount}};
     json profs = json::object();
     for (size_t p = 0; p < profiles.size(); ++p)
         if (perProfile[p]) profs[profiles[int(p)].name] = {{"buildings", perProfile[p]}, {"heights_from_profile", fromProfile[p]}};
@@ -1049,12 +1322,11 @@ int runBuildings(const BuildingsOptions& o) {
         extras["textures"] = {{"source", tex->source.value("name", std::string())}, {"files", "assets/"}};
         extras["credits"] = json::array({"Building textures: ambientCG (ambientcg.com), CC0 1.0"});
     }
-    writeJson(out / "tileset.json",
-              tilesetDoc(root, 2000.0, extras),
-              1);
-    std::printf("buildings: %zu content tiles (%.2f M triangles) + %zu coarse tiles (%.2f M) + %zu detail tiles (%.2f M) in %.1fs\n",
+    const size_t subFiles = writeLayerTileset(out, tilesetDoc(root, 2000.0, extras));
+    std::printf("buildings: %zu content tiles (%.2f M triangles) + %zu coarse tiles (%.2f M) + %zu detail tiles (%.2f M)"
+                " + %zu mass tiles (%.2f M); %zu tiles over %zu triangles split in four; %zu external subtrees; %.1fs\n",
                 fineR.size(), fineTris / 1e6, coarseR.size(), coarseTris / 1e6, detailR.size(), detailTris / 1e6,
-                timer.seconds());
+                massTileCount, massTriCount / 1e6, splitCount, o.tileMaxTris, subFiles, timer.seconds());
     return 0;
 }
 

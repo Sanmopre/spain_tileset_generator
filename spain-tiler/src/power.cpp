@@ -508,7 +508,7 @@ int runPower(const PowerOptions& o) {
                    {"content_level", o.contentLevel},
                    {"view_error", o.viewError},
                    {"credits", json::array({"Power lines: OpenStreetMap contributors, ODbL; models procedural"})}};
-    writeJson(out / "tileset.json", tilesetDoc(root, rootErr, extras), 1);
+    writeLayerTileset(out, tilesetDoc(root, rootErr, extras));
     std::printf("power: %zu lines, %zu supports (%zu mapped, %zu added; transmission %zu, subtransmission %zu, "
                 "distribution %zu, low voltage %zu), %zu spans, %zu outside the AOI; %zu tiles, %.2f M triangles; %.1fs\n",
                 lines.size(), supports.size(), mapped, supports.size() - mapped, perClass[0], perClass[1], perClass[2],

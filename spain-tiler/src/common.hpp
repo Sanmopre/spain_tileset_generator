@@ -54,7 +54,13 @@ struct Region {
         const double dy = (n - s) * kA, dx = (e - w) * kA * std::cos(0.5 * (s + n));
         return std::sqrt(dx * dx + dy * dy);
     }
-    json toJson() const { return {{"region", {w, s, e, n, lo, hi}}}; }
+    // Rounded outwards (1e-9 rad, about 6 mm; 1 cm in height): never cuts content, and short numbers keep the
+    // tileset.json files small.
+    json toJson() const {
+        auto dn = [](double v, double q) { return std::floor(v / q) * q; };
+        auto up = [](double v, double q) { return std::ceil(v / q) * q; };
+        return {{"region", {dn(w, 1e-9), dn(s, 1e-9), up(e, 1e-9), up(n, 1e-9), dn(lo, 0.01), up(hi, 0.01)}}};
+    }
     static Region fromJson(const json& bv) {
         auto& r = bv.at("region");
         return {r[0], r[1], r[2], r[3], r[4], r[5]};
@@ -82,6 +88,48 @@ inline json tilesetDoc(const json& root, double geometricError, const json& extr
     json asset = {{"version", "1.1"}, {"generator", "spain-tiler 0.1.0"}};
     if (!extras.is_null()) asset["extras"] = extras;
     return {{"asset", asset}, {"geometricError", geometricError}, {"root", root}};
+}
+
+// Writes a layer's tileset.json, moving subtrees into external tilesets (sub/<n>.json, compact JSON): a node whose
+// children hold between minTiles and maxTiles content tiles keeps its place, error and own content in the parent
+// file, and its children move to the external file behind one child that references it. Clients load that file only
+// when they refine the node, so for layers that appear with distance (roads, furniture: contentless "holes"; the
+// building levels) it is read only when the camera comes near, and the file read at start-up stays small. Content
+// URIs inside the external files get "../".
+inline size_t writeLayerTileset(const std::filesystem::path& dir, json doc, size_t maxTiles = 512, size_t minTiles = 16) {
+    std::filesystem::remove_all(dir / "sub");
+    std::function<size_t(const json&)> count = [&](const json& n) -> size_t {
+        size_t c = n.contains("content") ? 1 : 0;
+        if (n.contains("children"))
+            for (const json& k : n["children"]) c += count(k);
+        return c;
+    };
+    std::function<void(json&)> prefix = [&](json& n) {
+        if (n.contains("content")) n["content"]["uri"] = "../" + n["content"]["uri"].get<std::string>();
+        if (n.contains("children"))
+            for (json& k : n["children"]) prefix(k);
+    };
+    size_t files = 0;
+    std::function<void(json&)> visit = [&](json& n) {
+        if (!n.contains("children")) return;
+        for (json& c : n["children"]) {
+            const size_t k = count(c) - (c.contains("content") ? 1 : 0);  // content tiles below c
+            if (!c.contains("children") || k < minTiles || k > maxTiles) {
+                visit(c);
+                continue;
+            }
+            const std::string uri = "sub/" + std::to_string(files++) + ".json";
+            const json bv = c["boundingVolume"], ge = c["geometricError"];
+            json sub = {{"boundingVolume", bv}, {"geometricError", ge}, {"refine", "REPLACE"},
+                        {"children", std::move(c["children"])}};
+            prefix(sub);
+            writeJson(dir / uri, tilesetDoc(sub, ge.get<double>()));
+            c["children"] = json::array({{{"boundingVolume", bv}, {"geometricError", ge}, {"content", {{"uri", uri}}}}});
+        }
+    };
+    visit(doc["root"]);
+    writeJson(dir / "tileset.json", doc, 1);
+    return files;
 }
 
 // Groups sibling tiles into a balanced quadtree of contentless REPLACE nodes, so a client's traversal culls whole

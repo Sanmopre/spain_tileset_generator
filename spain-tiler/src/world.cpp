@@ -8,6 +8,7 @@
 
 #include "commands.hpp"
 #include "common.hpp"
+#include "materials.hpp"
 
 namespace st {
 
@@ -37,8 +38,31 @@ int runWorld(const WorldOptions& o) {
     // "nothing here" placeholder), so it takes the largest area error, doubled at the top level.
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", maxErr}, {"refine", "ADD"}, {"children", children}};
     json extras = {{"spain_digital_twin", {{"world", true}, {"areas", areas}}}};
+    // The physical material catalogue and the land-cover classes, as an area's assemble writes them: clients that
+    // load the world file (sensor simulations) find them next to it. The classes are the workspace contract
+    // (classes.yaml), the same for every area: the first area's copy is taken.
+    writeJson(out / "materials.json", materials::catalogueDocument(), 1);
+    extras["spain_digital_twin"]["materials"] = "materials.json";
+    for (const auto& dir : o.tilesets) {
+        const fs::path classes = fs::absolute(fs::is_directory(dir) ? dir : fs::path(dir).parent_path()) / "landcover_classes.json";
+        if (fs::exists(classes)) {
+            writeJson(out / "landcover_classes.json", readJsonFile(classes), 1);
+            extras["spain_digital_twin"]["landcover_classes"] = "landcover_classes.json";
+            break;
+        }
+    }
     writeJson(out / "tileset.json", tilesetDoc(root, maxErr * 2, extras), 1);
     std::printf("world: wrote %s (%zu areas)\n", (out / "tileset.json").string().c_str(), children.size());
+    return 0;
+}
+
+int runMaterials(const MaterialsOptions& o) {
+    for (const auto& dir : o.dirs) {
+        const fs::path out = fs::absolute(dir);
+        if (!fs::is_directory(out)) throw std::runtime_error("not a directory: " + out.string());
+        writeJson(out / "materials.json", materials::catalogueDocument(), 1);
+        std::printf("materials: wrote %s\n", (out / "materials.json").string().c_str());
+    }
     return 0;
 }
 

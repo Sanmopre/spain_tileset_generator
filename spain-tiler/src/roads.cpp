@@ -1072,7 +1072,7 @@ int runRoads(const RoadsOptions& o) {
                    {"textured", !style.dir.empty()},
                    {"normal_maps", !style.dir.empty() && o.normalMaps}};
     if (!style.dir.empty()) extras["credits"] = json::array({"Road textures: ambientCG (ambientcg.com), CC0 1.0"});
-    writeJson(out / "tileset.json", tilesetDoc(root, rootErr, extras), 1);
+    writeLayerTileset(out, tilesetDoc(root, rootErr, extras));
     std::printf("roads: %zu ways (%zu bridges, %zu tunnels skipped, %zu zebra crossings);", meshed, bridges, tunnels, zebras);
     for (auto& [s, n] : perSurface) std::printf(" %s %zu;", s.c_str(), n);
     std::printf(" %zu triangles in %zu tiles, %.1fs\n", mesh.t.size(), jobs.size(), timer.seconds());

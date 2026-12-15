@@ -177,6 +177,9 @@ json GltfBuilder::stringColumn(const std::vector<std::string>& values) {
         bytes.insert(bytes.end(), s.begin(), s.end());
         offsets.push_back(uint32_t(bytes.size()));
     }
+    // all strings empty: glTF forbids a 0-byte buffer view and EXT_structural_metadata a values view longer than the
+    // last offset, so there is no valid column; null drops the property from its table in toGlb (none is required)
+    if (bytes.empty()) return nullptr;
     const int v = addBufferView(bytes.data(), bytes.size());
     const int o = addBufferView(offsets.data(), offsets.size() * 4);
     return {{"values", v}, {"stringOffsets", o}};
@@ -295,6 +298,17 @@ std::vector<uint8_t> GltfBuilder::toGlb() {
     if (bin_.empty() && !external_.empty()) bin_.assign(4, 0);
     while (bin_.size() % 4) bin_.push_back(0);
     materials::annotate(doc_);  // every material says what it is made of (materials.hpp)
+    // properties left without a column (stringColumn of only empty strings) are omitted from their tables
+    if (doc_.contains("extensions") && doc_["extensions"].contains("EXT_structural_metadata")) {
+        auto& meta = doc_["extensions"]["EXT_structural_metadata"];
+        if (meta.contains("propertyTables"))
+            for (auto& t : meta["propertyTables"]) {
+                if (!t.contains("properties")) continue;
+                auto& props = t["properties"];
+                for (auto it = props.begin(); it != props.end();)
+                    it = it->is_null() ? props.erase(it) : std::next(it);
+            }
+    }
     doc_["buffers"] = json::array();
     if (!bin_.empty()) doc_["buffers"].push_back({{"byteLength", bin_.size()}});
     for (auto& b : external_) doc_["buffers"].push_back(b);

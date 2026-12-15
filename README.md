@@ -543,7 +543,7 @@ to each other (the references are relative).
 | Estadio Santiago Bernabéu | `examples/bernabeu_aoi.geojson` | 3 x 3 km | 287 MB: landmark layer (a placeholder stadium model placed from `landmarks/landmarks.yaml`), 2,015 terrain tiles, 21,705 buildings (the OSM stadium replaced by the model), 18,159 trees, 6,635 roads (4,229 zebra crossings), 9,608 furniture objects; about 6 min (SIOSE was down: land cover from OSM and WorldCover) |
 | Madrid, low resolution | `examples/madrid_lowres_aoi.geojson` | 100 x 100 km | 797 MB, 12,314 terrain tiles (`--mesh-error 2`), Manzanares, Barajas and Bernabéu cut out |
 | Huelva, low resolution | `examples/huelva_lowres_aoi.geojson` | 100 x 100 km | 520 MB: 6,585 terrain tiles and the sea (3,921 km2, 59 water tiles) around Huelva 50 km (cut out); about 20 min |
-| World | `spain-tiler world` | – | `tiles/world/tileset.json`: Huelva low-res + Huelva 50 km + Madrid low-res + Manzanares + Barajas + Bernabéu |
+| World | `spain-tiler world` | – | `tiles/world/tileset.json`: Huelva low-res + Huelva 50 km + Madrid low-res + Manzanares + Barajas + Bernabéu + Sabadell 50 km |
 
 Any other area: write a GeoJSON polygon in WGS84 and run `.\run_pipeline.ps1 -Aoi <file> -Name <name>`.
 The area has to be in peninsular Spain or the Balearics (the IGN services used here).

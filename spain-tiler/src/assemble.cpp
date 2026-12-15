@@ -1,4 +1,5 @@
 // spain-tiler assemble: root tileset.json over terrain/buildings/trees/water/roads/furniture/airport/landmarks, attribution, viewer, validation.
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -201,12 +202,7 @@ int runAssemble(const AssembleOptions& o) {
 
     json extras = {{"spain_digital_twin", {{"generated", nowIso()}, {"layers", layers}}}};
     // Physical material catalogue: every glTF material carries extras.spain_material = one of its ids.
-    writeJson(out / "materials.json",
-              {{"description", "Physical surface materials for sensor simulation (thermal IR, LiDAR, radar, friction). "
-                               "Each glTF material names its entry in extras.spain_material; terrain pixels through "
-                               "landcover_classes.json (material)."},
-               {"materials", materials::catalogue()}},
-              1);
+    writeJson(out / "materials.json", materials::catalogueDocument(), 1);
     extras["spain_digital_twin"]["materials"] = "materials.json";
     if (fs::exists(out / "source_manifest.json")) extras["spain_digital_twin"]["sources"] = readJsonFile(out / "source_manifest.json");
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", maxErr}, {"refine", "ADD"}, {"children", children}};
@@ -253,29 +249,106 @@ int runAssemble(const AssembleOptions& o) {
         const char* env = std::getenv("SPAIN_TILER_VALIDATOR");
         cmd = env ? env : "npx --yes 3d-tiles-validator";
     }
-    const fs::path report = out / "validation_report.json";
-    fs::remove(report);
-    const std::string full = cmd + " --tilesetFile \"" + (out / "tileset.json").string() + "\" --reportFile \"" +
-                             report.string() + "\"";
-    std::printf("validate: %s\n", full.c_str());
-    std::fflush(stdout);
+    // Validation in parts: the assembled root alone (external tilesets not followed: seconds), then every layer in
+    // its own validator process, `validateJobs` at a time. A layer whose tileset.json is older than its last report
+    // keeps that report (every layer step rewrites its tileset.json), so a rerun validates only the layers rebuilt.
+    // validation_report.json sums them up.
+    auto runValidator = [&](const std::string& command, const fs::path& tileset, const fs::path& report) {
+        fs::remove(report);
+        const std::string full = command + " --tilesetFile \"" + tileset.string() + "\" --reportFile \"" + report.string() + "\"";
 #ifdef _WIN32
-    const int rc = std::system(("\"" + full + "\" > NUL 2>&1").c_str());
+        const int rc = std::system(("\"" + full + "\" > NUL 2>&1").c_str());
 #else
-    const int rc = std::system((full + " > /dev/null 2>&1").c_str());
+        const int rc = std::system((full + " > /dev/null 2>&1").c_str());
 #endif
-    if (!fs::exists(report)) {
-        std::printf("validate: validator did not run (exit %d); install Node.js and 3d-tiles-validator\n", rc);
+        return fs::exists(report) ? json(readJsonFile(report)) : json({{"validator_exit", rc}});
+    };
+    // the root: the same options plus "do not follow external tilesets"
+    std::string rootCmd = cmd;
+    {
+        json opts = json::object();
+        const std::string key = "--optionsFile ";
+        if (const size_t k = rootCmd.find(key); k != std::string::npos) {
+            size_t a = k + key.size(), e;
+            if (rootCmd[a] == '"') { e = rootCmd.find('"', a + 1); opts = readJsonFile(rootCmd.substr(a + 1, e - a - 1)); ++e; }
+            else { e = rootCmd.find(' ', a); if (e == std::string::npos) e = rootCmd.size(); opts = readJsonFile(rootCmd.substr(a, e - a)); }
+            rootCmd.erase(k, e - k);
+        }
+        opts["excludeContentTypes"] = json::array({"CONTENT_TYPE_TILESET"});
+        writeJson(out / "validation_root_options.json", opts, 1);
+        rootCmd += " --optionsFile \"" + (out / "validation_root_options.json").string() + "\"";
+    }
+    std::printf("validate: %s (root; then %zu layers, %u at a time)\n", cmd.c_str(), layers.size(), o.validateJobs);
+    std::fflush(stdout);
+    Timer vt;
+    json rootRep = runValidator(rootCmd, out / "tileset.json", out / "validation_root.json");
+    fs::remove(out / "validation_root_options.json");
+    std::vector<json> layerReps(layers.size());
+    std::vector<char> reused(layers.size(), 0);
+    std::vector<size_t> todo;
+    for (size_t i = 0; i < layers.size(); ++i) {
+        const fs::path dir = out / layers[i];
+        const fs::path rep = dir / "validation_report.json";
+        if (!o.revalidate && fs::exists(rep) && fs::last_write_time(rep) >= fs::last_write_time(dir / "tileset.json")) {
+            layerReps[i] = readJsonFile(rep);
+            reused[i] = 1;
+        } else {
+            todo.push_back(i);
+        }
+    }
+    // layers with the most files first, so the long ones (terrain) start at once
+    std::vector<size_t> files(layers.size(), 0);
+    for (size_t i : todo)
+        for (auto it = fs::recursive_directory_iterator(out / layers[i]); it != fs::recursive_directory_iterator(); ++it) ++files[i];
+    std::sort(todo.begin(), todo.end(), [&](size_t a, size_t b) { return files[a] > files[b]; });
+    parallelFor(todo.size(), std::max(1u, o.validateJobs), [&](size_t k, unsigned) {
+        const size_t i = todo[k];
+        const fs::path dir = out / layers[i];
+        Timer t;
+        layerReps[i] = runValidator(cmd, dir / "tileset.json", dir / "validation_report.json");
+        std::printf("validate: %-12s %d errors, %d warnings (%.0fs)\n", layers[i].c_str(),
+                    layerReps[i].value("numErrors", -1), layerReps[i].value("numWarnings", -1), t.seconds());
+        std::fflush(stdout);
+    });
+    // summary report
+    int errors = 0, warnings = 0, infos = 0;
+    bool missing = false;
+    json issues = json::array();
+    auto addRep = [&](const json& r, const std::string& path) {
+        if (!r.contains("numErrors")) {
+            missing = true;
+            return;
+        }
+        errors += r.value("numErrors", 0);
+        warnings += r.value("numWarnings", 0);
+        infos += r.value("numInfos", 0);
+        if (r.contains("issues") && !r["issues"].empty())
+            issues.push_back({{"type", "LAYER_VALIDATION"}, {"path", path}, {"severity", r.value("numErrors", 0) ? "ERROR" : "WARNING"},
+                              {"message", path + " caused validation issues"}, {"causes", r["issues"]}});
+    };
+    addRep(rootRep, "tileset.json");
+    json perLayer = json::object();
+    for (size_t i = 0; i < layers.size(); ++i) {
+        const std::string l = layers[i];
+        addRep(layerReps[i], l + "/tileset.json");
+        perLayer[l] = {{"errors", layerReps[i].value("numErrors", -1)}, {"warnings", layerReps[i].value("numWarnings", -1)},
+                       {"reused", bool(reused[i])}};
+    }
+    const fs::path report = out / "validation_report.json";
+    writeJson(report, {{"numErrors", errors}, {"numWarnings", warnings}, {"numInfos", infos}, {"layers", perLayer},
+                       {"issues", issues}}, 1);
+    if (missing) {
+        std::printf("validate: the validator did not run for some parts; install Node.js and 3d-tiles-validator\n");
         return 2;
     }
-    const json rep = readJsonFile(report);
-    const int errors = rep.value("numErrors", 0), warnings = rep.value("numWarnings", 0), infos = rep.value("numInfos", 0);
-    std::printf("validate: %d errors, %d warnings, %d infos (report: %s)\n", errors, warnings, infos,
-                report.string().c_str());
+    size_t nReused = 0;
+    for (char r : reused) nReused += r;
+    std::printf("validate: %d errors, %d warnings, %d infos (%zu layers validated, %zu unchanged since their last report; "
+                "%.0fs; report: %s)\n", errors, warnings, infos, todo.size(), nReused, vt.seconds(), report.string().c_str());
     // print the first few issues
     int shown = 0;
-    std::function<void(const json&, int)> walk = [&](const json& issues, int depth) {
-        for (auto& i : issues) {
+    std::function<void(const json&, int)> walk = [&](const json& list, int depth) {
+        for (auto& i : list) {
             if (shown >= 12) return;
             std::printf("  %*s%s %s: %s\n", depth * 2, "", i.value("severity", "").c_str(), i.value("type", "").c_str(),
                         i.value("message", "").substr(0, 200).c_str());
@@ -283,7 +356,7 @@ int runAssemble(const AssembleOptions& o) {
             if (i.contains("causes")) walk(i["causes"], depth + 1);
         }
     };
-    if (rep.contains("issues")) walk(rep["issues"], 0);
+    walk(issues, 0);
     return errors ? 1 : 0;
 }
 

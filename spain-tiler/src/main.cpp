@@ -66,6 +66,11 @@ int main(int argc, char** argv) {
         ->capture_default_str();
     buildings->add_option("--detail-error", bo.detailError, "geometric error of the box level (sets the detail distance)")
         ->capture_default_str();
+    buildings->add_option("--mass-level", bo.massLevel, "tile level of the distant mass model (0 = none)")->capture_default_str();
+    buildings->add_option("--mass-cell", bo.massCell, "grid cell of the mass model, m")->capture_default_str();
+    buildings->add_option("--mass-step", bo.massStep, "height band of the mass model, m")->capture_default_str();
+    buildings->add_option("--mass-error", bo.massError, "geometric error of the mass tiles (boxes within ~29x this)")->capture_default_str();
+    buildings->add_option("--tile-max-tris", bo.tileMaxTris, "split box and building tiles over this many triangles (0 = no limit)")->capture_default_str();
     buildings->add_option("--profiles", bo.profiles, "building profiles (zones/profiles.json): floors for untagged buildings, details");
     buildings->add_option("--zones", bo.zones, "GeoJSON polygons with a \"profile\" property (repeatable; later ones win)");
     buildings->add_option("--profile", bo.profile, "profile outside every zone (default: the profiles file's default_profile)");
@@ -189,11 +194,17 @@ int main(int argc, char** argv) {
     assemble->add_option("--out", ao.out, "output tileset directory")->required();
     assemble->add_option("--validator", ao.validator, "validator command (default: npx --yes 3d-tiles-validator)");
     assemble->add_flag("!--no-validate", ao.validate, "skip 3d-tiles-validator");
+    assemble->add_option("--validate-jobs", ao.validateJobs, "layer validators run at once")->capture_default_str();
+    assemble->add_flag("--revalidate", ao.revalidate, "validate every layer, also those unchanged since their last report");
 
     WorldOptions wdo;
     auto* world = app.add_subcommand("world", "root tileset.json that loads several area tilesets as one");
     world->add_option("--out", wdo.out, "directory for the world tileset.json")->required();
     world->add_option("--tileset", wdo.tilesets, "area tileset directory (repeatable)")->required();
+
+    MaterialsOptions mto;
+    auto* materialsCmd = app.add_subcommand("materials", "rewrite materials.json (the physical material catalogue) in existing tileset folders");
+    materialsCmd->add_option("dirs", mto.dirs, "tileset directories")->required();
 
     RegroupOptions rgo;
     auto* regroup = app.add_subcommand("regroup", "group the root's children of existing tilesets into a quadtree (faster traversal; same tiles drawn); re-running redoes it");
@@ -220,6 +231,7 @@ int main(int argc, char** argv) {
         if (*assemble) return runAssemble(ao);
         if (*world) return runWorld(wdo);
         if (*regroup) return runRegroup(rgo);
+        if (*materialsCmd) return runMaterials(mto);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());
         return 1;

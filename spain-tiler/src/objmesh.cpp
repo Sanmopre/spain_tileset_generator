@@ -349,7 +349,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
     extras["layer"] = spec.layer;
     extras["content_level"] = spec.contentLevel;
     extras["view_error"] = spec.viewError;
-    writeJson(out / "tileset.json", tilesetDoc(root, rootErr, extras), 1);
+    writeLayerTileset(out, tilesetDoc(root, rootErr, extras));
     return res;
 }
 
