@@ -1,0 +1,23 @@
+# SIOSE AR (CODIIGE code prefix) -> canonical class id: appended to classes.yaml by spain-fetch init.
+# SIOSE AR / IGN land cover (INSPIRE LandCoverUnit, CODIIGE code list).
+# Longest matching prefix of the 3-digit CODIIGE code wins.
+siose_codiige_prefix:
+  "1": 7     # artificial surfaces
+  "2": 6     # agricultural
+  "23": 5    # meadows (prados)
+  "24": 5    # pasture-dominated mosaics (WorldCover: 67% grassland in the test AOI)
+  "26": 5    # agroforestry / dehesa: wooded pasture (WorldCover: 51% grass, 35% tree)
+  "31": 3    # forest (311 broadleaf, 312 conifer, 313 mixed)
+  "32": 5    # grassland / pasture (pastizal)
+  "33": 4    # shrubland (matorral)
+  "34": 4    # vegetation mosaics
+  "351": 10  # beaches, dunes, sand
+  "352": 9   # rock outcrops
+  "353": 9   # bare soil
+  "354": 9   # burnt areas
+  "355": 11  # glaciers and permanent snow
+  "4": 2     # wetlands
+  "5": 1     # water bodies
+
+# OSM polygon rules, evaluated top to bottom; first match wins.
+# 'group' sets the rasterization priority (see contract/workspace.md).

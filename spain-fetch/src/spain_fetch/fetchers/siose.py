@@ -9,7 +9,7 @@ from shapely import to_wkb
 from shapely.geometry import MultiPolygon, Polygon
 
 from .. import config
-from .common import run_all
+from fetch_core.fetchers.common import run_all
 
 NS = {
     "wfs": "http://www.opengis.net/wfs/2.0",

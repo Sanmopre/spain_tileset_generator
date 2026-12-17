@@ -336,9 +336,9 @@ function renderLayersTab(o) {
   const db = k => S.workspaces.reduce((a, w) => a + (w.db[k] || 0), 0);
   $("#tab-layers").innerHTML = `
     <div class="card"><h3>Workspaces</h3><div class="meta">${S.workspaces.filter(w => w.profile !== "lowres").length} full (high-resolution insets), ${S.workspaces.filter(w => w.profile === "lowres").length} lowres backgrounds; ${S.workspaces.reduce((a, w) => a + w.chunks, 0)} chunks; ${fmt(S.workspaces.reduce((a, w) => a + w.download_mb, 0))} MB downloaded</div></div>
-    <div class="card"><h3>Building zones</h3><div class="meta">zones/zones.geojson: ${count("metropolis")} metropolis, ${count("town")} town, ${count("rural")} rural; elsewhere the default profile</div>
+    <div class="card"><h3>Building zones</h3><div class="meta">regions/es/zones/zones.geojson: ${count("metropolis")} metropolis, ${count("town")} town, ${count("rural")} rural; elsewhere the default profile</div>
       ${z.map(f => `<div class="meta">· <b style="color:${ZONE_COL[f.properties.profile] || "#7c3aed"}">${esc(f.properties.profile)}</b> ${esc(f.properties.name)}</div>`).join("")}</div>
-    <div class="card"><h3>Landmarks</h3><div class="meta">landmarks/landmarks.yaml: ${o.landmarks.length} placed model${o.landmarks.length === 1 ? "" : "s"}</div>
+    <div class="card"><h3>Landmarks</h3><div class="meta">regions/es/landmarks/landmarks.yaml: ${o.landmarks.length} placed model${o.landmarks.length === 1 ? "" : "s"}</div>
       ${o.landmarks.map(l => `<div class="meta">· <a href="#" data-ll="${l.lat},${l.lon}">${esc(l.name)}</a></div>`).join("")}</div>
     <div class="card"><h3>Airports</h3><div class="meta">${db("osm_aeroway_areas")} areas, ${db("osm_aeroways")} runway / taxiway lines, ${db("osm_aeroway_points")} points in the workspace databases; ${o.aeroway_overrides.length} hand-drawn override${o.aeroway_overrides.length === 1 ? "" : "s"}</div>
       ${o.aeroway_overrides.map(a => `<div class="meta">· ${esc(a.file)}</div>`).join("")}</div>
@@ -394,7 +394,7 @@ function renderNewForm() {
   $("#newSteps").innerHTML = stepChecks(STEPS[prof], STEPS[prof], "ns");
   $("#excl").innerHTML = S.workspaces.filter(w => w.profile !== "lowres").map(w => `<label><input type="checkbox" value="${esc(w.name)}">${esc(w.name)}</label>`).join("") || '<span class="hint">no full workspaces</span>';
   const bp = $("#newBp"), old = bp.value;
-  bp.innerHTML = `<option value="">default (zones/profiles.json)</option>` + S.building_profiles.map(p => `<option ${p === old ? "selected" : ""}>${esc(p)}</option>`).join("");
+  bp.innerHTML = `<option value="">default (regions/es/zones/profiles.json)</option>` + S.building_profiles.map(p => `<option ${p === old ? "selected" : ""}>${esc(p)}</option>`).join("");
 }
 $("#newProfile").onchange = () => { renderNewForm(); updateEstimate(); };
 $("#newBuffer").onchange = updateEstimate;

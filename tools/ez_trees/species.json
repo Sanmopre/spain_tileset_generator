@@ -1,5 +1,5 @@
 {
- "comment": "EZ-Tree models for spain-tiler (tools/import_ez_trees.py). preset: an EZ-Tree preset name; options: overrides of its TreeOptions; tint_srgb: leaf colour multiplier (baked into COLOR_0). Groups are the tiler's: conifer, broadleaf, shrub.",
+ "comment": "EZ-Tree models for the tiler (tools/import_ez_trees.py). preset: an EZ-Tree preset name; options: overrides of its TreeOptions; tint_srgb: leaf colour multiplier (baked into COLOR_0). Groups are the tiler's: conifer, broadleaf, shrub.",
  "max_triangles": 2500,
  "groups": {
   "conifer": {"height_range_m": [11.0, 20.0], "proxy": "cone"},

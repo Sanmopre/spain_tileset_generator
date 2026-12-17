@@ -6,28 +6,30 @@ import numpy as np
 import pytest
 from shapely.geometry import box
 
+from fetch_core.build.osm import parse_other_tags
+from fetch_core.classes import ClassMap, parse_length
+from fetch_core.fetchers.worldcover import tile_names
+from fetch_core.grid import Chunk, buffer_aoi, chunks_for, read_aoi
+from fetch_core.workspace import Workspace
 from spain_fetch import config
 from spain_fetch.build.landcover import majority_filter
-from spain_fetch.build.osm import parse_other_tags
-from spain_fetch.classes import ClassMap, parse_length
 from spain_fetch.fetchers.pnoa import is_blank
 from spain_fetch.fetchers.siose import parse_page
-from spain_fetch.fetchers.worldcover import tile_names
-from spain_fetch.grid import Chunk, buffer_aoi, chunks_for, read_aoi
-from spain_fetch.workspace import Workspace
+from spain_fetch.provider import PROVIDER
 
 ROOT = Path(__file__).resolve().parents[2]
-AOI = json.loads((ROOT / "examples" / "test_aoi.geojson").read_text())
+AOI = json.loads((ROOT / "regions" / "es" / "examples" / "test_aoi.geojson").read_text())
 
 
 def classmap():
     import yaml
     from importlib import resources
-    return ClassMap(yaml.safe_load(resources.files("spain_fetch").joinpath("data/classes.yaml").read_text()))
+    core = resources.files("fetch_core").joinpath("data/classes.yaml").read_text(encoding="utf-8")
+    return ClassMap(yaml.safe_load(core + "\n" + PROVIDER.classes_extra))
 
 
 def test_chunk_ids_are_grid_aligned_and_stable():
-    _, buf, _ = buffer_aoi(read_aoi(AOI), 1000)
+    _, buf, _ = buffer_aoi(read_aoi(AOI), 1000, config.WORK_CRS)
     chunks = chunks_for(buf)
     assert chunks, "AOI must produce chunks"
     for c in chunks:
@@ -35,7 +37,7 @@ def test_chunk_ids_are_grid_aligned_and_stable():
         assert Chunk.parse(c.id) == c
         assert box(*c.bounds()).intersects(buf)
     # a bigger AOI contains every chunk of the smaller one (shared cache)
-    _, buf2, _ = buffer_aoi(read_aoi(AOI), 3000)
+    _, buf2, _ = buffer_aoi(read_aoi(AOI), 3000, config.WORK_CRS)
     assert {c.id for c in chunks} <= {c.id for c in chunks_for(buf2)}
 
 
@@ -46,8 +48,8 @@ def test_chunk_id_format():
 def test_init_writes_workspace(tmp_path):
     ws = Workspace(tmp_path / "w")
     geom = read_aoi(AOI)
-    _, buf, bgeo = buffer_aoi(geom, 1000)
-    ws.create({"type": "FeatureCollection", "features": []}, chunks_for(buf), 1000)
+    _, buf, bgeo = buffer_aoi(geom, 1000, config.WORK_CRS)
+    ws.create({"type": "FeatureCollection", "features": []}, chunks_for(buf), 1000, PROVIDER)
     m = json.loads((tmp_path / "w" / "manifest.json").read_text())
     schema = json.loads((ROOT / "contract" / "manifest.schema.json").read_text())
     jsonschema.validate(m, schema)
@@ -56,13 +58,13 @@ def test_init_writes_workspace(tmp_path):
 
 def test_siose_prefix_mapping():
     cm = classmap()
-    assert cm.siose_class("312") == 3      # conifer forest
-    assert cm.siose_class("352") == 9      # rock
-    assert cm.siose_class("513") == 1      # water
-    assert cm.siose_class("240") == 5      # pasture mosaic
-    assert cm.siose_class("210") == 6      # crops
-    assert cm.siose_class("101") == 7
-    assert cm.siose_class("") == 0
+    assert cm.prefix_class("siose_codiige_prefix", "312") == 3      # conifer forest
+    assert cm.prefix_class("siose_codiige_prefix", "352") == 9      # rock
+    assert cm.prefix_class("siose_codiige_prefix", "513") == 1      # water
+    assert cm.prefix_class("siose_codiige_prefix", "240") == 5      # pasture mosaic
+    assert cm.prefix_class("siose_codiige_prefix", "210") == 6      # crops
+    assert cm.prefix_class("siose_codiige_prefix", "101") == 7
+    assert cm.prefix_class("siose_codiige_prefix", "") == 0
 
 
 def test_osm_rules():

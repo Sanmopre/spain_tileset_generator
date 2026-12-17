@@ -1,6 +1,8 @@
 """Elevation: mosaic MDT05 chunks, fill small holes, sea floor (EMODnet bathymetry), geoid -> ellipsoid with EGM08-REDNAP."""
 from __future__ import annotations
 
+import shutil
+
 import numpy as np
 import rasterio
 from rasterio.crs import CRS
@@ -8,7 +10,7 @@ from rasterio.fill import fillnodata
 from rasterio.warp import Resampling, reproject
 
 from .. import config
-from .rasters import workspace_grid, write_array_cog
+from fetch_core.build.rasters import workspace_grid, write_array_cog
 
 NODATA = -9999.0
 
@@ -114,7 +116,7 @@ def run(ws, log) -> dict:
     # Under the sea (norm/sea.gpkg from the coastline) the DEM goes to the sea floor, below the water surface at 0 m:
     # MDT05 over the sea is about 0 m (and noisy), which would poke through or z-fight the water.
     from rasterio.features import rasterize
-    from .sea import load_sea
+    from fetch_core.build.sea import load_sea
     sea = load_sea(ws)
     sea_px = 0
     floor_report = None
@@ -130,6 +132,8 @@ def run(ws, log) -> dict:
                     compress="DEFLATE", predictor=3, overview_resampling="average")
 
     N = geoid_undulation(ws, transform, w, h)
+    # the geoid grid for the tiler (contract: norm/geoid.tif, undulation in metres on a lon/lat grid)
+    shutil.copyfile(ws.p("raw", "geoid", "es_ign_egm08-rednap.tif"), ws.norm("geoid.tif"))
     ell = np.where(still, NODATA, filled + N).astype("float32")
     write_array_cog(ell, ws.norm("dem_ellipsoidal.tif"), transform, crs, nodata=NODATA,
                     compress="DEFLATE", predictor=3, overview_resampling="average")
@@ -148,9 +152,9 @@ def run(ws, log) -> dict:
         **({"sea_floor": floor_report} if floor_report else {}),
         "filled_px": holes_before - int(still.sum()),
         "nodata_px": int(still.sum()),
-        "geoid": {"model": config.GEOID_NAME, "N_min": float(N.min()), "N_max": float(N.max()),
+        "geoid": {"model": config.GEOID_NAME, "grid": "norm/geoid.tif", "N_min": float(N.min()), "N_max": float(N.max()),
                   "N_mean": float(N.mean()), "check": check},
         "source_vertical_datum": config.MDT_VERTICAL_DATUM,
         "ellipsoidal_range_m": [float(valid.min()), float(valid.max())] if valid.size else None,
-        "outputs": ["norm/dem_orthometric.tif", "norm/dem_ellipsoidal.tif"],
+        "outputs": ["norm/dem_orthometric.tif", "norm/dem_ellipsoidal.tif", "norm/geoid.tif"],
     }

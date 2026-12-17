@@ -4,8 +4,8 @@ __pycache__/
 *.egg-info/
 ws/
 tiles/
-spain-tiler/build/
-spain-tiler/vcpkg_installed/
+tiler/build/
+tiler/vcpkg_installed/
 node_modules/
 .pytest_cache/
 .cache/

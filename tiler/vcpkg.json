@@ -1,0 +1,26 @@
+{
+  "name": "tiler",
+  "version-string": "0.1.0",
+  "dependencies": [
+    {
+      "name": "gdal",
+      "default-features": false,
+      "features": [
+        "jpeg",
+        "png",
+        "sqlite3",
+        "zstd",
+        "lerc"
+      ]
+    },
+    "cli11",
+    "nlohmann-json",
+    "earcut-hpp",
+    "gtest",
+    "meshoptimizer",
+    {
+      "name": "ktx",
+      "default-features": false
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""Build the building and road texture sets in assets/textures for spain-tiler.
+"""Build the building and road texture sets in assets/textures for the tiler.
 
 Sources: ambientCG materials (https://ambientcg.com), CC0 1.0. They are downloaded once to a cache folder:
   https://ambientcg.com/get?file=<AssetId>_1K-JPG.zip
@@ -91,7 +91,7 @@ ROAD_SURFACES = {
     "setts": {"material": "PavingStones070", "size_m": [4.0, 4.0], "tint": [1.0, 1.0, 1.0]},
     "concrete": {"material": "Concrete034", "size_m": [4.0, 4.0], "tint": [0.9, 0.9, 0.9]},
     "dirt": {"material": "Ground054", "size_m": [4.0, 4.0], "tint": [0.93, 0.92, 0.9]},
-    # spain-tiler roads --sidewalks: pale concrete slabs (Spanish "baldosa", 40 cm with dark joints) and the kerb stone
+    # tiler roads --sidewalks: pale concrete slabs (Spanish "baldosa", 40 cm with dark joints) and the kerb stone
     "sidewalk": {"material": "Concrete034", "size_m": [4.0, 4.0], "tint": [1.12, 1.1, 1.06], "joints_m": 0.4},
     "kerb": {"material": "Concrete034", "size_m": [4.0, 4.0], "tint": [1.2, 1.2, 1.18]},
 }
@@ -121,7 +121,7 @@ ROAD_MARKINGS = {
 MIN_RECTANGULARITY = 0.6
 
 # First matching rule wins. A rule matches on the OSM building=* type, the footprint area and, with "profiles", the
-# building's area profile (zones/profiles.json; rules without it match any profile). facades/roofs are
+# building's area profile (regions/es/zones/profiles.json; rules without it match any profile). facades/roofs are
 # weighted lists (repeat an entry to weight it); the tiler picks by a hash of osm_id, so the choice is stable.
 # Buildings lower than min_windows_height_m get the facade's plain variant (no half windows on sheds).
 RULES = [
@@ -132,7 +132,7 @@ RULES = [
     {"types": ["church", "chapel", "cathedral", "ruins", "wall"], "facades": ["granite_plain"], "roofs": ["clay_tile"]},
     {"types": ["shed", "garage", "garages", "barn", "farm_auxiliary", "stable", "hut", "cabin", "roof", "cowshed"],
      "facades": ["granite_plain", "plaster_plain"], "roofs": ["clay_tile", "clay_tile", "metal_sheet"]},
-    # city profile (zones/profiles.json): blocks of flats, offices and shops with flat roofs, also when large
+    # city profile (regions/es/zones/profiles.json): blocks of flats, offices and shops with flat roofs, also when large
     {"types": ["yes", "apartments", "residential", "commercial", "retail", "office", "hotel", "civic", "public", "government", "hospital", "school", "college", "university", "dormitory", "mixed_use", "construction", "kindergarten"],
      "profiles": ["metropolis"], "facades": ["brick_apartments", "brick_apartments", "plaster_cream", "plaster_cream",
                                              "plaster_white"], "roofs": ["concrete_flat"]},
@@ -179,7 +179,7 @@ def download(asset, cache):
     if not z.exists():
         url = f"https://ambientcg.com/get?file={asset}_1K-JPG.zip"
         print("download", url)
-        req = urllib.request.Request(url, headers={"User-Agent": "spain-tiler-asset-import"})
+        req = urllib.request.Request(url, headers={"User-Agent": "tiler-asset-import"})
         with urllib.request.urlopen(req, timeout=120) as r:
             z.write_bytes(r.read())
     return z

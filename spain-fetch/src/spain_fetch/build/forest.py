@@ -11,7 +11,7 @@ norm/forest.tif shares the workspace grid at 2 m, three uint8 bands, 255 = no da
 MFE25 has no scriptable download: put the province files from
 https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe.html (zip or extracted shapefile /
 geopackage) in data/mfe25 (or SPAIN_MFE_DIR). Without them band 2 and 3 stay empty; without network, band 1 does.
-spain-tiler trees reads the raster when it exists: trees where the canopy is, at its height, with the species' model
+The tiler's trees layer reads the raster when it exists (species groups from the manifest's build.forest.species_groups): trees where the canopy is, at its height, with the species' model
 group (conifer or broadleaf) and size.
 """
 from __future__ import annotations
@@ -33,10 +33,12 @@ from rasterio.warp import Resampling, reproject
 from rasterio.windows import Window
 
 from .. import config
-from .rasters import workspace_grid, write_cog
+from fetch_core.build.rasters import workspace_grid, write_cog
 
 RES = 2.0
 NODATA = 255
+CANOPY_CREDIT = "Canopy height: Meta and World Resources Institute, global canopy height map v2, CC BY 4.0"
+MFE_CREDIT = "Forest stands: Mapa Forestal de España 1:25.000 (MFE25), MITECO, CC BY 4.0"
 TREE_CLASSES = {"forest", "shrub"}  # land-cover overrides of any other class clear the canopy
 CHM_URL = "s3://dataforgood-fb-data/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{qk}.tif"
 CHM_LEVEL = 10
@@ -187,13 +189,13 @@ def run(ws, log) -> dict:
     if geoms:
         log(f"  MFE25: {len(geoms)} stands from {', '.join(srcs)}")
         if ws.db_path.exists():
-            from .osm import write_layer
+            from fetch_core.build.osm import write_layer
             names = [SPECIES_GROUPS.get(int(g), ("", "", ()))[0] for g in groups]
             write_layer(ws.db_path, "forest_stands", [shapely.to_wkb(g) for g in geoms],
                         {"species_code": np.array(sp, dtype=np.int32), "occupation_pct": np.array(occ, dtype=np.int32),
                          "species_group": np.array(names, dtype=object),
                          "canopy_cover_pct": np.where(cover == NODATA, -1, cover).astype(np.int32),
-                         "formation": np.array(forarb, dtype=np.int32)}, "MultiPolygon")
+                         "formation": np.array(forarb, dtype=np.int32)}, "MultiPolygon", ws.crs)
     else:
         log(f"  MFE25: no stand files in {mfe_dir()} (species and cover left empty; see forest.py)")
     tree = shapely.STRtree(np.array(geoms, dtype=object)) if geoms else None
@@ -206,7 +208,7 @@ def run(ws, log) -> dict:
     roof_px = 0
     # hand-drawn land-cover overrides of a class without trees (the cleared sand at CEUS): no canopy there either,
     # or the canopy model's crowns would put back the trees the override took away
-    from . import landcover_overrides
+    from fetch_core.build import landcover_overrides
     classes = ws.classes()["classes"]
     treeless = {int(c["id"]) for c in classes if c["name"] not in TREE_CLASSES}
     to_w = Transformer.from_crs(config.GEO_CRS, config.WORK_CRS, always_xy=True)
@@ -297,6 +299,8 @@ def run(ws, log) -> dict:
         "species_group_km2": {SPECIES_GROUPS[i][0]: round(float(group_px[i]) * km2, 3)
                               for i in SPECIES_GROUPS if group_px[i]},
         "outputs": ["norm/forest.tif"] + ([f"{ws.rel(ws.db_path)}#forest_stands"] if geoms else []),
+        # short credits the tiler puts on the trees layer, for the sources this raster was made from
+        "credits": [c for c, on in ((CANOPY_CREDIT, bool(used)), (MFE_CREDIT, bool(geoms))) if on],
     }
     att = ws.manifest.setdefault("attribution", [])  # ATTRIBUTION.txt and the root tileset take it from here
     for line, on in ((config.CANOPY_ATTRIBUTION, bool(used)), (config.MFE_ATTRIBUTION, bool(geoms))):

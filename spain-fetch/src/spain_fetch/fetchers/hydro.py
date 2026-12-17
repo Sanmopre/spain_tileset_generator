@@ -12,15 +12,9 @@ import json
 
 from shapely.geometry import shape
 
+from fetch_core.fetchers.common import aoi_bbox  # noqa: F401  (used below)
+
 from .. import config
-
-
-def aoi_bbox(ws, margin: float = 0.01) -> list[float]:
-    """Buffered AOI bounds in WGS84 (west, south, east, north) plus a margin in degrees."""
-    aoi = json.loads(ws.p("aoi.geojson").read_text(encoding="utf-8"))
-    buffered = shape(next(f for f in aoi["features"] if f["properties"].get("role") == "buffered")["geometry"])
-    w, s, e, n = buffered.bounds
-    return [round(v, 5) for v in (w - margin, s - margin, e + margin, n + margin)]
 
 
 def next_link(doc: dict) -> str | None:

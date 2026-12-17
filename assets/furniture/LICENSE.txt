@@ -1,4 +1,4 @@
-Street furniture for spain-tiler, written by tools/import_furniture.py.
+Street furniture for the tiler, written by tools/import_furniture.py.
 
 Poly Haven models (https://polyhaven.com), CC0 1.0 Universal:
   street_lamp_01: https://polyhaven.com/a/street_lamp_01

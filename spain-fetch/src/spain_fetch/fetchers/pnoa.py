@@ -10,7 +10,7 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_bounds
 
 from .. import config
-from .common import run_all
+from fetch_core.fetchers.common import run_all
 
 
 def opener(path):

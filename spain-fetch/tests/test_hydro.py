@@ -9,11 +9,12 @@ from rasterio.transform import Affine
 
 from spain_fetch.build import dem as dem_step
 from spain_fetch.build import hydro
-from spain_fetch.build.osm import intermittent, write_layer
-from spain_fetch.fetchers.gsw import tile_names
+from fetch_core.build.osm import intermittent, write_layer
+from fetch_core.fetchers.gsw import tile_names
+from fetch_core.grid import Chunk
+from fetch_core.workspace import Workspace
 from spain_fetch.fetchers.hydro import next_link
-from spain_fetch.grid import Chunk
-from spain_fetch.workspace import Workspace
+from spain_fetch.provider import PROVIDER
 
 TO_GEO = Transformer.from_crs("EPSG:25830", "EPSG:4326", always_xy=True)
 
@@ -28,7 +29,7 @@ def _ws(tmp_path):
     box = shapely.box(425000, 4505000, 427500, 4507500)
     aoi = {"type": "FeatureCollection", "features": [
         {"type": "Feature", "properties": {"role": r}, "geometry": _geo(box)} for r in ("original", "buffered")]}
-    ws.create(aoi, [Chunk.parse("E425000_N4505000")], 0.0)
+    ws.create(aoi, [Chunk.parse("E425000_N4505000")], 0.0, PROVIDER)
     return ws
 
 
@@ -78,13 +79,13 @@ def test_fusion(tmp_path):
                 {"osm_id": np.array(["w1"], dtype=object), "class_id": np.array([1], dtype=np.int32),
                  "grp": np.array(["water"], dtype=object), "tag": np.array(["natural=water"], dtype=object),
                  "name": np.array([""], dtype=object), "area_m2": np.array([reservoir.area]),
-                 "intermittent": np.array([""], dtype=object)}, "MultiPolygon")
+                 "intermittent": np.array([""], dtype=object)}, "MultiPolygon", ws.crs)
     stream = shapely.LineString([(425100, 4507000), (425100, 4505100)])
     river = shapely.LineString([(427000, 4507400), (427000, 4505100)])
     write_layer(ws.db_path, "osm_waterways", [shapely.to_wkb(stream), shapely.to_wkb(river)],
                 {"osm_id": np.array(["w2", "w3"], dtype=object), "waterway": np.array(["stream", "river"], dtype=object),
                  "name": np.array(["", "Río Prueba"], dtype=object), "width": np.array([3.0, 15.0]),
-                 "intermittent": np.array(["yes", ""], dtype=object)}, "LineString")
+                 "intermittent": np.array(["yes", ""], dtype=object)}, "LineString", ws.crs)
     _ign(ws, "standingwater", [
         (reservoir.buffer(20), {"nombre": "Embalse de Prueba", "tipo_aestd": "Embalse", "persistd": "No aplicable",
                                 "elevacion": 900.0, "hydroid_localid": "SW1"}),
@@ -113,7 +114,7 @@ def test_fusion(tmp_path):
     by = {f["id"][i]: i for i in range(len(g))}
     r = by["w1"]
     assert f["source"][r] == "osm+ign" and f["name"][r] == "Embalse de Prueba" and f["kind"][r] == "reservoir"
-    assert f["ign_level"][r] == 900.0 and f["dam_crest"][r] == 905.0 and f["draw"][r] == 1
+    assert f["mapped_level"][r] == 900.0 and f["dam_crest"][r] == 905.0 and f["draw"][r] == 1
     assert f["source"][by["ign:SW2"]] == "ign" and f["draw"][by["ign:SW2"]] == 1
     assert f["persistence"][by["ign:SW3"]] == "sporadic" and f["draw"][by["ign:SW3"]] == 0  # no GSW: not drawn
     assert rep["ign_bodies_added"] == 2 and rep["dams"] == 1 and rep["wetlands"] == 1

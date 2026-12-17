@@ -1,4 +1,4 @@
-"""Generate tree models with EZ-Tree and write them as a spain-tiler tree asset folder (assets/trees_ez).
+"""Generate tree models with EZ-Tree and write them as a tiler tree asset folder (assets/trees_ez).
 
 Source: EZ-Tree by Daniel Greenheck, MIT (https://github.com/dgreenheck/ez-tree), npm @dgreenheck/ez-tree,
 installed in tools/node_modules (cd tools && npm install). Bark textures in the package come from TextureCan and
@@ -15,7 +15,7 @@ What it does:
   * COLOR_0 carries the leaf tint of species.json and a simple ambient occlusion (inner and lower leaves darker,
     bark a little darker near the ground),
   * textures are reduced (leaves 512 px PNG, bark 256 px JPEG); normal, roughness and AO maps are left out,
-  * the same trees.json as tools/import_tree_assets.py, so `spain-tiler trees --assets assets/trees_ez` reads it,
+  * the same trees.json as tools/import_tree_assets.py, so `tiler trees --assets assets/trees_ez` reads it,
     and the distance proxies and billboards take their size and colours from these models.
 """
 import argparse

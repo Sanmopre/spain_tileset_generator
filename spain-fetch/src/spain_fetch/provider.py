@@ -1,0 +1,109 @@
+"""spain-fetch as a fetch_core provider: Spanish sources (IGN MDT / PNOA / SIOSE / hydrography, Catastro, MFE25),
+the Spanish workspace CRS and the regional facts the tiler needs (written to manifest workspace.region)."""
+from __future__ import annotations
+
+import shutil
+import sqlite3
+from pathlib import Path
+
+from fetch_core.provider import Provider
+
+from . import __version__, config
+
+REGION = {
+    "country": "ES",
+    "driving_side": "right",
+    "vertical_datum": "REDNAP",          # orthometric heights of MDT05 / the water levels (EPSG:5782, Alicante)
+    "rail_gauge_m": 1.668,               # Iberian gauge (untagged main lines)
+    "wall_material": "plaster",          # whitewashed or rendered: the common Spanish wall
+    "cadastre": {"id": "catastro", "name": "Catastro",
+                 "use_codes": "1_residential, 2_agriculture, 3_industrial, 4_1_office, 4_2_retail, 4_3_publicServices"},
+    "hydrography": {"id": "ign", "name": "IGN"},
+}
+
+# A rebuilt step makes these stale (they run again after it if the workspace had them), in this order.
+FOLLOWUPS = [
+    (("dem",), ("airport", "landmarks"), "dem is rebuilt"),
+    (("osm",), ("catastro", "landmarks", "hydro", "landcover", "heights", "forest"), "osm rebuilds the database"),
+    (("catastro",), ("landcover", "heights", "forest"), "catastro changed the buildings"),
+    (("airport",), ("heights",), "airport grading changes the ground"),
+    (("landmarks",), ("landcover", "heights"), "landmarks changed"),
+    (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
+]
+
+
+def _check(settings: dict) -> None:
+    if float(settings["dem_res_m"]) not in config.MDT_PRODUCTS:
+        raise ValueError(f"--dem-res must be one of {list(config.MDT_PRODUCTS)}")
+
+
+def _build_funcs() -> dict:
+    from .build import steps
+    return steps()
+
+
+def _fetchers() -> dict:
+    from .fetchers import fetchers
+    return fetchers()
+
+
+def _rename_columns(db: Path, layer: str, names: dict, log) -> None:
+    if not db.exists():
+        return
+    con = sqlite3.connect(db)
+    try:
+        if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (layer,)).fetchone():
+            return
+        cols = {r[1] for r in con.execute(f'PRAGMA table_info("{layer}")')}
+        has_dc = con.execute("SELECT 1 FROM sqlite_master WHERE name='gpkg_data_columns'").fetchone() is not None
+        for old, new in names.items():
+            if old in cols and new not in cols:
+                con.execute(f'ALTER TABLE "{layer}" RENAME COLUMN "{old}" TO "{new}"')
+                if has_dc:
+                    con.execute("UPDATE gpkg_data_columns SET column_name=? WHERE table_name=? AND column_name=?",
+                                (new, layer, old))
+                log(f"  {layer}.{old} -> {new}")
+        con.commit()
+    finally:
+        con.close()
+
+
+def upgrade(ws, log) -> None:
+    """Schema 1 -> 2: the geoid grid at norm/geoid.tif, neutral column names, the forest step's credits."""
+    build = ws.manifest.setdefault("build", {})
+    raw_geoid = ws.p("raw", "geoid", "es_ign_egm08-rednap.tif")
+    if "dem" in build and raw_geoid.exists():
+        shutil.copyfile(raw_geoid, ws.norm("geoid.tif"))
+        build["dem"].setdefault("geoid", {})["grid"] = "norm/geoid.tif"
+        log("  norm/geoid.tif written")
+    _rename_columns(ws.db_path, "osm_buildings",
+                    {f"cat_{k}": f"cadastre_{k}" for k in ("ref", "use", "year", "dwellings", "units", "condition")},
+                    log)
+    _rename_columns(ws.db_path, "water_bodies", {"ign_level": "mapped_level"}, log)
+    f = build.get("forest")
+    if f is not None and "credits" not in f:
+        from .build.forest import CANOPY_CREDIT, MFE_CREDIT
+        f["credits"] = [c for c, on in ((CANOPY_CREDIT, bool(f.get("canopy_tiles"))),
+                                        (MFE_CREDIT, bool(f.get("mfe25_stands")))) if on]
+
+
+PROVIDER = Provider(
+    name="spain-fetch",
+    version=__version__,
+    description="Download and align Spanish open geodata for one AOI into a workspace.",
+    crs=config.WORK_CRS,
+    region=REGION,
+    attribution=config.ATTRIBUTION,
+    profiles=config.PROFILES,
+    sources=config.ALL_SOURCES,
+    fetchers=_fetchers,
+    build_steps=config.ALL_BUILD_STEPS,
+    build_funcs=_build_funcs,
+    build_followups=FOLLOWUPS,
+    setting_keys={"ortho_res": "pnoa_res_m", "dem_res": "dem_res_m", "landcover_res": "landcover_res_m"},
+    check_settings=_check,
+    classes_extra=(Path(__file__).parent / "data" / "siose_classes.yaml").read_text(encoding="utf-8"),
+    region_dir=Path(__file__).resolve().parents[3] / "regions" / "es",
+    chunked_sources=(("mdt", "tif"), ("pnoa", "tif"), ("siose", "gpkg")),
+    upgrade=upgrade,
+)

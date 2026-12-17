@@ -5,7 +5,7 @@ import numpy as np
 import rasterio
 
 from .. import config
-from .common import run_all
+from fetch_core.fetchers.common import run_all
 
 
 def validate(path, expected_px: int) -> None:

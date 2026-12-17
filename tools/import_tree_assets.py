@@ -1,4 +1,4 @@
-"""Import tree models into assets/trees for spain-tiler.
+"""Import tree models into assets/trees for the tiler.
 
 Source: Quaternius "Stylized Nature MegaKit" (Standard), CC0 1.0.
   https://quaternius.com/packs/stylizednaturemegakit.html
@@ -14,7 +14,7 @@ What it does, once, so the tiler stays simple:
   * shrinks the textures (2048 px PNG -> 512 px leaves / 256 px bark) and drops normal maps (most clients ignore them),
   * recolours or tones leaf textures towards Sierra de Guadarrama greens,
   * measures each model (height, crown, trunk, average colours) for the tiler's low-poly distance proxies,
-  * writes trees.json, the manifest spain-tiler reads.
+  * writes trees.json, the manifest the tiler reads.
 """
 import argparse
 import io

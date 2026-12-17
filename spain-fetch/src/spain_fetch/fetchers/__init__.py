@@ -1,16 +1,20 @@
-"""One module per source. Each exposes `async def fetch(ws, http, log) -> dict` (a summary)."""
-from . import bathymetry, catastro, coastline, geoid, gsw, hydro, mdt, osm, pnoa, siose, worldcover
+"""spain-fetch's own sources (one module each, `async def fetch(ws, http, log) -> dict`), plus the core's global ones."""
 
-FETCHERS = {
-    "mdt": mdt.fetch,
-    "pnoa": pnoa.fetch,
-    "osm": osm.fetch,
-    "siose": siose.fetch,
-    "worldcover": worldcover.fetch,
-    "geoid": geoid.fetch,
-    "coastline": coastline.fetch,
-    "catastro": catastro.fetch,
-    "hydro": hydro.fetch,
-    "gsw": gsw.fetch,
-    "bathymetry": bathymetry.fetch,
-}
+
+def fetchers() -> dict:
+    from fetch_core.fetchers import bathymetry, coastline, gsw, osm, worldcover
+
+    from . import catastro, geoid, hydro, mdt, pnoa, siose
+    return {
+        "mdt": mdt.fetch,
+        "pnoa": pnoa.fetch,
+        "osm": osm.fetch,
+        "siose": siose.fetch,
+        "worldcover": worldcover.fetch,
+        "geoid": geoid.fetch,
+        "coastline": coastline.fetch,
+        "catastro": catastro.fetch,
+        "hydro": hydro.fetch,
+        "gsw": gsw.fetch,
+        "bathymetry": bathymetry.fetch,
+    }

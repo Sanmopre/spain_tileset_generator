@@ -14,8 +14,8 @@ from rasterio.crs import CRS
 from rasterio.features import rasterize
 
 from .. import config
-from .rasters import build_vrt, workspace_grid, write_cog
-from .sea import load_sea
+from fetch_core.build.rasters import build_vrt, workspace_grid, write_cog
+from fetch_core.build.sea import load_sea
 
 SEA_MARGIN_M = 15.0
 WHITE = 245

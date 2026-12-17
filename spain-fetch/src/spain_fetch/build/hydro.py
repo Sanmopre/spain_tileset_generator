@@ -42,7 +42,7 @@ from rasterio.warp import Resampling, reproject
 from rasterio.windows import from_bounds
 
 from .. import config
-from .rasters import workspace_grid
+from fetch_core.build.rasters import workspace_grid
 
 PERSISTENCE = {"permanente": "permanent", "estacional": "seasonal", "esporádico": "sporadic",
                "esporadico": "sporadic", "intermitente": "intermittent"}
@@ -220,7 +220,7 @@ def run(ws, log) -> dict:
     to_w = Transformer.from_crs(config.GEO_CRS, config.WORK_CRS, always_xy=True).transform
     res = float(ws.manifest["workspace"].get("dem_res_m", config.MDT_RES_M))
     extent = shapely.box(*workspace_grid(ws, res)[3])
-    from .sea import load_sea
+    from fetch_core.build.sea import load_sea
     sea_parts = load_sea(ws)
     sea = shapely.union_all(sea_parts) if sea_parts else None
     occ = Occurrence(ws)
@@ -248,7 +248,7 @@ def run(ws, log) -> dict:
         osm_int = str(osm_ints[i] or "") == "yes"
         row = {"geom": g, "id": str(osm_f["osm_id"][i]), "source": "osm", "name": str(osm_f["name"][i] or ""),
                "kind": str(osm_f["tag"][i] or ""), "persistence": "intermittent" if osm_int else "",
-               "ign_level": float("nan"), "ign_id": ""}
+               "mapped_level": float("nan"), "ign_id": ""}
         if ign_tree is not None:
             best, best_a = None, 0.0
             for j in ign_tree.query(g, predicate="intersects"):
@@ -264,7 +264,7 @@ def run(ws, log) -> dict:
                 row["kind"] = KIND.get(str(p.get("tipo_aestd") or "").lower(), row["kind"])
                 if not osm_int:
                     row["persistence"] = persistence(p.get("persistd"))
-                row["ign_level"] = _num(p.get("elevacion"))
+                row["mapped_level"] = _num(p.get("elevacion"))
         rows.append(row)
     osm_union = shapely.union_all(osm_g) if osm_g else None
     added_ign = 0
@@ -282,7 +282,7 @@ def run(ws, log) -> dict:
             continue
         rows.append({"geom": rest, "id": "ign:" + str(p.get("hydroid_localid") or j), "source": "ign",
                      "name": str(p.get("nombre") or ""), "kind": KIND.get(str(p.get("tipo_aestd") or "").lower(), "water"),
-                     "persistence": persistence(p.get("persistd")), "ign_level": _num(p.get("elevacion")),
+                     "persistence": persistence(p.get("persistd")), "mapped_level": _num(p.get("elevacion")),
                      "ign_id": str(p.get("hydroid_localid") or "")})
         added_ign += 1
     # satellite water nobody mapped
@@ -295,7 +295,7 @@ def run(ws, log) -> dict:
     gaps = gap_water(ws, shapely.union_all(known) if known else None, extent, to_w, log)
     for k, g in enumerate(gaps):
         rows.append({"geom": g, "id": f"gsw:{k}", "source": "gsw", "name": "", "kind": "water",
-                     "persistence": "", "ign_level": float("nan"), "ign_id": ""})
+                     "persistence": "", "mapped_level": float("nan"), "ign_id": ""})
     # dams: the highest crest touching each body
     dam_rows = []
     for k, (g, p) in enumerate(ign_dam):
@@ -387,7 +387,7 @@ def run(ws, log) -> dict:
                 promote_to_multi=gtype.startswith("Multi"))
 
     write("water_bodies", rows, {"id": object, "source": object, "name": object, "kind": object, "persistence": object,
-                                 "ign_level": float, "dam_crest": float, "occurrence_pct": float, "gsw_px": np.int32,
+                                 "mapped_level": float, "dam_crest": float, "occurrence_pct": float, "gsw_px": np.int32,
                                  "draw": np.int32, "area_m2": float, "ign_id": object}, "MultiPolygon")
     write("water_courses", courses, {"id": object, "source": object, "waterway": object, "name": object,
                                      "width": float, "persistence": object, "draw": np.int32}, "LineString")
@@ -422,7 +422,7 @@ def run(ws, log) -> dict:
         "water_km2": {s: round(sum(r["area_m2"] for r in drawn if r["source"] == s) / 1e6, 4)
                       for s in sorted({r["source"] for r in drawn})},
         "ign_bodies_added": added_ign, "gsw_bodies_added": len(gaps),
-        "ign_levels": sum(1 for r in rows if np.isfinite(r["ign_level"])),
+        "mapped_levels": sum(1 for r in rows if np.isfinite(r["mapped_level"])),
         "courses": len(courses), "courses_drawn": sum(c["draw"] for c in courses),
         "courses_by_persistence": count(courses, "persistence"),
         "ign_courses_added": added_courses,

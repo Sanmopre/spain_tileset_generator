@@ -17,8 +17,8 @@ Combination:
 * Type from the Catastro use when OSM gives none: residential -> apartments (more than one dwelling) or house,
   agriculture -> farm_auxiliary, industrial -> industrial, office, retail, public services -> public.
 
-Extra fields: source (osm, catastro, catastro+osm), osm_ref (the OSM building merged in), cat_ref (cadastral
-reference), cat_use, cat_year, cat_dwellings, cat_units, cat_condition, floors_below.
+Extra fields: source (osm, catastro, catastro+osm), osm_ref (the OSM building merged in), cadastre_ref (cadastral
+reference), cadastre_use, cadastre_year, cadastre_dwellings, cadastre_units, cadastre_condition, floors_below.
 """
 from __future__ import annotations
 
@@ -32,14 +32,14 @@ import shapely
 from pyproj import CRS as PCRS, Transformer
 
 from .. import config
-from .rasters import workspace_grid
+from fetch_core.build.rasters import workspace_grid
 
 MAX_FLOORS = 60
 COVER = 0.5
 GENERIC_OSM = {"", "yes", "residential", "building"}
 USE_TYPE = {"1_residential": "residential", "2_agriculture": "farm_auxiliary", "3_industrial": "industrial",
             "4_1_office": "office", "4_2_retail": "retail", "4_3_publicServices": "public"}
-OUT_TEXT = ("osm_id", "building", "name", "roof_shape", "source", "osm_ref", "cat_ref", "cat_use", "cat_condition")
+OUT_TEXT = ("osm_id", "building", "name", "roof_shape", "source", "osm_ref", "cadastre_ref", "cadastre_use", "cadastre_condition")
 
 
 def cat_type(use: str, dwellings) -> str:
@@ -159,8 +159,8 @@ def merge(osm: dict, blds: dict, parts: dict, log=print) -> tuple[list, dict, di
     ref_index = {r: i for i, r in enumerate(refs)}
 
     cols = {k: [] for k in ("osm_id", "building", "name", "height", "levels", "min_height", "roof_shape", "area_m2",
-                            "source", "osm_ref", "cat_ref", "cat_use", "cat_year", "cat_dwellings", "cat_units",
-                            "cat_condition", "floors_below")}
+                            "source", "osm_ref", "cadastre_ref", "cadastre_use", "cadastre_year", "cadastre_dwellings", "cadastre_units",
+                            "cadastre_condition", "floors_below")}
     geoms = []
     stats = {"catastro_parts": 0, "underground_parts_skipped": 0, "floor_errors": 0, "catastro_buildings_added": 0,
              "osm_merged": int(replaced.sum()), "osm_kept": int((~replaced).sum())}
@@ -183,8 +183,8 @@ def merge(osm: dict, blds: dict, parts: dict, log=print) -> tuple[list, dict, di
         otype = str(oget("building") or "")
         btype = otype if otype not in GENERIC_OSM else cat_type(b["use"], b["dwellings"])
         common = dict(building=btype, name=str(oget("name") or ""), source="catastro+osm" if o >= 0 else "catastro",
-                      osm_ref=str(oget("osm_id") or ""), cat_ref=r, cat_use=b["use"], cat_year=b["year"],
-                      cat_dwellings=b["dwellings"], cat_units=b["units"], cat_condition=b["condition"])
+                      osm_ref=str(oget("osm_id") or ""), cadastre_ref=r, cadastre_use=b["use"], cadastre_year=b["year"],
+                      cadastre_dwellings=b["dwellings"], cadastre_units=b["units"], cadastre_condition=b["condition"])
         if o < 0:
             stats["catastro_buildings_added"] += 1
         ps = above_parts.get(r)

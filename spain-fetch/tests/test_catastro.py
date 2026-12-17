@@ -29,7 +29,7 @@ def test_merge_replaces_covered_osm_and_keeps_the_rest():
     parts = _parts(("A", "A_part1", box(0, 0, 10, 10), 3, 0))
     geoms, cols, st = merge(osm, blds, parts)
     assert st["osm_merged"] == 1 and st["osm_kept"] == 1
-    i = cols["cat_ref"].index("A")
+    i = cols["cadastre_ref"].index("A")
     assert cols["name"][i] == "San Juan" and cols["building"][i] == "church"
     assert cols["source"][i] == "catastro+osm" and cols["osm_ref"][i] == "w1" and cols["levels"][i] == 3
     j = cols["osm_id"].index("w2")

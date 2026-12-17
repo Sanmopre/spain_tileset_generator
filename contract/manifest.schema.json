@@ -1,22 +1,52 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://spain-digital-twin.local/contract/manifest.schema.json",
-  "title": "spain-fetch workspace manifest",
-  "description": "ws/<name>/manifest.json: the contract between spain-fetch (writer) and spain-tiler (reader). Major version changes break readers.",
+  "$id": "https://digital-twin.local/contract/manifest.schema.json",
+  "title": "workspace manifest",
+  "description": "ws/<name>/manifest.json: the contract between a fetcher (writer: spain-fetch, or any other fetch_core provider) and the tiler (reader). The tiler reads nothing country-specific from anywhere else. Major version changes break readers; `<fetcher> upgrade --ws` brings an older workspace to this version.",
   "type": "object",
   "required": ["schema_version", "workspace", "chunks", "files", "failures", "vintages", "build", "attribution"],
   "properties": {
-    "schema_version": { "type": "string", "pattern": "^1\\.\\d+\\.\\d+$" },
-    "generator": { "type": "string" },
+    "schema_version": { "type": "string", "pattern": "^2\\.\\d+\\.\\d+$" },
+    "generator": { "type": "string", "description": "fetcher name and version, e.g. \"spain-fetch 0.1.0\"" },
     "workspace": {
       "type": "object",
-      "required": ["name", "crs", "chunk_size_m", "buffer_m"],
+      "required": ["name", "crs", "chunk_size_m", "buffer_m", "region"],
       "properties": {
         "name": { "type": "string" },
-        "crs": { "const": "EPSG:25830" },
+        "crs": {
+          "description": "CRS of every workspace raster and vector: projected, in metres (e.g. a UTM zone of the national datum). The tiler projects with it.",
+          "type": "string", "pattern": "^[A-Z]+:\\d+$"
+        },
         "chunk_size_m": { "type": "number", "exclusiveMinimum": 0 },
         "buffer_m": { "type": "number", "minimum": 0 },
-        "pnoa_res_m": { "type": "number" },
+        "region": {
+          "description": "Regional facts the tiler needs. Every key is optional; the tiler's defaults are neutral (right-hand traffic, standard gauge, plaster walls).",
+          "type": "object",
+          "properties": {
+            "country": { "type": "string", "pattern": "^[A-Z]{2}$", "description": "ISO 3166-1 alpha-2, informational" },
+            "driving_side": { "enum": ["right", "left"], "description": "traffic signs stand on this side of the road" },
+            "vertical_datum": { "type": "string", "description": "name of the orthometric heights (norm/dem_orthometric.tif, water levels), for descriptions" },
+            "rail_gauge_m": { "type": "number", "exclusiveMinimum": 0, "description": "track gauge of untagged main-line railways" },
+            "wall_material": { "type": "string", "description": "material of walls (barrier=wall) without a material tag: plaster, brick, stone, concrete, metal or wood" },
+            "cadastre": {
+              "description": "The national building source the fetcher merges into osm_buildings (source <id> or <id>+osm, cadastre_* columns).",
+              "type": "object",
+              "properties": {
+                "id": { "type": "string", "description": "value of osm_buildings.source (and of the tiler's height_source)" },
+                "name": { "type": "string" },
+                "use_codes": { "type": "string", "description": "the values of cadastre_use, for the metadata description" }
+              }
+            },
+            "hydrography": {
+              "description": "The national water source the build step hydro fuses with OSM (water_bodies.source <id> or osm+<id>, ids <id>:<local id>, mapped_level).",
+              "type": "object",
+              "properties": { "id": { "type": "string" }, "name": { "type": "string" } }
+            }
+          }
+        },
+        "profile": { "type": "string" },
+        "sources": { "type": "array", "items": { "type": "string" } },
+        "build_steps": { "type": "array", "items": { "type": "string" } },
         "aoi_area_km2": { "type": "number" },
         "created": { "type": "string" },
         "updated": { "type": "string" }
@@ -27,13 +57,13 @@
       "items": { "type": "string", "pattern": "^E\\d+_N\\d+$" }
     },
     "files": {
-      "description": "One entry per downloaded file, keyed by its path relative to the workspace.",
+      "description": "One entry per downloaded file, keyed by its path relative to the workspace. Source names are the fetcher's own.",
       "type": "object",
       "additionalProperties": {
         "type": "object",
         "required": ["source", "url", "chunk", "crs", "bytes", "sha256", "fetched_at", "vintage"],
         "properties": {
-          "source": { "enum": ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline", "catastro", "hydro", "gsw", "bathymetry"] },
+          "source": { "type": "string" },
           "url": { "type": ["string", "null"] },
           "chunk": { "type": ["string", "null"] },
           "crs": { "type": ["string", "null"] },
@@ -55,8 +85,39 @@
     },
     "vintages": { "type": "object" },
     "build": {
-      "description": "One report per build step (sea, dem, ortho, osm, catastro, airport, landmarks, hydro, landcover, heights, forest).",
+      "description": "One report per build step. The tiler reads build.forest.species_groups and build.forest.credits (below); the rest is informational.",
       "type": "object",
+      "properties": {
+        "dem": {
+          "type": "object",
+          "properties": {
+            "geoid": {
+              "type": "object",
+              "properties": { "grid": { "const": "norm/geoid.tif", "description": "geoid undulation N in metres on a lon/lat grid: h_ellipsoidal = H_orthometric + N" } }
+            }
+          }
+        },
+        "forest": {
+          "type": "object",
+          "properties": {
+            "species_groups": {
+              "description": "norm/forest.tif band 2 code -> species group",
+              "type": "object",
+              "propertyNames": { "pattern": "^[1-9]\\d*$" },
+              "additionalProperties": {
+                "type": "object",
+                "required": ["name", "model_group", "height_range_m"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "model_group": { "enum": ["conifer", "broadleaf", "shrub"] },
+                  "height_range_m": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 }
+                }
+              }
+            },
+            "credits": { "type": "array", "items": { "type": "string" }, "description": "short credits for the trees layer" }
+          }
+        }
+      },
       "additionalProperties": { "type": "object", "required": ["built_at"] }
     },
     "attribution": { "type": "array", "items": { "type": "string" } },

@@ -22,8 +22,9 @@ from rasterio.warp import Resampling, reproject
 from rasterio.windows import Window
 
 from .. import config
-from ..classes import ClassMap
-from .rasters import workspace_grid, write_cog
+from fetch_core.classes import ClassMap
+from fetch_core.build.rasters import load_layer as _load
+from fetch_core.build.rasters import workspace_grid, write_cog
 
 SOURCES = {0: "none", 1: "worldcover", 2: "osm_land", 3: "siose", 4: "osm_building", 5: "osm_road", 6: "water",
            7: "landmark", 8: "override", 9: "ign_wetland"}
@@ -53,13 +54,6 @@ def majority_filter(cls: np.ndarray, nclasses: int = NCLASSES, water: int = WATE
     return np.where(change, mode, inner).astype(np.uint8)
 
 
-def _load(path, layer):
-    if not path.exists() or layer not in {l[0] for l in pyogrio.list_layers(path)}:
-        return np.array([], dtype=object), {}
-    meta, _, geoms, data = R.read(path, layer=layer)
-    return shapely.from_wkb(geoms), {f: data[i] for i, f in enumerate(meta["fields"])}
-
-
 def collect(ws, cm: ClassMap, log):
     """Returns paint groups [(source_id, geoms, class_ids)] in paint order, plus the vintage per source."""
     db = ws.db_path
@@ -80,7 +74,7 @@ def collect(ws, cm: ClassMap, log):
             if lid in seen:
                 continue
             seen.add(lid)
-            c = cm.siose_class(ff["codiige"][i])
+            c = cm.prefix_class("siose_codiige_prefix", ff["codiige"][i])
             if c:
                 sg.append(gg[i])
                 sc.append(c)
@@ -125,7 +119,7 @@ def collect(ws, cm: ClassMap, log):
         groups.append((5, np.array(rg, dtype=object), np.array(rc)))
     # Water: the sea (from the coastline), polygons + buffered waterways
     wg, wc = [], []
-    from .sea import load_sea
+    from fetch_core.build.sea import load_sea
     for g in load_sea(ws):
         wg.append(g)
         wc.append(WATER)
@@ -184,7 +178,7 @@ def run(ws, log) -> dict:
     write_polygon_table(ws, groups, siose_years)
     # hand-drawn overrides replace the base sources; buildings, roads (aeroways), water and landmarks paint on top
     from pyproj import Transformer
-    from . import landcover_overrides
+    from fetch_core.build import landcover_overrides
     to_w = Transformer.from_crs(config.GEO_CRS, config.WORK_CRS, always_xy=True)
     og, oc, ofiles = landcover_overrides.load(to_w.transform, shapely.box(*workspace_grid(ws, RES)[3]),
                                               cm.doc["classes"])

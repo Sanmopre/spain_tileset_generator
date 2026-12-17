@@ -1,6 +1,6 @@
 # Spain Digital Twin: source downloader and tileset generator
 
-Two command-line apps turn an area of Spain into one self-contained **3D Tiles 1.1** folder that loads from disk
+Command-line apps turn an area (today: of Spain) into one self-contained **3D Tiles 1.1** folder that loads from disk
 in any 3D Tiles client. They implement the plan in
 `Spain Digital Twin — Source Downloader & Tileset Generator Plan.pdf`. Where this prototype departs from the plan,
 and why, is recorded in the project journal (kept outside the repository). Open work, ranked, is in
@@ -8,11 +8,16 @@ and why, is recorded in the project journal (kept outside the repository). Open 
 
 | app | language | what it does |
 |---|---|---|
-| [spain-fetch](spain-fetch/) | Python 3.13 | AOI → chunk grid → downloads MDT05, PNOA, OSM (Geofabrik), SIOSE AR, ESA WorldCover, IGN hydrography, JRC Global Surface Water, EMODnet bathymetry and the EGM08-REDNAP geoid → normalized COGs, fused water and land cover, GeoPackage database, `manifest.json` |
-| [spain-tiler](spain-tiler/) | C++23 (CMake + vcpkg) | workspace → ECEF/RTC terrain with baked PNOA and land-cover class maps, textured OSM buildings with pitched roofs, instanced trees, water surfaces, draped textured roads with markings and bridges, instanced street furniture, power lines (pylons, poles, sagging conductors), root `tileset.json`, viewer, validation |
+| [fetch-core](fetch-core/) | Python 3.13 | the country-independent half of a fetcher: AOI → chunk grid in the provider's CRS, workspace and manifest, the `init / fetch / build / status / upgrade` CLI, the global sources (OSM, coastline, ESA WorldCover, JRC GSW, EMODnet bathymetry) and the generic build steps (sea, osm, airport, landmarks, heights) |
+| [spain-fetch](spain-fetch/) | Python 3.13 | the Spanish provider for fetch-core: downloads MDT05, PNOA, OSM (Geofabrik), SIOSE AR, ESA WorldCover, IGN hydrography, JRC Global Surface Water, EMODnet bathymetry and the EGM08-REDNAP geoid → normalized COGs, fused water and land cover, GeoPackage database, `manifest.json` |
+| [tiler](tiler/) | C++23 (CMake + vcpkg) | workspace → ECEF/RTC terrain with baked PNOA and land-cover class maps, textured OSM buildings with pitched roofs, instanced trees, water surfaces, draped textured roads with markings and bridges, instanced street furniture, power lines (pylons, poles, sagging conductors), root `tileset.json`, viewer, validation |
 
-The two apps never call each other. The workspace contract (the workspace folder layout and `manifest.json`) is the only interface
-between them.
+The fetcher and the tiler never call each other. The workspace contract ([contract/workspace.md](contract/workspace.md):
+the workspace folder layout, `manifest.json` and the database) is the only interface between them. The tiler knows
+no country: the workspace states its CRS (any projected CRS in metres), its regional facts (driving side, vertical
+datum, rail gauge, cadastre and hydrography names, default wall material), its forest species table and its
+attribution. Everything national (endpoints, national grids, the CRS choice, regional inputs in
+[regions/es/](regions/es/)) lives in the country's fetcher. See [Adding a country](#adding-a-country).
 
 ![Huelva, 10 x 10 km, in Godot](docs/images/huelva_city.jpg)
 
@@ -42,26 +47,27 @@ flowchart LR
         GEOID["EGM08-REDNAP<br/>geoid"]
     end
     AOI["AOI polygon<br/>(GeoJSON)"] --> FETCH
-    SRC --> FETCH["spain-fetch<br/>(Python)"]
+    SRC --> FETCH["fetch-core +<br/>spain-fetch<br/>(Python)"]
+    REG["regions/es/<br/>zones, landmarks,<br/>overrides"] --> FETCH
     FETCH --> WS[("Workspace<br/>rasters, GeoPackage,<br/>manifest.json")]
     ASSETS["assets/<br/>textures, tree and<br/>furniture models"] --> TILER
-    WS --> TILER["spain-tiler<br/>(C++)"]
+    WS --> TILER["tiler<br/>(C++)"]
     TILER --> TS[("3D Tiles 1.1 folder<br/>tileset.json + .glb")]
     TS --> GODOT["Godot<br/>(cesium-native)"]
     TS --> CESIUM["CesiumJS viewer"]
     TS --> OTHER["Unreal / Unity /<br/>any 3D Tiles client"]
 ```
 
-An area of interest (AOI) goes in. `spain-fetch` downloads every source for it, aligns them and writes a
-**workspace**. `spain-tiler` reads only that workspace and the `assets/` folder and writes a self-contained
+An area of interest (AOI) goes in. The fetcher (`spain-fetch`, built on `fetch-core`) downloads every source for it, aligns them and writes a
+**workspace**. `tiler` reads only that workspace and the `assets/` folder and writes a self-contained
 3D Tiles folder. It runs offline and is fast (seconds to minutes), so the tileset can be regenerated as often as needed
 without downloading again.
 
-### spain-fetch: download and normalise
+### The fetcher (fetch-core + spain-fetch): download and normalise
 
 ```mermaid
 flowchart TB
-    AOI["AOI"] --> INIT["init<br/>buffer 1 km, snap to a<br/>2.5 km EPSG:25830 chunk grid"]
+    AOI["AOI"] --> INIT["init<br/>buffer 1 km, snap to a<br/>2.5 km chunk grid in the<br/>provider's CRS (Spain: EPSG:25830)"]
     INIT --> FETCH
     subgraph FETCH["fetch (per source, per chunk, cached)"]
         direction LR
@@ -98,7 +104,7 @@ sequenceDiagram
     end
 ```
 
-### spain-tiler: one command per layer
+### tiler: one command per layer
 
 ```mermaid
 flowchart LR
@@ -150,20 +156,22 @@ Shared resources (tree and furniture models, facade, roof and road textures) are
 
 ### Coordinates and heights
 
-All processing is in **EPSG:25830** (ETRS89 / UTM 30N). Tiles are written in ECEF with a local (RTC) origin per tile.
+All processing is in the workspace CRS (`manifest.workspace.crs`; Spain: **EPSG:25830**, ETRS89 / UTM 30N; the tiler
+takes any projected CRS in metres). Tiles are written in ECEF with a local (RTC) origin per tile.
 MDT05 heights are orthometric (REDNAP); `spain-fetch` adds the EGM08-REDNAP geoid undulation (about 50 m in
-peninsular Spain) to get the **ellipsoidal heights** that 3D Tiles needs. Godot views and camera positions in this
+peninsular Spain) to get the **ellipsoidal heights** that 3D Tiles needs, and copies the geoid grid to
+`norm/geoid.tif`, which the tiler uses for water levels. Godot views and camera positions in this
 repository use ellipsoidal heights.
 
 ## Quick start (Windows, as built here)
 
 ```powershell
-# 1. Python app
+# 1. Python apps (the core, then the country's provider)
 python -m venv .venv
-.venv\Scripts\pip install -e "spain-fetch[test]"
+.venv\Scripts\pip install -e "fetch-core[test]" -e "spain-fetch[test]"
 
 # 2. C++ app (Visual Studio with C++ tools; uses the vcpkg bundled with VS, deps from vcpkg.json)
-spain-tiler\build.cmd test
+tiler\build.cmd test
 
 # 3. Validator (Node.js required)
 cd tools; npm install --ignore-scripts 3d-tiles-validator; npm rebuild sharp; cd ..
@@ -176,24 +184,25 @@ python -m http.server 8000 --directory tiles\manzanares   # open http://localhos
 Individual commands:
 
 ```
-spain-fetch init   --aoi examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
+spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
 spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid,coastline,catastro,hydro,gsw,bathymetry]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,airport,landmarks,hydro,landcover,heights,forest] [--landmarks landmarks/landmarks.yaml]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,airport,landmarks,hydro,landcover,heights,forest] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
+spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
-spain-tiler terrain   --ws ws/manzanares --out tiles/manzanares --leaf-level 17 --tex 256 [--unlit]
-spain-tiler buildings --ws ws/manzanares --out tiles/manzanares [--textures assets/textures]
-                      [--profiles zones/profiles.json --zones zones/zones.geojson] [--profile metropolis]
-spain-tiler trees     --ws ws/manzanares --out tiles/manzanares [--assets assets/trees] [--textured] [--no-instancing]
-spain-tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river canal stream] [--surface-offset 0.3]
+tiler terrain   --ws ws/manzanares --out tiles/manzanares --leaf-level 17 --tex 256 [--unlit]
+tiler buildings --ws ws/manzanares --out tiles/manzanares [--textures assets/textures]
+                      [--profiles regions/es/zones/profiles.json --zones regions/es/zones/zones.geojson] [--profile metropolis]
+tiler trees     --ws ws/manzanares --out tiles/manzanares [--assets assets/trees] [--textured] [--no-instancing]
+tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river canal stream] [--surface-offset 0.3]
                       [--seasonal] [--max-level-raise 10]
-spain-tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
-spain-tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
-spain-tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
-spain-tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
-spain-tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
-spain-tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
-spain-tiler world     --out tiles/world --tileset tiles/madrid_lowres --tileset tiles/manzanares [...]
+tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
+tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
+tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
+tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
+tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
+tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
+tiler world     --out tiles/world --tileset tiles/madrid_lowres --tileset tiles/manzanares [...]
 ```
 
 ### atlas: a map of the project, and a launcher
@@ -215,7 +224,7 @@ base map) that shows what the project holds:
 
 Draw a rectangle or a polygon (or load a GeoJSON), name it and pick the profile (full, or lowres with the full areas
 to cut out): atlas estimates the buffered area, the chunks and the download size (from the MB per chunk of the
-workspaces fetched so far), saves the AOI as `examples/<name>_aoi.geojson` and runs `run_pipeline.ps1` on it. An
+workspaces fetched so far), saves the AOI as `regions/es/examples/<name>_aoi.geojson` and runs `run_pipeline.ps1` on it. An
 existing workspace can be updated or rebuilt step by step (`-Only`). Jobs run one at a time; the Jobs tab follows
 each one: the step it is on, the chunks fetched per source, the build step, the files written by the current tiler
 layer and the end of the log. Jobs and logs are kept in `ws\_atlas\jobs\`. `#ws=<name>` (and `&tab=jobs`) in the URL
@@ -267,7 +276,7 @@ Results (December 2026), inside each buffered AOI (what the tiles hold):
 
 The osm build step keeps overhead power lines (`power=line`, `minor_line`, and `cable` tagged overhead) as
 `osm_power_lines` with voltage, cables and circuits, and the tower, pole, portal and terminal nodes on them as
-`osm_power_supports` (those are no longer street furniture). `spain-tiler power` draws them by voltage: lattice
+`osm_power_supports` (those are no longer street furniture). `tiler power` draws them by voltage: lattice
 towers with suspension insulator strings for 110 kV and up (single circuit in a triangle, double circuit with three
 arms a side when `circuits=2` or six cables) and for 30-110 kV lines, concrete poles with a cross-arm and pin
 insulators for distribution lines, and wooden poles with a bundled cable below 1 kV. Towers stand on the mapped
@@ -305,7 +314,7 @@ portals, 2,635 barriers (0.97 M triangles), 1 solar field (23 rooftop arrays ski
 1. **Canopy height**, from the Meta / WRI global canopy height map v2 (~1.2 m, CC BY 4.0). Cloud-optimised GeoTIFFs
    in a public AWS bucket, read in windows: nothing to download by hand. Each 2 m cell takes the tallest sample in
    it, and the canopy over buildings is cleared, since the model takes some roofs for crowns. So is the canopy
-   inside a hand-drawn land-cover override of a class other than forest or shrub (`overrides/landcover/`, such as
+   inside a hand-drawn land-cover override of a class other than forest or shrub (`regions/es/overrides/landcover/`, such as
    the cleared sand at CEUS), or the canopy would put back the trees the override removed.
 2. **Species group** of the stand's dominant species (SP1), from the Mapa Forestal de España 1:25.000 (MFE25,
    MITECO, CC BY 4.0). The groups are pine, other conifer, juniper, evergreen oak, deciduous oak, eucalyptus,
@@ -318,7 +327,7 @@ region: `mfe_madrid.zip`, `mfe_andalucia.zip`...). Download the province files f
 shapefile or geopackage, kept as downloaded) into `data/mfe25/`, or point `SPAIN_MFE_DIR` at them. The step reads
 every file there, clips it to the workspace, and also writes the stands to the database as `forest_stands`.
 
-How `spain-tiler trees` uses `forest.tif` (turn it off with `--no-canopy`):
+How `tiler trees` uses `forest.tif` (turn it off with `--no-canopy`):
 
 - **Canopy pixels of 3 m or more** become trees at the canopy's height. They are spaced by crown size (0.3 × height,
   1.5–6 m), at most `--canopy-max-density` (400) trees per hectare. Pixels on water, roads or snow never do.
@@ -380,7 +389,7 @@ lower than their surroundings, and the imagery then covers the road.
 - Cost: terrain triangles went from 1.14M to 1.92M (101 to 125 MB). Only tiles near the camera carry the extra
   triangles.
 
-**Sensor materials.** Every glTF material in every layer carries `extras.spain_material`, an id from the catalogue in
+**Sensor materials.** Every glTF material in every layer carries `extras.surface_material`, an id from the catalogue in
 `materials.json`, plus the catalogue values. `assemble` writes the catalogue next to `tileset.json`. Each id has:
 
 - thermal emissivity and solar albedo
@@ -411,7 +420,7 @@ into `osm_buildings`:
   Country have their own cadastres and are not in this service); Catastro buildings OSM lacks are added, typed from
   their use (residential with one dwelling → house, more → apartments, industrial, office, retail, public).
 
-The building metadata gains `source` (osm, catastro, catastro+osm), `cat_ref`, `cat_use`, `cat_condition`,
+The building metadata gains `source` (osm, catastro, catastro+osm), `cadastre_ref`, `cadastre_use`, `cadastre_condition`,
 `year_built`, `dwellings`, `floors_below`, `osm_ref`, and `height_source` = `catastro`. Around the Bernabéu:
 37,500 Catastro buildings (248,469 parts) became 108,728 volumes; 21,134 OSM buildings were merged, 572 kept, and
 only 465 heights still come from the profile (before: about 17,000). Without Catastro files the step leaves the
@@ -420,9 +429,9 @@ OSM buildings as they are.
 ### Building profiles: rural, town, metropolis
 
 Most OSM buildings in Spain have no height: 90 % in Huelva, 80 % around the Bernabéu. How they are filled in, and
-how much detail they get, depends on the kind of area, set by polygons in [zones/zones.geojson](zones/zones.geojson)
+how much detail they get, depends on the kind of area, set by polygons in [regions/es/zones/zones.geojson](regions/es/zones/zones.geojson)
 (`"profile": "metropolis"`; later polygons win; edit it in any GeoJSON editor) and defined in
-[zones/profiles.json](zones/profiles.json). Outside every polygon the `default_profile` applies (`town`), or
+[regions/es/zones/profiles.json](regions/es/zones/profiles.json). Outside every polygon the `default_profile` applies (`town`), or
 `--profile` (`run_pipeline.ps1 -BuildingProfile metropolis` for a whole area). Without `--profiles` the layer is
 built as before.
 
@@ -454,11 +463,11 @@ pavement (the `airport` step), so runways are smooth along and level across, and
 building ground heights agree.
 
 Airports OSM lacks or maps wrongly can be drawn by hand: a GeoJSON per airport in
-[overrides/aeroways/](overrides/aeroways/) with the same OSM tags as properties (`aeroway=runway` with `ref`,
+[regions/es/overrides/aeroways/](regions/es/overrides/aeroways/) with the same OSM tags as properties (`aeroway=runway` with `ref`,
 `width`, `surface`; `taxiway`; `apron` polygons; `threshold`, `holding_position`, `windsock` points), plus polygons
 with `"role": "replace"` that clear the OSM aeroways inside them. The osm build step merges them (osm_id
 `override:<file>:<n>`), and everything after it (grading, markings, lights, land cover) treats them like OSM. Example:
-[ceus.geojson](overrides/aeroways/ceus.geojson), the CEUS test centre near Moguer, which OSM still tags as under
+[ceus.geojson](regions/es/overrides/aeroways/ceus.geojson), the CEUS test centre near Moguer, which OSM still tags as under
 construction, traced from the 0.5 m orthophoto (decision 41).
 
 A runway in an override file can also be graded straight: `"grade": "straight"` makes it one constant slope from
@@ -467,11 +476,11 @@ on the ground unless `"ele:start"` / `"ele:end"` give their heights (orthometric
 vertex). Changing these needs only `spain-fetch build --ws ws/<name> --steps airport` (building heights follow), then
 the tile layers. CEUS uses it: 50.97 m to 59.04 m over 1,996 m, +0.40 % (decision 47).
 
-Land cover can be corrected the same way: polygons in [overrides/landcover/](overrides/landcover/) with a `class`
+Land cover can be corrected the same way: polygons in [regions/es/overrides/landcover/](regions/es/overrides/landcover/) with a `class`
 (a name or id from classes.yaml, e.g. `"sand"`) replace SIOSE, OSM land and WorldCover inside them, under buildings,
 roads, aeroways and water. The class decides the generated trees, so a `sand` or `grass` polygon clears them and a
 `forest` one plants them. Rebuild with `spain-fetch build --steps landcover`, then the `trees` and `terrain` layers
-(the terrain carries the class per pixel). Example: [ceus.geojson](overrides/landcover/ceus.geojson), the cleared sand
+(the terrain carries the class per pixel). Example: [ceus.geojson](regions/es/overrides/landcover/ceus.geojson), the cleared sand
 along the CEUS runway, which SIOSE maps as forest (decision 45).
 
 ![Barajas, runway 36L threshold: a top-down render of the generated airport geometry (approach from the right)](docs/images/barajas_threshold.png)
@@ -479,7 +488,7 @@ along the CEUS runway, which SIOSE maps as forest (decision 45).
 ### Landmarks: your own 3D models
 
 Hand-made models (a stadium, a monument, a photogrammetry capture) can replace what the pipeline generates at a
-spot. List them in [landmarks/landmarks.yaml](landmarks/landmarks.yaml), with the model files beside it:
+spot. List them in [regions/es/landmarks/landmarks.yaml](regions/es/landmarks/landmarks.yaml), with the model files beside it:
 
 ```yaml
 landmarks:
@@ -505,7 +514,7 @@ landmarks:
 Model with X east, Y north, Z up, in metres (Blender's glTF export then writes the axes 3D Tiles expects), or
 fix the scale and heading here. Every area takes the landmarks anchored inside it: `spain-fetch build` (step
 `landmarks`) converts and measures the models, levels the ground under the footprint and records them in the
-workspace database; the land cover paints the footprint built-up (no trees); `spain-tiler landmarks` copies each
+workspace database; the land cover paints the footprint built-up (no trees); `tiler landmarks` copies each
 model unchanged into a `landmarks` layer, placed by its tile's transform, with its name and licence as tile
 metadata (shown on click in the viewer) and its credit in `ATTRIBUTION.txt`; buildings, trees, furniture and
 roads leave out what lies in the footprint. After editing the file: `spain-fetch build --ws <ws> --steps
@@ -520,15 +529,15 @@ furniture, and no OSM or SIOSE downloads; the sea is drawn as water (from the OS
 of tiles.
 
 ```powershell
-.\run_pipeline.ps1 -Aoi examples\madrid_lowres_aoi.geojson -Name madrid_lowres -LowRes -Exclude manzanares,barajas,bernabeu
+.\run_pipeline.ps1 -Aoi regions\es\examples\madrid_lowres_aoi.geojson -Name madrid_lowres -LowRes -Exclude manzanares,barajas,bernabeu
 ```
 
 `-Exclude` lists the detailed areas (workspace names) inside the background: they are cut out of the low-resolution
-terrain (`spain-tiler terrain --exclude ws/manzanares`). A full run clips its own terrain to the same polygon (its
+terrain (`tiler terrain --exclude ws/manzanares`). A full run clips its own terrain to the same polygon (its
 buffered AOI, `--clip`), so the two terrains meet along one line, with skirts under the seam, and never overlap.
 Adding a detailed area later means rebuilding only the background's terrain (a few minutes; no downloads).
 
-`spain-tiler world` writes one root `tileset.json` that loads several areas (detailed and background) as
+`tiler world` writes one root `tileset.json` that loads several areas (detailed and background) as
 external tilesets: point a client at `tiles/world/tileset.json` to see them all. The area folders must stay next
 to each other (the references are relative).
 
@@ -536,14 +545,14 @@ to each other (the references are relative).
 
 | area | AOI file | size | result |
 |---|---|---|---|
-| Manzanares el Real (test AOI) | `examples/test_aoi.geojson` | 5 x 5 km | `tiles/manzanares`, see below |
-| Huelva | `examples/huelva_aoi.geojson` | 10 x 10 km | 427 MB: 10.9k terrain tiles, 4,446 buildings, 268k trees, 4,769 roads (1,340 zebra crossings), 1,604 furniture objects; about 45 min, 36 of them downloads |
-| Huelva, large | `examples/huelva50_aoi.geojson` | 50 x 50 km | 6.0 GB: 169k terrain tiles (4.6 GB), 18 M trees, 16,990 roads, 3,307 furniture objects; downloads 2.5 h, build and tiles 1.5 h. |
-| Madrid-Barajas airport | `examples/barajas_aoi.geojson` | 10 x 10 km | 743 MB: airport layer (4 runways, 756 taxiways, 42 aprons, 293 holding positions, 40 signs, 4,154 lights; 573k triangles, 48 MB, 309 junction fillets), 11.1k terrain tiles, 16,305 buildings, 137k trees, 11,135 roads (312 bridges, 3,808 zebra crossings), 7,607 furniture objects, 175 water bodies; about 35 min, 24 of them downloads (SIOSE 19) |
-| Estadio Santiago Bernabéu | `examples/bernabeu_aoi.geojson` | 3 x 3 km | 287 MB: landmark layer (a placeholder stadium model placed from `landmarks/landmarks.yaml`), 2,015 terrain tiles, 21,705 buildings (the OSM stadium replaced by the model), 18,159 trees, 6,635 roads (4,229 zebra crossings), 9,608 furniture objects; about 6 min (SIOSE was down: land cover from OSM and WorldCover) |
-| Madrid, low resolution | `examples/madrid_lowres_aoi.geojson` | 100 x 100 km | 797 MB, 12,314 terrain tiles (`--mesh-error 2`), Manzanares, Barajas and Bernabéu cut out |
-| Huelva, low resolution | `examples/huelva_lowres_aoi.geojson` | 100 x 100 km | 520 MB: 6,585 terrain tiles and the sea (3,921 km2, 59 water tiles) around Huelva 50 km (cut out); about 20 min |
-| World | `spain-tiler world` | – | `tiles/world/tileset.json`: Huelva low-res + Huelva 50 km + Madrid low-res + Manzanares + Barajas + Bernabéu + Sabadell 50 km |
+| Manzanares el Real (test AOI) | `regions/es/examples/test_aoi.geojson` | 5 x 5 km | `tiles/manzanares`, see below |
+| Huelva | `regions/es/examples/huelva_aoi.geojson` | 10 x 10 km | 427 MB: 10.9k terrain tiles, 4,446 buildings, 268k trees, 4,769 roads (1,340 zebra crossings), 1,604 furniture objects; about 45 min, 36 of them downloads |
+| Huelva, large | `regions/es/examples/huelva50_aoi.geojson` | 50 x 50 km | 6.0 GB: 169k terrain tiles (4.6 GB), 18 M trees, 16,990 roads, 3,307 furniture objects; downloads 2.5 h, build and tiles 1.5 h. |
+| Madrid-Barajas airport | `regions/es/examples/barajas_aoi.geojson` | 10 x 10 km | 743 MB: airport layer (4 runways, 756 taxiways, 42 aprons, 293 holding positions, 40 signs, 4,154 lights; 573k triangles, 48 MB, 309 junction fillets), 11.1k terrain tiles, 16,305 buildings, 137k trees, 11,135 roads (312 bridges, 3,808 zebra crossings), 7,607 furniture objects, 175 water bodies; about 35 min, 24 of them downloads (SIOSE 19) |
+| Estadio Santiago Bernabéu | `regions/es/examples/bernabeu_aoi.geojson` | 3 x 3 km | 287 MB: landmark layer (a placeholder stadium model placed from `regions/es/landmarks/landmarks.yaml`), 2,015 terrain tiles, 21,705 buildings (the OSM stadium replaced by the model), 18,159 trees, 6,635 roads (4,229 zebra crossings), 9,608 furniture objects; about 6 min (SIOSE was down: land cover from OSM and WorldCover) |
+| Madrid, low resolution | `regions/es/examples/madrid_lowres_aoi.geojson` | 100 x 100 km | 797 MB, 12,314 terrain tiles (`--mesh-error 2`), Manzanares, Barajas and Bernabéu cut out |
+| Huelva, low resolution | `regions/es/examples/huelva_lowres_aoi.geojson` | 100 x 100 km | 520 MB: 6,585 terrain tiles and the sea (3,921 km2, 59 water tiles) around Huelva 50 km (cut out); about 20 min |
+| World | `tiler world` | – | `tiles/world/tileset.json`: Huelva low-res + Huelva 50 km + Madrid low-res + Manzanares + Barajas + Bernabéu + Sabadell 50 km |
 
 Any other area: write a GeoJSON polygon in WGS84 and run `.\run_pipeline.ps1 -Aoi <file> -Name <name>`.
 The area has to be in peninsular Spain or the Balearics (the IGN services used here).
@@ -576,7 +585,7 @@ The area has to be in peninsular Spain or the Balearics (the IGN services used h
   * With `--ktx2` they are converted once to KTX2 (colour ETC1S, normals UASTC) and stay compressed on the GPU.
   * The tangents add about 30% to the layer (Bernabéu with sidewalks: 80 to 104 MB, 44 to 57 MB with `--meshopt`).
     `--no-normal-maps` leaves them out.
-* sidewalks (optional: `run_pipeline.ps1 -Sidewalks`, or `spain-tiler roads --sidewalks`): raised paving with a
+* sidewalks (optional: `run_pipeline.ps1 -Sidewalks`, or `tiler roads --sidewalks`): raised paving with a
   kerb along town streets (residential to primary), on each side that has a building within 12 m of the road edge
   (`--sidewalk-reach`). 2 m wide at most (`--sidewalk-width`), narrower where a building is closer, 15 cm above the
   road (`--kerb-height`); gaps between buildings up to about 12 m are bridged, junctions are left open, and runs
@@ -589,11 +598,31 @@ The area has to be in peninsular Spain or the Balearics (the IGN services used h
 * water: 21 standing bodies (Embalse de Santillana at its IGN level, the IGN reservoir of La Garganta, ponds) and 4 river lines, 55,631 triangles in 65 tiles, 0.3 s (before the hydro step: 22 standing, 4 river lines).
 * `3d-tiles-validator`: **0 errors, 0 warnings**. The 4 infos say the validator cannot check `EXT_mesh_gpu_instancing`, `EXT_mesh_features` and `EXT_structural_metadata`.
 
+## Adding a country
+
+The tiler and `fetch-core` are shared; a country is one more Python package (say `germany-fetch`) that depends on
+`fetch-core` and builds a `Provider` ([fetch-core/src/fetch_core/provider.py](fetch-core/src/fetch_core/provider.py);
+[spain-fetch/src/spain_fetch/provider.py](spain-fetch/src/spain_fetch/provider.py) is the worked example):
+
+| Provider field | Spain | what to give for a new country |
+|---|---|---|
+| `crs` | `EPSG:25830` | a projected CRS in metres covering the country (Germany: EPSG:25832) |
+| `region` | ES, right, REDNAP, 1.668 m, plaster, Catastro, IGN | `country`, `driving_side`, `vertical_datum`, `rail_gauge_m`, `wall_material`, `cadastre {id, name, use_codes}`, `hydrography {id, name}`: written to `manifest.workspace.region` |
+| `fetchers` | mdt, pnoa, siose, catastro, hydro, geoid + the core's | one module per national source (`async def fetch(ws, http, log) -> dict`); the core adds osm, coastline, worldcover, gsw, bathymetry |
+| `build_steps` / `build_funcs` | dem, ortho, catastro, hydro, landcover, forest + the core's | at least `dem` (writes `norm/dem_orthometric.tif`, `dem_ellipsoidal.tif` and `geoid.tif`), `ortho` and `landcover`; the rest are optional (the tiler reads what is there) |
+| `profiles`, `attribution`, `classes_extra` | full / lowres, IGN credits, SIOSE code table | workspace profiles (sources and steps), the credit lines, extra class mappings for national land cover |
+| `region_dir` | `regions/es/` | building zones, landmarks, aeroway and land-cover overrides, example AOIs |
+| `upgrade` | v1 → v2 migration | how to bring old workspaces of this fetcher to the current contract |
+
+Then `app = make_app(PROVIDER)` is the whole CLI, and `run_pipeline.ps1 -Country de` picks it up once `de` is added
+to its fetcher table. Nothing in `tiler/` changes. A forest step, if there is one, also writes
+`build.forest.species_groups` (code → name, `model_group`, height range) and `build.forest.credits` to the manifest.
+
 ## Tests
 
 ```
-cd spain-fetch && ..\.venv\Scripts\python -m pytest     # 24 tests
-spain-tiler\build.cmd test                              # 23 GoogleTest tests
+.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests   # 46 tests (one with a non-Spanish provider in EPSG:25832)
+tiler\build.cmd test                                                # 51 GoogleTest tests (one with a German workspace)
 ```
 
 ## Sources, licences and attribution
@@ -620,7 +649,7 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | Poly Haven models | street lamp, picnic table, utility box (`assets/furniture`) | polyhaven.com | CC0 1.0 | none required | yes |
 | Stylized Nature MegaKit (Quaternius) | tree models (`assets/trees`) | quaternius.com | CC0 1.0 | none required | yes |
 | EZ-Tree (Daniel Greenheck) | realistic tree models with `-Trees ez` (`assets/trees_ez`), generated by `tools/import_ez_trees.py`; bark textures from TextureCan and Poly Haven, leaf cards from the package | npm `@dgreenheck/ez-tree` | MIT (bark textures CC0) | keep the MIT notice (copied to `assets/trees_ez/LICENSE.txt`) | yes |
-| Hand-drawn overrides (`overrides/`) | land cover and aeroway fixes | this project | project's own | – | yes |
+| Hand-drawn overrides (`regions/es/overrides/`) | land cover and aeroway fixes | this project | project's own | – | yes |
 | Landmark models (`landmarks/`) | placed 3D models, per entry | per entry in `landmarks.yaml` | per entry (the Bernabéu placeholder: "Camp Nou Stadium" by farhad.Guli, Sketchfab, CC BY 4.0) | per entry, written to `ATTRIBUTION.txt` | depends on the model; see below |
 
 ### Can the output be used commercially?

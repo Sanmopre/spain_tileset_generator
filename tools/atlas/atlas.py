@@ -4,13 +4,13 @@
 
 Shows on a map (Leaflet, OSM or PNOA background): every workspace under ws\\ (full and lowres AOIs, buffered extent,
 chunk grid with the download state of each chunk), the tilesets under tiles\\ and their layers, the building zones
-(zones\\zones.geojson), the landmarks (landmarks\\landmarks.yaml), the airports and power lines of the workspace
+(regions\\es\\zones\\zones.geojson), the landmarks (regions\\es\\landmarks\\landmarks.yaml), the airports and power lines of the workspace
 databases, and the hand-drawn aeroway overrides. Draw or load an AOI to estimate it (buffer, chunks, download size from
 the workspaces already fetched) and start run_pipeline.ps1 on it; or rebuild some steps of a workspace. Jobs run one
 at a time, in order; the page follows each one: the step it is on, the chunks fetched per source, the build step, the
 files written by the tiler layer, and the end of the log. Jobs and their logs are kept in ws\\_atlas\\jobs.
 
-Standard library HTTP server; reads the workspaces with the spain-fetch environment (pyogrio, shapely, pyproj, yaml).
+Standard library HTTP server; reads the workspaces with the fetcher environment (pyogrio, shapely, pyproj, yaml).
 """
 from __future__ import annotations
 
@@ -37,9 +37,12 @@ import yaml
 from pyproj import Transformer
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "fetch-core" / "src"))
 sys.path.insert(0, str(ROOT / "spain-fetch" / "src"))
+from fetch_core.grid import Chunk, buffer_aoi, chunks_for, read_aoi  # noqa: E402
 from spain_fetch import config  # noqa: E402
-from spain_fetch.grid import Chunk, buffer_aoi, chunks_for, read_aoi  # noqa: E402
+
+REGION = ROOT / "regions" / "es"   # the Spanish fetcher's regional inputs: zones, landmarks, overrides, examples
 
 WS_DIR, TILES_DIR = ROOT / "ws", ROOT / "tiles"
 JOBS_DIR = WS_DIR / "_atlas" / "jobs"
@@ -211,7 +214,7 @@ def state() -> dict:
 
 
 def building_profiles() -> list[str]:
-    p = ROOT / "zones" / "profiles.json"
+    p = REGION / "zones" / "profiles.json"
     try:
         return list(read_json(p).get("profiles", {}))
     except Exception:
@@ -304,16 +307,16 @@ def db_features(kind: str) -> dict:
 
 def overlays() -> dict:
     out = {"zones": None, "aeroway_overrides": [], "landmarks": []}
-    z = ROOT / "zones" / "zones.geojson"
+    z = REGION / "zones" / "zones.geojson"
     if z.exists():
         out["zones"] = read_json(z)
-    for p in sorted((ROOT / "overrides" / "aeroways").glob("*.geojson")):
+    for p in sorted((REGION / "overrides" / "aeroways").glob("*.geojson")):
         try:
             fc = read_json(p)
             out["aeroway_overrides"].append({"file": p.name, "description": fc.get("description", ""), "geojson": fc})
         except Exception:
             pass
-    lm = ROOT / "landmarks" / "landmarks.yaml"
+    lm = REGION / "landmarks" / "landmarks.yaml"
     if lm.exists():
         doc = cached(("yaml", str(lm)), mtime(lm), lambda: yaml.safe_load(lm.read_text(encoding="utf-8")) or {})
         for e in doc.get("landmarks", []) or []:
@@ -328,7 +331,7 @@ def overlays() -> dict:
 def estimate(body: dict) -> dict:
     geom = read_aoi(body["aoi"])
     buf = float(body.get("buffer", config.DEFAULT_BUFFER_M))
-    aoi_w, buf_w, buf_geo = buffer_aoi(geom, buf)
+    aoi_w, buf_w, buf_geo = buffer_aoi(geom, buf, config.WORK_CRS)
     chunks = chunks_for(buf_w)
     prof = body.get("profile", "full")
     rate = rates().get(prof)
@@ -392,7 +395,7 @@ class Jobs:
             steps = [s for s in steps if s != "init"]
         if not steps:
             raise ValueError("no steps selected")
-        aoi_rel = f"examples/{name}_aoi.geojson"
+        aoi_rel = f"regions/es/examples/{name}_aoi.geojson"
         if new:
             read_aoi(body["aoi"])  # validates
             fc = body["aoi"] if body["aoi"].get("type") == "FeatureCollection" else \
