@@ -366,7 +366,7 @@ private:
         for (size_t i = 0; i < r.line.size(); ++i) {
             const Pt& p = r.line[i];
             if (!pts.empty()) {
-                const Pt& q = pts.back();
+                const Pt q = pts.back();  // (a copy: push_back moves the points)
                 const double d = std::hypot(p[0] - q[0], p[1] - q[1]);
                 if (d < 0.05) continue;
                 const int k = int(std::ceil(d / step_));
