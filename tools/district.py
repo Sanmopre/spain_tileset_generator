@@ -22,7 +22,7 @@ import argparse, json, math, os, pathlib, re, subprocess, sys
 import pyogrio, pyproj, shapely, shapely.geometry
 
 CONTRACT = 2
-MIDDLE_RADIUS = 110              # metres, of the district in the middle of an area that names none: about half an hour of Blender
+MIDDLE_RADIUS = 110              # metres, of the district in the middle of an area that names none: one to two hours of Blender on four cores
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GENERATOR = ROOT / "external" / "blender_procedural_generation"
 FLOOR = 3.1                      # metres per floor, for buildings that only have a height
