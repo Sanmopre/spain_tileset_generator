@@ -230,6 +230,35 @@ each one: the step it is on, the chunks fetched per source, the build step, the 
 layer and the end of the log. Jobs and logs are kept in `ws\_atlas\jobs\`. `#ws=<name>` (and `&tab=jobs`) in the URL
 opens an area.
 
+**Pause and resume.** A job can be paused in the download and in the generation, and resumed another day, also after closing
+atlas or switching the computer off: it is saved in `ws\_atlas\jobs\`. "Pause" stops at once; "Pause after this step" lets the
+step finish first. Closing atlas with Ctrl+C pauses the running job. A failed, cancelled or interrupted job has the same
+"Resume" button. What is kept when a step was stopped halfway:
+
+| stopped in | goes on with |
+|---|---|
+| fetch | the files still missing (one that was half downloaded starts again) |
+| build | the build part it was in |
+| terrain | the tiles still missing; the result is the same as without a pause |
+| any other layer | the start of that layer |
+
+![A paused job in atlas](docs/images/atlas_paused_job.jpg)
+
+Without atlas: `run_pipeline.ps1 ... -Only terrain,water,... -Resume`, with the step that was stopped first in the list.
+
+**Area types.** This tab draws which kind of town goes where. Draw a rectangle or a polygon (corners snap to the zones next
+to it), pick one of the styles of the Blender generator (Andalusian centre, urban, business district, suburb, village,
+medieval, industrial, seaside), and set how the zone meets its neighbours: the width of the transition, how strongly the
+two types mix inside it, and whether buildings keep their real floors or take those of the type. Zoomed in on a fetched
+workspace, the map colours every building with the type it will get, while the sliders move; elsewhere dots show the mix.
+"Save" writes `regions/es/zones/zones.geojson`, which the next build reads.
+
+![The Area types tab: two zones and the buildings of their transition](docs/images/atlas_area_types.jpg)
+
+**Simple or detailed buildings.** When `run_pipeline.ps1` has the `-Buildings` argument, "New area" and "Update / rebuild"
+offer both: the simple ones made by the tiler, or a district made in Blender with simple ones around it. The spot of the
+district is marked on the map, and is the middle of the area otherwise.
+
 ### Water: OSM, IGN hydrography, satellites and bathymetry
 
 OSM alone misses water (unmapped ponds, salt pans, marsh lagoons, river stretches), draws dry stream beds as water,
@@ -440,6 +469,14 @@ built as before.
 | `rural` | 1-2 floors (sheds, barns, farm buildings 1) | none |
 | `town` | 6 m, as before | none |
 | `metropolis` | 5-8 floors (similar within a block); offices, hotels, hospitals 6-10; free-standing houses under 220 m², `house`, `terrace` 2-3; schools, stations and malls 2-4; kiosks and sheds 1 | flat roofs with a parapet and coping, cornices, stair and lift housings, solar panels; balconies (4 patterns, 4 railing styles), an entrance with portal, door, canopy and step, shopfronts with awnings or signs, AC units, water tanks and antennas |
+
+A zone can also carry a `style`, a type of town drawn in atlas under "Area types". The detailed Blender buildings use the style
+itself; the simple ones of this layer use the profile that `styles` in `profiles.json` gives it, unless the zone names a `profile`.
+`transition_m` and `mix` blend both sides of a border: each building is looked up at a point displaced by a hash of its
+`osm_id`, up to half the transition, so buildings of both types stand side by side and every tile agrees. The rule is the same
+in `tiler/src/building_profiles.cpp`, `tools/atlas/style_zones.js` and `scripts/style_map.py` of the generator, and the shared cases in
+`tools/atlas/tests/style_map_vectors.json` test it in each (`node --test tools/atlas/style_zones.test.js`, `ctest`).
+Zones with only a `profile` keep their hard border, as before.
 
 Floors come from the first matching rule (OSM type, footprint area, free-standing or not). OSM `height` and
 `building:levels` always win, and the metadata says which was used (`height_source`, `profile`). Balconies, doors

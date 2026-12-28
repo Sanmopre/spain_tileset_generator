@@ -37,6 +37,7 @@ struct TerrainOptions {
     // `exclude`. A low-resolution background excludes the high-resolution areas, which clip to the same polygons.
     std::filesystem::path clip;
     std::vector<std::filesystem::path> exclude;
+    bool resume = false;  // keep the tiles of a run that was stopped (same options, same workspace build)
 };
 
 struct BuildingsOptions {

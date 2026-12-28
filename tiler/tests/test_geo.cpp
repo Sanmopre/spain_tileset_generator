@@ -1,5 +1,10 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <fstream>
+
+#include "tile_journal.hpp"
+
 #include "geo.hpp"
 
 using namespace st;
@@ -80,4 +85,36 @@ TEST(Polygon, ContainsAndIntersects) {
     EXPECT_TRUE(mp.intersects({-5, -5, 20, 20}));  // rect contains polygon
     EXPECT_TRUE(mp.intersects({2, 2, 3, 3}));      // polygon contains rect
     EXPECT_FALSE(mp.intersects({11, 11, 20, 20}));
+}
+
+TEST(TileJournal, KeepsOnlyWholeTilesOfTheSameRun) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "tiler_test_journal";
+    fs::remove_all(dir);
+    const fs::path file = dir / "unfinished.txt", tile = dir / "a.glb", cut = dir / "b.glb";
+    const st::Region region{-0.123456789012345678, 0.65, -0.12, 0.66, -3.25, 101.5};
+    {
+        st::TileJournal j(file, "k1", false);
+        st::writeFile(tile, std::vector<uint8_t>(10));
+        j.add("a", {region, 4, 2, 10});
+        st::writeFile(cut, std::vector<uint8_t>(3));  // the disk has less than was noted
+        j.add("b", {region, 4, 2, 10});
+        j.add("empty", {});
+    }
+    std::ofstream(file, std::ios::app) << "c 10 4 2 -0.1";  // stopped in the middle of a line
+    {
+        st::TileJournal j(file, "k1", true);
+        ASSERT_NE(j.find("a", tile), nullptr);
+        EXPECT_EQ(j.find("a", tile)->region.w, region.w);  // to the last bit
+        EXPECT_EQ(j.find("a", tile)->region.hi, region.hi);
+        EXPECT_EQ(j.find("b", cut), nullptr);
+        EXPECT_EQ(j.find("c", dir / "c.glb"), nullptr);
+        ASSERT_NE(j.find("empty", dir / "empty.glb"), nullptr);
+        EXPECT_FALSE(j.find("empty", dir / "empty.glb")->region.valid());
+        j.add("d", {region, 1, 1, 10});
+    }
+    st::writeFile(dir / "d.glb", std::vector<uint8_t>(10));
+    EXPECT_NE(st::TileJournal(file, "k1", true).find("d", dir / "d.glb"), nullptr);  // stopped twice
+    EXPECT_EQ(st::TileJournal(file, "k2", true).size(), 0u);                          // other options
+    fs::remove_all(dir);
 }

@@ -3,8 +3,11 @@
 #include <filesystem>
 #include <fstream>
 
+#include <nlohmann/json.hpp>
+
 #include "building_details.hpp"
 #include "building_profiles.hpp"
+#include "mask.hpp"
 
 using namespace st;
 using bdetail::Obb;
@@ -93,6 +96,34 @@ TEST(BuildingProfiles, LaterZonesWin) {
     EXPECT_EQ(z.profileAt(1, 1, 0), 1);
     EXPECT_EQ(z.profileAt(5, 5, 0), 2);
     EXPECT_EQ(z.profileAt(20, 5, 0), 0);
+}
+
+// The vectors come from scripts/style_map.py of blender_procedural_generation: both give a building the same zone.
+TEST(BuildingProfiles, TransitionsAsInTheGenerator) {
+    std::ifstream f(std::filesystem::path(ATLAS_TESTS_DIR) / "style_map_vectors.json");
+    ASSERT_TRUE(f.good());
+    const auto v = nlohmann::json::parse(f);
+    for (auto& h : v["hashes"]) EXPECT_EQ(styleHash(h[0].get<std::string>(), h[1].get<uint32_t>()), h[2].get<uint32_t>());
+    ZoneMap z;
+    const auto& d = v["zones"]["style_defaults"];
+    for (auto& ft : v["zones"]["features"]) {
+        const auto& p = ft["properties"];
+        if (p.contains("style"))
+            z.add(parseGeoJsonGeometry(ft["geometry"]), 1, "", p.value("transition_m", d["transition_m"].get<double>()), p.value("mix", d["mix"].get<double>()));
+    }
+    for (auto& q : v["picks"]) EXPECT_EQ(z.zoneOf(q[0].get<std::string>(), q[1].get<double>(), q[2].get<double>()), q[3].get<int>()) << q[0];
+}
+
+TEST(BuildingProfiles, StyleZonesUseTheProfileOfTheStyle) {
+    const auto dir = std::filesystem::temp_directory_path();
+    std::ofstream(dir / "style_profiles.json") << R"({"default_profile": "town", "styles": {"business": "city"}, "profiles": {"town": {}, "city": {}}})";
+    std::ofstream(dir / "style_zones.geojson") << R"({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"style": "business", "transition_m": 0},
+        "geometry": {"type": "Polygon", "coordinates": [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]}}]})";
+    const auto p = BuildingProfiles::load(dir / "style_profiles.json");
+    ZoneMap z;
+    z.load(dir / "style_zones.geojson", p);
+    EXPECT_EQ(z.profileOf("a", 0.5, 0.5, p.fallback), p.index("city"));
+    EXPECT_EQ(z.profileOf("a", 2, 0.5, p.fallback), p.index("town"));
 }
 
 TEST(BuildingProfiles, SharedOutline) {

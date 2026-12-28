@@ -70,3 +70,41 @@ def test_sea_and_osm_layers_take_the_workspace_crs(tmp_path):
                 {"osm_id": np.array(["n1"], dtype=object)}, "Point", ws.crs)
     info = pyogrio.read_info(ws.db_path, layer="osm_trees")
     assert "25832" in info["crs"]
+
+
+def test_a_stopped_build_goes_on_where_it_was(tmp_path):
+    calls, p = [], provider([])
+    broken = {"on": True}
+
+    def b(ws, log):
+        if broken["on"]:
+            raise KeyboardInterrupt
+        calls.append("b")
+    p.build_funcs = lambda: {"a": lambda ws, log: calls.append("a"), "b": b, "c": lambda ws, log: calls.append("c")}
+    ws = Workspace(tmp_path / "w")
+    _, buf_w, buf_geo = buffer_aoi(read_aoi(AOI), 0, p.crs)
+    ws.create(geojson_fc([({"role": "buffered"}, buf_geo)]), chunks_for(buf_w), 0, p)
+    try:
+        run_build(ws, ["a", "b", "c"], lambda s: None, p)
+    except KeyboardInterrupt:
+        pass
+    broken["on"] = False
+    ws = Workspace(tmp_path / "w")   # another process
+    run_build(ws, None, lambda s: None, p, resume=True)
+    assert calls == ["a", "b", "c"] and "build_left" not in ws.manifest
+    jsonschema.validate(ws.manifest, json.loads((ROOT / "contract" / "manifest.schema.json").read_text(encoding="utf-8")))
+
+
+def test_a_finished_file_is_in_the_manifest_soon(tmp_path):
+    import time
+    p = provider([])
+    ws = Workspace(tmp_path / "w")
+    _, buf_w, buf_geo = buffer_aoi(read_aoi(AOI), 0, p.crs)
+    ws.create(geojson_fc([({"role": "buffered"}, buf_geo)]), chunks_for(buf_w), 0, p)
+    ws.save()
+    f = ws.p("raw", "dgm", "x.tif")
+    f.write_bytes(b"1")
+    ws.record_file(f, source="dgm", url=None, chunk="x", crs=None, vintage=None)
+    assert not Workspace(tmp_path / "w").is_done(f)
+    time.sleep(3.3)   # and nothing else happens
+    assert Workspace(tmp_path / "w").is_done(f)
