@@ -213,6 +213,12 @@ cd tools; npm install --ignore-scripts 3d-tiles-validator; npm rebuild sharp; cd
 python -m http.server 8000 --directory tiles\manzanares   # open http://localhost:8000/viewer/
 ```
 
+On Linux `run_pipeline.ps1` runs with PowerShell 7 (`pwsh`), with the Python apps in `.venv/bin` and the tiler from
+`cmake --preset linux && cmake --build --preset linux` in `tiler/` (distribution packages, plus KTX-Software and `earcut.hpp`).
+
+When Geofabrik cannot be reached, `spain-fetch fetch --ws <ws> --only overture` (after `pip install -e "fetch-core[overture]"`)
+reads the same OpenStreetMap buildings and streets for the area from Overture Maps, and the build step `osm` uses them.
+
 Individual commands:
 
 ```
