@@ -22,32 +22,36 @@ const char* kViewer = R"HTML(<!DOCTYPE html>
 <!-- CesiumJS is loaded from a CDN for convenience; the tileset itself has no network references. -->
 <script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<!-- The TALOS style, copied here by "tiler assemble --style". Without it the page works, but looks bare. -->
+<link href="style/talos.css" rel="stylesheet">
 <style>
-  html, body, #c { width: 100%; height: 100%; margin: 0; overflow: hidden; font: 13px system-ui, sans-serif; }
-  #panel { position: absolute; top: 8px; left: 8px; background: rgba(30,32,36,.88); color: #eee; padding: 10px 12px;
-           border-radius: 6px; max-width: 340px; line-height: 1.6; }
-  #panel h1 { font-size: 14px; margin: 0 0 6px; }
-  #info { margin-top: 8px; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 12px; }
-  #legend span { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; border-radius: 2px; }
-  label { display: block; }
+  html, body, #c { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  #panel { position: absolute; top: 14px; left: 14px; width: 330px; max-height: calc(100% - 28px); overflow: auto; padding: 14px 16px; }
+  #panel h1 { margin: 0 0 8px; }
+  #panel label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; font-size: 13px; }
+  #panel hr { border: 0; border-top: 1px solid var(--line, #888); margin: 8px 0; }
+  #legend { font-size: 12px; line-height: 1.7; color: var(--soft, inherit); }
+  #legend span { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; border-radius: 3px; }
+  #info { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--cyan, inherit); }
 </style>
 </head>
 <body>
 <div id="c"></div>
-<div id="panel">
-  <h1>Digital twin &mdash; reference viewer</h1>
-  <label><input type="checkbox" id="tTerrain" checked> terrain (baked orthophoto)</label>
-  <label><input type="checkbox" id="tBuildings" checked> buildings</label>
-  <label><input type="checkbox" id="tTrees" checked> trees</label>
-  <label><input type="checkbox" id="tWater" checked> water</label>
-  <label><input type="checkbox" id="tRoads" checked> roads</label>
-  <label><input type="checkbox" id="tFurniture" checked> street furniture</label>
-  <label><input type="checkbox" id="tAirport" checked> airport</label>
-  <label><input type="checkbox" id="tLandmarks" checked> landmarks (placed models)</label>
-  <label><input type="checkbox" id="tDistrict" checked> detailed districts</label>
-  <label><input type="checkbox" id="tClasses"> colour terrain by land-cover class</label>
-  <label><input type="checkbox" id="tLit"> lit terrain (orthos already contain sun shadows)</label>
-  <label>screen-space error <input type="range" id="sse" min="1" max="32" value="16"> <span id="sseV">16</span></label>
+<div id="panel" class="glass">
+  <h1>Digital twin</h1>
+  <label>Terrain (baked orthophoto) <input type="checkbox" id="tTerrain" checked></label>
+  <label>Buildings <input type="checkbox" id="tBuildings" checked></label>
+  <label>Trees <input type="checkbox" id="tTrees" checked></label>
+  <label>Water <input type="checkbox" id="tWater" checked></label>
+  <label>Roads <input type="checkbox" id="tRoads" checked></label>
+  <label>Street furniture <input type="checkbox" id="tFurniture" checked></label>
+  <label>Airport <input type="checkbox" id="tAirport" checked></label>
+  <label>Landmarks (placed models) <input type="checkbox" id="tLandmarks" checked></label>
+  <label>Detailed districts <input type="checkbox" id="tDistrict" checked></label>
+  <hr>
+  <label>Colour terrain by land-cover class <input type="checkbox" id="tClasses"></label>
+  <label>Lit terrain (orthos already contain sun shadows) <input type="checkbox" id="tLit"></label>
+  <label>Screen-space error <input type="range" id="sse" min="1" max="32" value="16"> <b id="sseV">16</b></label>
   <div id="legend"></div>
   <div id="info">click a building or the terrain</div>
 </div>
@@ -58,7 +62,7 @@ const viewer = new Cesium.Viewer('c', {
   sceneModePicker: false, navigationHelpButton: false, infoBox: false, selectionIndicator: false,
   terrainProvider: new Cesium.EllipsoidTerrainProvider()
 });
-viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#2a2e33');
+viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#1b2732');
 viewer.scene.globe.showGroundAtmosphere = false;
 viewer.scene.skyAtmosphere.show = true;
 
@@ -243,6 +247,15 @@ int runAssemble(const AssembleOptions& o) {
 
     fs::create_directories(out / "viewer");
     std::ofstream(out / "viewer" / "index.html", std::ios::binary) << kViewer;
+    if (!o.style.empty()) {
+        const fs::path from = o.style, to = out / "viewer" / "style";
+        fs::create_directories(to);
+        for (const char* name : {"talos.css", "manrope.woff2", "manrope.LICENSE.txt"}) {
+            std::error_code err;
+            fs::copy_file(from / name, to / name, fs::copy_options::overwrite_existing, err);
+            if (err) std::printf("assemble: the viewer goes without %s: %s\n", (from / name).string().c_str(), err.message().c_str());
+        }
+    }
     std::printf("assemble: wrote tileset.json (%zu layers), ATTRIBUTION.txt, viewer/index.html\n", children.size());
     std::printf("          view: python -m http.server 8000 --directory \"%s\"  then open http://localhost:8000/viewer/\n",
                 out.string().c_str());

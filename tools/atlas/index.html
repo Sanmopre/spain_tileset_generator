@@ -6,70 +6,92 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="/style/talos.css">
 <script src="/style_zones.js"></script>
 <script src="/zones.js"></script>
 <style>
-  :root { --bg:#f7f7f5; --panel:#fff; --ink:#1f2328; --mute:#6b7280; --line:#e5e7eb; --acc:#2563eb; --ok:#16a34a;
-          --warn:#d97706; --bad:#dc2626; }
-  * { box-sizing: border-box; }
-  html, body { margin:0; height:100%; font:13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg); }
-  #app { display:flex; height:100%; }
-  #side { width:400px; min-width:400px; display:flex; flex-direction:column; border-right:1px solid var(--line); background:var(--panel); }
-  #map { flex:1; }
-  header { padding:10px 14px 0; }
-  header h1 { font-size:15px; margin:0 0 8px; letter-spacing:.2px; }
-  header h1 span { color:var(--mute); font-weight:400; }
-  nav { display:flex; gap:2px; border-bottom:1px solid var(--line); padding:0 10px; }
-  nav button { border:0; background:none; padding:8px 10px; cursor:pointer; color:var(--mute); border-bottom:2px solid transparent; font:inherit; }
-  nav button.on { color:var(--ink); border-bottom-color:var(--acc); font-weight:600; }
-  nav .badge { background:var(--acc); color:#fff; border-radius:8px; padding:0 6px; font-size:11px; margin-left:4px; }
-  .tab { flex:1; overflow:auto; padding:10px 12px 20px; display:none; }
+  /* What atlas adds to the TALOS style (external/talos-style, served under /style/): the layout, and Leaflet in its colours. */
+  html, body { height:100%; overflow:hidden; }
+  body { font-size:13px; }
+  #map { position:absolute; inset:0; background:var(--back); }
+  #side { position:absolute; z-index:1000; inset:var(--gap) auto var(--gap) var(--gap); width:424px; display:flex; flex-direction:column; overflow:hidden; }
+  @media (max-width:760px) { #side { inset:45vh 8px 8px; width:auto; } }
+  .head .note { flex:1; }
+  nav { margin:0 12px 6px; }
+  nav button { flex:auto; padding:4px 8px; white-space:nowrap; font-size:13px; }
+  nav .badge { background:var(--amber); color:var(--on-amber); border-radius:8px; padding:0 6px; font-size:11px; margin-left:5px; text-shadow:none; }
+  .tab { flex:1; overflow:auto; padding:6px 12px 16px; display:none; }
   .tab.on { display:block; }
-  .card { border:1px solid var(--line); border-radius:8px; padding:9px 10px; margin-bottom:8px; background:#fff; }
-  .card.sel { border-color:var(--acc); box-shadow:0 0 0 2px #2563eb22; }
-  .card h3 { margin:0; font-size:13.5px; display:flex; align-items:center; gap:6px; cursor:pointer; }
-  .pill { font-size:10.5px; padding:1px 6px; border-radius:9px; background:#eef2ff; color:#3730a3; font-weight:500; }
-  .pill.lowres { background:#f1f5f9; color:#475569; }
-  .pill.done { background:#dcfce7; color:#166534; } .pill.running { background:#dbeafe; color:#1e40af; }
-  .pill.failed, .pill.interrupted { background:#fee2e2; color:#991b1b; } .pill.paused { background:#fef3c7; color:#92400e; } .pill.queued, .pill.cancelled { background:#f3f4f6; color:#4b5563; }
-  .meta { color:var(--mute); font-size:12px; margin-top:3px; }
-  .chips { display:flex; flex-wrap:wrap; gap:3px; margin-top:6px; }
-  .chip { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 5px; color:#374151; background:#fafafa; }
-  .chip.ok { border-color:#bbf7d0; background:#f0fdf4; } .chip.miss { color:#9ca3af; }
-  .chip.run { border-color:#93c5fd; background:#eff6ff; animation:pulse 1.2s infinite; } .chip.wait { border-color:#fcd34d; background:#fffbeb; color:#92400e; } .chip.bad { border-color:#fecaca; background:#fef2f2; color:#991b1b; }
-  @keyframes pulse { 50% { background:#dbeafe; } }
-  .row { display:flex; gap:6px; align-items:center; margin-top:7px; flex-wrap:wrap; }
-  button.b { font:inherit; font-size:12px; border:1px solid var(--line); background:#fff; border-radius:6px; padding:3px 9px; cursor:pointer; }
-  button.b:hover { border-color:#9ca3af; } button.b.pri { background:var(--acc); color:#fff; border-color:var(--acc); }
-  button.b.on { background:#eff6ff; border-color:var(--acc); color:var(--acc); }
-  button.b:disabled { opacity:.5; cursor:default; }
-  .bar { height:6px; background:#f1f5f9; border-radius:3px; overflow:hidden; flex:1; }
-  .bar i { display:block; height:100%; background:var(--acc); }
-  .bar.ok i { background:var(--ok); }
-  .src { display:grid; grid-template-columns:70px 1fr 90px; gap:6px; align-items:center; font-size:11.5px; margin-top:3px; }
-  .src span:last-child { color:var(--mute); text-align:right; }
-  label { display:block; font-size:12px; color:var(--mute); margin:8px 0 3px; }
-  input[type=range] { width:100%; accent-color:var(--acc); }
-  input[type=text], select { width:100%; font:inherit; padding:5px 7px; border:1px solid var(--line); border-radius:6px; }
-  pre { background:#0f172a; color:#cbd5e1; font-size:11px; padding:8px; border-radius:6px; max-height:220px; overflow:auto; white-space:pre-wrap; word-break:break-all; margin:6px 0 0; }
-  .hint { color:var(--mute); font-size:12px; }
-  .err { color:var(--bad); font-size:12px; margin-top:6px; }
-  .steps label { display:inline-flex; align-items:center; gap:3px; margin:2px 8px 2px 0; color:var(--ink); }
-  .legend { background:#fff; padding:6px 8px; border-radius:6px; box-shadow:0 1px 4px #0002; font-size:11.5px; line-height:1.6; }
+  .card { border-radius:var(--round-row); padding:10px 12px; margin-bottom:8px; background:rgb(255 255 255 / .06); }
+  .card.sel { background:rgb(255 255 255 / .13); box-shadow:inset 0 1px 0 rgb(255 255 255 / .2); }
+  .card h3 { margin:0; font-size:14px; font-weight:700; display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .card.sel h3 { text-shadow:var(--glow); }
+  /* states: cyan is there, amber is at work, red is broken, faint is not there; the word or the tooltip says it too */
+  .pill, .chip { font-size:11px; font-weight:600; border-radius:99px; padding:1px 8px; background:var(--well); color:var(--soft); border:1px solid transparent; }
+  .chip { padding:0 7px; }
+  .chip.ok, .pill.done { color:var(--cyan); }
+  .chip.miss { background:none; border-color:var(--line); opacity:.75; }
+  .chip.run, .pill.running { background:var(--amber); color:var(--on-amber); }
+  .chip.run { animation:pulse 1.2s infinite; }
+  .chip.wait, .pill.paused { border-color:var(--amber); color:var(--amber); }
+  .chip.bad, .pill.failed, .pill.interrupted { background:var(--trouble); color:#fff; }
+  @keyframes pulse { 50% { opacity:.6; } }
+  .meta, .hint { color:var(--soft); font-size:12px; }
+  .meta { margin-top:3px; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .row { align-items:center; margin-top:8px; }
+  .row button, .row .button { font-size:13px; }
+  a { color:var(--blue); }
+  a.button { display:inline-flex; align-items:center; min-height:var(--control); padding:4px 13px; border-radius:99px; background:var(--well); color:inherit; font-weight:600; text-decoration:none; }
+  a.button:hover { background:var(--over); }
+  .bar-of { height:6px; background:var(--well); border-radius:3px; overflow:hidden; flex:1; }
+  .bar-of i { display:block; height:100%; border-radius:3px; background:var(--amber); }
+  .bar-of.ok i { background:var(--cyan); }
+  .src { display:grid; grid-template-columns:70px 1fr 90px; gap:6px; align-items:center; font-size:12px; margin-top:3px; font-variant-numeric:tabular-nums; }
+  .src span:last-child { color:var(--soft); text-align:right; }
+  .src b { color:var(--alarm); }
+  label { display:block; font-size:12px; color:var(--soft); margin:10px 0 4px; }
+  input[type=range], input[type=text], select { width:100%; }
+  pre { background:rgb(0 8 18 / .4); font:11px/1.45 ui-monospace, Consolas, monospace; padding:8px 10px; border-radius:var(--round-row); max-height:220px; overflow:auto; scrollbar-width:thin; scrollbar-color:var(--lit) transparent; white-space:pre-wrap; word-break:break-all; margin:6px 0 0; }
+  .err { color:var(--alarm); font-size:12px; margin-top:6px; }
+  .steps { display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; }
+  .steps label { display:flex; align-items:center; gap:8px; margin:0; color:var(--ink); }
+  .legend { padding:8px 12px; border-radius:var(--round-row); font-size:12px; line-height:1.6; }
   .legend i { display:inline-block; width:14px; height:3px; vertical-align:middle; margin-right:5px; }
-  .legend i.box { height:10px; opacity:.6; }
+  .legend i.box { height:10px; opacity:.8; }
   .kv { display:grid; grid-template-columns:auto 1fr; gap:1px 10px; font-size:12px; margin-top:6px; }
-  .kv b { font-weight:500; color:var(--mute); }
-  details summary { cursor:pointer; color:var(--mute); font-size:12px; margin-top:6px; }
+  .kv b { font-weight:500; color:var(--soft); }
+  details summary { cursor:pointer; color:var(--soft); font-size:12px; margin-top:6px; }
+  dialog p { margin-bottom:6px; }
+
+  .leaflet-container { font:inherit; }
   .leaflet-container.drawing { cursor:crosshair; }
+  .leaflet-container a { color:var(--blue); }
+  .map-light { filter:invert(1) hue-rotate(180deg) saturate(.55) brightness(.8) contrast(.92); }   /* the maps drawn on white, by night */
+  .map-photo { filter:brightness(.8); }
+  .leaflet-bar, .leaflet-control-layers, .leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-tooltip { background:var(--list); color:var(--ink); border:1px solid var(--line) !important; box-shadow:var(--shade); }
+  .leaflet-bar, .leaflet-control-layers, .leaflet-popup-content-wrapper { border-radius:var(--round-row) !important; overflow:hidden; }
+  .leaflet-container .leaflet-bar a { background:none; color:var(--ink); border-color:var(--line); }
+  .leaflet-container .leaflet-bar a:hover { background:var(--over); }
+  .leaflet-container .leaflet-bar a.leaflet-disabled { opacity:.4; }
+  .leaflet-control-layers-toggle { filter:invert(1); }
+  .leaflet-control-layers label { margin:4px 0; font-size:13px; color:var(--ink); }
+  .leaflet-control-layers label > span { display:flex; align-items:center; gap:8px; }
+  .leaflet-control-layers-selector { position:static; }
+  .leaflet-control-layers-separator { border-color:var(--line); }
+  .leaflet-tooltip { border-radius:var(--round-field); }
+  .leaflet-tooltip::before { display:none; }
+  .leaflet-container a.leaflet-popup-close-button { color:var(--soft); }
+  .leaflet-container .leaflet-control-attribution { background:rgb(6 13 19 / .7); color:var(--soft); }
 </style>
 </head>
 <body>
 <div id="app">
-  <div id="side">
-    <header><h1>atlas <span>· Spain tileset generator</span></h1></header>
-    <nav>
-      <button data-tab="areas" class="on">Areas</button>
+  <div id="map"></div>
+  <div id="side" class="glass">
+    <header class="head"><h1>atlas</h1><span class="note">Spain tileset generator</span></header>
+    <nav class="segments">
+      <button data-tab="areas" aria-pressed="true">Areas</button>
       <button data-tab="zones">Area types</button>
       <button data-tab="new">New area</button>
       <button data-tab="jobs">Jobs<span id="jobsBadge"></span></button>
@@ -79,10 +101,10 @@
     <div class="tab" id="tab-new">
       <div class="hint">Draw the area of interest on the map, or load a GeoJSON polygon. The pipeline buffers it (1 km by default), snaps it to 2.5 km chunks, downloads every source and builds the tiles.</div>
       <div class="row">
-        <button class="b" id="drawRect">▭ Rectangle</button>
-        <button class="b" id="drawPoly">⬠ Polygon</button>
-        <button class="b" id="loadFile">Load GeoJSON…</button>
-        <button class="b" id="clearAoi">Clear</button>
+        <button id="drawRect">▭ Rectangle</button>
+        <button id="drawPoly">⬠ Polygon</button>
+        <button id="loadFile">Load GeoJSON…</button>
+        <button id="clearAoi">Clear</button>
         <input type="file" id="file" accept=".geojson,.json" hidden>
       </div>
       <div class="hint" id="drawHint" style="margin-top:6px"></div>
@@ -108,17 +130,25 @@
       <label>Steps</label>
       <div id="newSteps" class="steps"></div>
       <div id="estimate" class="card" style="display:none;margin-top:10px"></div>
-      <div class="row"><button class="b pri" id="start" disabled>Start download and conversion</button></div>
+      <div class="row"><button class="primary" id="start" disabled>Start download and conversion</button></div>
       <div class="err" id="newErr"></div>
     </div>
     <div class="tab" id="tab-zones"></div>
     <div class="tab" id="tab-jobs"></div>
     <div class="tab" id="tab-layers"></div>
   </div>
-  <div id="map"></div>
 </div>
+<dialog id="ask"><form method="dialog"><h2></h2><p class="note"></p><div class="row"><button class="quiet" value="no">Back</button><button value="ok"></button></div></form></dialog>
 <script>
 const $ = s => document.querySelector(s);
+const pressed = (s, on) => $(s).setAttribute("aria-pressed", on);
+const talos = name => getComputedStyle(document.documentElement).getPropertyValue("--" + name).trim();  // a colour of the style, for the map
+// a question (ok: what the button says), or something that went wrong; true when it was answered with the button
+const ask = (title, text, ok) => new Promise(done => {
+  const d = $("#ask"); d.querySelector("h2").textContent = title; d.querySelector("p").textContent = text;
+  d.querySelector("[value=ok]").textContent = ok || "Close"; d.querySelector("[value=no]").hidden = !ok;
+  d.returnValue = ""; d.onclose = () => done(d.returnValue === "ok"); d.showModal();
+});
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const api = async (p, body) => {
   const r = await fetch(p, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
@@ -131,10 +161,17 @@ const ago = t => { if (!t) return ""; const s = (Date.now()/1000 - t); return s 
 const dur = (a, b) => { if (!a) return ""; const s = (b || Date.now()/1000) - a; return s < 60 ? Math.round(s)+" s" : s < 3600 ? Math.floor(s/60)+" min "+Math.round(s%60)+" s" : Math.floor(s/3600)+" h "+Math.round(s%3600/60)+" min"; };
 
 // ---- map --------------------------------------------------------------------------------------------------------
-const map = L.map("map", {preferCanvas:true}).setView([39.6, -4.5], 6);
-const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:19, attribution:"© OpenStreetMap contributors"}).addTo(map);
-const pnoa = L.tileLayer.wms("https://www.ign.es/wms-inspire/pnoa-ma", {layers:"OI.OrthoimageCoverage", format:"image/jpeg", maxZoom:20, attribution:"PNOA © IGN España"});
-const ignBase = L.tileLayer.wms("https://www.ign.es/wms-inspire/ign-base", {layers:"IGNBaseTodo", format:"image/png", maxZoom:20, attribution:"© IGN España"});
+const map = L.map("map", {preferCanvas:true, zoomControl:false}).setView([39.6, -4.5], 6);
+L.control.zoom({position:"topright"}).addTo(map);
+// what is shown whole goes beside the panel, not under it
+const fitWhole = map.fitBounds.bind(map);
+map.fitBounds = (bounds, o = {}) => {
+  const [x, y] = o.padding || [20, 20], r = $("#side").getBoundingClientRect(), wide = r.right < innerWidth * .8;
+  return fitWhole(bounds, {...o, padding:undefined, paddingTopLeft:[wide ? r.right + x : x, y], paddingBottomRight:[x, wide ? y : innerHeight - r.top + y]});
+};
+const osm = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {className:"map-light", maxZoom:19, attribution:"© OpenStreetMap contributors"}).addTo(map);
+const pnoa = L.tileLayer.wms("https://www.ign.es/wms-inspire/pnoa-ma", {layers:"OI.OrthoimageCoverage", format:"image/jpeg", maxZoom:20, className:"map-photo", attribution:"PNOA © IGN España"});
+const ignBase = L.tileLayer.wms("https://www.ign.es/wms-inspire/ign-base", {layers:"IGNBaseTodo", format:"image/png", maxZoom:20, className:"map-light", attribution:"© IGN España"});
 const groups = {
   ws_full: L.featureGroup().addTo(map), ws_low: L.featureGroup().addTo(map), tilesets: L.featureGroup(),
   zones: L.featureGroup().addTo(map), airports: L.featureGroup().addTo(map), power: L.featureGroup().addTo(map), infra: L.featureGroup(),
@@ -146,15 +183,15 @@ const overlayNames = {ws_full:"Workspaces (full)", ws_low:"Workspaces (lowres)",
 L.control.layers({"OpenStreetMap":osm, "PNOA orthophoto":pnoa, "IGN base":ignBase},
   Object.fromEntries(Object.entries(overlayNames).map(([k, n]) => [n, groups[k]])), {collapsed:true}).addTo(map);
 const legend = L.control({position:"bottomright"});
-legend.onAdd = () => { const d = L.DomUtil.create("div", "legend"); d.innerHTML =
-  `<i style="background:#2563eb"></i>full workspace<br><i style="background:#64748b"></i>lowres workspace<br>
-   <i class="box" style="background:#dc2626"></i>metropolis <i class="box" style="background:#f59e0b"></i>town <i class="box" style="background:#16a34a"></i>rural<br>
-   <i style="background:#e11d48"></i>≥110 kV <i style="background:#f97316"></i>≥30 kV <i style="background:#ca8a04"></i>distribution<br>
-   <i style="background:#111827;height:5px"></i>runway <i style="background:#a78bfa"></i>taxiway`; return d; };
+legend.onAdd = () => { const d = L.DomUtil.create("div", "legend glass"); d.innerHTML =
+  `<i style="background:var(--blue)"></i>full workspace<br><i style="background:#9fb2bf"></i>lowres workspace<br>
+   <i class="box" style="background:#ff6b5c"></i>metropolis <i class="box" style="background:#ffb648"></i>town <i class="box" style="background:#5fd38a"></i>rural<br>
+   <i style="background:#ff5c86"></i>≥110 kV <i style="background:#ff9a4d"></i>≥30 kV <i style="background:#e5c04c"></i>distribution<br>
+   <i style="background:#fff;height:5px"></i>runway <i style="background:#a78bfa"></i>taxiway`; return d; };
 legend.addTo(map);
 
-const ZONE_COL = {metropolis:"#dc2626", town:"#f59e0b", rural:"#16a34a"};
-const CHUNK_COL = {done:"#16a34a", partial:"#f59e0b", missing:"#9ca3af", failed:"#dc2626"};
+const ZONE_COL = {metropolis:"#ff6b5c", town:"#ffb648", rural:"#5fd38a"};
+const CHUNK_COL = {done:"#5fd38a", partial:"#ffb648", missing:"#9ca3af", failed:"#ff6b5c"};
 let S = null, selected = null, wsLayers = {}, chunkFor = null, firstFit = !location.hash.startsWith("#ws=");
 
 function popupTable(p) {
@@ -165,7 +202,7 @@ function popupTable(p) {
 function drawWorkspaces() {
   groups.ws_full.clearLayers(); groups.ws_low.clearLayers(); groups.tilesets.clearLayers(); wsLayers = {};
   for (const w of S.workspaces) {
-    const low = w.profile === "lowres", col = low ? "#64748b" : "#2563eb", g = low ? groups.ws_low : groups.ws_full;
+    const low = w.profile === "lowres", col = low ? "#9fb2bf" : talos("blue"), g = low ? groups.ws_low : groups.ws_full;
     const lay = L.geoJSON(w.aoi, {style: f => f.properties.role === "buffered"
         ? {color:col, weight:1, dashArray:"4 4", fill:false}
         : {color:col, weight: selected === w.name ? 3.5 : 2, fillColor:col, fillOpacity: low ? 0.04 : 0.08, dashArray: low ? "8 5" : null}})
@@ -174,7 +211,7 @@ function drawWorkspaces() {
     lay.addTo(g); wsLayers[w.name] = lay;
   }
   for (const t of [...S.workspaces.map(w => w.tiles).filter(Boolean), ...S.tilesets])
-    if (t.bounds) L.rectangle([[t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]], {color:"#0f766e", weight:1, fill:false, dashArray:"2 4"})
+    if (t.bounds) L.rectangle([[t.bounds[1], t.bounds[0]], [t.bounds[3], t.bounds[2]]], {color:talos("cyan"), weight:1, fill:false, dashArray:"2 4"})
       .bindTooltip(`tileset ${esc(t.name)}: ${Object.keys(t.layers).join(", ") || "no layers"}`).addTo(groups.tilesets);
   if (firstFit && S.workspaces.length) { firstFit = false; map.fitBounds(groups.ws_full.getLayers().length ? groups.ws_full.getBounds() : groups.ws_low.getBounds(), {padding:[20, 20]}); }
 }
@@ -183,9 +220,9 @@ function srcRows(sources) {
   return Object.entries(sources).map(([s, v]) => {
     if (v.total != null) {
       const pct = v.total ? 100 * v.done / v.total : 0;
-      return `<div class="src"><span>${s}</span><div class="bar ${pct >= 100 ? "ok" : ""}"><i style="width:${pct}%"></i></div><span>${v.done}/${v.total}${v.failed ? ` · <b style="color:var(--bad)">${v.failed} failed</b>` : ""}</span></div>`;
+      return `<div class="src"><span>${s}</span><div class="bar-of ${pct >= 100 ? "ok" : ""}"><i style="width:${pct}%"></i></div><span>${v.done}/${v.total}${v.failed ? ` · <b>${v.failed} failed</b>` : ""}</span></div>`;
     }
-    return `<div class="src"><span>${s}</span><div class="bar ${v.files ? "ok" : ""}"><i style="width:${v.files ? 100 : 0}%"></i></div><span>${v.files} file${v.files === 1 ? "" : "s"}${v.failed ? ` · ${v.failed} failed` : ""}</span></div>`;
+    return `<div class="src"><span>${s}</span><div class="bar-of ${v.files ? "ok" : ""}"><i style="width:${v.files ? 100 : 0}%"></i></div><span>${v.files} file${v.files === 1 ? "" : "s"}${v.failed ? ` · ${v.failed} failed` : ""}</span></div>`;
   }).join("");
 }
 
@@ -210,10 +247,10 @@ function renderAreas() {
       <div class="meta" style="margin-top:6px">Tiles ${t ? (t.assembled ? "· assembled" : "· not assembled") : "· none"}${v ? ` · validator ${v.numErrors} errors, ${v.numWarnings} warnings` : ""}</div><div class="chips">${tl}</div>
       ${dbs ? `<div class="meta" style="margin-top:6px">${dbs}</div>` : ""}
       <div class="row">
-        <button class="b" data-act="zoom">Zoom</button>
-        <button class="b ${chunkFor === w.name ? "on" : ""}" data-act="chunks">Chunks</button>
-        <button class="b" data-act="rebuild" ${running.has(w.name) ? "disabled" : ""}>Update / rebuild…</button>
-        ${t?.viewer ? `<a class="b" style="text-decoration:none;color:inherit;border:1px solid var(--line);border-radius:6px;padding:3px 9px" target="_blank" href="/tiles/${encodeURIComponent(w.name)}/viewer/index.html">3D viewer ↗</a>` : ""}
+        <button data-act="zoom">Zoom</button>
+        <button aria-pressed="${!!(chunkFor === w.name)}" data-act="chunks">Chunks</button>
+        <button data-act="rebuild" ${running.has(w.name) ? "disabled" : ""}>Update / rebuild…</button>
+        ${t?.viewer ? `<a class="button" target="_blank" href="/tiles/${encodeURIComponent(w.name)}/viewer/index.html">3D viewer ↗</a>` : ""}
       </div>
       <div class="rebuild" style="display:none"></div>
     </div>`; }).join("") +
@@ -260,7 +297,7 @@ function buildingsSwitch(el) {
     el.querySelector("[data-d=opts]").style.display = on() ? "" : "none";
     el.querySelector("[data-d=r]").textContent = d.radius + " m";
     el.querySelector("[data-d=where]").textContent = d.center ? "at the marked spot" : "in the middle of the area";
-    if (on() && d.center) L.circle(d.center, {radius:d.radius, color:"#db2777", weight:2, fillOpacity:0.15, interactive:false}).addTo(layer);
+    if (on() && d.center) L.circle(d.center, {radius:d.radius, color:talos("amber"), weight:2, fillOpacity:0.15, interactive:false}).addTo(layer);
   };
   layer.addTo(map);
   if (S.detail_radius) {
@@ -268,7 +305,7 @@ function buildingsSwitch(el) {
       <select><option value="simple">simple: fast, made by the tiler</option><option value="blender">detailed: a district made in Blender, simple ones around it</option></select>
       <div data-d="opts" style="display:none"><label>Detailed district: <span data-d="where"></span>, radius <span data-d="r"></span></label>
         <input type="range" min="30" max="${S.detail_radius}" step="5" value="${d.radius}">
-        <div class="row"><button class="b" type="button" data-d="pick">Mark the spot on the map</button></div></div>`;
+        <div class="row"><button type="button" data-d="pick">Mark the spot on the map</button></div></div>`;
     el.querySelector("select").onchange = show;
     el.querySelector("input").oninput = e => { d.radius = Number(e.target.value); show(); };
     el.querySelector("[data-d=pick]").onclick = e => { e.stopPropagation(); startDraw("point", c => { if (c) d.center = c; show(); }); };
@@ -291,8 +328,8 @@ function showRebuild(card, name) {
   box.style.display = "block";
   box.innerHTML = `<label>Steps to run (fetch skips the chunks already downloaded; every tiler layer is rebuilt whole)</label>
     <div class="steps">${stepChecks(steps, steps, "rb-" + name)}</div><div data-detail></div>
-    <div class="row"><button class="b" data-q="tiles">Only tiles</button><button class="b" data-q="all">All</button><button class="b" data-q="none">None</button>
-    <button class="b pri" data-q="go">Run</button></div><div class="err"></div>`;
+    <div class="row"><button data-q="tiles">Only tiles</button><button data-q="all">All</button><button data-q="none">None</button>
+    <button class="primary" data-q="go">Run</button></div><div class="err"></div>`;
   if (w.profile !== "lowres") rebuildSwitch = buildingsSwitch(box.querySelector("[data-detail]"));
   const sw = rebuildSwitch, boxes = () => [...box.querySelectorAll(".steps input")];
   box.onclick = async e => {
@@ -314,7 +351,7 @@ async function loadOverlays() {
   groups.overrides.clearLayers(); groups.landmarks.clearLayers();
   await loadZones(o.zones);
   for (const ov of o.aeroway_overrides)
-    L.geoJSON(ov.geojson, {style: {color:"#0284c7", weight:2, dashArray:"5 4", fillOpacity:0.1}, pointToLayer: (f, ll) => L.circleMarker(ll, {radius:3, color:"#0284c7"}),
+    L.geoJSON(ov.geojson, {style: {color:talos("cyan"), weight:2, dashArray:"5 4", fillOpacity:0.1}, pointToLayer: (f, ll) => L.circleMarker(ll, {radius:3, color:talos("cyan")}),
       onEachFeature: (f, l) => l.bindPopup(`<b>aeroway override ${esc(ov.file)}</b>${popupTable(f.properties)}<div class="hint" style="max-width:260px">${esc(ov.description)}</div>`)}).addTo(groups.overrides);
   for (const lm of o.landmarks)
     L.marker([lm.lat, lm.lon], {title:lm.name}).bindPopup(`<b>${esc(lm.name)}</b>${popupTable({id:lm.id, model:lm.model, visible_from_m:lm.visible_from_m, license:lm.license, attribution:lm.attribution})}`).addTo(groups.landmarks);
@@ -338,16 +375,16 @@ async function loadZones(zones) {
   }
 }
 
-const AERO_STYLE = {runway:{color:"#111827", weight:5}, stopway:{color:"#374151", weight:4, dashArray:"3 3"}, taxiway:{color:"#a78bfa", weight:2.5},
+const AERO_STYLE = {runway:{color:"#ffffff", weight:5}, stopway:{color:"#c3ced4", weight:4, dashArray:"3 3"}, taxiway:{color:"#a78bfa", weight:2.5},
   taxilane:{color:"#c4b5fd", weight:1.5}, parking_position:{color:"#c4b5fd", weight:1}};
 async function loadAirports() {
   const fc = await api("/api/features/airports");
   groups.airports.clearLayers();
   L.geoJSON(fc, {
     style: f => f.properties.layer === "osm_aeroway_areas"
-      ? (f.properties.aeroway === "aerodrome" ? {color:"#7c3aed", weight:1.5, fillOpacity:0.05} : {color:"#8b5cf6", weight:0.5, fillColor:"#a1a1aa", fillOpacity:0.45})
+      ? (f.properties.aeroway === "aerodrome" ? {color:"#b39dff", weight:1.5, fillOpacity:0.05} : {color:"#b39dff", weight:0.5, fillColor:"#a1a1aa", fillOpacity:0.45})
       : (AERO_STYLE[f.properties.aeroway] || {color:"#a78bfa", weight:1}),
-    pointToLayer: (f, ll) => L.circleMarker(ll, {radius:2.5, color:"#7c3aed", weight:1}),
+    pointToLayer: (f, ll) => L.circleMarker(ll, {radius:2.5, color:"#b39dff", weight:1}),
     onEachFeature: (f, l) => l.bindPopup(`<b>${esc(f.properties.aeroway)} ${esc(f.properties.ref || "")}</b>${popupTable(f.properties)}`),
   }).addTo(groups.airports);
   airportsLoaded = fc.features.length;
@@ -356,14 +393,14 @@ let powerLoaded = null, airportsLoaded = null;
 async function loadPower() {
   const fc = await api("/api/features/power");
   groups.power.clearLayers();
-  const col = v => v == null ? "#a16207" : v >= 110000 ? "#e11d48" : v >= 30000 ? "#f97316" : v >= 1000 ? "#ca8a04" : "#78716c";
+  const col = v => v == null ? "#c99a3e" : v >= 110000 ? "#ff5c86" : v >= 30000 ? "#ff9a4d" : v >= 1000 ? "#e5c04c" : "#b5aca6";
   L.geoJSON(fc, {
     filter: f => f.properties.layer === "osm_power_lines",
     style: f => ({color:col(f.properties.voltage), weight: (f.properties.voltage ?? 0) >= 110000 ? 3 : (f.properties.voltage ?? 0) >= 30000 ? 2.2 : 1.4, opacity:0.9}),
     onEachFeature: (f, l) => l.bindPopup(`<b>power ${esc(f.properties.power)} ${f.properties.voltage ? (f.properties.voltage / 1000) + " kV" : ""}</b>${popupTable(f.properties)}`),
   }).addTo(groups.power);
   const towers = L.geoJSON(fc, {filter: f => f.properties.layer === "osm_power_supports",
-    pointToLayer: (f, ll) => L.circleMarker(ll, {radius:2, color:"#44403c", weight:1, fillOpacity:1}),
+    pointToLayer: (f, ll) => L.circleMarker(ll, {radius:2, color:"#eee4c8", weight:1, fillOpacity:1}),
     onEachFeature: (f, l) => l.bindPopup(`<b>${esc(f.properties.power)}</b>${popupTable(f.properties)}`)});
   const zoomTowers = () => map.getZoom() >= 14 ? groups.power.addLayer(towers) : groups.power.removeLayer(towers);
   map.on("zoomend", zoomTowers); zoomTowers();
@@ -376,9 +413,9 @@ async function loadInfra() {
   groups.infra.clearLayers();
   const style = f => {
     const p = f.properties;
-    if (p.layer === "osm_railways") return {color: p.tunnel ? "#94a3b8" : "#334155", weight: p.railway === "rail" ? 2.4 : 1.6, dashArray: p.tunnel ? "4 4" : null};
-    if (p.layer === "osm_greenhouses") return {color:"#0d9488", weight:1, fillOpacity:0.35};
-    return {color: p.source === "solar" ? "#2563eb" : p.power === "substation" ? "#a16207" : "#7c3aed", weight:1.2, fillOpacity:0.3};
+    if (p.layer === "osm_railways") return {color: p.tunnel ? "#7b99a6" : "#c3ced4", weight: p.railway === "rail" ? 2.4 : 1.6, dashArray: p.tunnel ? "4 4" : null};
+    if (p.layer === "osm_greenhouses") return {color:"#4fd1c0", weight:1, fillOpacity:0.35};
+    return {color: p.source === "solar" ? talos("blue") : p.power === "substation" ? "#c99a3e" : "#b39dff", weight:1.2, fillOpacity:0.3};
   };
   L.geoJSON(fc, {style, onEachFeature: (f, l) => l.bindPopup(`<b>${esc(f.properties.railway || f.properties.power || "greenhouse " + f.properties.kind)}</b>${popupTable(f.properties)}`)}).addTo(groups.infra);
   infraLoaded = fc.features.length;
@@ -395,13 +432,13 @@ function renderLayersTab(o) {
   $("#tab-layers").innerHTML = `
     <div class="card"><h3>Workspaces</h3><div class="meta">${S.workspaces.filter(w => w.profile !== "lowres").length} full (high-resolution insets), ${S.workspaces.filter(w => w.profile === "lowres").length} lowres backgrounds; ${S.workspaces.reduce((a, w) => a + w.chunks, 0)} chunks; ${fmt(S.workspaces.reduce((a, w) => a + w.download_mb, 0))} MB downloaded</div></div>
     <div class="card"><h3>Building zones</h3><div class="meta">regions/es/zones/zones.geojson: ${count("metropolis")} metropolis, ${count("town")} town, ${count("rural")} rural, ${z.filter(f => f.properties.style).length} with a type of town; elsewhere the default profile. Edit them under "Area types".</div>
-      ${z.map(f => `<div class="meta">· <b style="color:${AreaZones.color(f.properties.style) || ZONE_COL[f.properties.profile] || "#7c3aed"}">${esc(f.properties.style || f.properties.profile)}</b> ${esc(f.properties.name)}</div>`).join("")}</div>
+      ${z.map(f => `<div class="meta">· <b style="color:${AreaZones.color(f.properties.style) || ZONE_COL[f.properties.profile] || "#b39dff"}">${esc(f.properties.style || f.properties.profile)}</b> ${esc(f.properties.name)}</div>`).join("")}</div>
     <div class="card"><h3>Landmarks</h3><div class="meta">regions/es/landmarks/landmarks.yaml: ${o.landmarks.length} placed model${o.landmarks.length === 1 ? "" : "s"}</div>
       ${o.landmarks.map(l => `<div class="meta">· <a href="#" data-ll="${l.lat},${l.lon}">${esc(l.name)}</a></div>`).join("")}</div>
     <div class="card"><h3>Airports</h3><div class="meta">${db("osm_aeroway_areas")} areas, ${db("osm_aeroways")} runway / taxiway lines, ${db("osm_aeroway_points")} points in the workspace databases; ${o.aeroway_overrides.length} hand-drawn override${o.aeroway_overrides.length === 1 ? "" : "s"}</div>
       ${o.aeroway_overrides.map(a => `<div class="meta">· ${esc(a.file)}</div>`).join("")}</div>
     <div class="card"><h3>Power lines</h3><div class="meta">${db("osm_power_lines")} lines and ${db("osm_power_supports")} towers / poles in the workspace databases${S.workspaces.some(w => w.profile !== "lowres" && w.db.osm_buildings != null && w.db.osm_power_lines == null) ? `<br>workspaces without power data: ${S.workspaces.filter(w => w.profile !== "lowres" && w.db.osm_buildings != null && w.db.osm_power_lines == null).map(w => esc(w.name)).join(", ")} (rebuild with the build step)` : ""}</div>
-      <div class="row"><button class="b ${map.hasLayer(groups.power) ? "on" : ""}" id="pwToggle">${map.hasLayer(groups.power) ? "Hide" : "Show"} on the map</button></div></div>`;
+      <div class="row"><button aria-pressed="${!!(map.hasLayer(groups.power))}" id="pwToggle">${map.hasLayer(groups.power) ? "Hide" : "Show"} on the map</button></div></div>`;
   $("#tab-layers").querySelectorAll("[data-ll]").forEach(a => a.onclick = e => { e.preventDefault(); map.setView(a.dataset.ll.split(",").map(Number), 16); });
   const pt = $("#pwToggle"); if (pt) pt.onclick = () => { map.hasLayer(groups.power) ? map.removeLayer(groups.power) : map.addLayer(groups.power); setTimeout(renderLayersTab, 50); };
 }
@@ -410,18 +447,18 @@ function renderLayersTab(o) {
 let aoi = null, drawMode = null, pts = [], temp = null, drawn = null, snapTo = p => p;  // drawn(geometry or null): who asked for the shape
 function setAoi(geom) {
   aoi = geom; groups.draft.clearLayers();
-  if (geom) L.geoJSON(geom, {style:{color:"#db2777", weight:2.5, fillOpacity:0.1}}).addTo(groups.draft);
+  if (geom) L.geoJSON(geom, {style:{color:talos("amber"), weight:2.5, fillOpacity:0.1}}).addTo(groups.draft);
   $("#drawHint").textContent = geom ? "" : "No area yet.";
   updateEstimate();
 }
-function endDraw() { drawMode = null; map.dragging.enable(); map.doubleClickZoom.enable(); map.getContainer().classList.remove("drawing"); $("#drawRect").classList.remove("on"); $("#drawPoly").classList.remove("on"); }
+function endDraw() { drawMode = null; map.dragging.enable(); map.doubleClickZoom.enable(); map.getContainer().classList.remove("drawing"); pressed("#drawRect", false); pressed("#drawPoly", false); }
 function startDraw(mode, done, snap = p => p) {
   endDraw(); drawMode = mode; pts = []; snapTo = snap; drawn = geom => { if (temp) { groups.draft.removeLayer(temp); temp = null; } done(geom); };
   if (mode === "rect") map.dragging.disable(); else if (mode === "poly") map.doubleClickZoom.disable();
   map.getContainer().classList.add("drawing");
 }
-$("#drawRect").onclick = () => { startDraw("rect", setAoi); $("#drawRect").classList.add("on"); $("#drawHint").textContent = "Press and drag on the map."; };
-$("#drawPoly").onclick = () => { startDraw("poly", setAoi); $("#drawPoly").classList.add("on"); $("#drawHint").textContent = "Click the corners; double-click to finish, Esc to cancel."; };
+$("#drawRect").onclick = () => { startDraw("rect", setAoi); pressed("#drawRect", true); $("#drawHint").textContent = "Press and drag on the map."; };
+$("#drawPoly").onclick = () => { startDraw("poly", setAoi); pressed("#drawPoly", true); $("#drawHint").textContent = "Click the corners; double-click to finish, Esc to cancel."; };
 $("#clearAoi").onclick = () => { endDraw(); setAoi(null); };
 $("#loadFile").onclick = () => $("#file").click();
 $("#file").onchange = async e => {
@@ -430,10 +467,10 @@ $("#file").onchange = async e => {
   catch (err) { $("#newErr").textContent = "not a GeoJSON file: " + err.message; }
   e.target.value = "";
 };
-map.on("mousedown", e => { if (drawMode !== "rect") return; pts = [snapTo(e.latlng)]; temp = L.rectangle([e.latlng, e.latlng], {color:"#db2777", weight:2}).addTo(groups.draft); });
+map.on("mousedown", e => { if (drawMode !== "rect") return; pts = [snapTo(e.latlng)]; temp = L.rectangle([e.latlng, e.latlng], {color:talos("amber"), weight:2}).addTo(groups.draft); });
 map.on("mousemove", e => {
   if (drawMode === "rect" && pts.length) temp.setBounds([pts[0], e.latlng]);
-  if (drawMode === "poly" && pts.length) { if (temp) groups.draft.removeLayer(temp); temp = L.polyline([...pts, e.latlng], {color:"#db2777", weight:2, dashArray:"4 4"}).addTo(groups.draft); }
+  if (drawMode === "poly" && pts.length) { if (temp) groups.draft.removeLayer(temp); temp = L.polyline([...pts, e.latlng], {color:talos("amber"), weight:2, dashArray:"4 4"}).addTo(groups.draft); }
 });
 map.on("mouseup", e => {
   if (drawMode !== "rect" || !pts.length) return;
@@ -478,7 +515,7 @@ async function updateEstimate() {
   try {
     const e = await api("/api/estimate", {aoi, buffer: Number($("#newBuffer").value) || 1000, profile: $("#newProfile").value});
     if (seq !== estSeq) return;
-    L.geoJSON(e.buffered, {buffered:true, style:{color:"#db2777", weight:1, dashArray:"4 4", fill:false}}).eachLayer(l => { l.options.buffered = true; groups.draft.addLayer(l); });
+    L.geoJSON(e.buffered, {buffered:true, style:{color:talos("amber"), weight:1, dashArray:"4 4", fill:false}}).eachLayer(l => { l.options.buffered = true; groups.draft.addLayer(l); });
     const prof = $("#newProfile").value, big = prof === "full" ? e.chunks > 60 : e.chunks > 2500;
     box.style.display = "block";
     box.innerHTML = `<h3>Estimate</h3><div class="kv"><b>AOI</b><span>${e.aoi_km2} km²</span><b>buffered</b><span>${e.buffered_km2} km² → ${e.chunks} chunks of 2.5 km</span>
@@ -522,21 +559,21 @@ function renderJobs() {
     return `<div class="card" data-job="${j.id}">
       <h3><span>${esc(j.name)}</span><span class="pill ${j.status}">${j.status}${j.current || j.stopped_in ? ": " + esc(j.current || j.stopped_in) : ""}</span>${j.new ? '<span class="pill">new</span>' : ""}</h3>
       <div class="meta">${j.started ? "started " + ago(j.started) + " ago · worked " + dur(1, 1 + j.ran_s) : "queued " + ago(j.created) + " ago"}${j.status === "failed" && j.returncode != null ? " · exit " + j.returncode : ""}</div>
-      <div class="row"><div class="bar ${j.status === "done" ? "ok" : ""}"><i style="width:${j.status === "done" ? 100 : j.percent}%"></i></div><span class="meta" style="margin:0">${j.status === "done" ? 100 : j.percent}%</span></div>
+      <div class="row"><div class="bar-of ${j.status === "done" ? "ok" : ""}"><i style="width:${j.status === "done" ? 100 : j.percent}%"></i></div><span class="meta" style="margin:0">${j.status === "done" ? 100 : j.percent}%</span></div>
       <div class="chips">${chips}</div>${detail}
       <details data-id="${j.id}" ${open.has(j.id) || j.status === "running" || j.status === "failed" ? "open" : ""}><summary>log (${esc(j.log)})</summary><pre>${esc(j.log_tail)}</pre></details>
       ${j.resumable ? `<div class="hint" style="margin-top:6px">${j.status === "paused" ? "Saved. " : ""}${resumeNote(j)}</div>` : ""}
       ${j.pause_after && j.status === "running" ? `<div class="hint" style="margin-top:6px">Pauses when ${esc(j.pause_after)} is done.</div>` : ""}
-      <div class="row">${j.resumable ? `<button class="b pri" data-job-do="resume" data-id="${j.id}">Resume</button>` : ""}
-        ${["running", "queued"].includes(j.status) ? `<button class="b" data-job-do="pause" data-id="${j.id}" ${j.stopping ? "disabled" : ""}>${j.stopping ? "Stopping…" : "Pause"}</button>` : ""}
-        ${j.status === "running" ? `<button class="b ${j.pause_after ? "on" : ""}" data-job-do="pause" data-after="1" data-id="${j.id}">Pause after this step</button>` : ""}
-        ${["running", "queued", "paused"].includes(j.status) ? `<button class="b" data-cancel="${j.id}">Cancel</button>` : ""}<button class="b" data-show="${esc(j.name)}">Show area</button></div>
+      <div class="row">${j.resumable ? `<button class="primary" data-job-do="resume" data-id="${j.id}">Resume</button>` : ""}
+        ${["running", "queued"].includes(j.status) ? `<button data-job-do="pause" data-id="${j.id}" ${j.stopping ? "disabled" : ""}>${j.stopping ? "Stopping…" : "Pause"}</button>` : ""}
+        ${j.status === "running" ? `<button aria-pressed="${!!(j.pause_after)}" data-job-do="pause" data-after="1" data-id="${j.id}">Pause after this step</button>` : ""}
+        ${["running", "queued", "paused"].includes(j.status) ? `<button data-cancel="${j.id}">Cancel</button>` : ""}<button data-show="${esc(j.name)}">Show area</button></div>
     </div>`; }).join("");
   el.querySelectorAll("pre").forEach(p => p.scrollTop = p.scrollHeight);
-  el.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => { if (confirm("Cancel this job? What it downloaded and built stays on disk.")) { await api(`/api/jobs/${b.dataset.cancel}/cancel`, {}); refresh(); } });
+  el.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => { if (await ask("Cancel this job?", "What it downloaded and built stays on disk.", "Cancel the job")) { await api(`/api/jobs/${b.dataset.cancel}/cancel`, {}); refresh(); } });
   el.querySelectorAll("[data-job-do]").forEach(b => b.onclick = async () => {
     b.disabled = true;
-    try { await api(`/api/jobs/${b.dataset.id}/${b.dataset.jobDo}`, {after_step: !!b.dataset.after}); } catch (err) { alert(err.message); }
+    try { await api(`/api/jobs/${b.dataset.id}/${b.dataset.jobDo}`, {after_step: !!b.dataset.after}); } catch (err) { await ask("That did not work", err.message); }
     refresh();
   });
   el.querySelectorAll("[data-show]").forEach(b => b.onclick = () => S.workspaces.some(w => w.name === b.dataset.show) && select(b.dataset.show, true));
@@ -544,7 +581,7 @@ function renderJobs() {
 
 // ---- tabs and refresh ---------------------------------------------------------------------------------------------
 function setTab(t) {
-  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === t));
   document.querySelectorAll(".tab").forEach(d => d.classList.toggle("on", d.id === "tab-" + t));
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
