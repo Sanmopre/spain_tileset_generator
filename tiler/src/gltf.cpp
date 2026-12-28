@@ -232,7 +232,7 @@ PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm
         return o;
     };
     const size_t n = pos.size() / 3;
-    std::vector<int32_t> p = rounded(pos, positionExp), q = rounded(nrm, -8), t = rounded(uv, -13);
+    std::vector<int32_t> p = rounded(pos, positionExp), q = rounded(nrm, -7), t = rounded(uv, -12);
     std::vector<meshopt_Stream> streams{{p.data(), 12, 12}, {q.data(), 12, 12}};
     if (!t.empty()) streams.push_back({t.data(), 8, 8});
     std::vector<unsigned> remap(n);

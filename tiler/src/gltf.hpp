@@ -47,7 +47,7 @@ struct PackedMesh {
     PackedView pos, nrm, uv, idx;  // uv: count 0 without texture coordinates
     size_t bytes() const { return pos.bytes.size() + nrm.bytes.size() + uv.bytes.size() + idx.bytes.size(); }
 };
-// Rounds positions to 2^positionExp metres (normals to 1/256, texture coordinates to 1/8192), joins the vertices that
+// Rounds positions to 2^positionExp metres (normals to 1/128, texture coordinates to 1/4096), joins the vertices that
 // have become equal and orders them for the GPU. The accessors stay plain floats for whoever reads them.
 PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm, const std::vector<float>& uv,
                     const std::vector<uint32_t>& idx, int positionExp);
