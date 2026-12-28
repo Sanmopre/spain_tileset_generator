@@ -19,6 +19,7 @@
 
 #include "commands.hpp"
 #include "common.hpp"
+#include "district.hpp"
 #include "mask.hpp"
 #include "workspace.hpp"
 
@@ -64,8 +65,12 @@ GDALDataset* openDb(const Workspace& ws) {
 // --- footprints ------------------------------------------------------------------------------------------------------
 LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::string& layer) {
     LandmarkFootprints out;
+    const std::vector<District> districts = loadDistricts(ws);
+    for (const District& d : districts) out.add({d.footprint});
+    if (!districts.empty()) std::printf("%s: leaving out what lies in %zu detailed district(s)\n", layer.c_str(), districts.size());
     GDALDataset* db = openDb(ws);
     if (!db) return out;
+    const size_t before = out.size();
     if (OGRLayer* l = db->GetLayerByName("landmarks"))
         for (auto& f : *l) {
             const std::string drop = "," + text(f.get(), "drop") + ",";
@@ -73,7 +78,7 @@ LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::stri
             eachPolygon(f->GetGeometryRef(), [&](auto rings) { out.add(std::move(rings)); });
         }
     GDALClose(db);
-    if (!out.empty()) std::printf("%s: leaving out what lies in %zu landmark footprint(s)\n", layer.c_str(), out.size());
+    if (out.size() > before) std::printf("%s: leaving out what lies in %zu landmark footprint(s)\n", layer.c_str(), out.size() - before);
     return out;
 }
 

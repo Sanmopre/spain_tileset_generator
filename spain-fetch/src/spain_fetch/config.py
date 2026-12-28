@@ -34,6 +34,8 @@ PNOA_DEFAULT_RES_M = 0.5
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
 ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline", "catastro", "hydro", "gsw",
                "bathymetry"]
+# only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
+EXTRA_SOURCES = ["overture"]
 # airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover);
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "airport", "landmarks", "hydro", "landcover", "heights",

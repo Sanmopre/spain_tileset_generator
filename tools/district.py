@@ -1,0 +1,304 @@
+"""Detailed city districts: buildings, streets and street furniture made with Blender by the generator in
+external/blender_procedural_generation, from the data of a workspace. Writes <ws>/detail/<name>/, which the tiler puts into
+the tileset (tiler --detail ...; run_pipeline.ps1 -Buildings blender does all of it).
+
+usage (the Python of the fetcher): python tools/district.py --ws ws/madrid --district regions/es/districts/madrid_latina.json
+           [--generator external/blender_procedural_generation] [--python <python with bpy>] [--blender <blender executable>]
+           [--zones regions/es/zones/zones.geojson] [--update] [--request-only]
+
+A district file: name; center [E, N] in the CRS of the workspace, or [lon, lat]; radius in metres (the buildings whose centre is
+this near get the detail, and the ones around their streets); style (a style name of the generator, or a file, relative to the
+district file; without it the styles drawn in --zones apply, regions/<country>/zones/zones.geojson); years [[from, to, weight], ...] for buildings without a year (optional).
+
+This file knows the workspace, and nothing of the inside of the generator: the two talk through request.json and
+district.json, described in the generator's scripts/district.py, with one number (CONTRACT) that both must know. So a newer
+generator can be used as it comes, until that number changes.
+"""
+import argparse, json, math, os, pathlib, re, subprocess, sys
+
+import pyogrio, pyproj, shapely, shapely.geometry
+
+CONTRACT = 1
+MAX_RADIUS = 110                 # metres: one model of about 200 buildings, what Blender and the memory of a PC take well
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+GENERATOR = ROOT / "external" / "blender_procedural_generation"
+FLOOR = 3.1                      # metres per floor, for buildings that only have a height
+FLOORS = {"house": 2, "detached": 2, "garage": 1, "shed": 1, "kiosk": 1, "service": 1, "church": 4, "cathedral": 6}
+CIVIC = {"church", "cathedral", "religious", "monastery", "public", "civic", "government", "school", "college", "university", "library", "museum"}
+SHOPS = {"retail", "commercial", "office", "hotel"}
+NO_BUILDING = {"roof", "ruins", "construction", "carport"}
+POINTS = {"amenity", "highway", "barrier", "natural", "emergency", "man_made"}
+
+
+def rows(gpkg, layer, box):
+    """(attributes, geometry) of everything of a layer in the box; nothing if the workspace has no such layer"""
+    if layer not in pyogrio.list_layers(gpkg)[:, 0]:
+        return
+    meta, _, wkb, data = pyogrio.raw.read(gpkg, layer=layer, bbox=box)
+    for i, g in enumerate(shapely.from_wkb(wkb)):
+        if g is not None and not g.is_empty:
+            yield {k: None if v[i] is None or v[i] != v[i] else plain(v[i]) for k, v in zip(meta["fields"], data)}, g
+
+
+def polygons(g):
+    return [g] if g.geom_type == "Polygon" else [p for q in getattr(g, "geoms", []) for p in polygons(q)]
+
+
+def points(ring):
+    return [[round(x, 3), round(y, 3)] for x, y in shapely.get_coordinates(ring).tolist()]
+
+
+def plain(v):
+    return v.item() if hasattr(v, "item") else v
+
+
+def tags_of(row, *names):
+    t = json.loads(row.get("tags") or "{}")
+    t.update({k: str(row[k]) for k in names if row.get(k) not in (None, "")})
+    return t
+
+
+def floors_of(row):
+    if row.get("levels"):
+        return max(1, round(float(row["levels"])))
+    if row.get("height"):
+        return max(1, round(float(row["height"]) / FLOOR))
+    return FLOORS.get(row.get("building"), 4)
+
+
+def read_buildings(gpkg, box):
+    """buildings without overlaps: where the parts of the map lie on each other, the ground belongs to the tallest. "ref" is the
+    osm_id of the first (tallest) part: the generator picks the looks by it, and the previews in atlas use the same"""
+    found = []
+    for r, g in rows(gpkg, "osm_buildings", box):
+        if (r.get("building") or "yes") in NO_BUILDING:
+            continue
+        found.append((floors_of(r), str(r.get("cadastre_ref") or r.get("part_of") or r["osm_id"]), r, shapely.make_valid(g)))
+    found.sort(key=lambda f: (-f[0], f[1], str(f[2]["osm_id"])))
+    done, groups = [], {}
+    for floors, ref, r, g in found:
+        for k in done:
+            if g.intersects(k):
+                g = g.difference(k)
+        polys = []
+        for p in polygons(g):
+            p = p.buffer(-0.15).buffer(0.15, join_style="mitre") if p.area < 40 else p       # (slivers between two outlines)
+            polys += [q for q in polygons(p) if q.area > 6]
+        if not polys:
+            continue
+        done.append(g)
+        b = groups.setdefault(ref, {"ref": str(r.get("osm_id") or r.get("cadastre_ref")), "use": "1_residential", "year": r.get("cadastre_year"), "dwellings": r.get("cadastre_dwellings"), "units": r.get("cadastre_units"), "parts": [], "osm_ids": []})
+        kind = r.get("building") or "yes"
+        if kind in CIVIC:
+            b["use"] = "4_3_publicServices"; b["style"] = {"family": "civic"}
+        elif kind in SHOPS and "public" not in b["use"]:
+            b["use"] = "4_2_retail"
+        b["osm_ids"].append(str(r.get("osm_id") or r.get("cadastre_ref")))
+        b["parts"].append({"floors_above": min(floors, 7) if kind in CIVIC else floors,
+                           "polys": [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for p in polys]})
+    return list(groups.values())
+
+
+def read_streets(gpkg, box):
+    ways, nodes, names = [], [], []
+    ids = {}
+
+    def way(kind, r, pts, tags):
+        # streets meet where they share a point: the generator goes by the number of the point
+        ways.append({"id": f"{kind}{r['osm_id']}", "pts": pts, "nodes": [ids.setdefault((round(x, 1), round(y, 1)), len(ids) + 1) for x, y in pts], "tags": tags})
+
+    for layer in ("osm_roads", "osm_paths"):
+        for r, g in rows(gpkg, layer, box):
+            t = tags_of(r, "highway", "name", "lanes", "surface", "tunnel", "layer")
+            if r.get("oneway") in (1, True, "1", "yes", "-1", -1):
+                t["oneway"] = "yes"
+            for line in getattr(g, "geoms", [g]):
+                way(layer[4], r, points(line), t)
+            if t.get("name") and layer == "osm_roads":
+                names.append(t["name"])
+    for r, g in rows(gpkg, "osm_land", box):
+        t = tags_of(r, "name")
+        k, _, v = (r.get("tag") or "").partition("=")
+        if k and v:
+            t[k] = v
+        if t.get("highway") == "pedestrian":
+            t["area"] = "yes"
+        elif "highway" in t:
+            continue
+        for p in polygons(g):
+            way("a", r, points(p.exterior), t)
+    for r, g in rows(gpkg, "osm_street_furniture", box):
+        t = tags_of(r)
+        k, _, v = (r.get("kind") or "").partition("=")
+        t.setdefault(k, v)
+        if POINTS & set(t):
+            c = g.centroid
+            nodes.append({"id": f"n{r['osm_id']}", "xy": [round(c.x, 3), round(c.y, 3)], "tags": t})
+    for r, g in rows(gpkg, "osm_trees", box):
+        c = g.centroid
+        nodes.append({"id": f"t{r['osm_id']}", "xy": [round(c.x, 3), round(c.y, 3)], "tags": {"natural": "tree"}})
+    return ways, nodes, sorted(set(names))
+
+
+SHORT = {"Calle": "C/", "Plaza": "PL.", "Avenida": "AV.", "Paseo": "P.º", "Costanilla": "COST.", "Travesía": "TRAV.", "Carrera": "CRA."}
+
+
+def sign(name):
+    """Calle de la Cava Baja -> C/ CAVA BAJA, for the plates on the corners"""
+    first, _, rest = name.partition(" ")
+    for a in ("de la ", "de los ", "de las ", "del ", "de "):
+        if rest.startswith(a):
+            rest = rest[len(a):]; break
+    return f"{SHORT.get(first, first.upper())} {rest.upper()}".strip()
+
+
+def read_style(style, folder, names, out):
+    """a style file may leave the street names open: the plates then show the names of the place"""
+    if not style or not style.endswith(".json"):
+        return style
+    with open(folder / style, encoding="utf-8") as f:
+        s = json.load(f)
+    b = s.setdefault("buildings", {})
+    if "streets" not in b and names:
+        b["streets"] = [n for n in map(sign, names) if len(n) <= 18][:24] or [sign(names[0])]
+    with open(out / "style.json", "w", encoding="utf-8") as f:
+        json.dump(s, f, ensure_ascii=False, indent=1)
+    return "style.json"
+
+
+def style_zones(zones):
+    """the zone file, if it says what types of area there are (many only have building profiles)"""
+    if not zones:
+        return None
+    with open(zones, encoding="utf-8") as f:
+        m = json.load(f)
+    if (m.get("style_defaults") or {}).get("style") or any((x.get("properties") or {}).get("style") for x in m.get("features", [])):
+        return str(pathlib.Path(zones).resolve())
+
+
+def make_request(ws, spec, folder, out, zones=None):
+    with open(ws / "manifest.json", encoding="utf-8") as f:
+        crs = json.load(f)["workspace"]["crs"]
+    x, y = spec["center"]
+    if abs(x) <= 180 and abs(y) <= 90:
+        x, y = pyproj.Transformer.from_crs(4326, crs, always_xy=True).transform(x, y)
+    x, y = round(x), round(y)
+    gpkg = next((ws / "db").glob("*.gpkg"))
+    reach = spec["radius"] + 150
+    box = (x - reach, y - reach, x + reach, y + reach)
+    ways, nodes, names = read_streets(gpkg, box)
+    buildings = read_buildings(gpkg, box)
+    if not buildings:
+        sys.exit(f"no buildings within {reach} m of {x}, {y} in {ws}")
+    near = [n for n in names if any(w["tags"].get("name") == n and any(math.dist(p, (x, y)) < spec["radius"] + 30 for p in w["pts"]) for w in ways)]
+    r = {"contract": CONTRACT, "name": spec["name"], "crs": crs, "center": [x, y], "radius": spec["radius"], "ring": spec.get("ring", 25),
+         "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style"), folder, near, out),
+         "zones": None if spec.get("style") else style_zones(zones), "buildings": buildings, "ways": ways, "nodes": nodes}
+    if spec.get("years"):
+        r["years"] = spec["years"]
+    with open(out / "request.json", "w", encoding="utf-8") as f:
+        json.dump(r, f, ensure_ascii=False)
+    print(f"{spec['name']}: {len(buildings)} buildings, {len(ways)} ways, {len(nodes)} points around {x}, {y}")
+    return r
+
+
+def middle_of(ws):
+    """a district for a workspace that has none: the middle of its area, as large as fits, up to MAX_RADIUS"""
+    with open(ws / "aoi.geojson", encoding="utf-8") as f:
+        doc = json.load(f)
+    shapes = {(x.get("properties") or {}).get("role"): shapely.geometry.shape(x["geometry"]) for x in doc.get("features", [])}
+    aoi = shapes.get("original") or next(iter(shapes.values()))
+    c = aoi.representative_point() if not aoi.contains(aoi.centroid) else aoi.centroid
+    x0, y0, x1, y1 = aoi.bounds
+    half = min((x1 - x0) * 111320 * math.cos(math.radians(c.y)), (y1 - y0) * 111320) / 2
+    return {"name": re.sub(r"\W+", "_", ws.name), "center": [c.x, c.y], "radius": round(max(40, min(MAX_RADIUS, half - 30)))}
+
+
+def replaced(request, package):
+    """osm_ids of the buildings of the workspace that the district contains, whole: the tiler leaves these out"""
+    ids = {b["ref"]: b["osm_ids"] for b in request["buildings"]}
+    return sorted({i for b in package["buildings"] for i in ids.get(b["ref"], [])})
+
+
+def contract_of(generator, python):
+    script = generator / "scripts" / "district.py"
+    if not script.exists():
+        return None
+    r = subprocess.run([python, str(script), "--contract"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def update(python):
+    """the submodule to the newest version of the generator. If that speaks another contract, or there is no network, the version
+    this repository was tested with; a submodule with changes of your own is left alone"""
+    git = lambda *a, cwd=ROOT: subprocess.run(["git", "-C", str(cwd), *a], capture_output=True, text=True)
+    sub = GENERATOR.relative_to(ROOT).as_posix()
+    if not (GENERATOR / "scripts").exists():
+        r = git("submodule", "update", "--init", sub)
+        if r.returncode:
+            sys.exit(f"cannot fetch the generator: {r.stderr.strip()}")
+    head = lambda: git("rev-parse", "--short", "HEAD", cwd=GENERATOR).stdout.strip()
+    if git("status", "--porcelain", "--untracked-files=no", cwd=GENERATOR).stdout.strip():
+        print(f"generator: {head()} with local changes, not updated")
+        return
+    pinned = git("ls-tree", "HEAD", sub).stdout.split()
+    before = head()
+    if git("submodule", "update", "--remote", sub).returncode:
+        print(f"generator: no newer version could be fetched, using {before}")
+        return
+    if contract_of(GENERATOR, python) != str(CONTRACT):
+        new = head()
+        git("checkout", "--quiet", pinned[2] if len(pinned) > 2 else before, cwd=GENERATOR)
+        print(f"generator: {new} needs a newer tools/district.py, back to {head()}")
+    else:
+        print(f"generator: {head()}" + ("" if head() == before else f" (was {before})"))
+
+
+def check(generator, python):
+    script = generator / "scripts" / "district.py"
+    if not script.exists():
+        sys.exit(f"no generator in {generator}: git submodule update --init external/blender_procedural_generation")
+    said = contract_of(generator, python)
+    if said != str(CONTRACT):
+        sys.exit(f"the generator speaks contract {said}, tools/district.py {CONTRACT}: adapt tools/district.py, or go back to the submodule commit of this repository")
+    return script
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--ws", required=True, type=pathlib.Path)
+    p.add_argument("--district", type=pathlib.Path, help="default: the middle of the AOI of the workspace")
+    p.add_argument("--generator", default=GENERATOR, type=pathlib.Path)
+    p.add_argument("--python", default=sys.executable, help="Python that runs the generator (numpy, shapely, Pillow..., and bpy unless --blender is given)")
+    p.add_argument("--blender")
+    p.add_argument("--zones")
+    p.add_argument("--update", action="store_true", help="first take the newest version of the generator (the submodule)")
+    p.add_argument("--request-only", action="store_true")
+    a = p.parse_args()
+    ws = a.ws.resolve()
+    if a.district:
+        with open(a.district, encoding="utf-8") as f:
+            spec = json.load(f)
+    else:
+        spec = middle_of(ws)
+    if a.update and a.generator == GENERATOR:
+        update(a.python)
+    script = None if a.request_only else check(a.generator.resolve(), a.python)
+    out = ws / "detail" / spec["name"]
+    out.mkdir(parents=True, exist_ok=True)
+    request = make_request(ws, spec, (a.district or ROOT / "x").resolve().parent, out, a.zones)
+    if a.request_only:
+        return
+    subprocess.run([a.python, str(script), str(out / "request.json"), str(out)] + (["--blender", a.blender] if a.blender else []), check=True)
+    with open(out / "district.json", encoding="utf-8") as f:
+        package = json.load(f)
+    if package.get("contract") != CONTRACT:
+        sys.exit(f"district.json follows contract {package.get('contract')}, expected {CONTRACT}")
+    package["replaces"] = replaced(request, package)
+    with open(out / "district.json", "w", encoding="utf-8") as f:
+        json.dump(package, f, ensure_ascii=False, indent=1)
+    print(f"{len(package['replaces'])} buildings of the map replaced -> {out}")
+
+
+if __name__ == "__main__":
+    main()

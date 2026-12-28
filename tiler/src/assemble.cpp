@@ -44,6 +44,7 @@ const char* kViewer = R"HTML(<!DOCTYPE html>
   <label><input type="checkbox" id="tFurniture" checked> street furniture</label>
   <label><input type="checkbox" id="tAirport" checked> airport</label>
   <label><input type="checkbox" id="tLandmarks" checked> landmarks (placed models)</label>
+  <label><input type="checkbox" id="tDistrict" checked> detailed districts</label>
   <label><input type="checkbox" id="tClasses"> colour terrain by land-cover class</label>
   <label><input type="checkbox" id="tLit"> lit terrain (orthos already contain sun shadows)</label>
   <label>screen-space error <input type="range" id="sse" min="1" max="32" value="16"> <span id="sseV">16</span></label>
@@ -92,7 +93,8 @@ const roads = await load('roads/tileset.json');
 const furniture = await load('furniture/tileset.json');
 const airport = await load('airport/tileset.json');
 const landmarks = await load('landmarks/tileset.json');
-const sets = { tTerrain: terrain, tBuildings: buildings, tTrees: trees, tWater: water, tRoads: roads, tFurniture: furniture, tAirport: airport, tLandmarks: landmarks };
+const district = await load('district/tileset.json');
+const sets = { tTerrain: terrain, tBuildings: buildings, tTrees: trees, tWater: water, tRoads: roads, tFurniture: furniture, tAirport: airport, tLandmarks: landmarks, tDistrict: district };
 // URL parameters: ?lon=&lat=&h=&heading=&pitch= sets the camera, ?classes=1 starts in class mode
 const q = new URLSearchParams(window.location.search);
 if (q.has('classes')) document.getElementById('tClasses').checked = true;
@@ -179,6 +181,7 @@ int runAssemble(const AssembleOptions& o) {
                                         {"greenhouses", "greenhouse", false},
                                         {"energy", "energy", false},
                                         {"structures", "structure", false},
+                                        {"district", "district", false},
                                         {"landmarks", "model", false}};
     json groups = json::array();
     for (const auto& [layer, material, isWater] : kLayers) {
@@ -212,7 +215,7 @@ int runAssemble(const AssembleOptions& o) {
                       {{"layer",
                         {{"name", "Tileset layer"},
                          {"properties",
-                          {{"name", {{"type", "STRING"}, {"description", "terrain, buildings, trees, water, roads, furniture, airport or landmarks"}}},
+                          {{"name", {{"type", "STRING"}, {"description", "terrain, buildings, trees, water, roads, furniture, airport, district or landmarks"}}},
                            {"material",
                             {{"type", "STRING"}, {"description", "material family a client should render it with"}}},
                            {"is_water", {{"type", "BOOLEAN"}}}}}}}}}};
@@ -228,10 +231,11 @@ int runAssemble(const AssembleOptions& o) {
         lines = {"(the workspace manifest lists no attribution: add the sources' credits here)"};
     }
     for (auto& l : lines) att << "- " << l.get<std::string>() << "\n";
-    if (fs::exists(out / "landmarks" / "tileset.json")) {  // placed models carry their own credits and licences
-        const json lm = readJsonFile(out / "landmarks" / "tileset.json");
+    for (const auto& [layer, title] : {std::pair{"landmarks", "3D models placed as landmarks"}, {"district", "Detailed districts"}}) {
+        if (!fs::exists(out / layer / "tileset.json")) continue;  // these carry their own credits and licences
+        const json lm = readJsonFile(out / layer / "tileset.json");
         const json credits = lm["asset"].value("extras", json::object()).value("digital_twin", json::object()).value("attribution", json::array());
-        if (!credits.empty()) att << "\n3D models placed as landmarks:\n";
+        if (!credits.empty()) att << "\n" << title << ":\n";
         for (auto& l : credits) att << "- " << l.get<std::string>() << "\n";
     }
     att << "\nThis tileset is a derived database of OpenStreetMap data: if you share it, the ODbL terms apply to it.\n";

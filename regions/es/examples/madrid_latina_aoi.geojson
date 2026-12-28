@@ -1,0 +1,14 @@
+{
+  "type": "FeatureCollection",
+  "name": "madrid_latina",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Madrid, La Latina: 700 x 700 m around the detailed district (40.41265 N, 3.70895 W), a small test of the whole pipeline"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-3.71310, 40.40950], [-3.70480, 40.40950], [-3.70480, 40.41580], [-3.71310, 40.41580], [-3.71310, 40.40950]]]
+      }
+    }
+  ]
+}

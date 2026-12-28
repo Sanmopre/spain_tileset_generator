@@ -20,6 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+overture = ["pyarrow>=15"]
 test = ["pytest>=8", "jsonschema>=4"]
 
 [tool.setuptools.packages.find]

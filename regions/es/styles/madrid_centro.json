@@ -1,0 +1,16 @@
+{
+ "name": "madrid_centro",
+ "title": "Old centre of Madrid",
+ "about": "Rendered houses of the 19th and early 20th century with iron balconies, some rebuilt in brick after the war and some new; asphalt lanes, granite kerbs and paved squares.",
+ "buildings": {
+  "lang": "es",
+  "families": {"eclectic": 0.7, "regional": 0.06, "block": 0.16, "modern": 0.08},
+  "walls": {"eclectic": [1, 2, 3, 8, 0, 6], "regional": [10], "block": [4, 5, 1], "modern": [0, 1, 5], "civic": [2, 10]}
+ },
+ "street": {
+  "cars": 0.7,
+  "lights": true,
+  "life": ["shop_fronts", "wall_side", "ground"],
+  "skip": [7, 8]
+ }
+}

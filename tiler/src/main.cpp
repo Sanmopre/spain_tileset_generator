@@ -7,6 +7,7 @@
 #include "commands.hpp"
 #include "gltf.hpp"
 #include "common.hpp"
+#include "district.hpp"
 #include "workspace.hpp"
 
 int main(int argc, char** argv) {
@@ -191,6 +192,17 @@ int main(int argc, char** argv) {
     landmarks->add_option("--clip", lmo.clip, "keep only landmarks anchored inside this polygon (default: the buffered AOI)");
     landmarks->add_option("--exclude", lmo.exclude, "leave out landmarks anchored in these polygons (GeoJSON or workspaces; repeatable)");
 
+    DistrictOptions dio;
+    auto* district = app.add_subcommand("district", "detailed districts made with Blender (<ws>/detail/, from tools/district.py), with distance levels");
+    district->add_option("--ws", dio.ws, "workspace directory")->required();
+    district->add_option("--out", dio.out, "output tileset directory")->required();
+    district->add_option("--cell", dio.cell, "size of the closest tiles, m (twice and four times as large for the next levels)")->capture_default_str();
+    district->add_option("--distance-per-error", dio.distancePerError,
+                         "distance / geometric error at which the client changes levels (44: 1080 px, 75 degree view, screen-space error 16)")->capture_default_str();
+    district->add_option("--view-distance", dio.viewDistance, "how far away buildings and ground are drawn, m")->capture_default_str();
+    district->add_option("--skirt", dio.skirt, "depth of the walls down the edge of the district's ground, m")->capture_default_str();
+    district->add_option("--threads", dio.threads);
+
     AssembleOptions ao;
     auto* assemble = app.add_subcommand("assemble", "root tileset.json + attribution + viewer + validation");
     assemble->add_option("--out", ao.out, "output tileset directory")->required();
@@ -216,6 +228,11 @@ int main(int argc, char** argv) {
                  "all layers: vertex and index data with EXT_meshopt_compression (lossless; clients need the extension)");
     app.add_flag("--ktx2", Compression::ktx2, "baked imagery as KTX2 / Basis Universal (KHR_texture_basisu)");
 
+    app.add_option("--detail", Detail::names,
+                   "use the detailed districts of the workspace: names, or \"all\". Give it to every layer: they leave the districts' "
+                   "ground free, and `district` writes them")
+        ->delimiter(',')->allow_extra_args(false);
+
     CLI11_PARSE(app, argc, argv);
     try {
         initGdal(argv[0]);
@@ -227,6 +244,7 @@ int main(int argc, char** argv) {
         if (*furniture) return runFurniture(fo);
         if (*airport) return runAirport(apo);
         if (*power) return runPower(pwo);
+        if (*district) return runDistrict(dio);
         if (*landmarks) return runLandmarks(lmo);
         for (size_t i = 0; i < objCmds.size(); ++i)
             if (*objCmds[i].first) return kObj[i].run(objCmds[i].second);

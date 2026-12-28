@@ -152,6 +152,15 @@ struct WorldOptions {
     std::vector<std::filesystem::path> tilesets;  // area tilesets (directories with tileset.json)
 };
 
+struct DistrictOptions {
+    std::filesystem::path ws, out;
+    double cell = 32.0;               // m, tiles of the closest level; 2 x and 4 x for the next two
+    double distancePerError = 44.0;   // 1080 px, 75 degree view, screen-space error 16
+    double viewDistance = 40000.0;    // buildings and ground: they stand in for the generated ones at every distance
+    double skirt = 3.0;
+    unsigned threads = 0;
+};
+
 struct AssembleOptions {
     std::filesystem::path out;
     std::string validator;  // command; empty = auto (npx 3d-tiles-validator)
@@ -219,6 +228,7 @@ struct LandmarksOptions {
     std::filesystem::path clip;                  // keep landmarks anchored inside (default: the buffered AOI)
     std::vector<std::filesystem::path> exclude;  // and not inside these (a low-res area leaves them to the full ones)
 };
+int runDistrict(const DistrictOptions& o);
 int runLandmarks(const LandmarksOptions& o);
 int runAssemble(const AssembleOptions& o);
 

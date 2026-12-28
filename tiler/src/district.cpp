@@ -1,0 +1,833 @@
+// tiler district: the detailed districts of the workspace (district.hpp) as 3D Tiles with distance levels.
+//
+// A package holds one GLB per block, metres from the district's origin, with three levels of detail for everything
+// that stands on the ground (node extras lod_group, lod). Here these become tiles:
+//   - one `transform` per district takes the local frame to the globe. Its columns are the derivatives of the
+//     projection at the origin, so a point lands where the CRS says (scale and convergence included), to about a
+//     centimetre at 400 m;
+//   - three families, each a grid that is refined with the level of detail: buildings, street things, trees. A tile of
+//     level n is replaced by its children (level n - 1, a quarter of its area) at the distance the generator gives
+//     for that change. A building is always whole, in the tile of its centre;
+//   - the ground has one level, cut along the grid, with walls down its outer edge that close the seam with the
+//     terrain (which `tiler terrain --detail` lowers under the district);
+//   - pieces that repeat a lot stay instances (EXT_mesh_gpu_instancing); the others are merged by material, which
+//     keeps the number of draw calls low;
+//   - textures are written once (district/assets/) and shared by all tiles; nothing is scaled or recompressed unless
+//     --ktx2 asks for GPU formats, and then in the best one (UASTC);
+//   - buildings also hold their plain volumes, a little inside the walls, as a primitive for rays only (material
+//     extras.ray_only, fully transparent): windows and other instanced pieces have no ray data in the Godot client.
+#include "district.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <set>
+#include <tuple>
+
+#include <gdal_priv.h>
+#include <mapbox/earcut.hpp>
+#include <ogrsf_frmts.h>
+
+#include "commands.hpp"
+#include "common.hpp"
+#include "gltf.hpp"
+#include "ktx2.hpp"
+#include "workspace.hpp"
+
+namespace st {
+
+namespace {
+
+constexpr int kContract = 1;  // of district.json, see the generator's scripts/district.py
+using Mat = std::array<double, 16>;  // column-major
+
+constexpr Mat kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+
+Mat mul(const Mat& a, const Mat& b) {
+    Mat o{};
+    for (int c = 0; c < 4; ++c)
+        for (int r = 0; r < 4; ++r)
+            for (int k = 0; k < 4; ++k) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
+    return o;
+}
+Vec3 transformed(const Mat& m, const Vec3& p) {
+    return {m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
+            m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]};
+}
+Vec3 column(const Mat& m, int c) { return {m[c * 4], m[c * 4 + 1], m[c * 4 + 2]}; }
+
+Mat nodeMatrix(const json& n) {
+    if (n.contains("matrix")) return n["matrix"].get<Mat>();
+    const auto t = n.value("translation", std::array<double, 3>{0, 0, 0});
+    const auto q = n.value("rotation", std::array<double, 4>{0, 0, 0, 1});
+    const auto s = n.value("scale", std::array<double, 3>{1, 1, 1});
+    const double x = q[0], y = q[1], z = q[2], w = q[3];
+    return {(1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0,
+            2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0,
+            2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0,
+            t[0], t[1], t[2], 1};
+}
+
+struct Box {
+    Vec3 lo{1e300, 1e300, 1e300}, hi{-1e300, -1e300, -1e300};
+    bool valid() const { return lo[0] <= hi[0]; }
+    void add(const Vec3& p) {
+        for (int k = 0; k < 3; ++k) { lo[k] = std::min(lo[k], p[k]); hi[k] = std::max(hi[k], p[k]); }
+    }
+    void add(const Box& b) { if (b.valid()) { add(b.lo); add(b.hi); } }
+    Vec3 corner(int i) const { return {i & 1 ? hi[0] : lo[0], i & 2 ? hi[1] : lo[1], i & 4 ? hi[2] : lo[2]}; }
+    Box moved(const Mat& m) const {
+        Box o;
+        if (valid()) for (int i = 0; i < 8; ++i) o.add(transformed(m, corner(i)));
+        return o;
+    }
+};
+
+// One primitive of the package's meshes, in memory.
+struct Prim {
+    int material = -1;
+    std::vector<float> pos, nrm, uv;
+    std::vector<uint32_t> idx;
+};
+struct Mesh {
+    std::vector<Prim> prims;
+    Box box;
+    size_t tris = 0;
+    std::string key;  // the same for equal meshes, whatever tile or district they are in
+};
+
+// A mesh placed in the district (glTF frame of the package: x east, y up, z south).
+struct Item {
+    int mesh;
+    Mat m;
+    int building = -1;
+};
+
+enum Family { kBuildings, kStreet, kTrees, kFamilies };
+constexpr const char* kFamilyName[] = {"buildings", "street", "trees"};
+
+uint64_t fnv(uint64_t h, const void* p, size_t n) {
+    for (size_t i = 0; i < n; ++i) h = (h ^ static_cast<const uint8_t*>(p)[i]) * 1099511628211ull;
+    return h;
+}
+
+// Every {"index": i, ...} of a texture in a material, with what it is used for ("baseColorTexture", ...).
+template <class Fn>
+void eachTexture(json& material, Fn fn) {
+    std::function<void(json&)> walk = [&](json& j) {
+        if (!j.is_object()) return;
+        for (auto& [k, v] : j.items()) {
+            if (k.size() > 7 && k.ends_with("Texture") && v.is_object() && v.contains("index")) fn(k, v);
+            else if (k != "extras") walk(v);
+        }
+    };
+    walk(material);
+}
+
+std::vector<uint8_t> toKtx2(const fs::path& src, bool srgb) {
+    GDALDataset* d = GDALDataset::FromHandle(GDALOpen(src.string().c_str(), GA_ReadOnly));
+    if (!d) throw std::runtime_error("cannot read the texture " + src.string());
+    const int w = d->GetRasterXSize(), h = d->GetRasterYSize(), n = d->GetRasterCount();
+    const int ch = n >= 4 || n == 2 ? 4 : 3;
+    std::vector<uint8_t> px(size_t(w) * h * ch, 255);
+    CPLErr e = CE_None;
+    for (int c = 0; c < ch && e == CE_None; ++c) {
+        const int band = n >= 3 ? c + 1 : (c == 3 ? 2 : 1);
+        e = d->GetRasterBand(band)->RasterIO(GF_Read, 0, 0, w, h, px.data() + c, w, h, GDT_Byte, ch, size_t(w) * ch);
+    }
+    GDALClose(d);
+    if (e != CE_None) throw std::runtime_error("cannot read the texture " + src.string());
+    return encodeKtx2(px, w, h, ch, srgb, true);
+}
+
+// The textures of the packages, copied (or encoded) once into <layer>/assets/.
+class Assets {
+public:
+    explicit Assets(fs::path dir) : dir_(std::move(dir)) {}
+    // The file name in assets/ of a picture of a package.
+    std::string add(const fs::path& src, bool srgb) {
+        const std::string name = Compression::ktx2 ? src.stem().string() + (srgb ? "" : "_l") + ".ktx2" : src.filename().string();
+        files_.try_emplace(name, src, srgb);
+        return name;
+    }
+    size_t write(unsigned threads) {
+        fs::create_directories(dir_);
+        std::vector<std::pair<std::string, std::pair<fs::path, bool>>> all(files_.begin(), files_.end());
+        std::atomic<size_t> bytes{0};
+        std::mutex m;
+        std::string error;
+        Progress prog("district textures", all.size());
+        parallelFor(all.size(), threads, [&](size_t i, unsigned) {
+            try {
+                const auto& [src, srgb] = all[i].second;
+                if (Compression::ktx2) {
+                    // encoding takes minutes, and a picture's name is the hash of its content: kept next to the package
+                    const fs::path kept = src.parent_path() / "ktx2" / all[i].first;
+                    if (!fs::exists(kept)) writeFile(kept, toKtx2(src, srgb));
+                    fs::copy_file(kept, dir_ / all[i].first, fs::copy_options::overwrite_existing);
+                } else {
+                    fs::copy_file(src, dir_ / all[i].first, fs::copy_options::overwrite_existing);
+                }
+                bytes += fs::file_size(dir_ / all[i].first);
+            } catch (const std::exception& e) {
+                std::lock_guard lk(m);
+                error = e.what();
+            }
+            prog.tick();
+        });
+        if (!error.empty()) throw std::runtime_error(error);
+        return bytes;
+    }
+    size_t size() const { return files_.size(); }
+
+private:
+    fs::path dir_;
+    std::map<std::string, std::pair<fs::path, bool>> files_;
+};
+
+// Geometry of one tile under construction: triangles by material.
+struct Soup {
+    std::vector<float> pos, nrm, uv;
+    std::vector<uint32_t> idx;
+};
+
+// A GLB of the package: meshes, materials, and what stands where.
+struct Block {
+    json doc;
+    fs::path dir;
+    std::vector<Mesh> meshes;
+    std::vector<Item> items[kFamilies][3];
+    std::vector<Item> ground;
+    std::vector<Box> buildings;            // by the index in Item::building
+    std::vector<std::string> buildingRef;
+};
+
+int familyOf(const std::string& group) { return group == "Buildings" ? kBuildings : group == "Trees" ? kTrees : kStreet; }
+
+Block readBlock(const fs::path& p) {
+    const GlbFile f = GlbFile::read(p);
+    Block b;
+    b.dir = p.parent_path();
+    for (const json& m : f.doc.at("meshes")) {
+        Mesh out;
+        uint64_t h = 1469598103934665603ull;
+        for (const json& pr : m.at("primitives")) {
+            if (pr.value("mode", 4) != 4) continue;
+            Prim q;
+            q.material = pr.value("material", -1);
+            const json& at = pr.at("attributes");
+            q.pos = f.floats(at.at("POSITION"), 3);
+            const size_t n = q.pos.size() / 3;
+            if (at.contains("NORMAL")) q.nrm = f.floats(at["NORMAL"], 3);
+            else throw std::runtime_error(p.string() + ": a mesh without normals");
+            if (at.contains("TEXCOORD_0")) q.uv = f.floats(at["TEXCOORD_0"], 2);
+            else q.uv.assign(n * 2, 0.f);
+            if (pr.contains("indices")) q.idx = f.indices(pr["indices"]);
+            else for (uint32_t i = 0; i < n; ++i) q.idx.push_back(i);
+            for (size_t i = 0; i < n; ++i) out.box.add(Vec3{q.pos[3 * i], q.pos[3 * i + 1], q.pos[3 * i + 2]});
+            out.tris += q.idx.size() / 3;
+            h = fnv(h, q.pos.data(), q.pos.size() * 4);
+            h = fnv(h, q.nrm.data(), q.nrm.size() * 4);
+            h = fnv(h, q.uv.data(), q.uv.size() * 4);
+            h = fnv(h, q.idx.data(), q.idx.size() * 4);
+            if (q.material >= 0) {
+                json mat = f.doc["materials"][q.material];
+                eachTexture(mat, [&](const std::string&, json& t) {
+                    t["index"] = f.doc["images"][f.doc["textures"][t["index"].get<int>()].at("source").get<int>()].value("uri", "");
+                });
+                const std::string s = mat.dump();
+                h = fnv(h, s.data(), s.size());
+            }
+            out.prims.push_back(std::move(q));
+        }
+        char key[32];
+        std::snprintf(key, sizeof key, "district:%016llx", (unsigned long long)h);
+        out.key = key;
+        b.meshes.push_back(std::move(out));
+    }
+    b.doc = f.doc;
+    std::map<std::string, int> buildingOf;
+    std::function<void(int, const Mat&, std::string, int, int)> visit = [&](int i, const Mat& up, std::string group, int lod, int building) {
+        const json& n = b.doc["nodes"][i];
+        const Mat m = mul(up, nodeMatrix(n));
+        if (n.contains("extras")) {
+            group = n["extras"].value("lod_group", group);
+            lod = n["extras"].value("lod", lod);
+        }
+        if (n.contains("mesh") && b.meshes[n["mesh"].get<int>()].tris) {
+            Item it{n["mesh"].get<int>(), m, building};
+            if (group.empty()) b.ground.push_back(it);
+            else b.items[familyOf(group)][std::clamp(lod, 0, 2)].push_back(it);
+            if (building >= 0) b.buildings[building].add(b.meshes[it.mesh].box.moved(m));
+        }
+        for (const json& c : n.value("children", json::array())) visit(c.get<int>(), m, group, lod, building);
+    };
+    for (const json& r : b.doc["scenes"][b.doc.value("scene", 0)]["nodes"]) {
+        const std::string name = b.doc["nodes"][r.get<int>()].value("name", "");
+        int building = -1;
+        if (name.starts_with("B_")) {
+            building = int(b.buildings.size());
+            b.buildings.push_back({});
+            b.buildingRef.push_back(name.substr(2));
+        }
+        visit(r.get<int>(), kIdentity, "", 0, building);
+    }
+    return b;
+}
+
+// Repeated pieces stay instances when that saves this many triangles in the tile; else they join their material's mesh.
+constexpr size_t kInstanceSaves = 3000;
+
+struct TileWriter {
+    const Block& b;
+    Assets& assets;
+    std::map<int, Soup> soups;
+    std::map<int, std::vector<const Item*>> repeated;
+    std::vector<Soup> rays;
+    Box box;
+
+    void bake(const Item& it, const std::function<bool(const Vec3&)>& keep = nullptr) {
+        const Mesh& mesh = b.meshes[it.mesh];
+        const Vec3 cx = column(it.m, 0), cy = column(it.m, 1), cz = column(it.m, 2);
+        const Vec3 nx = cross(cy, cz), ny = cross(cz, cx), nz = cross(cx, cy);  // cofactors: normals of a scaled piece
+        const double det = dot(cx, nx), sign = det < 0 ? -1.0 : 1.0;
+        for (const Prim& p : mesh.prims) {
+            Soup& s = soups[p.material];
+            std::vector<int64_t> to(p.pos.size() / 3, -1);
+            auto vertex = [&](uint32_t i) {
+                if (to[i] >= 0) return uint32_t(to[i]);
+                to[i] = int64_t(s.pos.size() / 3);
+                const Vec3 q = transformed(it.m, {p.pos[3 * i], p.pos[3 * i + 1], p.pos[3 * i + 2]});
+                const Vec3 n = normalize((nx * p.nrm[3 * i] + ny * p.nrm[3 * i + 1] + nz * p.nrm[3 * i + 2]) * sign);
+                box.add(q);
+                for (int k = 0; k < 3; ++k) { s.pos.push_back(float(q[k])); s.nrm.push_back(float(n[k])); }
+                s.uv.insert(s.uv.end(), {p.uv[2 * i], p.uv[2 * i + 1]});
+                return uint32_t(to[i]);
+            };
+            for (size_t i = 0; i + 2 < p.idx.size(); i += 3) {
+                uint32_t v[3] = {p.idx[i], p.idx[i + 1], p.idx[i + 2]};
+                if (keep) {
+                    Vec3 c{0, 0, 0};
+                    for (uint32_t k : v) c = c + Vec3{p.pos[3 * k], p.pos[3 * k + 1], p.pos[3 * k + 2]};
+                    if (!keep(transformed(it.m, c * (1.0 / 3)))) continue;
+                }
+                if (det < 0) std::swap(v[1], v[2]);
+                for (uint32_t k : v) s.idx.push_back(vertex(k));
+            }
+        }
+    }
+
+    void add(const std::vector<const Item*>& items) {
+        std::map<int, std::vector<const Item*>> byMesh;
+        for (const Item* i : items) byMesh[i->mesh].push_back(i);
+        for (auto& [mesh, list] : byMesh) {
+            std::array<float, 3> t, s;
+            std::array<float, 4> r;
+            const bool plain = std::all_of(list.begin(), list.end(), [&](const Item* i) { return decomposeTrs(i->m, t, r, s); });
+            if (plain && (list.size() - 1) * b.meshes[mesh].tris >= kInstanceSaves) {
+                for (const Item* i : list) box.add(b.meshes[mesh].box.moved(i->m));
+                repeated[mesh] = list;
+            } else {
+                for (const Item* i : list) bake(*i);
+            }
+        }
+    }
+
+    bool empty() const { return soups.empty() && repeated.empty(); }
+
+    // The GLB; its vertices are relative to the middle of the tile.
+    std::vector<uint8_t> write(const std::string& name) {
+        GltfBuilder g;
+        std::map<int, int> materialOf, samplerOf;
+        std::map<std::pair<std::string, int>, int> textureOf;
+        std::map<std::string, int> imageOf;
+        const json& doc = b.doc;
+        auto sampler = [&](const json& tex) {
+            const int src = tex.value("sampler", -1);
+            auto [it, fresh] = samplerOf.try_emplace(src, 0);
+            if (fresh) {
+                const json s = src >= 0 ? doc["samplers"][src] : json::object();
+                it->second = g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, s.value("wrapS", 10497), s.value("wrapT", 10497));
+            }
+            return it->second;
+        };
+        auto material = [&](int src) {
+            if (src < 0) src = -1;
+            auto [it, fresh] = materialOf.try_emplace(src, 0);
+            if (!fresh) return it->second;
+            json m = src < 0 ? json{{"name", "generic"}} : doc["materials"][src];
+            eachTexture(m, [&](const std::string& use, json& t) {
+                const json& tex = doc["textures"][t["index"].get<int>()];
+                const json& img = doc["images"][tex.at("source").get<int>()];
+                const std::string uri = "../assets/" + assets.add(b.dir / img.at("uri").get<std::string>(), use == "baseColorTexture" || use == "emissiveTexture");
+                const int s = sampler(tex);
+                auto [ti, newTex] = textureOf.try_emplace({uri, s}, 0);
+                if (newTex) {
+                    auto [ii, newImg] = imageOf.try_emplace(uri, 0);
+                    if (newImg) ii->second = g.addImageUri(uri);
+                    ti->second = Compression::ktx2 ? g.addTextureBasisu(ii->second, s) : g.addTexture(ii->second, s);
+                }
+                t["index"] = ti->second;
+                if (t.contains("extensions"))
+                    for (auto& [e, _] : t["extensions"].items()) g.useExtension(e);
+            });
+            if (m.contains("extensions"))
+                for (auto& [e, _] : m["extensions"].items()) g.useExtension(e);
+            return it->second = g.addMaterial(m);
+        };
+        const Vec3 mid{(box.lo[0] + box.hi[0]) / 2, box.lo[1], (box.lo[2] + box.hi[2]) / 2};
+        auto primitive = [&](const std::vector<float>& pos, const std::vector<float>& nrm, const std::vector<float>& uv,
+                             const std::vector<uint32_t>& idx, int mat) {
+            json at = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nrm, false)}};
+            if (!uv.empty()) at["TEXCOORD_0"] = g.addVec2(uv);
+            return json{{"attributes", at}, {"indices", g.addIndices(idx, uint32_t(pos.size() / 3))}, {"material", mat}, {"mode", 4}};
+        };
+        json prims = json::array();
+        for (auto& [src, s] : soups) {
+            if (s.idx.empty()) continue;
+            for (size_t i = 0; i < s.pos.size(); ++i) s.pos[i] = float(s.pos[i] - mid[i % 3]);
+            prims.push_back(primitive(s.pos, s.nrm, s.uv, s.idx, material(src)));
+        }
+        if (!rays.empty()) {
+            Soup all;
+            for (const Soup& s : rays) {
+                const uint32_t base = uint32_t(all.pos.size() / 3);
+                for (size_t i = 0; i < s.pos.size(); ++i) all.pos.push_back(float(s.pos[i] - mid[i % 3]));
+                all.nrm.insert(all.nrm.end(), s.nrm.begin(), s.nrm.end());
+                for (uint32_t i : s.idx) all.idx.push_back(base + i);
+            }
+            const int m = g.addMaterial({{"name", "ray_proxy"}, {"alphaMode", "MASK"}, {"alphaCutoff", 0.5},
+                                         {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 0}}, {"metallicFactor", 0.0}}},
+                                         {"extras", {{"ray_only", true}, {"cast_shadows", false}, {"surface_material", "plaster"}}}});
+            prims.push_back(primitive(all.pos, all.nrm, {}, all.idx, m));
+        }
+        if (!prims.empty())
+            g.addNode({{"name", name}, {"mesh", g.addMesh({{"name", name}, {"primitives", prims}})}, {"translation", {mid[0], mid[1], mid[2]}}});
+        for (auto& [mi, list] : repeated) {
+            const Mesh& mesh = b.meshes[mi];
+            json mp = json::array();
+            for (const Prim& p : mesh.prims) mp.push_back(primitive(p.pos, p.nrm, p.uv, p.idx, material(p.material)));
+            const int mo = g.addMesh({{"primitives", mp}, {"extras", {{"prototype", mesh.key}}}});
+            std::vector<float> t, r, s;
+            for (const Item* i : list) {
+                std::array<float, 3> ti, si;
+                std::array<float, 4> ri;
+                Mat m = i->m;
+                for (int k = 0; k < 3; ++k) m[12 + k] -= mid[k];
+                decomposeTrs(m, ti, ri, si);
+                t.insert(t.end(), ti.begin(), ti.end());
+                r.insert(r.end(), ri.begin(), ri.end());
+                s.insert(s.end(), si.begin(), si.end());
+            }
+            const json at = {{"TRANSLATION", g.addAccessor(g.addBufferView(t), gl::FLOAT, list.size(), "VEC3")},
+                             {"ROTATION", g.addAccessor(g.addBufferView(r), gl::FLOAT, list.size(), "VEC4")},
+                             {"SCALE", g.addAccessor(g.addBufferView(s), gl::FLOAT, list.size(), "VEC3")}};
+            g.addNode({{"mesh", mo}, {"translation", {mid[0], mid[1], mid[2]}},
+                       {"extensions", {{"EXT_mesh_gpu_instancing", {{"attributes", at}}}}}});
+            g.useExtension("EXT_mesh_gpu_instancing", true);
+        }
+        return g.toGlb();
+    }
+};
+
+// The plain volumes of a building, `inset` metres inside its walls, in the local glTF frame.
+Soup rayVolumes(const json& building, const json& origin, double inset) {
+    Soup out;
+    const double ox = origin[0], oy = origin[1], oz = origin[2];
+    for (const json& part : building.at("parts")) {
+        OGRLinearRing ring;
+        for (const json& p : part.at("poly")) ring.addPoint(p[0].get<double>() - ox, p[1].get<double>() - oy);
+        ring.closeRings();
+        if (ring.getNumPoints() < 4) continue;
+        // inset: every edge moves inwards (mitred). Sharp corners of a narrow part may cross, such a part stays as it is.
+        std::vector<std::array<double, 2>> r;
+        for (int i = 0; i + 1 < ring.getNumPoints(); ++i) r.push_back({ring.getX(i), ring.getY(i)});
+        auto area = [](const std::vector<std::array<double, 2>>& q) {
+            double a = 0;
+            for (size_t i = 0, j = q.size() - 1; i < q.size(); j = i++) a += q[j][0] * q[i][1] - q[i][0] * q[j][1];
+            return a / 2;
+        };
+        if (area(r) < 0) std::reverse(r.begin(), r.end());
+        std::vector<std::array<double, 2>> in;
+        for (size_t i = 0; i < r.size(); ++i) {
+            const auto &a = r[(i + r.size() - 1) % r.size()], &c = r[i], &e = r[(i + 1) % r.size()];
+            const double l1 = std::hypot(c[0] - a[0], c[1] - a[1]), l2 = std::hypot(e[0] - c[0], e[1] - c[1]);
+            if (l1 < 1e-6 || l2 < 1e-6) continue;
+            const double n1x = -(c[1] - a[1]) / l1, n1y = (c[0] - a[0]) / l1, n2x = -(e[1] - c[1]) / l2, n2y = (e[0] - c[0]) / l2;
+            const double k = inset / std::max(0.35, 1 + n1x * n2x + n1y * n2y);
+            in.push_back({c[0] + (n1x + n2x) * k, c[1] + (n1y + n2y) * k});
+        }
+        if (in.size() < 3 || area(in) < 0.3 * area(r)) in = r;
+        const double z0 = building.at("base").get<double>() - oz, z1 = z0 + part.at("height").get<double>() - inset;
+        auto push = [&](double x, double y, double z, const Vec3& n) {
+            out.pos.insert(out.pos.end(), {float(x), float(z), float(-y)});
+            out.nrm.insert(out.nrm.end(), {float(n[0]), float(n[1]), float(n[2])});
+            return uint32_t(out.pos.size() / 3 - 1);
+        };
+        for (size_t i = 0; i < in.size(); ++i) {
+            const auto &a = in[i], &c = in[(i + 1) % in.size()];
+            const double l = std::hypot(c[0] - a[0], c[1] - a[1]);
+            if (l < 1e-6) continue;
+            const Vec3 n{(c[1] - a[1]) / l, 0, (c[0] - a[0]) / l};  // outwards of a counter-clockwise ring
+            const uint32_t v = push(a[0], a[1], z0, n);
+            push(c[0], c[1], z0, n); push(c[0], c[1], z1, n); push(a[0], a[1], z1, n);
+            out.idx.insert(out.idx.end(), {v, v + 1, v + 2, v, v + 2, v + 3});
+        }
+        const std::vector<std::vector<std::array<double, 2>>> poly{in};
+        const auto roof = mapbox::earcut<uint32_t>(poly);
+        std::vector<uint32_t> top;
+        for (const auto& p : in) top.push_back(push(p[0], p[1], z1, {0, 1, 0}));
+        for (size_t i = 0; i + 2 < roof.size(); i += 3) {
+            const auto &a = in[roof[i]], &c = in[roof[i + 1]], &e = in[roof[i + 2]];
+            const bool ccw = (c[0] - a[0]) * (e[1] - a[1]) - (e[0] - a[0]) * (c[1] - a[1]) > 0;
+            out.idx.insert(out.idx.end(), {top[roof[i]], top[roof[ccw ? i + 1 : i + 2]], top[roof[ccw ? i + 2 : i + 1]]});
+        }
+    }
+    return out;
+}
+
+// Walls down the outer edge of the ground: its open edges that lie on the border of the footprint.
+void groundSkirt(std::map<int, Soup>& soups, const Box& rect, double depth) {
+    for (auto& [mat, s] : soups) {
+        std::map<std::array<int64_t, 3>, uint32_t> at;  // vertices by place: seams of normals and textures do not count
+        std::vector<uint32_t> id(s.pos.size() / 3);
+        for (size_t i = 0; i < id.size(); ++i)
+            id[i] = at.try_emplace({std::llround(s.pos[3 * i] * 1000.0), std::llround(s.pos[3 * i + 1] * 1000.0), std::llround(s.pos[3 * i + 2] * 1000.0)}, uint32_t(i)).first->second;
+        auto side = [&](uint32_t v) {
+            constexpr double tol = 0.02;
+            return (std::abs(s.pos[3 * v] - rect.lo[0]) < tol ? 1 : 0) | (std::abs(s.pos[3 * v] - rect.hi[0]) < tol ? 2 : 0) |
+                   (std::abs(s.pos[3 * v + 2] - rect.lo[2]) < tol ? 4 : 0) | (std::abs(s.pos[3 * v + 2] - rect.hi[2]) < tol ? 8 : 0);
+        };
+        std::map<std::pair<uint32_t, uint32_t>, std::pair<int, std::pair<uint32_t, uint32_t>>> edges;
+        for (size_t i = 0; i + 2 < s.idx.size(); i += 3)
+            for (int k = 0; k < 3; ++k) {
+                const uint32_t a = s.idx[i + k], c = s.idx[i + (k + 1) % 3];
+                if (!(side(a) & side(c))) continue;
+                auto& e = edges[{std::min(id[a], id[c]), std::max(id[a], id[c])}];
+                ++e.first;
+                e.second = {a, c};
+            }
+        for (auto& [_, e] : edges) {
+            if (e.first != 1) continue;
+            const auto [a, c] = e.second;
+            const uint32_t v = uint32_t(s.pos.size() / 3);
+            for (const auto& [src, down] : {std::pair{a, 0.0}, {c, 0.0}, {c, depth}, {a, depth}}) {
+                s.pos.insert(s.pos.end(), {s.pos[3 * src], float(s.pos[3 * src + 1] - down), s.pos[3 * src + 2]});
+                s.nrm.insert(s.nrm.end(), {s.nrm[3 * src], s.nrm[3 * src + 1], s.nrm[3 * src + 2]});  // (lit like the ground)
+                s.uv.insert(s.uv.end(), {s.uv[2 * src], s.uv[2 * src + 1] + float(down)});
+            }
+            s.idx.insert(s.idx.end(), {v, v + 2, v + 1, v, v + 3, v + 2});  // outwards: right of a counter-clockwise edge
+        }
+    }
+}
+
+}  // namespace
+
+// --- reading ---------------------------------------------------------------------------------------------------------
+GlbFile GlbFile::read(const fs::path& p) {
+    std::ifstream f(p, std::ios::binary);
+    if (!f) throw std::runtime_error("cannot read " + p.string());
+    const std::vector<uint8_t> b((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    auto u32 = [&](size_t o) { uint32_t v; std::memcpy(&v, b.data() + o, 4); return v; };
+    if (b.size() < 20 || u32(0) != 0x46546C67 || u32(4) != 2) throw std::runtime_error(p.string() + " is not a binary glTF 2.0 file");
+    GlbFile g;
+    for (size_t o = 12; o + 8 <= b.size();) {
+        const size_t len = u32(o), type = u32(o + 4);
+        if (o + 8 + len > b.size()) throw std::runtime_error(p.string() + " is cut off");
+        if (type == 0x4E4F534A) g.doc = json::parse(b.begin() + o + 8, b.begin() + o + 8 + len);
+        else if (type == 0x004E4942 && g.bin.empty()) g.bin.assign(b.begin() + o + 8, b.begin() + o + 8 + len);
+        o += 8 + len;
+    }
+    return g;
+}
+
+namespace {
+// Start and stride of an accessor's data, checked against the buffer.
+std::tuple<size_t, size_t, size_t> layout(const GlbFile& g, int accessor, size_t element) {
+    const json& a = g.doc.at("accessors").at(accessor);
+    if (!a.contains("bufferView") || a.contains("sparse")) throw std::runtime_error("glTF: sparse accessors are not supported");
+    const json& v = g.doc.at("bufferViews").at(a["bufferView"].get<int>());
+    if (v.contains("extensions") || v.value("buffer", 0) != 0) throw std::runtime_error("glTF: compressed or external buffers are not supported");
+    const size_t start = v.value("byteOffset", size_t(0)) + a.value("byteOffset", size_t(0)), stride = v.value("byteStride", element), n = a.at("count");
+    if (n && start + (n - 1) * stride + element > g.bin.size()) throw std::runtime_error("glTF: an accessor passes the end of the buffer");
+    return {start, stride, n};
+}
+}  // namespace
+
+std::vector<float> GlbFile::floats(int accessor, int components) const {
+    static const std::map<std::string, int> kComponents{{"SCALAR", 1}, {"VEC2", 2}, {"VEC3", 3}, {"VEC4", 4}};
+    const json& a = doc.at("accessors").at(accessor);
+    if (a.at("componentType") != gl::FLOAT || kComponents.at(a.at("type")) != components)
+        throw std::runtime_error("glTF: unexpected accessor type");
+    const auto [start, stride, n] = layout(*this, accessor, components * 4);
+    std::vector<float> out(n * components);
+    for (size_t i = 0; i < n; ++i) std::memcpy(&out[i * components], bin.data() + start + i * stride, components * 4);
+    return out;
+}
+
+std::vector<uint32_t> GlbFile::indices(int accessor) const {
+    const int type = doc.at("accessors").at(accessor).at("componentType");
+    const size_t size = type == gl::UNSIGNED_INT ? 4 : type == gl::UNSIGNED_SHORT ? 2 : 1;
+    const auto [start, stride, n] = layout(*this, accessor, size);
+    std::vector<uint32_t> out(n, 0);
+    for (size_t i = 0; i < n; ++i) std::memcpy(&out[i], bin.data() + start + i * stride, size);  // (little endian)
+    return out;
+}
+
+bool decomposeTrs(const Mat& m, std::array<float, 3>& t, std::array<float, 4>& r, std::array<float, 3>& s) {
+    const Vec3 c[3] = {column(m, 0), column(m, 1), column(m, 2)};
+    const double l[3] = {norm(c[0]), norm(c[1]), norm(c[2])};
+    if (l[0] < 1e-9 || l[1] < 1e-9 || l[2] < 1e-9 || dot(c[0], cross(c[1], c[2])) <= 0) return false;
+    const Vec3 x = c[0] * (1 / l[0]), y = c[1] * (1 / l[1]), z = c[2] * (1 / l[2]);
+    if (std::abs(dot(x, y)) > 1e-3 || std::abs(dot(y, z)) > 1e-3 || std::abs(dot(x, z)) > 1e-3) return false;
+    double q[4];
+    const double tr = x[0] + y[1] + z[2];
+    if (tr > 0) {
+        const double k = std::sqrt(tr + 1) * 2;
+        q[3] = k / 4; q[0] = (y[2] - z[1]) / k; q[1] = (z[0] - x[2]) / k; q[2] = (x[1] - y[0]) / k;
+    } else if (x[0] > y[1] && x[0] > z[2]) {
+        const double k = std::sqrt(1 + x[0] - y[1] - z[2]) * 2;
+        q[3] = (y[2] - z[1]) / k; q[0] = k / 4; q[1] = (y[0] + x[1]) / k; q[2] = (z[0] + x[2]) / k;
+    } else if (y[1] > z[2]) {
+        const double k = std::sqrt(1 + y[1] - x[0] - z[2]) * 2;
+        q[3] = (z[0] - x[2]) / k; q[0] = (y[0] + x[1]) / k; q[1] = k / 4; q[2] = (z[1] + y[2]) / k;
+    } else {
+        const double k = std::sqrt(1 + z[2] - x[0] - y[1]) * 2;
+        q[3] = (x[1] - y[0]) / k; q[0] = (z[0] + x[2]) / k; q[1] = (z[1] + y[2]) / k; q[2] = k / 4;
+    }
+    const double len = std::sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    for (int k = 0; k < 4; ++k) r[k] = float(q[k] / len);
+    for (int k = 0; k < 3; ++k) { t[k] = float(m[12 + k]); s[k] = float(l[k]); }
+    return true;
+}
+
+std::vector<District> loadDistricts(const Workspace& ws) {
+    std::vector<District> out;
+    if (Detail::names.empty()) return out;
+    const fs::path dir = ws.root / "detail";
+    std::set<std::string> want(Detail::names.begin(), Detail::names.end());
+    const bool all = want.erase("all") > 0;
+    std::vector<fs::path> files;
+    if (fs::is_directory(dir))
+        for (const auto& e : fs::directory_iterator(dir))
+            if (fs::exists(e.path() / "district.json")) files.push_back(e.path());
+    std::sort(files.begin(), files.end());
+    for (const fs::path& p : files) {
+        District d;
+        d.dir = p;
+        d.doc = readJsonFile(p / "district.json");
+        d.name = d.doc.at("name");
+        if (!want.erase(d.name) && !all) continue;
+        if (d.doc.value("contract", 0) != kContract)
+            throw std::runtime_error("district " + d.name + ": contract " + std::to_string(d.doc.value("contract", 0)) + ", this tiler reads " +
+                                     std::to_string(kContract) + " (tools/district.py makes it again)");
+        if (d.doc.at("crs") != ws.crs) throw std::runtime_error("district " + d.name + " is in " + d.doc["crs"].get<std::string>() + ", the workspace in " + ws.crs);
+        d.footprint = d.doc.at("footprint").get<std::vector<std::array<double, 2>>>();
+        d.replaces = d.doc.value("replaces", std::vector<std::string>{});
+        out.push_back(std::move(d));
+    }
+    if (!want.empty()) throw std::runtime_error("no detailed district \"" + *want.begin() + "\" in " + dir.string() + " (tools/district.py makes it)");
+    return out;
+}
+
+MultiPolygon districtAreas(const Workspace& ws) {
+    MultiPolygon out;
+    const std::vector<District> ds = loadDistricts(ws);
+    if (ds.empty()) return out;
+    const Projector proj(ws);
+    for (const District& d : ds) {
+        Polygon p;
+        p.rings.emplace_back();
+        for (auto [x, y] : d.footprint) {
+            proj.toGeo(x, y);
+            p.rings[0].push_back({x, y});
+        }
+        p.rings[0].push_back(p.rings[0].front());
+        out.polys.push_back(std::move(p));
+    }
+    return out;
+}
+
+// --- the layer -------------------------------------------------------------------------------------------------------
+int runDistrict(const DistrictOptions& o) {
+    Timer timer;
+    const Workspace ws = Workspace::load(o.ws);
+    const fs::path out = fs::absolute(o.out) / "district";
+    fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
+    if (Detail::names.empty()) Detail::names = {"all"};
+    const std::vector<District> districts = loadDistricts(ws);
+    if (districts.empty()) {
+        std::printf("district: none in this workspace (tools/district.py), layer not written\n");
+        return 0;
+    }
+    const unsigned threads = o.threads ? o.threads : defaultThreads();
+    const Projector proj(ws);
+    Sampler sampler(ws);
+    DemCache dem(sampler);
+    Assets assets(out / "assets");
+    json roots = json::array(), credits = json::array(), about = json::array();
+    Region total;
+    size_t tiles = 0, bytes = 0, triangles = 0, drawn = 0;
+    const double top = std::max(o.viewDistance / o.distancePerError, 1.0);
+
+    for (const District& d : districts) {
+        const json& origin = d.doc.at("origin");
+        const double e0 = origin[0], n0 = origin[1], h0 = origin[2];
+        const double geoid = dem.undulation(e0, n0);
+        if (!std::isfinite(geoid)) throw std::runtime_error("district " + d.name + ": no elevation at its origin");
+        // local (x east, y north, z up) -> ECEF
+        auto ecef = [&](double e, double n, double h) {
+            proj.toGeo(e, n);
+            return geodeticToEcef(e, n, h + geoid);
+        };
+        constexpr double step = 50.0;
+        const Vec3 at = ecef(e0, n0, h0);
+        const Vec3 ex = (ecef(e0 + step, n0, h0) - ecef(e0 - step, n0, h0)) * (0.5 / step);
+        const Vec3 ny = (ecef(e0, n0 + step, h0) - ecef(e0, n0 - step, h0)) * (0.5 / step);
+        const Vec3 up = (ecef(e0, n0, h0 + step) - at) * (1 / step);
+        const json transform = {ex[0], ex[1], ex[2], 0, ny[0], ny[1], ny[2], 0, up[0], up[1], up[2], 0, at[0], at[1], at[2], 1};
+        auto region = [&](const Box& b) {
+            Region r;
+            for (int i = 0; i < 8; ++i) {
+                const Vec3 c = b.corner(i);
+                const Vec3 g = ecefToGeodetic(at + ex * c[0] + ny * -c[2] + up * c[1]);
+                r.w = std::min(r.w, g[0] * kDeg); r.e = std::max(r.e, g[0] * kDeg);
+                r.s = std::min(r.s, g[1] * kDeg); r.n = std::max(r.n, g[1] * kDeg);
+                r.addHeight(g[2]);
+            }
+            return r;
+        };
+        Box rect;
+        for (const auto& p : d.footprint) rect.add(Vec3{p[0] - e0, 0, n0 - p[1]});
+
+        // distances at which the levels change, by family: the largest of the generator's groups in it
+        double range[kFamilies][3] = {};
+        for (auto& [group, r] : d.doc.at("lod_ranges").items())
+            for (size_t i = 0; i < std::min<size_t>(3, r.size()); ++i) {
+                double& v = range[familyOf(group)][i];
+                v = std::max(v, r[i].is_array() ? r[i][1].get<double>() : r[i].get<double>());
+            }
+        std::map<std::string, const json*> plain;
+        for (const json& b : d.doc.at("buildings")) plain[b.at("ref")] = &b;
+
+        int blockNo = 0;
+        json families = json::array();
+        Region whole;
+        for (const json& bl : d.doc.at("blocks")) {
+            const Block b = readBlock(d.dir / bl.at("uri").get<std::string>());
+            const std::string stem = d.name + "/" + (blockNo ? std::to_string(blockNo) + "_" : "");
+            ++blockNo;
+            using Cell = std::array<int, 2>;
+            auto cellAt = [&](const Vec3& p, int level) {
+                const double size = o.cell * (1 << level);
+                return Cell{int(std::floor((p[0] - rect.lo[0]) / size)), int(std::floor((p[2] - rect.lo[2]) / size))};
+            };
+            auto put = [&](TileWriter& w, const std::string& name) {
+                const auto glb = w.write(name);
+                writeFile(out / (stem + name + ".glb"), glb);
+                ++tiles;
+                bytes += glb.size();
+                for (auto& [_, s] : w.soups) { triangles += s.idx.size() / 3; ++drawn; }
+                for (auto& [m, l] : w.repeated) { triangles += b.meshes[m].tris * l.size(); drawn += b.meshes[m].prims.size(); }
+                return json{{"uri", stem + name + ".glb"}};
+            };
+
+            // the ground
+            std::map<Cell, json> ground;
+            {
+                std::set<Cell> cells;
+                Box all;
+                for (const Item& i : b.ground) all.add(b.meshes[i.mesh].box.moved(i.m));
+                if (all.valid()) {
+                    const Cell a = cellAt(all.lo, 1), z = cellAt(all.hi, 1);
+                    for (int x = a[0]; x <= z[0]; ++x)
+                        for (int y = a[1]; y <= z[1]; ++y) cells.insert({x, y});
+                }
+                json kids = json::array();
+                Region r;
+                for (const Cell& c : cells) {
+                    TileWriter w{b, assets, {}, {}, {}, {}};
+                    for (const Item& i : b.ground) w.bake(i, [&](const Vec3& p) { return cellAt(p, 1) == c; });
+                    std::erase_if(w.soups, [](const auto& s) { return s.second.idx.empty(); });
+                    if (w.empty()) continue;
+                    groundSkirt(w.soups, rect, o.skirt);
+                    w.box.lo[1] -= o.skirt;
+                    const Region tr = region(w.box);
+                    r.add(tr);
+                    kids.push_back({{"boundingVolume", tr.toJson()}, {"geometricError", 0.0},
+                                    {"content", put(w, "ground_" + std::to_string(c[0]) + "_" + std::to_string(c[1]))}});
+                }
+                if (!kids.empty()) {
+                    families.push_back({{"boundingVolume", r.toJson()}, {"geometricError", top}, {"refine", "REPLACE"}, {"children", spatialTree(kids, top)}});
+                    whole.add(r);
+                }
+            }
+
+            for (int fam = 0; fam < kFamilies; ++fam) {
+                std::map<Cell, std::vector<const Item*>> cells[3];
+                std::set<Cell> used[3];
+                for (int lod = 0; lod < 3; ++lod)
+                    for (const Item& i : b.items[fam][lod]) {
+                        const Box box = i.building >= 0 ? b.buildings[i.building] : b.meshes[i.mesh].box.moved(i.m);
+                        const Vec3 mid = (box.lo + box.hi) * 0.5;
+                        cells[lod][cellAt(mid, lod)].push_back(&i);
+                        for (int l = lod; l < 3; ++l) used[l].insert(cellAt(mid, l));
+                    }
+                struct Out { json tile; Region region; };
+                std::function<std::optional<Out>(const Cell&, int)> node = [&](const Cell& c, int lod) -> std::optional<Out> {
+                    json kids = json::array();
+                    Region r;
+                    if (lod > 0)
+                        for (int k = 0; k < 4; ++k) {
+                            const Cell cc{c[0] * 2 + (k & 1), c[1] * 2 + (k >> 1)};
+                            if (!used[lod - 1].count(cc)) continue;
+                            if (auto n = node(cc, lod - 1)) { r.add(n->region); kids.push_back(std::move(n->tile)); }
+                        }
+                    TileWriter w{b, assets, {}, {}, {}, {}};
+                    if (auto it = cells[lod].find(c); it != cells[lod].end()) w.add(it->second);
+                    json t = {{"refine", "REPLACE"}, {"geometricError", lod ? range[fam][lod - 1] / o.distancePerError : 0.0}};
+                    if (!w.empty()) {
+                        if (fam == kBuildings) {
+                            std::set<int> in;
+                            for (const Item* i : cells[lod][c]) in.insert(i->building);
+                            for (int i : in)
+                                if (i >= 0 && plain.count(b.buildingRef[i])) w.rays.push_back(rayVolumes(*plain[b.buildingRef[i]], origin, 0.45));
+                        }
+                        r.add(region(w.box));
+                        t["content"] = put(w, std::string(kFamilyName[fam]) + std::to_string(lod) + "_" + std::to_string(c[0]) + "_" + std::to_string(c[1]));
+                    } else if (kids.empty()) {
+                        return std::nullopt;
+                    }
+                    t["boundingVolume"] = r.toJson();
+                    if (!kids.empty()) t["children"] = kids;
+                    return Out{std::move(t), r};
+                };
+                json kids = json::array();
+                Region r;
+                for (const Cell& c : used[2])
+                    if (auto n = node(c, 2)) { r.add(n->region); kids.push_back(std::move(n->tile)); }
+                if (kids.empty()) continue;
+                const double err = fam == kBuildings ? top : range[fam][2] / o.distancePerError;
+                families.push_back({{"boundingVolume", r.toJson()}, {"geometricError", err}, {"refine", "REPLACE"}, {"children", spatialTree(kids, err)}});
+                whole.add(r);
+            }
+        }
+        total.add(whole);
+        roots.push_back({{"boundingVolume", whole.toJson()}, {"geometricError", top}, {"refine", "REPLACE"}, {"transform", transform}, {"children", families}});
+        for (const json& c : d.doc.value("credits", json::array()))
+            if (std::find(credits.begin(), credits.end(), c) == credits.end()) credits.push_back(c);
+        about.push_back({{"name", d.name}, {"buildings", d.doc["buildings"].size()}, {"generator", d.doc.value("generator", json())}});
+        std::printf("district: %s, %zu buildings, %.0f x %.0f m\n", d.name.c_str(), d.doc["buildings"].size(), rect.hi[0] - rect.lo[0], rect.hi[2] - rect.lo[2]);
+    }
+    const size_t assetBytes = assets.write(threads);
+    const double rootErr = std::max(2 * top, total.diagonalM());
+    json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"}, {"children", roots}};
+    writeJson(out / "tileset.json", tilesetDoc(root, rootErr, {{"digital_twin", {{"layer", "district"}, {"districts", about}, {"attribution", credits}}}}), 1);
+    std::printf("district: %zu tiles (%.1f MB, %.2f M triangles and %zu draw calls over all levels), %zu shared textures (%.1f MB), %.1fs\n",
+                tiles, bytes / 1e6, triangles / 1e6, drawn, assets.size(), assetBytes / 1e6, timer.seconds());
+    return 0;
+}
+
+}  // namespace st

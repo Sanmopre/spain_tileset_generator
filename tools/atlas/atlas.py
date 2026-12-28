@@ -52,11 +52,12 @@ HERE = Path(__file__).resolve().parent
 TO_GEO = Transformer.from_crs(config.WORK_CRS, config.GEO_CRS, always_xy=True)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]{1,40}$")
 CHUNK_SOURCES = {"mdt": "tif", "pnoa": "tif", "siose": "gpkg"}
-STEPS_FULL = ["init", "fetch", "status", "build", "terrain", "water", "buildings", "trees", "roads", "furniture",
-              "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "landmarks", "assemble"]
+STEPS_FULL = ["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture",
+              "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "district", "landmarks", "assemble"]
+STEPS_BLENDER = {"blender", "district"}  # only with detailed buildings (-Buildings blender)
 STEPS_LOWRES = ["init", "fetch", "status", "build", "terrain", "water", "landmarks", "assemble"]
 TILER_LAYERS = {"terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers",
-                "greenhouses", "energy", "landmarks"}
+                "greenhouses", "energy", "district", "landmarks"}
 
 
 PIPELINE = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
@@ -536,6 +537,8 @@ class Jobs:
         if profile not in config.PROFILES:
             raise ValueError(f"profile: {list(config.PROFILES)}")
         all_steps = STEPS_LOWRES if profile == "lowres" else STEPS_FULL
+        if body.get("buildings") != "blender":
+            all_steps = [s for s in all_steps if s not in STEPS_BLENDER]
         wanted = body.get("steps")
         steps = [s for s in all_steps if s in set(all_steps if wanted is None else wanted)]
         if not new:

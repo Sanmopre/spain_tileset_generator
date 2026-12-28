@@ -150,9 +150,41 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | street furniture | ~600 m | contentless parent with error 20 |
 | power lines | ~2.3 km | contentless parent with error 80 |
 | airport | pavement and runway markings ~9 km; lines, signs and lights ~1 km | contentless parent with error 300, then ADD |
+| district | whole city blocks made with Blender: 32 m tiles near the camera, 64 m and 128 m tiles further out | quadtree, REPLACE, one origin for the whole district |
 
 Shared resources (tree and furniture models, facade, roof and road textures) are stored once per layer under
 `<layer>/assets/` and referenced by relative URI from every tile, not copied into each `.glb`.
+
+### Detailed buildings made with Blender (optional)
+
+The buildings come in two kinds, chosen with an argument (and in atlas):
+
+```
+.\run_pipeline.ps1 ... -Buildings simple     # the default: extruded footprints with facade textures, no Blender
+.\run_pipeline.ps1 ... -Buildings blender -District regions\es\districts\madrid_latina.json
+```
+
+With `blender`, a **district** of the area (up to about 110 m around a point) gets the buildings, streets and ground of
+[blender_procedural_generation](https://github.com/Sanmopre/blender_procedural_generation); everything around it keeps
+the simple buildings. Without `-District` it is the middle of the area. It needs Blender 5.3 (`-Blender <exe>` if it is not found).
+
+```mermaid
+flowchart LR
+    WS[("Workspace")] --> D["tools/district.py"] --> G["generator<br/>(submodule, Blender)"] --> P[("ws/.../detail/&lt;name&gt;/<br/>district.json, blocks/*.glb,<br/>blocks/textures")]
+    P --> T["tiler district"] --> L["district/tileset.json"]
+```
+
+- The step `blender` writes a package into the workspace, and `tiler district` cuts it into tiles. The global option `--detail all`
+  (or a list of names) makes the other layers leave the district's buildings, roads, trees and furniture out and lower the
+  terrain below it. Without the option the packages are ignored, so both kinds can be made from one workspace.
+- A district file has `name`, `center` (CRS metres or `[lon, lat]`), `radius` and optionally `style`: a style of the generator
+  or a file such as `regions/es/styles/madrid_centro.json`. Without a style the area types drawn in atlas are used.
+- `--ktx2` is recommended: a district has a few hundred pictures and they take four times less video memory compressed. The first run
+  encodes them (minutes), later runs reuse them.
+- The generator is the submodule `external/blender_procedural_generation`. The step moves it to the newest version of its main
+  branch. Both sides carry a **contract number** (`scripts/district.py --contract`): if the new version speaks another one, the
+  step goes back to the version recorded here, which is the one that was tested. `-PinnedGenerator` always uses that one. To
+  record a newer version: `git submodule update --remote`, run `pytest tools/tests`, commit.
 
 ### Coordinates and heights
 
@@ -181,6 +213,12 @@ cd tools; npm install --ignore-scripts 3d-tiles-validator; npm rebuild sharp; cd
 python -m http.server 8000 --directory tiles\manzanares   # open http://localhost:8000/viewer/
 ```
 
+On Linux `run_pipeline.ps1` runs with PowerShell 7 (`pwsh`), with the Python apps in `.venv/bin` and the tiler from
+`cmake --preset linux && cmake --build --preset linux` in `tiler/` (distribution packages, plus KTX-Software and `earcut.hpp`).
+
+When Geofabrik cannot be reached, `spain-fetch fetch --ws <ws> --only overture` (after `pip install -e "fetch-core[overture]"`)
+reads the same OpenStreetMap buildings and streets for the area from Overture Maps, and the build step `osm` uses them.
+
 Individual commands:
 
 ```
@@ -201,6 +239,7 @@ tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furni
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
+tiler district  --ws ws/madrid --out tiles/madrid --detail all [--ktx2] [--meshopt]
 tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
 tiler world     --out tiles/world --tileset tiles/madrid_lowres --tileset tiles/manzanares [...]
 ```
@@ -658,8 +697,8 @@ to its fetcher table. Nothing in `tiler/` changes. A forest step, if there is on
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests   # 46 tests (one with a non-Spanish provider in EPSG:25832)
-tiler\build.cmd test                                                # 51 GoogleTest tests (one with a German workspace)
+.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 53 tests (one with a non-Spanish provider in EPSG:25832)
+tiler\build.cmd test                                                # 58 GoogleTest tests (one with a German workspace)
 ```
 
 ## Sources, licences and attribution

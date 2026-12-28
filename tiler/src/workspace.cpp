@@ -71,8 +71,10 @@ Workspace Workspace::load(const fs::path& root) {
     g.hydrographyName = hyd.value("name", g.hydrographyName);
     // forest species groups (build step forest): band-2 code -> model group and height range
     const json build = ws.manifest.value("build", json::object());
-    if (build.contains("forest"))
-        for (const auto& [code, s] : build["forest"].value("species_groups", json::object()).items()) {
+    if (build.contains("forest")) {
+        // named: items() refers to the object, and a temporary would be gone (GCC before 15)
+        const json groups = build["forest"].value("species_groups", json::object());
+        for (const auto& [code, s] : groups.items()) {
             SpeciesGroup sg;
             sg.code = std::stoi(code);
             sg.name = s.at("name");
@@ -83,6 +85,7 @@ Workspace Workspace::load(const fs::path& root) {
             if (ws.species.size() <= size_t(sg.code)) ws.species.resize(sg.code + 1);
             ws.species[sg.code] = sg;
         }
+    }
     ws.classesDoc = readJson(ws.root / "classes.json");
     for (auto& c : ws.classesDoc["classes"]) {
         LandClass lc;

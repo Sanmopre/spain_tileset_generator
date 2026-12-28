@@ -18,6 +18,7 @@
 #include "building_profiles.hpp"
 #include "commands.hpp"
 #include "common.hpp"
+#include "district.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
 #include "workspace.hpp"
@@ -150,7 +151,8 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
     };
     load(j.at("facades"), t.facades, fIdx);
     load(j.at("roofs"), t.roofs, rIdx);
-    for (auto& [from, to] : j.value("plain_variant", json::object()).items()) t.plain[fIdx.at(from)] = fIdx.at(to.get<std::string>());
+    const json plain = j.value("plain_variant", json::object());  // (named: items() refers to it)
+    for (auto& [from, to] : plain.items()) t.plain[fIdx.at(from)] = fIdx.at(to.get<std::string>());
     t.minWindowsHeight = j.value("min_windows_height_m", 0.0);
     t.minRectangularity = j.value("min_rectangularity", 0.6);
     for (auto& r : j.at("rules")) {
@@ -934,6 +936,8 @@ int runBuildings(const BuildingsOptions& o) {
     if (!layer) throw std::runtime_error("no osm_buildings layer in the workspace database");
     Projector proj(ws);
     const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "buildings");
+    std::set<std::string> inDistricts;  // buildings that a detailed district contains, also where they stick out of it
+    for (const District& d : loadDistricts(ws)) inDistricts.insert(d.replaces.begin(), d.replaces.end());
 
     // Area profiles and the zones that set them; without a profiles file one built-in "town" (the old behaviour).
     BuildingProfiles profiles = o.profiles.empty() ? BuildingProfiles() : BuildingProfiles::load(o.profiles);
@@ -1003,6 +1007,7 @@ int runBuildings(const BuildingsOptions& o) {
         }
         if (std::abs(aw) < 1e-9) { cx = b.polys[0][0][0][0]; cy = b.polys[0][0][0][1]; }
         else { cx /= 3 * aw; cy /= 3 * aw; }
+        if (inDistricts.count(b.osmId.empty() ? b.catRef : b.osmId)) { ++replacedCount; continue; }
         if (replaced.covers({cx, cy})) { ++replacedCount; continue; }  // a placed landmark model stands here
         b.x = cx;
         b.y = cy;

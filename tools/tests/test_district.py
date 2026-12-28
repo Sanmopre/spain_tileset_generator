@@ -1,0 +1,71 @@
+"""tools/district.py: from the workspace to the request for the Blender generator.   pytest tools/tests"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import shapely
+
+pyogrio = pytest.importorskip("pyogrio")
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+import district  # noqa: E402
+
+BOX = (-1000, -1000, 1000, 1000)
+
+
+def write(gpkg, layer, geoms, **cols):
+    fields = list(cols)
+    pyogrio.raw.write(gpkg, geometry=np.array(shapely.to_wkb(geoms), dtype=object), field_data=[np.array(cols[f], dtype=object if isinstance(cols[f][0], str) else float) for f in fields],
+                      fields=np.array(fields), layer=layer, driver="GPKG", geometry_type=geoms[0].geom_type, crs="EPSG:25830", append=Path(gpkg).exists())
+
+
+@pytest.fixture
+def gpkg(tmp_path):
+    p = tmp_path / "ws.gpkg"
+    write(p, "osm_buildings", [shapely.box(0, 0, 20, 10), shapely.box(5, 2, 9, 6), shapely.box(19, 0, 30, 10), shapely.box(50, 50, 60, 60)],
+          osm_id=["w1", "w2", "w3", "w4"], building=["apartments", "apartments", "church", "roof"], part_of=["r9", "r9", "", ""],
+          levels=[3.0, 6.0, np.nan, 1.0], height=[np.nan, np.nan, 40.0, np.nan])
+    write(p, "osm_roads", [shapely.LineString([(0, -5), (30, -5)]), shapely.LineString([(30, -5), (30, -40)])], osm_id=["1", "2"], highway=["residential"] * 2,
+          name=["Calle de la Cava Baja", "Plaza Mayor"], tags=["{}", "{}"])
+    return p
+
+
+def test_buildings_do_not_overlap_and_the_tallest_part_names_them(gpkg):
+    bs = {b["ref"]: b for b in district.read_buildings(gpkg, BOX)}
+    assert set(bs) == {"w2", "w3"}                       # the parts of r9 are one building; a roof is none
+    assert sorted(bs["w2"]["osm_ids"]) == ["w1", "w2"]
+    assert [p["floors_above"] for p in bs["w2"]["parts"]] == [6, 3]
+    assert bs["w3"]["parts"][0]["floors_above"] == 7 and bs["w3"]["style"] == {"family": "civic"}     # a church tower is no block of 13 floors
+    polys = [shapely.Polygon(q["exterior"], q["holes"]) for b in bs.values() for p in b["parts"] for q in p["polys"]]
+    assert sum(p.area for p in polys) == pytest.approx(shapely.union_all(polys).area, abs=0.1) == pytest.approx(300, abs=0.5)
+
+
+def test_streets_meet_at_shared_points(gpkg):
+    ways, _, names = district.read_streets(gpkg, BOX)
+    assert ways[0]["nodes"][-1] == ways[1]["nodes"][0] and ways[0]["nodes"][0] != ways[1]["nodes"][1]
+    assert [district.sign(n) for n in names] == ["C/ CAVA BAJA", "PL. MAYOR"]
+
+
+def test_zones_count_only_with_styles(tmp_path):
+    p = tmp_path / "z.geojson"
+    p.write_text(json.dumps({"features": [{"properties": {"profile": "town"}}]}))
+    assert district.style_zones(p) is None
+    p.write_text(json.dumps({"features": [{"properties": {"style": "urban"}}]}))
+    assert district.style_zones(p) == str(p)
+
+
+@pytest.mark.skipif(not (district.GENERATOR / "scripts" / "district.py").exists(), reason="the submodule is not checked out")
+def test_the_submodule_speaks_the_same_contract():
+    said = subprocess.run([sys.executable, str(district.GENERATOR / "scripts" / "district.py"), "--contract"], capture_output=True, text=True, check=True).stdout
+    assert int(said) == district.CONTRACT
+
+
+@pytest.mark.skipif(not (district.GENERATOR / "styles").exists(), reason="the submodule is not checked out")
+def test_district_files_name_styles_that_exist():
+    for p in (ROOT / "regions").glob("*/districts/*.json"):
+        style = json.loads(p.read_text(encoding="utf-8")).get("style")
+        if style:
+            assert (p.parent / style if style.endswith(".json") else district.GENERATOR / "styles" / f"{style}.json").exists(), p
