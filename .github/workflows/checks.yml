@@ -70,3 +70,39 @@ jobs:
             tiler/build/release/gdal-data
             !tiler/build/release/tiler-tests.exe
           retention-days: 90
+
+  # The whole of run_pipeline.ps1 on Windows, for the 700 x 700 m of La Latina in Madrid with the simple buildings: downloads,
+  # workspace, every layer, validation. It asks the public servers for data, so not on every push. The workspace is an artifact:
+  # the generator's repository goes on from it with the detailed buildings (it is private, this one cannot read it).
+  pipeline:
+    needs: tiler
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[pipeline]')
+    runs-on: windows-2022
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v8
+        with:
+          name: tiler-windows
+          path: tiler/build/release
+      - name: Set up as in the README
+        run: |
+          python -m venv .venv
+          .venv\Scripts\pip install -q -e "fetch-core[test]" -e "spain-fetch[test]"
+          cd tools; npm install --ignore-scripts 3d-tiles-validator; npm rebuild sharp
+      - name: run_pipeline.ps1
+        run: .\run_pipeline.ps1 -Aoi regions\es\examples\madrid_latina_aoi.geojson -Name latina -Compress
+      - uses: actions/upload-artifact@v7
+        with:
+          name: workspace-latina
+          path: |
+            ws/latina
+            !ws/latina/raw
+          retention-days: 90
