@@ -5,9 +5,10 @@
 Shows on a map (Leaflet, OSM or PNOA background): every workspace under ws\\ (full and lowres AOIs, buffered extent,
 chunk grid with the download state of each chunk), the tilesets under tiles\\ and their layers, the building zones
 (regions\\es\\zones\\zones.geojson), the landmarks (regions\\es\\landmarks\\landmarks.yaml), the airports and power lines of the workspace
-databases, and the hand-drawn aeroway overrides. Draw or load an AOI to estimate it (buffer, chunks, download size from
+databases, and the hand-drawn aeroway overrides. "Area types" draws the zones: which style of the Blender generator each
+one gets and how it blends into its neighbours (zones.js; the rule is in style_zones.js). Draw or load an AOI to estimate it (buffer, chunks, download size from
 the workspaces already fetched) and start run_pipeline.ps1 on it; or rebuild some steps of a workspace. Jobs run one
-at a time, in order; the page follows each one: the step it is on, the chunks fetched per source, the build step, the
+at a time, in order; they can be paused, and resumed later, also after a restart of atlas or of the computer; the page follows each one: the step it is on, the chunks fetched per source, the build step, the
 files written by the tiler layer, and the end of the log. Jobs and their logs are kept in ws\\_atlas\\jobs.
 
 Standard library HTTP server; reads the workspaces with the fetcher environment (pyogrio, shapely, pyproj, yaml).
@@ -20,6 +21,7 @@ import mimetypes
 import os
 import queue
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -50,11 +52,15 @@ HERE = Path(__file__).resolve().parent
 TO_GEO = Transformer.from_crs(config.WORK_CRS, config.GEO_CRS, always_xy=True)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]{1,40}$")
 CHUNK_SOURCES = {"mdt": "tif", "pnoa": "tif", "siose": "gpkg"}
-STEPS_FULL = ["init", "fetch", "status", "build", "terrain", "water", "buildings", "trees", "roads", "furniture",
-              "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "landmarks", "assemble"]
+STEPS_FULL = ["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture",
+              "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "district", "landmarks", "assemble"]
+STEPS_BLENDER = {"blender", "district"}  # only with detailed buildings (-Buildings blender)
 STEPS_LOWRES = ["init", "fetch", "status", "build", "terrain", "water", "landmarks", "assemble"]
 TILER_LAYERS = {"terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers",
-                "greenhouses", "energy", "landmarks"}
+                "greenhouses", "energy", "district", "landmarks"}
+
+
+PIPELINE = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
 
 
 # ---- small caches --------------------------------------------------------------------------------------------------
@@ -210,7 +216,36 @@ def state() -> dict:
     others = [tileset_info(p.name) for p in sorted(TILES_DIR.iterdir()) if p.is_dir() and p.name not in names] \
         if TILES_DIR.exists() else []
     return {"workspaces": wss, "tilesets": [t for t in others if t], "jobs": JOBS.list(),
-            "profiles": list(config.PROFILES), "building_profiles": building_profiles(), "estimate_rates": rates()}
+            "profiles": list(config.PROFILES), "building_profiles": building_profiles(), "detail_radius": detail_radius(), "estimate_rates": rates()}
+
+
+def can(param: str) -> bool:
+    """Whether run_pipeline.ps1 has this parameter."""
+    try:
+        return bool(re.search(rf"\]\${param}\b", (ROOT / "run_pipeline.ps1").read_text(encoding="utf-8-sig")))
+    except OSError:
+        return False
+
+
+def detail_radius() -> int:
+    """Largest radius (m) of a district with detailed Blender buildings; 0 when this pipeline cannot make them."""
+    return MAX_DETAIL_M if can("Buildings") else 0
+
+
+def district_file(name: str, d: dict, aoi: dict) -> str:
+    """Writes the district of detailed buildings of a workspace, for run_pipeline.ps1 -District."""
+    try:
+        (lon, lat), radius = (float(v) for v in d["center"]), float(d["radius"])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError("district: a center [lon, lat] and a radius are needed")
+    if not 30 <= radius <= MAX_DETAIL_M:
+        raise ValueError(f"district: the radius must be between 30 and {MAX_DETAIL_M} m")
+    if not read_aoi(aoi).contains(shapely.Point(lon, lat)):
+        raise ValueError("the spot of the detailed buildings is outside the area")
+    p = REGION / "districts" / f"{name}.json"
+    p.parent.mkdir(exist_ok=True)
+    p.write_text(json.dumps({"name": name, "center": [round(lon, 7), round(lat, 7)], "radius": radius}, indent=1) + "\n", encoding="utf-8")
+    return str(p.relative_to(ROOT))
 
 
 def building_profiles() -> list[str]:
@@ -328,6 +363,77 @@ def overlays() -> dict:
     return out
 
 
+# ---- area types (styles of the Blender generator) -------------------------------------------------------------------
+STYLES = [("andalusian", "Andalusian city centre"), ("urban", "Urban area"), ("business", "Business district"),
+          ("suburb", "Suburban zone"), ("village", "Village"), ("medieval", "Medieval old town"),
+          ("industrial", "Industrial estate"), ("seaside", "Seaside promenade")]
+MAX_DETAIL_M = 110   # radius of a district of detailed buildings that Blender still builds in one go
+MAX_PREVIEW = 6000   # buildings coloured at once
+
+
+def styles() -> dict:
+    """The styles of the generator submodule (so new ones appear by themselves); the known eight without it."""
+    found = {}
+    for p in sorted(ROOT.glob("*/styles/*.json")) + sorted(ROOT.glob("*/*/styles/*.json")):
+        try:
+            d = read_json(p)
+            if "buildings" in d:
+                found.setdefault(p.stem, d.get("title", p.stem))
+        except Exception:
+            pass
+    return {"styles": [{"name": k, "title": v} for k, v in (found.items() or STYLES)]}
+
+
+def save_zones(doc: dict) -> dict:
+    if doc.get("type") != "FeatureCollection" or not isinstance(doc.get("features"), list):
+        raise ValueError("zones must be a GeoJSON FeatureCollection")
+    known = {s["name"] for s in styles()["styles"]}
+    for i, f in enumerate(doc["features"]):
+        p = f.get("properties") or {}
+        name = p.get("name") or f"zone {i + 1}"
+        if not p.get("style") and not p.get("profile"):
+            raise ValueError(f"{name}: choose a type")
+        if p.get("style") and p["style"] not in known:
+            raise ValueError(f"{name}: unknown type {p['style']}")
+        for k, hi in (("transition_m", 5000), ("mix", 1)):
+            if k in p and not (isinstance(p[k], (int, float)) and 0 <= p[k] <= hi):
+                raise ValueError(f"{name}: {k} must be between 0 and {hi}")
+        g = shapely.geometry.shape(f.get("geometry") or {"type": "Polygon", "coordinates": []})
+        if g.is_empty or g.geom_type not in ("Polygon", "MultiPolygon"):
+            raise ValueError(f"{name}: not a polygon")
+        if not g.is_valid:
+            raise ValueError(f"{name}: its outline crosses itself")
+    z = REGION / "zones" / "zones.geojson"
+    tmp = z.with_suffix(".tmp")
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, z)
+    return {"saved": str(z.relative_to(ROOT)), "zones": len(doc["features"])}
+
+
+def buildings_in(bbox: list[float]) -> dict:
+    """Outlines of the workspaces' buildings in a lon/lat box, or null where nothing is fetched (or too much is in view)."""
+    to_work = Transformer.from_crs(config.GEO_CRS, config.WORK_CRS, always_xy=True)
+    x, y = to_work.transform([bbox[0], bbox[2], bbox[0], bbox[2]], [bbox[1], bbox[1], bbox[3], bbox[3]])
+    box, out, seen = (min(x), min(y), max(x), max(y)), [], set()
+    for ws in workspaces():
+        if not db_layers(ws).get("osm_buildings"):
+            continue
+        meta, _, geoms, data = pyogrio.raw.read(db_path(ws), layer="osm_buildings", columns=["osm_id"], bbox=box,
+                                                max_features=MAX_PREVIEW + 1)
+        if len(geoms) > MAX_PREVIEW:
+            return {"buildings": None}
+        gs = shapely.from_wkb(geoms)
+        at = to_geo(shapely.centroid(gs))
+        for ref, g, c in zip(data[0], to_geo(shapely.simplify(gs, 0.3)), at):
+            if ref in seen or g is None or g.is_empty:
+                continue
+            seen.add(ref)
+            for p in getattr(g, "geoms", [g]):
+                out.append({"ref": str(ref), "x": c.x, "y": c.y,
+                            "rings": [[[round(a, 6), round(b, 6)] for a, b in p.exterior.coords]]})
+    return {"buildings": out or None}
+
+
 def estimate(body: dict) -> dict:
     geom = read_aoi(body["aoi"])
     buf = float(body.get("buffer", config.DEFAULT_BUFFER_M))
@@ -350,7 +456,14 @@ def estimate(body: dict) -> dict:
 
 # ---- jobs -----------------------------------------------------------------------------------------------------------
 class Jobs:
-    """run_pipeline.ps1 runs, one at a time, in order."""
+    """run_pipeline.ps1 runs, one at a time, in order.
+
+    A pause stops the running pipeline (its program and everything it started) and keeps the job: which steps are
+    done is read from the log, the files are in the workspace and the tileset. Resuming runs the steps that are left
+    with -Resume: downloaded chunks, finished build parts and written terrain tiles are kept, any other tiler layer
+    that was being written starts over. "After this step" waits for the end of the step instead, and loses nothing."""
+
+    RESUMABLE = ("paused", "failed", "cancelled", "interrupted")
 
     def __init__(self):
         JOBS_DIR.mkdir(parents=True, exist_ok=True)
@@ -363,14 +476,47 @@ class Jobs:
                 j = json.loads(p.read_text(encoding="utf-8"))
             except Exception:
                 continue
-            if j["status"] in ("queued", "running"):
-                j["status"] = "interrupted"  # the server stopped while it ran
+            if j["status"] == "running":   # atlas ended without closing: its pipeline may still be at work
+                self._stop_leftover(j)
+                j["status"], j["ended"] = "done" if self._complete(j) else "interrupted", j.get("ended") or time.time()
+                self._save(j)
+            elif j["status"] == "queued":
+                j["status"] = "paused"
                 self._save(j)
             self.jobs[j["id"]] = j
         threading.Thread(target=self._worker, daemon=True).start()
 
     def _save(self, j):
-        (JOBS_DIR / f"{j['id']}.json").write_text(json.dumps(j, indent=1), encoding="utf-8")
+        p = JOBS_DIR / f"{j['id']}.json"
+        tmp = p.with_suffix(".part")   # whole or not at all: a job must survive a power cut
+        tmp.write_text(json.dumps(j, indent=1), encoding="utf-8")
+        os.replace(tmp, p)
+
+    @staticmethod
+    def _stop(pid: int):
+        """Ends a pipeline with everything it started."""
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+        else:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def _stop_leftover(self, j: dict):
+        pid = j.get("pid")
+        if not pid:
+            return
+        try:    # the number may belong to another program by now
+            if os.name == "nt":
+                out = subprocess.run(["powershell.exe", "-NoProfile", "-Command", f"(Get-CimInstance Win32_Process -Filter 'ProcessId={int(pid)}').CommandLine"],
+                                     capture_output=True, text=True, timeout=30).stdout
+            else:
+                out = Path(f"/proc/{int(pid)}/cmdline").read_text(errors="replace")
+        except (OSError, subprocess.SubprocessError):
+            return
+        if "run_pipeline.ps1" in out:
+            self._stop(pid)
 
     def submit(self, body: dict) -> dict:
         name = body.get("name", "")
@@ -384,11 +530,15 @@ class Jobs:
             raise ValueError(f"no workspace {name}")
         if any(j["name"] == name and j["status"] in ("queued", "running") for j in self.jobs.values()):
             raise ValueError(f"{name} already has a job queued or running")
+        if any(j["name"] == name and j["status"] == "paused" for j in self.jobs.values()):
+            raise ValueError(f"{name} has a paused job: resume or cancel it first")
         profile = body.get("profile") or (read_json(ws / "manifest.json")["workspace"].get("profile", "full")
                                           if not new else "full")
         if profile not in config.PROFILES:
             raise ValueError(f"profile: {list(config.PROFILES)}")
         all_steps = STEPS_LOWRES if profile == "lowres" else STEPS_FULL
+        if body.get("buildings") != "blender":
+            all_steps = [s for s in all_steps if s not in STEPS_BLENDER]
         wanted = body.get("steps")
         steps = [s for s in all_steps if s in set(all_steps if wanted is None else wanted)]
         if not new:
@@ -402,8 +552,7 @@ class Jobs:
                 {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": name},
                                                             "geometry": body["aoi"].get("geometry", body["aoi"])}]}
             (ROOT / aoi_rel).write_text(json.dumps(fc, indent=1), encoding="utf-8")
-        cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "run_pipeline.ps1"),
-               "-Aoi", aoi_rel, "-Name", name]
+        cmd = [*PIPELINE, str(ROOT / "run_pipeline.ps1"), "-Aoi", aoi_rel, "-Name", name]
         if profile == "lowres":
             cmd.append("-LowRes")
             excl = [e for e in body.get("exclude") or [] if NAME_RE.match(e)]
@@ -412,6 +561,12 @@ class Jobs:
         bp = body.get("building_profile") or ""
         if bp and bp in building_profiles():
             cmd += ["-BuildingProfile", bp]
+        if body.get("buildings") == "blender" and profile != "lowres":
+            if not detail_radius():
+                raise ValueError("this run_pipeline.ps1 cannot make detailed buildings yet (no -Buildings argument)")
+            cmd += ["-Buildings", "blender"]
+            if body.get("district"):
+                cmd += ["-District", district_file(name, body["district"], body.get("aoi") or read_json(ws / "aoi.geojson"))]
         if steps != all_steps:
             cmd += ["-Only", ",".join(steps)]
         jid = time.strftime("%Y%m%d-%H%M%S-") + uuid.uuid4().hex[:4]
@@ -427,14 +582,71 @@ class Jobs:
     def cancel(self, jid: str) -> dict:
         with self.lock:
             j = self.jobs[jid]
-            if j["status"] == "queued":
+            if j["status"] in ("queued", "paused"):
                 j["status"] = "cancelled"
-                j["ended"] = time.time()
+                j["ended"] = j["ended"] or time.time()
                 self._save(j)
             elif j["status"] == "running" and jid in self.procs:
-                j["cancel"] = True
-                subprocess.run(["taskkill", "/PID", str(self.procs[jid].pid), "/T", "/F"], capture_output=True)
+                j["stop"] = "cancelled"
+                self._stop(self.procs[jid].pid)
         return j
+
+    def pause(self, jid: str, after_step: bool = False) -> dict:
+        with self.lock:
+            j = self.jobs[jid]
+            if j["status"] == "queued":
+                j["status"] = "paused"
+                self._save(j)
+            elif j["status"] == "running" and jid in self.procs:
+                if after_step:
+                    j["pause_after"] = None if j.get("pause_after") else self.progress(j)["current"] or j["steps"][0]
+                    self._save(j)
+                else:
+                    j["stop"] = "paused"
+                    self._stop(self.procs[jid].pid)
+            else:
+                raise ValueError("this job is not running")
+        return j
+
+    def resume(self, jid: str) -> dict:
+        with self.lock:
+            j = self.jobs[jid]
+            if j["status"] not in self.RESUMABLE:
+                raise ValueError("this job is not paused")
+            later = [o for o in self.jobs.values() if o["name"] == j["name"] and o["id"] != jid
+                     and (o["status"] in ("queued", "running") or o["created"] > j["created"])]
+            if later:
+                raise ValueError(f"{j['name']} has a newer job")
+            states = self.progress(j)["step_states"]
+            left = [s for s in j["steps"] if states[s]["state"] != "done"]
+            if not left:
+                raise ValueError("every step of this job is done")
+            cmd = list(j["cmd"])
+            for flag in ("-Only", "-Resume"):
+                if flag in cmd:
+                    del cmd[cmd.index(flag):cmd.index(flag) + (2 if flag == "-Only" else 1)]
+            j["cmd"] = cmd + ["-Only", ",".join(left)] + (["-Resume"] if can("Resume") else [])
+            j["status"], j["ended"], j["returncode"] = "queued", None, None
+            j.pop("stop", None)
+            j.pop("pause_after", None)
+            self._save(j)
+        self.q.put(jid)
+        return j
+
+    def _complete(self, j: dict) -> bool:
+        return all(s["state"] == "done" for s in self.progress(j)["step_states"].values())
+
+    def close(self):
+        """atlas ends: the running job is saved as paused, to go on another day."""
+        with self.lock:
+            running = [j for j in self.jobs.values() if j["status"] == "running" and j["id"] in self.procs]
+            for j in running:
+                j["stop"] = "paused"
+                self._stop(self.procs[j["id"]].pid)
+        for _ in range(50):
+            if not any(j["status"] == "running" for j in running):
+                break
+            time.sleep(0.1)
 
     def _worker(self):
         while True:
@@ -442,21 +654,36 @@ class Jobs:
             j = self.jobs[jid]
             if j["status"] != "queued":
                 continue
+            again = (ROOT / j["log"]).exists()
             env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
-            with open(ROOT / j["log"], "wb") as log:
-                log.write(("$ " + " ".join(j["cmd"]) + "\n").encode())
+            with open(ROOT / j["log"], "ab") as log:
+                log.write((("\n" if again else "") + "$ " + " ".join(j["cmd"]) + "\n").encode())
                 log.flush()
-                p = subprocess.Popen(j["cmd"], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env,
-                                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 with self.lock:
+                    if j["status"] != "queued":   # paused or cancelled a moment ago
+                        continue
+                    p = subprocess.Popen(j["cmd"], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=os.name != "nt",
+                                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                     self.procs[jid] = p
-                    j["status"], j["started"] = "running", time.time()
+                    t0 = time.time()
+                    j["status"], j["started"], j["run_started"], j["pid"] = "running", j["started"] or t0, t0, p.pid
                     self._save(j)
-                rc = p.wait()
+                while True:
+                    try:
+                        rc = p.wait(0.5 if j.get("pause_after") else 1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        step = j.get("pause_after")
+                        if step and self.progress(j)["step_states"][step]["state"] == "done":
+                            with self.lock:
+                                j.setdefault("stop", "paused")
+                                self._stop(p.pid)
             with self.lock:
                 self.procs.pop(jid, None)
-                j["returncode"], j["ended"] = rc, time.time()
-                j["status"] = "cancelled" if j.get("cancel") else "done" if rc == 0 else "failed"
+                j["returncode"], j["ended"], j["ran_s"] = rc, time.time(), j.get("ran_s", 0) + time.time() - t0
+                # stopped just when its last step ended: there is nothing left to go on with
+                j["status"] = "done" if rc == 0 or j.get("stop") and self._complete(j) else j.get("stop") or "failed"
+                j["pid"] = None
                 self._save(j)
 
     def list(self) -> list[dict]:
@@ -467,6 +694,12 @@ class Jobs:
     def progress(self, j: dict) -> dict:
         out = {k: j[k] for k in ("id", "name", "profile", "new", "steps", "status", "created", "started", "ended",
                                  "returncode", "log")}
+        worked = j["ended"] - j["started"] if j["started"] and j["ended"] else 0   # jobs from before there was a pause
+        out["ran_s"] = j.get("ran_s", 0 if j["status"] == "running" else worked) + \
+            (time.time() - j.get("run_started", time.time()) if j["status"] == "running" else 0)
+        out["pause_after"], out["stopping"] = j.get("pause_after"), bool(j.get("stop"))
+        out["resumable"] = j["status"] in self.RESUMABLE and not any(
+            o["name"] == j["name"] and o["created"] > j["created"] for o in list(self.jobs.values()))
         out["cmd"] = " ".join(j["cmd"][5:])
         log = ROOT / j["log"]
         lines = []
@@ -476,6 +709,11 @@ class Jobs:
         steps = {s: {"state": "pending"} for s in j["steps"]}
         cur, fetch_src, build_step = None, None, None
         for ln in lines:
+            if ln.startswith("$ "):   # a new run of the same job
+                if cur and steps[cur]["state"] == "running":
+                    steps[cur] = {"state": "pending"}
+                cur = None
+                continue
             m = re.match(r"^== (\S+)", ln)
             if m and m.group(1) in steps:
                 if cur:
@@ -494,13 +732,17 @@ class Jobs:
             m = re.match(r"^\[build (\w+)\]", ln)
             if m:
                 build_step = m.group(1)
-        if cur and steps[cur]["state"] == "running" and j["status"] in ("failed", "cancelled", "interrupted"):
-            steps[cur]["state"] = "failed"
+        if j["status"] == "done":
+            for s in steps.values():
+                s["state"] = "done"
+        if cur and steps[cur]["state"] == "running" and j["status"] in ("paused", *self.RESUMABLE, "queued"):
+            steps[cur]["state"] = "paused" if j["status"] in ("paused", "queued") else "failed"
+            out["stopped_in"] = cur
         out["step_states"] = steps
         out["current"] = cur if cur and steps[cur]["state"] == "running" else None
         out["log_tail"] = "\n".join(lines[-60:])
         ws = WS_DIR / j["name"]
-        if out["current"] in ("fetch", "status") and (ws / "manifest.json").exists():
+        if (out["current"] or out.get("stopped_in")) in ("fetch", "status") and (ws / "manifest.json").exists():
             try:
                 out["fetch"] = {"source": fetch_src, "sources": source_progress(read_json(ws / "manifest.json"))}
             except Exception:
@@ -560,6 +802,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
             if path == "/api/state":
                 return self.send_json(state())
+            if path in ("/zones.js", "/style_zones.js"):
+                return self.send(200, (HERE / path[1:]).read_bytes(), "text/javascript; charset=utf-8")
+            if path == "/api/styles":
+                return self.send_json(styles())
+            if path == "/api/buildings":
+                return self.send_json(buildings_in([float(v) for v in qs["bbox"][0].split(",")]))
             if path == "/api/overlays":
                 return self.send_json(overlays())
             if path == "/api/jobs":
@@ -581,11 +829,16 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/api/estimate":
                 return self.send_json(estimate(self.body()))
+            if path == "/api/zones":
+                return self.send_json(save_zones(self.body()))
             if path == "/api/jobs":
                 return self.send_json(JOBS.progress(JOBS.submit(self.body())))
-            m = re.match(r"^/api/jobs/([\w-]+)/cancel$", path)
+            m = re.match(r"^/api/jobs/([\w-]+)/(cancel|pause|resume)$", path)
             if m and m.group(1) in JOBS.jobs:
-                return self.send_json(JOBS.progress(JOBS.cancel(m.group(1))))
+                jid, what = m.groups()
+                j = JOBS.cancel(jid) if what == "cancel" else JOBS.resume(jid) if what == "resume" else \
+                    JOBS.pause(jid, bool(self.body().get("after_step")))
+                return self.send_json(JOBS.progress(j))
             self.send(404, b"not found", "text/plain")
         except ValueError as e:
             self.send_json({"error": str(e)}, 400)
@@ -610,6 +863,8 @@ def main():
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        JOBS.close()
 
 
 if __name__ == "__main__":

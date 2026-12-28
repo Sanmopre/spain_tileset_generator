@@ -4,21 +4,22 @@ the tileset (tiler --detail ...; run_pipeline.ps1 -Buildings blender does all of
 
 usage (the Python of the fetcher): python tools/district.py --ws ws/madrid --district regions/es/districts/madrid_latina.json
            [--generator external/blender_procedural_generation] [--python <python with bpy>] [--blender <blender executable>]
-           [--zones regions/es/zones/zones.geojson] [--request-only]
+           [--zones regions/es/zones/zones.geojson] [--update] [--request-only]
 
 A district file: name; center [E, N] in the CRS of the workspace, or [lon, lat]; radius in metres (the buildings whose centre is
 this near get the detail, and the ones around their streets); style (a style name of the generator, or a file, relative to the
-district file); years [[from, to, weight], ...] for buildings without a year (optional).
+district file; without it the styles drawn in --zones apply, regions/<country>/zones/zones.geojson); years [[from, to, weight], ...] for buildings without a year (optional).
 
 This file knows the workspace, and nothing of the inside of the generator: the two talk through request.json and
 district.json, described in the generator's scripts/district.py, with one number (CONTRACT) that both must know. So a newer
 generator can be used as it comes, until that number changes.
 """
-import argparse, json, math, os, pathlib, subprocess, sys
+import argparse, json, math, os, pathlib, re, subprocess, sys
 
-import pyogrio, pyproj, shapely
+import pyogrio, pyproj, shapely, shapely.geometry
 
 CONTRACT = 1
+MAX_RADIUS = 110                 # metres: one model of about 200 buildings, what Blender and the memory of a PC take well
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GENERATOR = ROOT / "external" / "blender_procedural_generation"
 FLOOR = 3.1                      # metres per floor, for buildings that only have a height
@@ -165,6 +166,16 @@ def read_style(style, folder, names, out):
     return "style.json"
 
 
+def style_zones(zones):
+    """the zone file, if it says what types of area there are (many only have building profiles)"""
+    if not zones:
+        return None
+    with open(zones, encoding="utf-8") as f:
+        m = json.load(f)
+    if (m.get("style_defaults") or {}).get("style") or any((x.get("properties") or {}).get("style") for x in m.get("features", [])):
+        return str(pathlib.Path(zones).resolve())
+
+
 def make_request(ws, spec, folder, out, zones=None):
     with open(ws / "manifest.json", encoding="utf-8") as f:
         crs = json.load(f)["workspace"]["crs"]
@@ -182,7 +193,7 @@ def make_request(ws, spec, folder, out, zones=None):
     near = [n for n in names if any(w["tags"].get("name") == n and any(math.dist(p, (x, y)) < spec["radius"] + 30 for p in w["pts"]) for w in ways)]
     r = {"contract": CONTRACT, "name": spec["name"], "crs": crs, "center": [x, y], "radius": spec["radius"], "ring": spec.get("ring", 25),
          "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style"), folder, near, out),
-         "zones": str(pathlib.Path(zones).resolve()) if zones else None, "buildings": buildings, "ways": ways, "nodes": nodes}
+         "zones": None if spec.get("style") else style_zones(zones), "buildings": buildings, "ways": ways, "nodes": nodes}
     if spec.get("years"):
         r["years"] = spec["years"]
     with open(out / "request.json", "w", encoding="utf-8") as f:
@@ -191,17 +202,63 @@ def make_request(ws, spec, folder, out, zones=None):
     return r
 
 
+def middle_of(ws):
+    """a district for a workspace that has none: the middle of its area, as large as fits, up to MAX_RADIUS"""
+    with open(ws / "aoi.geojson", encoding="utf-8") as f:
+        doc = json.load(f)
+    shapes = {(x.get("properties") or {}).get("role"): shapely.geometry.shape(x["geometry"]) for x in doc.get("features", [])}
+    aoi = shapes.get("original") or next(iter(shapes.values()))
+    c = aoi.representative_point() if not aoi.contains(aoi.centroid) else aoi.centroid
+    x0, y0, x1, y1 = aoi.bounds
+    half = min((x1 - x0) * 111320 * math.cos(math.radians(c.y)), (y1 - y0) * 111320) / 2
+    return {"name": re.sub(r"\W+", "_", ws.name), "center": [c.x, c.y], "radius": round(max(40, min(MAX_RADIUS, half - 30)))}
+
+
 def replaced(request, package):
     """osm_ids of the buildings of the workspace that the district contains, whole: the tiler leaves these out"""
     ids = {b["ref"]: b["osm_ids"] for b in request["buildings"]}
     return sorted({i for b in package["buildings"] for i in ids.get(b["ref"], [])})
 
 
+def contract_of(generator, python):
+    script = generator / "scripts" / "district.py"
+    if not script.exists():
+        return None
+    r = subprocess.run([python, str(script), "--contract"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def update(python):
+    """the submodule to the newest version of the generator. If that speaks another contract, or there is no network, the version
+    this repository was tested with; a submodule with changes of your own is left alone"""
+    git = lambda *a, cwd=ROOT: subprocess.run(["git", "-C", str(cwd), *a], capture_output=True, text=True)
+    sub = GENERATOR.relative_to(ROOT).as_posix()
+    if not (GENERATOR / "scripts").exists():
+        r = git("submodule", "update", "--init", sub)
+        if r.returncode:
+            sys.exit(f"cannot fetch the generator: {r.stderr.strip()}")
+    head = lambda: git("rev-parse", "--short", "HEAD", cwd=GENERATOR).stdout.strip()
+    if git("status", "--porcelain", "--untracked-files=no", cwd=GENERATOR).stdout.strip():
+        print(f"generator: {head()} with local changes, not updated")
+        return
+    pinned = git("ls-tree", "HEAD", sub).stdout.split()
+    before = head()
+    if git("submodule", "update", "--remote", sub).returncode:
+        print(f"generator: no newer version could be fetched, using {before}")
+        return
+    if contract_of(GENERATOR, python) != str(CONTRACT):
+        new = head()
+        git("checkout", "--quiet", pinned[2] if len(pinned) > 2 else before, cwd=GENERATOR)
+        print(f"generator: {new} needs a newer tools/district.py, back to {head()}")
+    else:
+        print(f"generator: {head()}" + ("" if head() == before else f" (was {before})"))
+
+
 def check(generator, python):
     script = generator / "scripts" / "district.py"
     if not script.exists():
         sys.exit(f"no generator in {generator}: git submodule update --init external/blender_procedural_generation")
-    said = subprocess.run([python, str(script), "--contract"], capture_output=True, text=True, check=True).stdout.strip()
+    said = contract_of(generator, python)
     if said != str(CONTRACT):
         sys.exit(f"the generator speaks contract {said}, tools/district.py {CONTRACT}: adapt tools/district.py, or go back to the submodule commit of this repository")
     return script
@@ -210,20 +267,26 @@ def check(generator, python):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--ws", required=True, type=pathlib.Path)
-    p.add_argument("--district", required=True, type=pathlib.Path)
+    p.add_argument("--district", type=pathlib.Path, help="default: the middle of the AOI of the workspace")
     p.add_argument("--generator", default=GENERATOR, type=pathlib.Path)
     p.add_argument("--python", default=sys.executable, help="Python that runs the generator (numpy, shapely, Pillow..., and bpy unless --blender is given)")
     p.add_argument("--blender")
     p.add_argument("--zones")
+    p.add_argument("--update", action="store_true", help="first take the newest version of the generator (the submodule)")
     p.add_argument("--request-only", action="store_true")
     a = p.parse_args()
     ws = a.ws.resolve()
-    with open(a.district, encoding="utf-8") as f:
-        spec = json.load(f)
+    if a.district:
+        with open(a.district, encoding="utf-8") as f:
+            spec = json.load(f)
+    else:
+        spec = middle_of(ws)
+    if a.update and a.generator == GENERATOR:
+        update(a.python)
     script = None if a.request_only else check(a.generator.resolve(), a.python)
     out = ws / "detail" / spec["name"]
     out.mkdir(parents=True, exist_ok=True)
-    request = make_request(ws, spec, a.district.resolve().parent, out, a.zones)
+    request = make_request(ws, spec, (a.district or ROOT / "x").resolve().parent, out, a.zones)
     if a.request_only:
         return
     subprocess.run([a.python, str(script), str(out / "request.json"), str(out)] + (["--blender", a.blender] if a.blender else []), check=True)

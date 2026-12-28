@@ -37,6 +37,7 @@ class Workspace:
         self.root = Path(root).resolve()
         self._lock = threading.Lock()
         self._saved_at = 0.0
+        self._timer: threading.Timer | None = None
         self._manifest: dict | None = None
 
     # ---- paths -------------------------------------------------------------
@@ -133,11 +134,25 @@ class Workspace:
             os.replace(tmp, self.manifest_path)
             self._saved_at = time.monotonic()
 
-    def save_soon(self, every_s: float = 10.0) -> None:
-        """Saves the manifest if the last save is older than `every_s`: finished chunks are on disk in the
-        manifest within seconds, so an interrupted fetch resumes from them instead of downloading them again."""
-        if time.monotonic() - self._saved_at >= every_s:
+    def save_soon(self, every_s: float = 3.0) -> None:
+        """Saves the manifest, at most every `every_s`; a change that comes sooner is saved when that time is over.
+        So finished chunks are in the manifest within seconds, also when no other chunk follows for a while, and an
+        interrupted fetch goes on from them instead of downloading them again."""
+        wait = every_s - (time.monotonic() - self._saved_at)
+        if wait <= 0:
             self.save()
+            return
+        with self._lock:
+            if self._timer is None or not self._timer.is_alive():
+                self._timer = threading.Timer(wait, self._late_save)
+                self._timer.daemon = True
+                self._timer.start()
+
+    def _late_save(self) -> None:
+        try:
+            self.save()
+        except RuntimeError:
+            pass  # the manifest changed while it was written out: the next save has it
 
     @property
     def chunks(self) -> list[Chunk]:

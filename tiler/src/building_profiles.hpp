@@ -56,6 +56,8 @@ public:
     size_t size() const { return list.size(); }
     std::vector<BuildingProfile> list;
     int fallback = 0;  // profile outside every zone
+    std::map<std::string, int> styles;  // the profile that stands in for a style of the Blender generator ("styles")
+    int forStyle(const std::string& style) const;  // the fallback for a style without a profile
 };
 
 // Floors for an untagged building, or 0 when no rule matches. `cell` is shared by neighbouring buildings (a block gets
@@ -63,12 +65,23 @@ public:
 int defaultLevels(const BuildingProfile& p, const std::string& type, double area, bool detached, uint64_t cell,
                   uint64_t own);
 
-// Polygons that set the profile (GeoJSON in lon/lat, each feature with a "profile" property and an optional "name").
-// Where zones overlap, the later feature wins.
+// 32-bit hash of a building's reference (FNV-1a and the finalizer of MurmurHash3) for its place in a transition.
+uint32_t styleHash(const std::string& s, uint32_t salt);
+
+// Polygons that set the profile (GeoJSON in lon/lat, each feature with a "profile", or the "style" of the Blender
+// generator, and an optional "name"). Where zones overlap, the later feature wins.
+// Zones with a style mix along their border: within a band "transition_m" wide, buildings of both sides stand side by
+// side ("mix": 0 none, 1 half and half at the border). The same rule as scripts/style_map.py of
+// blender_procedural_generation, explained there, so both kinds of building change at the same places.
 class ZoneMap {
 public:
     void load(const std::filesystem::path& geojson, const BuildingProfiles& profiles);
-    void add(MultiPolygon poly, int profile, std::string name);
+    void add(MultiPolygon poly, int profile, std::string name, double transitionM = 0, double mix = 0);
+    // The zone of a building, by its reference; -1 outside every zone.
+    int zoneOf(const std::string& ref, double lon, double lat) const;
+    int profileOf(const std::string& ref, double lon, double lat, int fallback) const;
+    // The zone on top at a point, without transitions.
+    int zoneAt(double lon, double lat) const;
     int profileAt(double lon, double lat, int fallback) const;
     size_t size() const { return zones_.size(); }
     const std::string& name(size_t i) const { return zones_[i].name; }
@@ -79,8 +92,11 @@ private:
         GeoRect box;
         int profile;
         std::string name;
+        double transitionM, mix;
+        bool contains(double lon, double lat) const;
     };
     std::vector<Zone> zones_;
+    int outside_ = -1;  // profile of "style_defaults", -1: none given
 };
 
 // Building footprints (workspace CRS) in a grid, for "does another building stand here" queries: party walls, and

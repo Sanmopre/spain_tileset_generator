@@ -1,0 +1,5 @@
+[submodule "external/blender_procedural_generation"]
+	path = external/blender_procedural_generation
+	url = https://github.com/Sanmopre/blender_procedural_generation
+	branch = main
+	shallow = true

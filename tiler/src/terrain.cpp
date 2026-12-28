@@ -14,6 +14,7 @@
 #include "materials.hpp"
 #include "mask.hpp"
 #include "rtin.hpp"
+#include "tile_journal.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -362,6 +363,18 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     return res;
 }
 
+// What the tiles depend on: the options and the build of the workspace (its steps carry the time they ran).
+std::string journalKey(const TerrainOptions& o, const Workspace& ws) {
+    const json manifest = readJsonFile(o.ws / "manifest.json");
+    json k = {o.leafLevel, o.geomLevel, o.meshError, o.minLevel, o.tex, o.classTex, o.jpegQuality, o.unlit, o.metadata,
+              o.ktx2 || Compression::ktx2, o.meshopt || Compression::meshopt, o.normalPx, o.roadClearance, o.roadMaxError,
+              fs::absolute(o.ws).generic_string(), o.clip.generic_string(), manifest.value("build", json::object()),
+              manifest.value("chunks", json::array())};
+    for (auto& e : o.exclude) k.push_back(e.generic_string());
+    for (const District& d : loadDistricts(ws)) k.push_back({d.name, d.footprint});
+    return std::to_string(std::hash<std::string>{}(k.dump()));
+}
+
 }  // namespace
 
 int runTerrain(const TerrainOptions& o) {
@@ -369,7 +382,7 @@ int runTerrain(const TerrainOptions& o) {
     const Workspace ws = Workspace::load(o.ws);
     const fs::path out = fs::absolute(o.out);
     const fs::path tdir = out / "terrain";
-    fs::remove_all(tdir);  // a layer is always rebuilt whole: no stale tiles
+    if (!o.resume) fs::remove_all(tdir);  // a layer is always rebuilt whole: no stale tiles
     fs::create_directories(tdir);
     if (o.implicit) std::printf("warning: --implicit is not implemented yet; writing the default explicit tileset\n");
     if (o.meshopt) Compression::meshopt = true;
@@ -435,11 +448,19 @@ int runTerrain(const TerrainOptions& o) {
     std::vector<std::unique_ptr<Sampler>> samplers;
     std::vector<std::map<int, Rtin>> rtins(threads);
     for (unsigned i = 0; i < threads; ++i) samplers.push_back(std::make_unique<Sampler>(ws));
+    TileJournal journal(tdir / "unfinished.txt", journalKey(o, ws), o.resume);
+    if (o.resume) std::printf("terrain: continuing, %zu tiles are already there\n", journal.size());
     std::vector<TileResult> results(all.size());
     Progress prog("terrain tiles", all.size());
     parallelFor(all.size(), threads, [&](size_t i, unsigned t) {
         try {
-            results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, tdir, roadClass);
+            const std::string path = all[i].path();
+            if (const auto* e = journal.find(path, tdir / (path + ".glb"))) {
+                results[i] = {e->bytes > 0, e->region, e->vertices, e->triangles, e->bytes};
+            } else {
+                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, tdir, roadClass);
+                journal.add(path, {r.region, r.vertices, r.triangles, r.bytes});
+            }
         } catch (const std::exception& e) {
             std::fprintf(stderr, "tile %s failed: %s\n", all[i].path().c_str(), e.what());
         }
@@ -528,6 +549,8 @@ int runTerrain(const TerrainOptions& o) {
                    {"exclude", [&] { json a = json::array(); for (auto& e : o.exclude) a.push_back(fs::absolute(e).generic_string()); return a; }()},
                    {"landcover_classes", "../landcover_classes.json"}};
     writeJson(tdir / "tileset.json", tilesetDoc(root, rootErr, extras), 1);
+
+    journal.finish();
 
     // Contract outputs shared by all layers.
     writeJson(out / "landcover_classes.json", ws.landcoverClassesJson(), 1);
