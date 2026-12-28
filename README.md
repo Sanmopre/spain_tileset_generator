@@ -261,6 +261,10 @@ base map) that shows what the project holds:
 * the building zones, the landmarks, the airports and power lines of all workspace databases, and the hand-drawn
   aeroway overrides.
 
+The look of the page, and of the tileset's 3D viewer, is [talos-style](https://github.com/Sanmopre/talos-style), the submodule
+`external/talos-style`; nothing of it is copied into this repository. atlas moves it to the newest version of its main branch each
+time it starts (one with changes of your own is left alone), and `run_pipeline.ps1` gives it to `tiler assemble --style`.
+
 Draw a rectangle or a polygon (or load a GeoJSON), name it and pick the profile (full, or lowres with the full areas
 to cut out): atlas estimates the buffered area, the chunks and the download size (from the MB per chunk of the
 workspaces fetched so far), saves the AOI as `regions/es/examples/<name>_aoi.geojson` and runs `run_pipeline.ps1` on it. An

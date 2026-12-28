@@ -8,10 +8,11 @@
 //     draw(mode, done, snap)  "rect" or "poly"; done(geometry), or done(null) when it is given up; snap(latlng) -> latlng
 (function () {
   "use strict";
-  const COLORS = {andalusian: "#e0a100", urban: "#c2410c", business: "#2563eb", suburb: "#65a30d", village: "#15803d", medieval: "#7c3aed",
-    industrial: "#475569", seaside: "#0891b2"};
-  const SPARE = ["#db2777", "#0d9488", "#a16207", "#4f46e5"];
-  const PROFILE = {metropolis: "#dc2626", town: "#f59e0b", rural: "#16a34a"};
+  // light enough for the dark map
+  const COLORS = {andalusian: "#ffc233", urban: "#ff7d4d", business: "#5b9dff", suburb: "#a5d84a", village: "#4fc47a", medieval: "#b08cff",
+    industrial: "#9aa9b8", seaside: "#35c6e0"};
+  const SPARE = ["#ff7ab8", "#4fd1c0", "#d9b26a", "#8f94ff"];
+  const PROFILE = {metropolis: "#ff6b5c", town: "#ffb648", rural: "#5fd38a"};
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 
   window.AreaZones = function ({map, el, styles, load, save, buildings, draw, saveLabel = "Save zones"}) {
@@ -116,8 +117,8 @@
       const d = defaults(), list = doc.features.map((f, i) => [f, i]).reverse();
       el.innerHTML = `
         <div class="hint">Draw an area and choose what kind of town it is. Where two areas meet, buildings of both types stand side by side.</div>
-        <div class="row"><button class="b" data-a="rect">▭ Rectangle</button><button class="b" data-a="poly">⬠ Polygon</button>
-          <button class="b pri" data-a="save" ${dirty ? "" : "disabled"}>${esc(saveLabel)}</button><button class="b" data-a="undo" ${dirty ? "" : "disabled"}>Discard changes</button></div>
+        <div class="row"><button data-a="rect">▭ Rectangle</button><button data-a="poly">⬠ Polygon</button>
+          <button class="primary" data-a="save" ${dirty ? "" : "disabled"}>${esc(saveLabel)}</button><button data-a="undo" ${dirty ? "" : "disabled"}>Discard changes</button></div>
         <div class="hint" data-hint style="margin-top:6px"></div><div class="err" data-err></div>
         <div class="hint" data-note style="margin:8px 0"></div>
         ${list.map(([f, i]) => { const p = f.properties; return `<div class="card ${i === sel ? "sel" : ""}" data-i="${i}">
@@ -126,8 +127,8 @@
           ${i !== sel ? "" : `<label>Name</label><input type="text" data-k="name" value="${esc(p.name)}">
           <label>Type</label><select data-k="style">${options(p.style, p.profile ? `only the simple buildings (${esc(p.profile)})` : "")}</select>
           ${p.style ? sliders(k => value(p, k)) : ""}
-          <div class="row"><button class="b" data-a="zoom">Zoom</button><button class="b" data-a="up" ${i === doc.features.length - 1 ? "disabled" : ""}>Bring forward</button>
-            <button class="b" data-a="down" ${i === 0 ? "disabled" : ""}>Send back</button><button class="b" data-a="del">Delete</button></div>`}
+          <div class="row"><button data-a="zoom">Zoom</button><button data-a="up" ${i === doc.features.length - 1 ? "disabled" : ""}>Bring forward</button>
+            <button data-a="down" ${i === 0 ? "disabled" : ""}>Send back</button><button data-a="del">Delete</button></div>`}
         </div>`; }).join("")}
         <div class="card" data-i="defaults"><h3 data-a="wide"><span>Outside the areas, and new areas</span></h3>
           ${wide ? `<label>Type outside every area</label><select data-k="style">${options(d.style, "none: the usual buildings of the place")}</select>

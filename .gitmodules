@@ -3,3 +3,7 @@
 	url = https://github.com/Sanmopre/blender_procedural_generation
 	branch = main
 	shallow = true
+[submodule "external/talos-style"]
+	path = external/talos-style
+	url = https://github.com/Sanmopre/talos-style.git
+	branch = main

@@ -162,6 +162,7 @@ struct DistrictOptions {
 };
 
 struct AssembleOptions {
+    std::filesystem::path style;  // web/ of talos-style, copied next to the viewer
     std::filesystem::path out;
     std::string validator;  // command; empty = auto (npx 3d-tiles-validator)
     bool validate = true;

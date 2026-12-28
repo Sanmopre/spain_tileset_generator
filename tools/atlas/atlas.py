@@ -49,6 +49,7 @@ REGION = ROOT / "regions" / "es"   # the Spanish fetcher's regional inputs: zone
 WS_DIR, TILES_DIR = ROOT / "ws", ROOT / "tiles"
 JOBS_DIR = WS_DIR / "_atlas" / "jobs"
 HERE = Path(__file__).resolve().parent
+STYLE = ROOT / "external" / "talos-style"   # how the page looks: github.com/Sanmopre/talos-style
 TO_GEO = Transformer.from_crs(config.WORK_CRS, config.GEO_CRS, always_xy=True)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]{1,40}$")
 CHUNK_SOURCES = {"mdt": "tif", "pnoa": "tif", "siose": "gpkg"}
@@ -789,7 +790,7 @@ class Handler(BaseHTTPRequestHandler):
             p = p / "index.html"
         if not p.is_file():
             return self.send(404, b"not found", "text/plain")
-        ctype = {".glb": "model/gltf-binary", ".json": "application/json", ".js": "text/javascript",
+        ctype = {".glb": "model/gltf-binary", ".json": "application/json", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2",
                  ".b3dm": "application/octet-stream", ".bin": "application/octet-stream"}.get(
             p.suffix.lower(), mimetypes.guess_type(p.name)[0] or "application/octet-stream")
         self.send(200, p.read_bytes(), ctype)
@@ -818,6 +819,8 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/ws/([\w-]+)/chunks$", path)
             if m and (WS_DIR / m.group(1) / "manifest.json").exists():
                 return self.send_json(chunk_features(m.group(1)))
+            if path.startswith("/style/"):
+                return self.static(STYLE / "web", path[len("/style/"):])
             if path.startswith("/tiles/"):
                 return self.static(TILES_DIR, path[len("/tiles/"):])
             self.send(404, b"not found", "text/plain")
@@ -846,6 +849,31 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"error": repr(e)}, 500)
 
 
+def update_style(style: Path = STYLE) -> str:
+    """The style submodule to the newest version of its main branch. Without a network it stays as it is, and one with
+    changes or commits of your own is left alone."""
+    def git(*args, cwd=style):
+        try:
+            return subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, timeout=30,
+                                  env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return subprocess.CompletedProcess(args, 1, "", str(e))
+
+    if not (style / "web" / "talos.css").exists():
+        r = git("submodule", "update", "--init", style.name, cwd=style.parent)
+        if r.returncode:
+            return f"style: could not be fetched, the page will look bare ({r.stderr.strip()})"
+    before = git("rev-parse", "HEAD").stdout
+    if git("status", "--porcelain", "--untracked-files=no").stdout.strip():
+        return "style: has local changes, not updated"
+    if git("fetch", "--quiet", "origin", "main").returncode:
+        return "style: no newer version could be fetched"
+    if git("merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD").returncode:
+        return "style: has commits of its own, not updated"
+    git("checkout", "--quiet", "--detach", "FETCH_HEAD")
+    return "style: " + ("up to date" if git("rev-parse", "HEAD").stdout == before else "updated, reload the page to see it")
+
+
 def main():
     global JOBS
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -857,6 +885,10 @@ def main():
     srv = ThreadingHTTPServer((a.host, a.port), Handler)
     url = f"http://{a.host}:{a.port}/"
     print(f"atlas: {url}  (Ctrl+C to stop; jobs in {JOBS_DIR})")
+    if not (STYLE / "web" / "talos.css").exists():
+        print(update_style())   # the first time, before the page is opened
+    else:
+        threading.Thread(target=lambda: print(update_style()), daemon=True).start()
     if not a.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
