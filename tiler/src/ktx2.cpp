@@ -71,6 +71,9 @@ std::vector<uint8_t> encodeKtx2(const std::vector<uint8_t>& pixels, int w, int h
     p.uastc = uastc ? KTX_TRUE : KTX_FALSE;
     if (uastc) {
         p.uastcFlags = KTX_PACK_UASTC_LEVEL_FASTER;
+        p.uastcRDO = KTX_TRUE;  // blocks that zstd packs better, where the eye does not see it (the higher the scale, the smaller)
+        p.uastcRDOQualityScalar = 1.0f;
+        p.uastcRDONoMultithreading = KTX_TRUE;
     } else {
         p.compressionLevel = 2;
         p.qualityLevel = ktx_uint32_t(std::clamp(quality, 1, 255));

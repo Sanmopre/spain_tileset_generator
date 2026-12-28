@@ -32,6 +32,26 @@ struct Compression {
 std::vector<float> computeTangents(const std::vector<float>& pos, const std::vector<float>& nrm,
                                    const std::vector<float>& uv, const std::vector<uint32_t>& idx);
 
+// A vertex attribute or index list encoded for EXT_meshopt_compression.
+struct PackedView {
+    std::vector<uint8_t> bytes;
+    std::string mode;    // ATTRIBUTES or TRIANGLES
+    std::string filter;  // empty, or EXPONENTIAL: floats rounded to a power of two
+    int stride = 0;
+    size_t count = 0;
+    int componentType = 0;
+    std::string type;
+    json min = nullptr, max = nullptr;
+};
+struct PackedMesh {
+    PackedView pos, nrm, uv, idx;  // uv: count 0 without texture coordinates
+    size_t bytes() const { return pos.bytes.size() + nrm.bytes.size() + uv.bytes.size() + idx.bytes.size(); }
+};
+// Rounds positions to 2^positionExp metres (normals to 1/256, texture coordinates to 1/8192), joins the vertices that
+// have become equal and orders them for the GPU. The accessors stay plain floats for whoever reads them.
+PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm, const std::vector<float>& uv,
+                    const std::vector<uint32_t>& idx, int positionExp);
+
 class GltfBuilder {
 public:
     GltfBuilder();
@@ -59,6 +79,8 @@ public:
     // External resources, shared between tiles (resolved relative to the .glb, like any glTF URI).
     int addExternalBuffer(const std::string& uri, size_t byteLength);  // returns the buffer index (>= 1)
     int addExternalBufferView(int buffer, size_t byteOffset, size_t byteLength, std::optional<int> target = std::nullopt);
+    int addPacked(const PackedView& v);                                      // -> accessor; the data goes into this file
+    int addPacked(const PackedView& v, int externalBuffer, size_t byteOffset);  // the data lies in an external buffer
     int addImageUri(const std::string& uri);
     int addSampler(int mag, int min, int wrapS = gl::CLAMP_TO_EDGE, int wrapT = gl::CLAMP_TO_EDGE);
     int addTexture(int image, int sampler);
@@ -82,6 +104,8 @@ private:
     json doc_;
     std::vector<uint8_t> bin_;
     json external_ = json::array();  // buffers after the GLB BIN chunk
+    std::vector<std::pair<int, std::vector<uint8_t>>> packed_;  // view -> encoded data that goes into the BIN chunk
+    int addPackedView(const PackedView& v, int buffer, size_t byteOffset);
     size_t fallbackBytes_ = 0;       // EXT_meshopt_compression fallback buffer (last buffer, no data)
     int push(const char* array, const json& j);
     void compressMeshopt();

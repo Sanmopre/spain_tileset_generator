@@ -66,7 +66,8 @@ GDALDataset* openDb(const Workspace& ws) {
 LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::string& layer) {
     LandmarkFootprints out;
     const std::vector<District> districts = loadDistricts(ws);
-    for (const District& d : districts) out.add({d.footprint});
+    for (const District& d : districts)
+        for (const auto& ring : d.footprints) out.add({ring});
     if (!districts.empty()) std::printf("%s: leaving out what lies in %zu detailed district(s)\n", layer.c_str(), districts.size());
     GDALDataset* db = openDb(ws);
     if (!db) return out;

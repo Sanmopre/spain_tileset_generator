@@ -371,7 +371,7 @@ std::string journalKey(const TerrainOptions& o, const Workspace& ws) {
               fs::absolute(o.ws).generic_string(), o.clip.generic_string(), manifest.value("build", json::object()),
               manifest.value("chunks", json::array())};
     for (auto& e : o.exclude) k.push_back(e.generic_string());
-    for (const District& d : loadDistricts(ws)) k.push_back({d.name, d.footprint});
+    for (const District& d : loadDistricts(ws)) k.push_back({d.name, d.footprints});
     return std::to_string(std::hash<std::string>{}(k.dump()));
 }
 

@@ -144,6 +144,26 @@ int GltfBuilder::addExternalBufferView(int buffer, size_t byteOffset, size_t byt
     if (target) bv["target"] = *target;
     return push("bufferViews", bv);
 }
+int GltfBuilder::addPackedView(const PackedView& v, int buffer, size_t byteOffset) {
+    json ext = {{"buffer", buffer}, {"byteOffset", byteOffset}, {"byteLength", v.bytes.size()}, {"byteStride", v.stride}, {"count", v.count}, {"mode", v.mode}};
+    if (!v.filter.empty()) ext["filter"] = v.filter;
+    fallbackBytes_ += (8 - fallbackBytes_ % 8) % 8;
+    const size_t raw = v.count * size_t(v.stride);
+    json bv = {{"buffer", -1}, {"byteOffset", fallbackBytes_}, {"byteLength", raw}, {"extensions", {{"EXT_meshopt_compression", ext}}},
+               {"target", v.mode == "ATTRIBUTES" ? gl::ARRAY_BUFFER : gl::ELEMENT_ARRAY_BUFFER}};
+    if (v.mode == "ATTRIBUTES") bv["byteStride"] = v.stride;
+    fallbackBytes_ += raw;
+    useExtension("EXT_meshopt_compression", true);
+    return push("bufferViews", bv);
+}
+int GltfBuilder::addPacked(const PackedView& v) {
+    const int view = addPackedView(v, 0, 0);  // (placed in toGlb)
+    packed_.emplace_back(view, v.bytes);
+    return addAccessor(view, v.componentType, v.count, v.type, v.min, v.max);
+}
+int GltfBuilder::addPacked(const PackedView& v, int externalBuffer, size_t byteOffset) {
+    return addAccessor(addPackedView(v, externalBuffer, byteOffset), v.componentType, v.count, v.type, v.min, v.max);
+}
 int GltfBuilder::addImageUri(const std::string& uri) { return push("images", {{"uri", uri}}); }
 int GltfBuilder::addSampler(int mag, int min, int wrapS, int wrapT) {
     return push("samplers", {{"magFilter", mag}, {"minFilter", min}, {"wrapS", wrapS}, {"wrapT", wrapT}});
@@ -200,6 +220,75 @@ json GltfBuilder::boolColumn(const std::vector<bool>& values) {
     return {{"values", addBufferView(bits.data(), bits.size())}};
 }
 
+PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm, const std::vector<float>& uv,
+                    const std::vector<uint32_t>& idx, int positionExp) {
+    // EXPONENTIAL filter: 8 bits of exponent, 24 of mantissa. With one exponent for all, neighbours differ in few bits.
+    auto rounded = [](const std::vector<float>& v, int exp) {
+        std::vector<int32_t> o(v.size());
+        for (size_t i = 0; i < v.size(); ++i) {
+            const long m = std::clamp(std::lround(std::ldexp(double(v[i]), -exp)), -8388608L, 8388607L);
+            o[i] = int32_t((uint32_t(exp) << 24) | (uint32_t(m) & 0xFFFFFFu));
+        }
+        return o;
+    };
+    const size_t n = pos.size() / 3;
+    std::vector<int32_t> p = rounded(pos, positionExp), q = rounded(nrm, -8), t = rounded(uv, -13);
+    std::vector<meshopt_Stream> streams{{p.data(), 12, 12}, {q.data(), 12, 12}};
+    if (!t.empty()) streams.push_back({t.data(), 8, 8});
+    std::vector<unsigned> remap(n);
+    size_t unique = meshopt_generateVertexRemapMulti(remap.data(), idx.data(), idx.size(), n, streams.data(), streams.size());
+    std::vector<uint32_t> order(idx.size());
+    meshopt_remapIndexBuffer(order.data(), idx.data(), idx.size(), remap.data());
+    auto moved = [&](std::vector<int32_t>& v, size_t stride, size_t from, size_t to) {
+        if (v.empty()) return;
+        std::vector<int32_t> o(to * stride / 4);
+        meshopt_remapVertexBuffer(o.data(), v.data(), from, stride, remap.data());
+        v = std::move(o);
+    };
+    moved(p, 12, n, unique); moved(q, 12, n, unique); moved(t, 8, n, unique);
+    meshopt_optimizeVertexCacheStrip(order.data(), order.data(), order.size(), unique);  // (strips pack best)
+    remap.resize(unique);
+    meshopt_optimizeVertexFetchRemap(remap.data(), order.data(), order.size(), unique);
+    meshopt_remapIndexBuffer(order.data(), order.data(), order.size(), remap.data());
+    moved(p, 12, unique, unique); moved(q, 12, unique, unique); moved(t, 8, unique, unique);
+
+    meshopt_encodeVertexVersion(0);
+    meshopt_encodeIndexVersion(1);
+    PackedMesh out;
+    auto attribute = [&](PackedView& v, const std::vector<int32_t>& data, int components) {
+        v.mode = "ATTRIBUTES";
+        v.filter = "EXPONENTIAL";
+        v.stride = 4 * components;
+        v.count = data.size() / components;
+        v.componentType = gl::FLOAT;
+        v.type = components == 3 ? "VEC3" : "VEC2";
+        v.bytes.resize(meshopt_encodeVertexBufferBound(v.count, v.stride));
+        v.bytes.resize(meshopt_encodeVertexBuffer(v.bytes.data(), v.bytes.size(), data.data(), v.count, v.stride));
+    };
+    attribute(out.pos, p, 3);
+    attribute(out.nrm, q, 3);
+    if (!t.empty()) attribute(out.uv, t, 2);
+    std::array<int32_t, 3> lo{8388607, 8388607, 8388607}, hi{-8388608, -8388608, -8388608};
+    for (size_t i = 0; i < p.size(); ++i) {
+        const int32_t m = int32_t(uint32_t(p[i]) << 8) >> 8;
+        lo[i % 3] = std::min(lo[i % 3], m);
+        hi[i % 3] = std::max(hi[i % 3], m);
+    }
+    if (!p.empty()) {
+        out.pos.min = json::array(); out.pos.max = json::array();
+        for (int k = 0; k < 3; ++k) { out.pos.min.push_back(float(std::ldexp(lo[k], positionExp))); out.pos.max.push_back(float(std::ldexp(hi[k], positionExp))); }
+    }
+    PackedView& v = out.idx;
+    v.mode = "TRIANGLES";
+    v.stride = unique <= 65535 ? 2 : 4;
+    v.count = order.size();
+    v.componentType = v.stride == 2 ? gl::UNSIGNED_SHORT : gl::UNSIGNED_INT;
+    v.type = "SCALAR";
+    v.bytes.resize(meshopt_encodeIndexBufferBound(order.size(), unique));
+    v.bytes.resize(meshopt_encodeIndexBuffer(v.bytes.data(), v.bytes.size(), order.data(), order.size()));
+    return out;
+}
+
 // EXT_meshopt_compression: every vertex attribute view (element size a multiple of 4) and every index view is
 // encoded into the BIN chunk; the views themselves move to a data-less fallback buffer. Lossless.
 void GltfBuilder::compressMeshopt() {
@@ -228,7 +317,8 @@ void GltfBuilder::compressMeshopt() {
                     u.indices = true;
                     if (p.value("mode", 4) != 4 || u.count % 3) u.triangles = false;
                 }
-    std::vector<uint8_t> bin, fallback;
+    std::vector<uint8_t> bin;
+    std::vector<uint8_t> fallback(fallbackBytes_);
     bool any = false;
     for (size_t i = 0; i < views.size(); ++i) {
         json& bv = views[i];
@@ -284,19 +374,24 @@ void GltfBuilder::compressMeshopt() {
     }
     bin_ = std::move(bin);  // the views' offsets now point into it
     if (!any) return;
-    const int fb = 1 + int(external_.size());
-    for (auto& bv : views)
-        if (bv["buffer"].get<int>() == -1) bv["buffer"] = fb;
     fallbackBytes_ = fallback.size();
     useExtension("EXT_meshopt_compression", true);
 }
 
 std::vector<uint8_t> GltfBuilder::toGlb() {
-    fallbackBytes_ = 0;
     if (Compression::meshopt) compressMeshopt();
+    for (auto& [view, bytes] : packed_) {
+        while (bin_.size() % 4) bin_.push_back(0);
+        doc_["bufferViews"][view]["extensions"]["EXT_meshopt_compression"]["byteOffset"] = bin_.size();
+        bin_.insert(bin_.end(), bytes.begin(), bytes.end());
+    }
+    packed_.clear();
     // Buffer 0 is the BIN chunk; it must exist (and be non-empty) when external buffers follow it.
     if (bin_.empty() && !external_.empty()) bin_.assign(4, 0);
     while (bin_.size() % 4) bin_.push_back(0);
+    if (fallbackBytes_)  // the views without data of their own point to the last buffer
+        for (auto& bv : doc_["bufferViews"])
+            if (bv["buffer"].get<int>() == -1) bv["buffer"] = 1 + int(external_.size());
     materials::annotate(doc_);  // every material says what it is made of (materials.hpp)
     // properties left without a column (stringColumn of only empty strings) are omitted from their tables
     if (doc_.contains("extensions") && doc_["extensions"].contains("EXT_structural_metadata")) {

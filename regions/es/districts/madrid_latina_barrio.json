@@ -1,0 +1,8 @@
+{
+ "name": "latina_barrio",
+ "about": "La Latina, Madrid: the streets around the Cava Baja in full detail, and a ring without the closest level (workspace of regions/es/examples/madrid_latina_aoi.geojson)",
+ "center": [439850, 4473800],
+ "radius": 110,
+ "middle": 150,
+ "style": "../styles/madrid_centro.json"
+}
