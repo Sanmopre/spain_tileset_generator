@@ -8,6 +8,7 @@
 
 #include "commands.hpp"
 #include "common.hpp"
+#include "district.hpp"
 #include "gltf.hpp"
 #include "ktx2.hpp"
 #include "materials.hpp"
@@ -150,7 +151,7 @@ std::vector<float> roadUpScale(Sampler& sampler, const GeoRect& r, int n, int ro
 }
 
 TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler,
-                     std::map<int, Rtin>& rtins, const AreaMask& mask, const fs::path& outDir, int roadClass) {
+                     std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const fs::path& outDir, int roadClass) {
     TileResult res;
     const GeoRect r = tileRect(t);
     // Area mask: a tile no mask edge comes near is either all kept or all dropped.
@@ -200,6 +201,25 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     if (!segs.empty()) {
         clipMesh(mask, segs, vs, tris);
         if (tris.empty()) return res;
+    }
+    // Detailed districts bring their own ground. The terrain stays under it, deep enough to never show through, so
+    // there is no hole while the district loads. Its edge gets skirts, like any other seam.
+    if (!districts.polys.empty() && districts.intersects(r)) {
+        AreaMask in, out;
+        in.keep = districts;
+        out.drop.push_back(districts);
+        const std::vector<MaskSeg> seam = in.edgesNear(r);
+        std::vector<MaskVertex> inner = vs;
+        std::vector<uint32_t> innerTris = tris;
+        clipMesh(out, seam, vs, tris);
+        clipMesh(in, seam, inner, innerTris);
+        const uint32_t base = uint32_t(vs.size());
+        for (MaskVertex v : inner) {
+            v.h -= maxErr + 2.5;  // (the skirts reach 2 maxErr + 5)
+            vs.push_back(v);
+        }
+        for (uint32_t i : innerTris) tris.push_back(base + i);
+        segs.insert(segs.end(), seam.begin(), seam.end());
     }
 
     const double cLon = (r.west + r.east) / 2, cLat = (r.south + r.north) / 2;
@@ -367,6 +387,9 @@ int runTerrain(const TerrainOptions& o) {
         std::printf("terrain: cutting out %s\n", e.string().c_str());
     }
 
+    const MultiPolygon districts = districtAreas(ws);
+    for (size_t i = 0; i < districts.polys.size(); ++i) std::printf("terrain: lowered under detailed district %zu\n", i + 1);
+
     // Root level: the deepest level at which the AOI is covered by at most 4 tiles.
     int rootLevel = o.minLevel;
     if (rootLevel < 0) {
@@ -416,7 +439,7 @@ int runTerrain(const TerrainOptions& o) {
     Progress prog("terrain tiles", all.size());
     parallelFor(all.size(), threads, [&](size_t i, unsigned t) {
         try {
-            results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, tdir, roadClass);
+            results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, tdir, roadClass);
         } catch (const std::exception& e) {
             std::fprintf(stderr, "tile %s failed: %s\n", all[i].path().c_str(), e.what());
         }

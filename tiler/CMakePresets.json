@@ -11,12 +11,21 @@
         "VCPKG_TARGET_TRIPLET": "x64-windows",
         "VCPKG_INSTALLED_DIR": "${sourceDir}/vcpkg_installed"
       }
+    },
+    {
+      "name": "linux",
+      "displayName": "Release on Linux (distribution packages; KTX-Software and earcut.hpp through CMAKE_PREFIX_PATH)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     }
   ],
   "buildPresets": [
+    { "name": "linux", "configurePreset": "linux" },
     { "name": "release", "configurePreset": "release", "configuration": "Release" }
   ],
   "testPresets": [
+    { "name": "linux", "configurePreset": "linux", "output": { "outputOnFailure": true } },
     { "name": "release", "configurePreset": "release", "configuration": "Release", "output": { "outputOnFailure": true } }
   ]
 }

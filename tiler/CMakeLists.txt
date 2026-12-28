@@ -19,7 +19,7 @@ find_package(Ktx CONFIG REQUIRED)
 add_library(tiler_core STATIC
   src/geo.cpp src/rtin.cpp src/gltf.cpp src/workspace.cpp
   src/terrain.cpp src/buildings.cpp src/building_profiles.cpp src/building_details.cpp src/trees.cpp src/water.cpp
-    src/roads.cpp src/furniture.cpp src/power.cpp src/power_layout.cpp src/airport.cpp src/landmarks.cpp src/assemble.cpp src/mask.cpp src/world.cpp
+    src/roads.cpp src/furniture.cpp src/power.cpp src/power_layout.cpp src/airport.cpp src/landmarks.cpp src/district.cpp src/assemble.cpp src/mask.cpp src/world.cpp
     src/materials.cpp src/objmesh.cpp src/structures.cpp src/rail.cpp src/barriers.cpp src/greenhouses.cpp src/energy.cpp src/ktx2.cpp)
 target_include_directories(tiler_core PUBLIC src ${EARCUT_HPP_INCLUDE_DIRS})
 target_link_libraries(tiler_core PUBLIC GDAL::GDAL nlohmann_json::nlohmann_json meshoptimizer::meshoptimizer KTX::ktx)
@@ -28,11 +28,14 @@ add_executable(tiler src/main.cpp)
 target_link_libraries(tiler PRIVATE tiler_core CLI11::CLI11)
 
 # Runtime data next to the executable so the binary works without environment variables.
+# (With the libraries of a Linux distribution, preset "linux", GDAL and PROJ find their own data.)
 set(_vcpkg_share "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share")
+if(EXISTS "${_vcpkg_share}/proj")
 add_custom_command(TARGET tiler POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${_vcpkg_share}/proj" "$<TARGET_FILE_DIR:tiler>/proj"
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${_vcpkg_share}/gdal" "$<TARGET_FILE_DIR:tiler>/gdal-data"
   VERBATIM)
+endif()
 
 option(TILER_TESTS "Build unit tests" ON)
 if(TILER_TESTS)

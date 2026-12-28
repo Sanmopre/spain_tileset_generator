@@ -1,0 +1,7 @@
+{
+ "name": "latina",
+ "about": "La Latina, Madrid: a small district for trying the whole chain (workspace of regions/es/examples/madrid_latina_aoi.geojson)",
+ "center": [439850, 4473800],
+ "radius": 70,
+ "style": "../styles/madrid_centro.json"
+}

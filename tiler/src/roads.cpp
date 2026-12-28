@@ -118,7 +118,8 @@ RoadStyle loadStyle(const fs::path& dir) {
         const auto& c = m["color_linear"];
         s.lineColor = {c[0].get<float>(), c[1].get<float>(), c[2].get<float>()};
     }
-    for (auto& [hw, kinds] : m.value("by_highway", json::object()).items())
+    const json byHighway = m.value("by_highway", json::object());  // (named: items() refers to it)
+    for (auto& [hw, kinds] : byHighway.items())
         for (auto& k : kinds) s.markings[hw].insert(k.get<std::string>());
     return s;
 }

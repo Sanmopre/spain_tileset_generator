@@ -27,6 +27,12 @@ SEA_RGB = (24, 50, 72)      # replaces an orthophoto's "no coverage" white over 
 GEOFABRIK_INDEX_URL = "https://download.geofabrik.de/index-v1.json"
 GEOFABRIK_MIN_AGE_S = 24 * 3600           # download Geofabrik files at most once per day
 
+# --- Overture Maps (fetchers/overture.py): OpenStreetMap-derived layers by bounding box, for when Geofabrik is out of reach
+OVERTURE_BUCKET = "overturemaps-us-west-2"
+OVERTURE_REGION = "us-west-2"
+OVERTURE_ATTRIBUTION = ("Overture Maps Foundation (overturemaps.org), from OpenStreetMap (ODbL 1.0), "
+                        "Microsoft ML Buildings (ODbL) and others")
+
 # --- Global water: JRC Global Surface Water, EMODnet bathymetry (fetchers gsw, bathymetry) -----------------------
 # JRC Global Surface Water 1984-2021 v1.4, occurrence (% of valid observations that saw water), 10x10 degree tiles
 # named by their north-west corner; tiled GeoTIFFs read by window like WorldCover.

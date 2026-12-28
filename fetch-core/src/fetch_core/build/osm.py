@@ -16,6 +16,7 @@ from pyproj import Transformer
 from shapely.geometry import shape
 
 from .. import config
+from . import overture
 from ..classes import ClassMap, parse_length
 from ..grid import transform
 
@@ -192,6 +193,15 @@ def intermittent(tags: dict) -> str:
     return "yes" if seasonal and seasonal != "no" else ""
 
 
+# highway=* values kept in osm_paths
+PATHS = {"footway", "path", "steps", "cycleway", "bridleway", "corridor"}
+
+
+def tags_json(tags: dict) -> str:
+    """Every tag of a feature, for readers that need more than the columns (the detailed districts)."""
+    return json.dumps({k: v for k, v in tags.items() if k not in ("osm_id", "osm_way_id")}, ensure_ascii=False, sort_keys=True)
+
+
 def _vkey(x, y):
     return (round(float(x), 2), round(float(y), 2))
 
@@ -210,9 +220,17 @@ def _int_or_nan(v):
 
 def run(ws, log) -> dict:
     pbfs = sorted(ws.p("raw", "osm").glob("*.osm.pbf"))
-    if not pbfs:
-        raise RuntimeError("no OSM extract; run fetch first")
-    pbf = pbfs[-1]
+    folder = ws.p("raw", "overture")
+    if pbfs:
+        pbf = pbfs[-1]
+        source, read = pbf.name, lambda layer: read_layer(pbf, layer, bbox)
+    elif overture.available(folder):
+        source, read = "Overture Maps", lambda layer: overture.read_layer(folder, layer)
+        credits = ws.manifest.setdefault("attribution", [])
+        if config.OVERTURE_ATTRIBUTION not in credits:
+            credits.append(config.OVERTURE_ATTRIBUTION)
+    else:
+        raise RuntimeError("no OSM extract; run fetch first (or fetch --only overture)")
     aoi = json.loads(ws.p("aoi.geojson").read_text(encoding="utf-8"))
     buf_geo = shape(next(f for f in aoi["features"] if f["properties"].get("role") == "buffered")["geometry"])
     to_w = Transformer.from_crs(config.GEO_CRS, ws.crs, always_xy=True)
@@ -233,10 +251,10 @@ def run(ws, log) -> dict:
         db.unlink()
 
     # ---- polygons: buildings, land polygons, water polygons ----------------------------------
-    log(f"  reading multipolygons from {pbf.name} (bbox {', '.join(f'{v:.3f}' for v in bbox)})")
+    log(f"  reading multipolygons from {source} (bbox {', '.join(f'{v:.3f}' for v in bbox)})")
     b_geom, b = [], {k: [] for k in ("osm_id", "building", "name", "height", "levels", "min_height",
-                                     "roof_shape", "area_m2")}
-    l_geom, l = [], {k: [] for k in ("osm_id", "class_id", "grp", "tag", "name", "area_m2", "intermittent")}
+                                     "roof_shape", "area_m2", "part_of")}
+    l_geom, l = [], {k: [] for k in ("osm_id", "class_id", "grp", "tag", "name", "area_m2", "intermittent", "tags")}
     a_geom, a = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface")}
     gh_geom, gh = [], {k: [] for k in ("osm_id", "kind", "name", "height", "area_m2")}
     en_geom, en = [], {k: [] for k in ("osm_id", "power", "source", "method", "substation", "voltage", "height",
@@ -256,7 +274,7 @@ def run(ws, log) -> dict:
         for k, v in row.items():
             ba[k].append(v)
 
-    for wkb, tags in read_layer(pbf, "multipolygons", bbox):
+    for wkb, tags in read("multipolygons"):
         g = project(wkb)
         if g is None or g.is_empty:
             continue
@@ -302,6 +320,7 @@ def run(ws, log) -> dict:
             b["min_height"].append(_f(parse_length(tags.get("min_height"))))
             b["roof_shape"].append(tags.get("roof:shape") or "")
             b["area_m2"].append(g.area)
+            b["part_of"].append(tags.get("overture:building") or "")  # rows with the same value are parts of one building
             continue
         m = cm.osm_polygon_class(tags)
         if m:
@@ -316,24 +335,27 @@ def run(ws, log) -> dict:
             l["name"].append(tags.get("name") or "")
             l["area_m2"].append(g.area)
             l["intermittent"].append(intermittent(tags))
+            l["tags"].append(tags_json(tags))
     write_layer(db, "osm_buildings", b_geom,
-                {k: np.array(v, dtype=object if k in ("osm_id", "building", "name", "roof_shape") else float)
+                {k: np.array(v, dtype=object if k in ("osm_id", "building", "name", "roof_shape", "part_of") else float)
                  for k, v in b.items()}, "MultiPolygon", ws.crs)
     write_layer(db, "osm_land", l_geom,
-                {k: np.array(v, dtype=object if k in ("osm_id", "grp", "tag", "name", "intermittent") else
+                {k: np.array(v, dtype=object if k in ("osm_id", "grp", "tag", "name", "intermittent", "tags") else
                              (np.int32 if k == "class_id" else float)) for k, v in l.items()}, "MultiPolygon", ws.crs)
 
     # ---- lines: roads, waterways ------------------------------------------------------------------
     log("  reading lines")
     r_geom, r = [], {k: [] for k in ("osm_id", "highway", "name", "width", "lanes", "surface", "bridge", "tunnel", "layer",
-                                    "oneway")}
+                                    "oneway", "tags")}
+    # ways that are not drawn as roads (footways, steps, cycleways...): where people walk, for the detailed districts
+    p_geom, pt = [], {k: [] for k in ("osm_id", "highway", "name", "tags")}
     w_geom, wv = [], {k: [] for k in ("osm_id", "waterway", "name", "width", "intermittent")}
     ae_geom, ae = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface", "runway", "width")}
     pw_geom, pw = [], {k: [] for k in ("osm_id", "power", "voltage", "cables", "circuits", "wires", "name", "operator", "line")}
     power_vertices = set()  # line vertices (workspace CRS, cm): the nodes that can be supports
     rl_geom, rl = [], {k: [] for k in ("osm_id", "railway", "name", "usage", "service", "gauge", "electrified", "voltage",
                                        "tracks", "bridge", "tunnel", "layer")}
-    for wkb, tags in read_layer(pbf, "lines", bbox):
+    for wkb, tags in read("lines"):
         g = project(wkb)
         if g is None:
             continue
@@ -380,6 +402,12 @@ def run(ws, log) -> dict:
         if tags.get("highway"):
             width = cm.road_width(tags.get("highway"), tags)
             if width is None:
+                if tags["highway"] in PATHS and g.geom_type == "LineString":
+                    p_geom.append(shapely.to_wkb(g))
+                    pt["osm_id"].append(f"w{tags.get('osm_id')}")
+                    pt["highway"].append(tags["highway"])
+                    pt["name"].append(tags.get("name") or "")
+                    pt["tags"].append(tags_json(tags))
                 continue
             r_geom.append(shapely.to_wkb(g))
             r["osm_id"].append(f"w{tags.get('osm_id')}")
@@ -393,6 +421,7 @@ def run(ws, log) -> dict:
             r["tunnel"].append("" if tags.get("tunnel", "no") == "no" else tags["tunnel"])
             r["layer"].append(_int_or_nan(tags.get("layer")))
             r["oneway"].append(tags.get("oneway") or "")
+            r["tags"].append(tags_json(tags))
         elif tags.get("waterway"):
             width = cm.waterway_width(tags.get("waterway"), tags)
             if width is None or tags.get("tunnel") in ("yes", "culvert"):
@@ -403,8 +432,9 @@ def run(ws, log) -> dict:
             wv["name"].append(tags.get("name") or "")
             wv["width"].append(width)
             wv["intermittent"].append(intermittent(tags))
-    write_layer(db, "osm_roads", r_geom, {k: np.array(v, dtype=object if k in ("osm_id", "highway", "name", "surface", "bridge", "tunnel", "oneway") else float)
+    write_layer(db, "osm_roads", r_geom, {k: np.array(v, dtype=object if k in ("osm_id", "highway", "name", "surface", "bridge", "tunnel", "oneway", "tags") else float)
                                           for k, v in r.items()}, "LineString", ws.crs)
+    write_layer(db, "osm_paths", p_geom, {k: np.array(v, dtype=object) for k, v in pt.items()}, "LineString", ws.crs)
     write_layer(db, "osm_railways", rl_geom,
                 {k: np.array(v, dtype=float if k in ("gauge", "voltage", "tracks", "layer") else object)
                  for k, v in rl.items()}, "LineString", ws.crs)
@@ -422,7 +452,7 @@ def run(ws, log) -> dict:
     ps_geom, ps = [], {k: [] for k in ("osm_id", "power", "height", "design", "structure", "material", "tags")}
     ep_geom, ep = [], {k: [] for k in ("osm_id", "power", "source", "method", "substation", "voltage", "height",
                                        "rotor_diameter", "name", "operator", "hub_height")}
-    for wkb, tags in read_layer(pbf, "points", bbox):
+    for wkb, tags in read("points"):
         erow = energy_row(tags)
         if erow:
             g = project(wkb)
@@ -512,4 +542,4 @@ def run(ws, log) -> dict:
               "railways": len(rl_geom), "barriers": len(ba_geom), "greenhouses": len(gh_geom),
               "energy_areas": len(en_geom), "energy_points": len(ep_geom)}
     log(f"  OSM -> {db.name}: {counts}")
-    return {"pbf": pbf.name, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}
+    return {"pbf": source, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}

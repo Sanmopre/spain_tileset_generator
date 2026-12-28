@@ -10,6 +10,7 @@
 #include <ogrsf_frmts.h>
 
 #include "commands.hpp"
+#include "landmarks.hpp"
 #include "objmesh.hpp"
 
 namespace st {
@@ -149,6 +150,7 @@ int runBarriers(const ObjectLayerOptions& o) {
             std::printf("barriers: no osm_barriers layer (re-run the fetcher's build step osm), layer not written\n");
             return 0;
         }
+        const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "barriers");
         for (auto& f : *l) {
             OGRGeometry* g = f->GetGeometryRef();
             if (!g) continue;
@@ -156,7 +158,10 @@ int runBarriers(const ObjectLayerOptions& o) {
             if (wkbFlatten(g->getGeometryType()) == wkbLineString) parts.push_back(g->toLineString());
             else if (wkbFlatten(g->getGeometryType()) == wkbMultiLineString)
                 for (auto* p : *g->toMultiLineString()) parts.push_back(p);
-            for (const OGRLineString* ls : parts) {
+            for (const OGRLineString* whole : parts) {
+                std::vector<LandmarkFootprints::Pt> line;
+                for (int i = 0; i < whole->getNumPoints(); ++i) line.push_back({whole->getX(i), whole->getY(i)});
+                for (const auto& ls : replaced.outside(line)) {
                 Barrier b;
                 b.osmId = text(f.get(), "osm_id");
                 b.kind = text(f.get(), "barrier");
@@ -166,8 +171,8 @@ int runBarriers(const ObjectLayerOptions& o) {
                 const int hi = f->GetFieldIndex("height");
                 b.height = hi >= 0 && f->IsFieldSetAndNotNull(hi) ? f->GetFieldAsDouble(hi) : 1.5;
                 // densify
-                for (int i = 0; i < ls->getNumPoints(); ++i) {
-                    const Pt p{ls->getX(i), ls->getY(i)};
+                for (int i = 0; i < int(ls.size()); ++i) {
+                    const Pt p = ls[i];
                     if (!b.c.empty()) {
                         const Pt q = b.c.back();
                         const double d = std::hypot(p[0] - q[0], p[1] - q[1]);
@@ -190,6 +195,7 @@ int runBarriers(const ObjectLayerOptions& o) {
                 if (!ok) continue;
                 ++perKind[b.kind];
                 bars.push_back(std::move(b));
+                }
             }
         }
         GDALClose(db);

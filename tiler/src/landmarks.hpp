@@ -12,7 +12,8 @@ struct Workspace;
 class LandmarkFootprints {
 public:
     using Pt = std::array<double, 2>;  // workspace CRS
-    // The footprints of the workspace's landmarks whose `drop` list names `layer` (none without the db layer).
+    // The footprints of the workspace's landmarks whose `drop` list names `layer` (none without the db layer), and
+    // those of the detailed districts in use (district.hpp), which bring their own version of every layer.
     static LandmarkFootprints load(const Workspace& ws, const std::string& layer);
     void add(std::vector<std::vector<Pt>> rings);  // one polygon, exterior first
     bool empty() const { return polys_.empty(); }
