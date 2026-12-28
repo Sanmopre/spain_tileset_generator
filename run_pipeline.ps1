@@ -167,5 +167,11 @@ if ($Buildings -eq "blender") {
     Remove-Item -Recurse -Force (Join-Path $out "district")   # of an earlier run with -Buildings blender
 }
 Step "landmarks" { & $tiler @comp landmarks --ws $ws --out $out @(if ($LowRes) { $mask } else { @() }) }   # nothing written without landmarks
-Step "assemble"  { & $tiler @comp assemble --out $out --validator $validator }
+Step "assemble"  {
+    # the look of the viewer: github.com/Sanmopre/talos-style. Not worth stopping for: without it the viewer only looks bare
+    $style = Join-Path $root "external\talos-style\web"
+    if (-not (Test-Path (Join-Path $style "talos.css"))) { & git -C $root submodule update --init external/talos-style }
+    $look = if (Test-Path (Join-Path $style "talos.css")) { @("--style", $style) } else { @() }
+    & $tiler @comp assemble --out $out --validator $validator @look
+}
 Write-Host "view: python -m http.server 8000 --directory `"$out`"  ->  http://localhost:8000/viewer/"

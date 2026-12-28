@@ -206,6 +206,7 @@ int main(int argc, char** argv) {
     AssembleOptions ao;
     auto* assemble = app.add_subcommand("assemble", "root tileset.json + attribution + viewer + validation");
     assemble->add_option("--out", ao.out, "output tileset directory")->required();
+    assemble->add_option("--style", ao.style, "folder web/ of talos-style (external/talos-style/web), for the look of the viewer");
     assemble->add_option("--validator", ao.validator, "validator command (default: npx --yes 3d-tiles-validator)");
     assemble->add_flag("!--no-validate", ao.validate, "skip 3d-tiles-validator");
     assemble->add_option("--validate-jobs", ao.validateJobs, "layer validators run at once")->capture_default_str();
