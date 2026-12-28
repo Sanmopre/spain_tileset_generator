@@ -1,0 +1,72 @@
+# Checks every change: the tests of the Python and JavaScript tools on Linux and Windows, and the tiler built and tested on
+# Windows. The finished tiler is an artifact of the run ("tiler-windows", with everything it needs next to it): the generator's
+# repository takes the newest one of main for its run of the whole pipeline on Windows.
+name: checks
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["**/*.md", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: pip install -q -e "fetch-core[test,overture]" -e "spain-fetch[test,assets]"
+      - run: python -m pytest -q fetch-core/tests
+      - run: python -m pytest -q spain-fetch/tests
+      - run: python -m pytest -q tools/tests tools/atlas/tests
+      - run: node --test tools/atlas/style_zones.test.js
+
+  tiler:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    env:
+      VCPKG_ROOT: C:\vcpkg
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}\vcpkg-cache
+    steps:
+      - uses: actions/checkout@v7
+      # GDAL and the other libraries take most of an hour to build, and only once
+      - uses: actions/cache/restore@v6
+        id: libraries
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ hashFiles('tiler/vcpkg*.json', 'tiler/CMakePresets.json') }}
+          restore-keys: vcpkg-
+      - run: mkdir -Force vcpkg-cache | Out-Null
+      - name: Build and test
+        shell: cmd
+        run: call tiler\build.cmd test
+      - uses: actions/cache/save@v6
+        if: always() && steps.libraries.outputs.cache-hit != 'true'
+        with:
+          path: vcpkg-cache
+          key: vcpkg-${{ hashFiles('tiler/vcpkg*.json', 'tiler/CMakePresets.json') }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tiler-windows
+          path: |
+            tiler/build/release/*.exe
+            tiler/build/release/*.dll
+            tiler/build/release/proj
+            tiler/build/release/gdal-data
+            !tiler/build/release/tiler-tests.exe
+          retention-days: 90
