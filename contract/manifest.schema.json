@@ -84,6 +84,10 @@
       }
     },
     "vintages": { "type": "object" },
+    "build_left": {
+      "description": "Only while a build runs, or after it was stopped: the steps it still has to do (build --resume).",
+      "type": "array", "items": { "type": "string" }
+    },
     "build": {
       "description": "One report per build step. The tiler reads build.forest.species_groups and build.forest.credits (below); the rest is informational.",
       "type": "object",

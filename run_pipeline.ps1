@@ -2,7 +2,7 @@
 # / rail / structures / barriers / greenhouses / energy -> assemble + validate.
 # Usage: .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
 #                           [-LowRes [-Exclude manzanares,huelva]] [-BuildingProfile metropolis] [-Only terrain,buildings]
-#                           [-Compress] [-Trees ez]
+#                           [-Compress] [-Trees ez] [-Resume]
 # -Country: the fetcher (<country>-fetch, e.g. es -> spain-fetch) and the regional inputs (regions\<country>\: example
 #           AOIs, building zones and profiles, landmarks, overrides). The tiler is the same for every country.
 # -Only: run just these steps (init, upgrade, fetch, status, build, terrain, water, buildings, trees, roads, furniture, power,
@@ -15,6 +15,9 @@
 # -Trees ez: realistic trees generated with EZ-Tree (assets\trees_ez: ~2,500 triangles, photographed leaf cards;
 #           made by tools\import_ez_trees.py on first use, Node.js required), drawn as textured models close up
 #           (trees --textured). Default "lowpoly": the stylized assets\trees set, as low-poly proxies only.
+# -Resume: continue a run that was stopped: the first of the steps (give the remaining ones with -Only) picks up where it
+#           was. fetch always does; build goes on with its unfinished part, terrain keeps the tiles it wrote; every other
+#           layer starts over. The atlas app uses it.
 # -LowRes: background terrain for large areas (the fetcher's "lowres" profile: ~25 m elevation, ~4 m imagery,
 #           WorldCover land cover), no assets.
 # -Exclude: high-resolution areas (workspace names under ws\) cut out of the low-resolution terrain. A full run
@@ -34,6 +37,7 @@ param(
     [string[]]$Only = @(),
     [switch]$Compress,
     [switch]$Sidewalks,
+    [switch]$Resume,
     [ValidateSet("lowpoly", "ez")][string]$Trees = "lowpoly"
 )
 $ErrorActionPreference = "Stop"
@@ -47,6 +51,7 @@ $fetch = Join-Path $root ".venv\Scripts\$($fetchers[$Country]).exe"
 $region = Join-Path $root "regions\$Country"
 if (-not $Aoi) { $Aoi = "regions\$Country\examples\test_aoi.geojson" }
 $tiler = Join-Path $root "tiler\build\release\tiler.exe"
+$again = @(if ($Resume) { "--resume" })
 $comp = if ($Compress) { @("--meshopt", "--ktx2") } else { @() }
 $validator = Join-Path $root "tools\node_modules\.bin\3d-tiles-validator.cmd"
 # content issues below WARNING left out: the per-tile INFO notes of ~200k tiles overflow the report's JSON string
@@ -74,6 +79,7 @@ function Step($label, [scriptblock]$block) {
     Write-Host "== $label" -ForegroundColor Cyan
     & $block
     if ($LASTEXITCODE -ne 0) { throw "$label failed ($LASTEXITCODE)" }
+    $script:again = @()   # only the step that was stopped continues; the ones after it start afresh
     Write-Host ("   {0:n1}s" -f $t.Elapsed.TotalSeconds)
 }
 
@@ -81,8 +87,8 @@ Step "init"      { & $fetch init --aoi (Join-Path $root $Aoi) --ws $ws --profile
 Step "upgrade"   { & $fetch upgrade --ws $ws }   # a workspace made by an older fetcher -> the current contract (no-op otherwise)
 Step "fetch"     { & $fetch fetch --ws $ws }
 Step "status"    { & $fetch status --ws $ws }
-Step "build"     { & $fetch build --ws $ws }
-Step "terrain"   { & $tiler @comp terrain --ws $ws --out $out --leaf-level $LeafLevel --geom-level $geomLevel --mesh-error $meshError --tex 256 @mask @roadRoom }
+Step "build"     { & $fetch build --ws $ws @again }
+Step "terrain"   { & $tiler @comp terrain --ws $ws --out $out --leaf-level $LeafLevel --geom-level $geomLevel --mesh-error $meshError --tex 256 @mask @roadRoom @again }
 Step "water"     { & $tiler @comp water --ws $ws --out $out @mask }   # sea (from the OSM coastline); in full runs the fused OSM / national / satellite water of the build step hydro
 if (-not $LowRes) {
     Step "buildings" { & $tiler @comp buildings --ws $ws --out $out --textures (Join-Path $root "assets\textures") @profiles }

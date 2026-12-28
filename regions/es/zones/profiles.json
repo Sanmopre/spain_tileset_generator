@@ -12,6 +12,8 @@
     "the 'profiles' key of the rules in assets/textures/textures.json."
   ],
   "default_profile": "town",
+  "styles": {"andalusian": "town", "medieval": "town", "seaside": "town", "urban": "metropolis", "business": "metropolis",
+             "suburb": "rural", "village": "rural", "industrial": "rural"},
   "profiles": {
     "rural": {
       "description": "villages, farms and countryside: low houses and barns",

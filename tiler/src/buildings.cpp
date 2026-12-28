@@ -1009,7 +1009,7 @@ int runBuildings(const BuildingsOptions& o) {
         b.lon = cx;
         b.lat = cy;
         proj.toGeo(b.lon, b.lat);
-        b.profile = zones.profileAt(b.lon, b.lat, profiles.fallback);
+        b.profile = zones.profileOf(b.osmId, b.lon, b.lat, profiles.fallback);
         bs.push_back(std::move(b));
     }
     GDALClose(db);

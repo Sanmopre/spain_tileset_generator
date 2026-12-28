@@ -109,7 +109,8 @@ def make_app(provider: Provider) -> typer.Typer:
     def build(ws: Path = typer.Option(..., help="workspace directory"),
               steps: Optional[str] = typer.Option(None, help="comma list: " + ",".join(provider.build_steps)),
               landmarks: Optional[Path] = typer.Option(None, exists=True, help="landmarks YAML (default: the one "
-                                                        "used last, else the region's landmarks/landmarks.yaml)")):
+                                                        "used last, else the region's landmarks/landmarks.yaml)"),
+              resume: bool = typer.Option(False, "--resume", help="continue a build that was stopped, with the steps it had left")):
         """Normalize rasters, load vectors into the workspace database, fuse land cover."""
         from .build import run_build
         if landmarks:
@@ -122,7 +123,7 @@ def make_app(provider: Provider) -> typer.Typer:
             # the profile's current step list (workspaces made before a step was added get it too)
             prof = provider.profiles.get(w.manifest["workspace"].get("profile", profiles[0]))
             step_list = prof["build_steps"] if prof else w.manifest["workspace"].get("build_steps")
-        run_build(w, step_list, log, provider)
+        run_build(w, step_list, log, provider, resume)
 
     @app.command()
     def status(ws: Path = typer.Option(..., help="workspace directory")):

@@ -6,6 +6,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/style_zones.js"></script>
+<script src="/zones.js"></script>
 <style>
   :root { --bg:#f7f7f5; --panel:#fff; --ink:#1f2328; --mute:#6b7280; --line:#e5e7eb; --acc:#2563eb; --ok:#16a34a;
           --warn:#d97706; --bad:#dc2626; }
@@ -29,12 +31,12 @@
   .pill { font-size:10.5px; padding:1px 6px; border-radius:9px; background:#eef2ff; color:#3730a3; font-weight:500; }
   .pill.lowres { background:#f1f5f9; color:#475569; }
   .pill.done { background:#dcfce7; color:#166534; } .pill.running { background:#dbeafe; color:#1e40af; }
-  .pill.failed, .pill.interrupted { background:#fee2e2; color:#991b1b; } .pill.queued, .pill.cancelled { background:#f3f4f6; color:#4b5563; }
+  .pill.failed, .pill.interrupted { background:#fee2e2; color:#991b1b; } .pill.paused { background:#fef3c7; color:#92400e; } .pill.queued, .pill.cancelled { background:#f3f4f6; color:#4b5563; }
   .meta { color:var(--mute); font-size:12px; margin-top:3px; }
   .chips { display:flex; flex-wrap:wrap; gap:3px; margin-top:6px; }
   .chip { font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 5px; color:#374151; background:#fafafa; }
   .chip.ok { border-color:#bbf7d0; background:#f0fdf4; } .chip.miss { color:#9ca3af; }
-  .chip.run { border-color:#93c5fd; background:#eff6ff; animation:pulse 1.2s infinite; } .chip.bad { border-color:#fecaca; background:#fef2f2; color:#991b1b; }
+  .chip.run { border-color:#93c5fd; background:#eff6ff; animation:pulse 1.2s infinite; } .chip.wait { border-color:#fcd34d; background:#fffbeb; color:#92400e; } .chip.bad { border-color:#fecaca; background:#fef2f2; color:#991b1b; }
   @keyframes pulse { 50% { background:#dbeafe; } }
   .row { display:flex; gap:6px; align-items:center; margin-top:7px; flex-wrap:wrap; }
   button.b { font:inherit; font-size:12px; border:1px solid var(--line); background:#fff; border-radius:6px; padding:3px 9px; cursor:pointer; }
@@ -47,6 +49,7 @@
   .src { display:grid; grid-template-columns:70px 1fr 90px; gap:6px; align-items:center; font-size:11.5px; margin-top:3px; }
   .src span:last-child { color:var(--mute); text-align:right; }
   label { display:block; font-size:12px; color:var(--mute); margin:8px 0 3px; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
   input[type=text], select { width:100%; font:inherit; padding:5px 7px; border:1px solid var(--line); border-radius:6px; }
   pre { background:#0f172a; color:#cbd5e1; font-size:11px; padding:8px; border-radius:6px; max-height:220px; overflow:auto; white-space:pre-wrap; word-break:break-all; margin:6px 0 0; }
   .hint { color:var(--mute); font-size:12px; }
@@ -67,6 +70,7 @@
     <header><h1>atlas <span>· Spain tileset generator</span></h1></header>
     <nav>
       <button data-tab="areas" class="on">Areas</button>
+      <button data-tab="zones">Area types</button>
       <button data-tab="new">New area</button>
       <button data-tab="jobs">Jobs<span id="jobsBadge"></span></button>
       <button data-tab="layers">Map content</button>
@@ -92,6 +96,8 @@
       <div id="fullOpts">
         <label>Building profile outside the zones</label>
         <select id="newBp"></select>
+        <div id="newDetail"></div>
+        <div class="hint" style="margin-top:8px">Which kind of town goes where is drawn under <a href="#" id="toZones">Area types</a>.</div>
       </div>
       <div id="lowOpts" style="display:none">
         <label>Cut out these high-resolution areas</label>
@@ -105,6 +111,7 @@
       <div class="row"><button class="b pri" id="start" disabled>Start download and conversion</button></div>
       <div class="err" id="newErr"></div>
     </div>
+    <div class="tab" id="tab-zones"></div>
     <div class="tab" id="tab-jobs"></div>
     <div class="tab" id="tab-layers"></div>
   </div>
@@ -163,7 +170,7 @@ function drawWorkspaces() {
         ? {color:col, weight:1, dashArray:"4 4", fill:false}
         : {color:col, weight: selected === w.name ? 3.5 : 2, fillColor:col, fillOpacity: low ? 0.04 : 0.08, dashArray: low ? "8 5" : null}})
       .bindTooltip(`<b>${esc(w.name)}</b> · ${w.profile} · ${w.aoi_km2 ?? "?"} km²`, {sticky:true})
-      .on("click", () => select(w.name, false));
+      .on("click", () => { if (!drawMode && !$("#tab-zones").classList.contains("on")) select(w.name, false); });
     lay.addTo(g); wsLayers[w.name] = lay;
   }
   for (const t of [...S.workspaces.map(w => w.tiles).filter(Boolean), ...S.tilesets])
@@ -243,16 +250,51 @@ function stepChecks(steps, checked, name) {
 const STEPS = {full:["init", "fetch", "status", "build", "terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "landmarks", "assemble"],
                lowres:["init", "fetch", "status", "build", "terrain", "water", "landmarks", "assemble"]};
 
+// ---- simple or detailed (Blender) buildings ---------------------------------------------------------------------------
+// The detailed ones cover one round district for now; its spot is clicked on the map, or left to the middle of the area.
+function buildingsSwitch(el) {
+  const d = {radius: S.detail_radius, center: null}, layer = L.layerGroup();
+  const on = () => el.querySelector("select")?.value === "blender";
+  const show = () => {
+    layer.clearLayers();
+    el.querySelector("[data-d=opts]").style.display = on() ? "" : "none";
+    el.querySelector("[data-d=r]").textContent = d.radius + " m";
+    el.querySelector("[data-d=where]").textContent = d.center ? "at the marked spot" : "in the middle of the area";
+    if (on() && d.center) L.circle(d.center, {radius:d.radius, color:"#db2777", weight:2, fillOpacity:0.15, interactive:false}).addTo(layer);
+  };
+  layer.addTo(map);
+  if (S.detail_radius) {
+    el.innerHTML = `<label>Buildings</label>
+      <select><option value="simple">simple: fast, made by the tiler</option><option value="blender">detailed: a district made in Blender, simple ones around it</option></select>
+      <div data-d="opts" style="display:none"><label>Detailed district: <span data-d="where"></span>, radius <span data-d="r"></span></label>
+        <input type="range" min="30" max="${S.detail_radius}" step="5" value="${d.radius}">
+        <div class="row"><button class="b" type="button" data-d="pick">Mark the spot on the map</button></div></div>`;
+    el.querySelector("select").onchange = show;
+    el.querySelector("input").oninput = e => { d.radius = Number(e.target.value); show(); };
+    el.querySelector("[data-d=pick]").onclick = e => { e.stopPropagation(); startDraw("point", c => { if (c) d.center = c; show(); }); };
+    show();
+  }
+  return {
+    value: () => on() ? {buildings:"blender", district: d.center ? {center:[d.center.lng, d.center.lat], radius:d.radius} : null} : {},
+    remove: () => { map.removeLayer(layer); el.innerHTML = ""; },
+  };
+}
+// the pipeline reads the saved zones, so changes that are not saved would be left out without a word
+function zonesSaved() { if (zoneEditor && zoneEditor.dirty()) throw new Error("The area types have changes that are not saved: save or discard them first."); }
+
+let rebuildSwitch = null;
 function showRebuild(card, name) {
   const w = S.workspaces.find(x => x.name === name), box = card.querySelector(".rebuild");
-  if (box.style.display === "block") { box.style.display = "none"; return; }
+  if (box.style.display === "block") { box.style.display = "none"; rebuildSwitch?.remove(); return; }
   const steps = STEPS[w.profile].filter(s => s !== "init");
+  rebuildSwitch?.remove();
   box.style.display = "block";
   box.innerHTML = `<label>Steps to run (fetch skips the chunks already downloaded; every tiler layer is rebuilt whole)</label>
-    <div class="steps">${stepChecks(steps, steps, "rb-" + name)}</div>
+    <div class="steps">${stepChecks(steps, steps, "rb-" + name)}</div><div data-detail></div>
     <div class="row"><button class="b" data-q="tiles">Only tiles</button><button class="b" data-q="all">All</button><button class="b" data-q="none">None</button>
     <button class="b pri" data-q="go">Run</button></div><div class="err"></div>`;
-  const boxes = () => [...box.querySelectorAll("input")];
+  if (w.profile !== "lowres") rebuildSwitch = buildingsSwitch(box.querySelector("[data-detail]"));
+  const sw = rebuildSwitch, boxes = () => [...box.querySelectorAll(".steps input")];
   box.onclick = async e => {
     e.stopPropagation();
     const q = e.target.dataset.q; if (!q) return;
@@ -260,7 +302,7 @@ function showRebuild(card, name) {
     if (q === "all") boxes().forEach(b => b.checked = true);
     if (q === "none") boxes().forEach(b => b.checked = false);
     if (q === "go") {
-      try { await api("/api/jobs", {name, steps: boxes().filter(b => b.checked).map(b => b.value)}); box.style.display = "none"; await refresh(); setTab("jobs"); }
+      try { zonesSaved(); await api("/api/jobs", {name, steps: boxes().filter(b => b.checked).map(b => b.value), ...(w.profile !== "lowres" ? sw.value() : {})}); sw?.remove(); box.style.display = "none"; await refresh(); setTab("jobs"); }
       catch (err) { box.querySelector(".err").textContent = err.message; }
     }
   };
@@ -269,15 +311,31 @@ function showRebuild(card, name) {
 // ---- overlays -----------------------------------------------------------------------------------------------------
 async function loadOverlays() {
   const o = await api("/api/overlays");
-  groups.zones.clearLayers(); groups.overrides.clearLayers(); groups.landmarks.clearLayers();
-  if (o.zones) L.geoJSON(o.zones, {style: f => { const c = ZONE_COL[f.properties.profile] || "#7c3aed"; return {color:c, weight:1.5, fillColor:c, fillOpacity:0.12}; },
-    onEachFeature: (f, l) => l.bindPopup(`<b>zone: ${esc(f.properties.profile)}</b><br>${esc(f.properties.name)}`)}).addTo(groups.zones);
+  groups.overrides.clearLayers(); groups.landmarks.clearLayers();
+  await loadZones(o.zones);
   for (const ov of o.aeroway_overrides)
     L.geoJSON(ov.geojson, {style: {color:"#0284c7", weight:2, dashArray:"5 4", fillOpacity:0.1}, pointToLayer: (f, ll) => L.circleMarker(ll, {radius:3, color:"#0284c7"}),
       onEachFeature: (f, l) => l.bindPopup(`<b>aeroway override ${esc(ov.file)}</b>${popupTable(f.properties)}<div class="hint" style="max-width:260px">${esc(ov.description)}</div>`)}).addTo(groups.overrides);
   for (const lm of o.landmarks)
     L.marker([lm.lat, lm.lon], {title:lm.name}).bindPopup(`<b>${esc(lm.name)}</b>${popupTable({id:lm.id, model:lm.model, visible_from_m:lm.visible_from_m, license:lm.license, attribution:lm.attribution})}`).addTo(groups.landmarks);
   renderLayersTab(o);
+}
+
+// building zones: drawn and edited by zones.js
+let zoneEditor = null;
+async function loadZones(zones) {
+  const empty = {type:"FeatureCollection", name:"building_zones", features:[]};
+  if (!zoneEditor) {
+    const {styles} = await api("/api/styles");
+    let next = zones || empty;
+    zoneEditor = AreaZones({map, el:$("#tab-zones"), styles,
+      load: async () => { const z = next || (await api("/api/overlays")).zones || empty; next = null; return z; },
+      save: async doc => { await api("/api/zones", doc); renderLayersTab(await api("/api/overlays")); },
+      buildings: async b => (await api("/api/buildings?bbox=" + b.join(","))).buildings,
+      draw: (mode, done, snap) => startDraw(mode, done, snap)});
+    zoneEditor.layers.forEach(l => { map.removeLayer(l); groups.zones.addLayer(l); });
+    await zoneEditor.reload();
+  }
 }
 
 const AERO_STYLE = {runway:{color:"#111827", weight:5}, stopway:{color:"#374151", weight:4, dashArray:"3 3"}, taxiway:{color:"#a78bfa", weight:2.5},
@@ -336,8 +394,8 @@ function renderLayersTab(o) {
   const db = k => S.workspaces.reduce((a, w) => a + (w.db[k] || 0), 0);
   $("#tab-layers").innerHTML = `
     <div class="card"><h3>Workspaces</h3><div class="meta">${S.workspaces.filter(w => w.profile !== "lowres").length} full (high-resolution insets), ${S.workspaces.filter(w => w.profile === "lowres").length} lowres backgrounds; ${S.workspaces.reduce((a, w) => a + w.chunks, 0)} chunks; ${fmt(S.workspaces.reduce((a, w) => a + w.download_mb, 0))} MB downloaded</div></div>
-    <div class="card"><h3>Building zones</h3><div class="meta">regions/es/zones/zones.geojson: ${count("metropolis")} metropolis, ${count("town")} town, ${count("rural")} rural; elsewhere the default profile</div>
-      ${z.map(f => `<div class="meta">· <b style="color:${ZONE_COL[f.properties.profile] || "#7c3aed"}">${esc(f.properties.profile)}</b> ${esc(f.properties.name)}</div>`).join("")}</div>
+    <div class="card"><h3>Building zones</h3><div class="meta">regions/es/zones/zones.geojson: ${count("metropolis")} metropolis, ${count("town")} town, ${count("rural")} rural, ${z.filter(f => f.properties.style).length} with a type of town; elsewhere the default profile. Edit them under "Area types".</div>
+      ${z.map(f => `<div class="meta">· <b style="color:${AreaZones.color(f.properties.style) || ZONE_COL[f.properties.profile] || "#7c3aed"}">${esc(f.properties.style || f.properties.profile)}</b> ${esc(f.properties.name)}</div>`).join("")}</div>
     <div class="card"><h3>Landmarks</h3><div class="meta">regions/es/landmarks/landmarks.yaml: ${o.landmarks.length} placed model${o.landmarks.length === 1 ? "" : "s"}</div>
       ${o.landmarks.map(l => `<div class="meta">· <a href="#" data-ll="${l.lat},${l.lon}">${esc(l.name)}</a></div>`).join("")}</div>
     <div class="card"><h3>Airports</h3><div class="meta">${db("osm_aeroway_areas")} areas, ${db("osm_aeroways")} runway / taxiway lines, ${db("osm_aeroway_points")} points in the workspace databases; ${o.aeroway_overrides.length} hand-drawn override${o.aeroway_overrides.length === 1 ? "" : "s"}</div>
@@ -349,7 +407,7 @@ function renderLayersTab(o) {
 }
 
 // ---- new area ------------------------------------------------------------------------------------------------------
-let aoi = null, drawMode = null, pts = [], temp = null;
+let aoi = null, drawMode = null, pts = [], temp = null, drawn = null, snapTo = p => p;  // drawn(geometry or null): who asked for the shape
 function setAoi(geom) {
   aoi = geom; groups.draft.clearLayers();
   if (geom) L.geoJSON(geom, {style:{color:"#db2777", weight:2.5, fillOpacity:0.1}}).addTo(groups.draft);
@@ -357,8 +415,13 @@ function setAoi(geom) {
   updateEstimate();
 }
 function endDraw() { drawMode = null; map.dragging.enable(); map.doubleClickZoom.enable(); map.getContainer().classList.remove("drawing"); $("#drawRect").classList.remove("on"); $("#drawPoly").classList.remove("on"); }
-$("#drawRect").onclick = () => { endDraw(); drawMode = "rect"; pts = []; map.dragging.disable(); map.getContainer().classList.add("drawing"); $("#drawRect").classList.add("on"); $("#drawHint").textContent = "Press and drag on the map."; };
-$("#drawPoly").onclick = () => { endDraw(); drawMode = "poly"; pts = []; map.doubleClickZoom.disable(); map.getContainer().classList.add("drawing"); $("#drawPoly").classList.add("on"); $("#drawHint").textContent = "Click the corners; double-click to finish, Esc to cancel."; };
+function startDraw(mode, done, snap = p => p) {
+  endDraw(); drawMode = mode; pts = []; snapTo = snap; drawn = geom => { if (temp) { groups.draft.removeLayer(temp); temp = null; } done(geom); };
+  if (mode === "rect") map.dragging.disable(); else if (mode === "poly") map.doubleClickZoom.disable();
+  map.getContainer().classList.add("drawing");
+}
+$("#drawRect").onclick = () => { startDraw("rect", setAoi); $("#drawRect").classList.add("on"); $("#drawHint").textContent = "Press and drag on the map."; };
+$("#drawPoly").onclick = () => { startDraw("poly", setAoi); $("#drawPoly").classList.add("on"); $("#drawHint").textContent = "Click the corners; double-click to finish, Esc to cancel."; };
 $("#clearAoi").onclick = () => { endDraw(); setAoi(null); };
 $("#loadFile").onclick = () => $("#file").click();
 $("#file").onchange = async e => {
@@ -367,27 +430,33 @@ $("#file").onchange = async e => {
   catch (err) { $("#newErr").textContent = "not a GeoJSON file: " + err.message; }
   e.target.value = "";
 };
-map.on("mousedown", e => { if (drawMode !== "rect") return; pts = [e.latlng]; temp = L.rectangle([e.latlng, e.latlng], {color:"#db2777", weight:2}).addTo(groups.draft); });
+map.on("mousedown", e => { if (drawMode !== "rect") return; pts = [snapTo(e.latlng)]; temp = L.rectangle([e.latlng, e.latlng], {color:"#db2777", weight:2}).addTo(groups.draft); });
 map.on("mousemove", e => {
   if (drawMode === "rect" && pts.length) temp.setBounds([pts[0], e.latlng]);
   if (drawMode === "poly" && pts.length) { if (temp) groups.draft.removeLayer(temp); temp = L.polyline([...pts, e.latlng], {color:"#db2777", weight:2, dashArray:"4 4"}).addTo(groups.draft); }
 });
 map.on("mouseup", e => {
   if (drawMode !== "rect" || !pts.length) return;
-  const b = L.latLngBounds(pts[0], e.latlng); endDraw();
-  if (b.getNorthEast().equals(b.getSouthWest())) { setAoi(null); return; }
-  setAoi({type:"Polygon", coordinates:[[[b.getWest(), b.getSouth()], [b.getEast(), b.getSouth()], [b.getEast(), b.getNorth()], [b.getWest(), b.getNorth()], [b.getWest(), b.getSouth()]]]});
+  const b = L.latLngBounds(pts[0], snapTo(e.latlng)); endDraw();
+  if (b.getNorthEast().equals(b.getSouthWest())) { drawn(null); return; }
+  drawn({type:"Polygon", coordinates:[[[b.getWest(), b.getSouth()], [b.getEast(), b.getSouth()], [b.getEast(), b.getNorth()], [b.getWest(), b.getNorth()], [b.getWest(), b.getSouth()]]]});
 });
-map.on("click", e => { if (drawMode === "poly") pts.push(e.latlng); });
+map.on("click", e => {
+  if (drawMode === "poly") pts.push(snapTo(e.latlng));
+  if (drawMode === "point") { endDraw(); drawn(e.latlng); }
+});
 map.on("dblclick", e => {
   if (drawMode !== "poly") return;
   const ring = pts.filter((p, i) => i === 0 || !p.equals(pts[i - 1])); endDraw();
-  if (ring.length < 3) { setAoi(null); return; }
-  const c = ring.map(p => [p.lng, p.lat]); c.push(c[0]); setAoi({type:"Polygon", coordinates:[c]});
+  if (ring.length < 3) { drawn(null); return; }
+  const c = ring.map(p => [p.lng, p.lat]); c.push(c[0]); drawn({type:"Polygon", coordinates:[c]});
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && drawMode) { endDraw(); setAoi(aoi); } });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && drawMode) { endDraw(); const back = aoi; drawn(null); setAoi(back); } });
 
+let newSwitch = null;
+$("#toZones").onclick = e => { e.preventDefault(); setTab("zones"); };
 function renderNewForm() {
+  newSwitch ??= buildingsSwitch($("#newDetail"));
   const prof = $("#newProfile").value;
   $("#fullOpts").style.display = prof === "full" ? "" : "none";
   $("#lowOpts").style.display = prof === "lowres" ? "" : "none";
@@ -422,36 +491,54 @@ $("#start").onclick = async () => {
   const prof = $("#newProfile").value;
   try {
     $("#start").disabled = true;
+    if (prof === "full") zonesSaved();
     await api("/api/jobs", {name: $("#newName").value.trim(), aoi: ["Feature", "FeatureCollection"].includes(aoi.type) ? aoi : {type:"Feature", properties:{}, geometry:aoi},
-      profile: prof, building_profile: $("#newBp").value, exclude: [...$("#excl").querySelectorAll("input:checked")].map(i => i.value),
+      ...(prof === "full" ? newSwitch.value() : {}), profile: prof, building_profile: $("#newBp").value, exclude: [...$("#excl").querySelectorAll("input:checked")].map(i => i.value),
       steps: [...$("#newSteps").querySelectorAll("input:checked")].map(i => i.value)});
+    newSwitch.remove(); newSwitch = null; renderNewForm();
     setAoi(null); $("#newName").value = ""; await refresh(); setTab("jobs");
   } catch (err) { $("#newErr").textContent = err.message; $("#start").disabled = false; }
 };
 
 // ---- jobs ------------------------------------------------------------------------------------------------------------
+// what is kept when a job goes on
+function resumeNote(j) {
+  const at = j.stopped_in || j.steps.find(s => j.step_states[s].state !== "done");
+  return at === "fetch" ? "Goes on with the download; finished files are kept." : at === "build" ? "Goes on with the part of the build it was in."
+    : at === "terrain" ? "Goes on with the terrain; finished tiles are kept." : `Goes on with ${esc(at)}${j.stopped_in ? ", from the start of that step" : ""}.`;
+}
 function renderJobs() {
   const el = $("#tab-jobs"), active = S.jobs.filter(j => j.status === "running" || j.status === "queued").length;
   $("#jobsBadge").innerHTML = active ? `<span class="badge">${active}</span>` : "";
   const open = new Set([...el.querySelectorAll("details[open]")].map(d => d.dataset.id));
   if (!S.jobs.length) { el.innerHTML = `<div class="hint">No jobs yet. Start one from "New area", or "Update / rebuild" on an area.</div>`; return; }
   el.innerHTML = S.jobs.map(j => {
-    const chips = j.steps.map(s => { const st = j.step_states[s] || {}; const c = {done:"ok", running:"run", failed:"bad"}[st.state] || "miss";
+    const chips = j.steps.map(s => { const st = j.step_states[s] || {}; const c = {done:"ok", running:"run", paused:"wait", failed:"bad"}[st.state] || "miss";
       return `<span class="chip ${c}" title="${st.seconds ? st.seconds + " s" : st.state}">${s}${st.seconds ? " · " + st.seconds + "s" : ""}</span>`; }).join("");
     let detail = "";
-    if (j.fetch) detail += `<div class="meta" style="margin-top:6px">Downloading${j.fetch.source ? " <b>" + esc(j.fetch.source) + "</b>" : ""}</div>${srcRows(j.fetch.sources)}`;
+    if (j.fetch) detail += `<div class="meta" style="margin-top:6px">${j.current ? "Downloading" : "Downloaded so far"}${j.fetch.source ? " <b>" + esc(j.fetch.source) + "</b>" : ""}</div>${srcRows(j.fetch.sources)}`;
     if (j.build_step) detail += `<div class="meta" style="margin-top:6px">Build step <b>${esc(j.build_step)}</b></div>`;
     if (j.files_written != null) detail += `<div class="meta" style="margin-top:6px">${esc(j.current)}: ${fmt(j.files_written)} files written</div>`;
     return `<div class="card" data-job="${j.id}">
-      <h3><span>${esc(j.name)}</span><span class="pill ${j.status}">${j.status}${j.current ? ": " + esc(j.current) : ""}</span>${j.new ? '<span class="pill">new</span>' : ""}</h3>
-      <div class="meta">${j.started ? "started " + ago(j.started) + " ago · " + dur(j.started, j.ended) : "queued " + ago(j.created) + " ago"}${j.returncode != null && j.returncode !== 0 ? " · exit " + j.returncode : ""}</div>
+      <h3><span>${esc(j.name)}</span><span class="pill ${j.status}">${j.status}${j.current || j.stopped_in ? ": " + esc(j.current || j.stopped_in) : ""}</span>${j.new ? '<span class="pill">new</span>' : ""}</h3>
+      <div class="meta">${j.started ? "started " + ago(j.started) + " ago · worked " + dur(1, 1 + j.ran_s) : "queued " + ago(j.created) + " ago"}${j.status === "failed" && j.returncode != null ? " · exit " + j.returncode : ""}</div>
       <div class="row"><div class="bar ${j.status === "done" ? "ok" : ""}"><i style="width:${j.status === "done" ? 100 : j.percent}%"></i></div><span class="meta" style="margin:0">${j.status === "done" ? 100 : j.percent}%</span></div>
       <div class="chips">${chips}</div>${detail}
       <details data-id="${j.id}" ${open.has(j.id) || j.status === "running" || j.status === "failed" ? "open" : ""}><summary>log (${esc(j.log)})</summary><pre>${esc(j.log_tail)}</pre></details>
-      <div class="row">${["running", "queued"].includes(j.status) ? `<button class="b" data-cancel="${j.id}">Cancel</button>` : ""}<button class="b" data-show="${esc(j.name)}">Show area</button></div>
+      ${j.resumable ? `<div class="hint" style="margin-top:6px">${j.status === "paused" ? "Saved. " : ""}${resumeNote(j)}</div>` : ""}
+      ${j.pause_after && j.status === "running" ? `<div class="hint" style="margin-top:6px">Pauses when ${esc(j.pause_after)} is done.</div>` : ""}
+      <div class="row">${j.resumable ? `<button class="b pri" data-job-do="resume" data-id="${j.id}">Resume</button>` : ""}
+        ${["running", "queued"].includes(j.status) ? `<button class="b" data-job-do="pause" data-id="${j.id}" ${j.stopping ? "disabled" : ""}>${j.stopping ? "Stopping…" : "Pause"}</button>` : ""}
+        ${j.status === "running" ? `<button class="b ${j.pause_after ? "on" : ""}" data-job-do="pause" data-after="1" data-id="${j.id}">Pause after this step</button>` : ""}
+        ${["running", "queued", "paused"].includes(j.status) ? `<button class="b" data-cancel="${j.id}">Cancel</button>` : ""}<button class="b" data-show="${esc(j.name)}">Show area</button></div>
     </div>`; }).join("");
   el.querySelectorAll("pre").forEach(p => p.scrollTop = p.scrollHeight);
-  el.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => { if (confirm("Stop this job? The step running now is left half-done; rerun it later.")) { await api(`/api/jobs/${b.dataset.cancel}/cancel`, {}); refresh(); } });
+  el.querySelectorAll("[data-cancel]").forEach(b => b.onclick = async () => { if (confirm("Cancel this job? What it downloaded and built stays on disk.")) { await api(`/api/jobs/${b.dataset.cancel}/cancel`, {}); refresh(); } });
+  el.querySelectorAll("[data-job-do]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`/api/jobs/${b.dataset.id}/${b.dataset.jobDo}`, {after_step: !!b.dataset.after}); } catch (err) { alert(err.message); }
+    refresh();
+  });
   el.querySelectorAll("[data-show]").forEach(b => b.onclick = () => S.workspaces.some(w => w.name === b.dataset.show) && select(b.dataset.show, true));
 }
 

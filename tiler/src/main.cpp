@@ -45,6 +45,8 @@ int main(int argc, char** argv) {
                         "apply --road-clearance to tiles with at most this geometric error, m (those drawn with roads)")
         ->capture_default_str();
 
+    terrain->add_flag("--resume", to.resume, "continue a run that was stopped: keep the tiles it already wrote");
+
     BuildingsOptions bo;
     auto* buildings = app.add_subcommand("buildings", "extruded OSM building footprints with metadata");
     buildings->add_option("--ws", bo.ws, "workspace directory")->required();
