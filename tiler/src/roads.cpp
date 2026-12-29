@@ -513,7 +513,8 @@ private:
 
     // Curated streets and junctions do not overlap, so they need no ranks to draw in the right order: a few millimetres are
     // for the odd place where two streets run too close.
-    double curatedLift(const Road& r) const { return offset_ + 0.08 + 0.005 * r.rank; }
+    // streets and junctions meet edge to edge: a few millimetres decide where they overlap, more would be a step across the street
+    double curatedLift(const Road& r) const { return offset_ + 0.11 + 0.0005 * r.rank + (r.area.empty() ? 0 : 0.005); }
 
     // --- curated streets: paint -----------------------------------------------------------------------------------------
     void paint(const Road& r) {
