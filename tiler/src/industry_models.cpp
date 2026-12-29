@@ -92,6 +92,13 @@ struct Pen {
         m.column(mat, at(a), at(b), ra, rb, col, sides, cap);
     }
 
+    // A wheel or drum: closed on both sides.
+    void wheel(const std::string& mat, const V3& a, const V3& b, double r, const Rgb& col, int sides = 16) {
+        const V3 mid = mul(add(a, b), 0.5);
+        column(mat, mid, a, r, r, col, sides);
+        column(mat, mid, b, r, r, col, sides);
+    }
+
     // A round shell about the upright axis through (cx, cy): the profile's points (radius, height) from the bottom up, seen from outside
     // (or from inside when it runs down). `smooth`: rounded over the points of the profile, else a crease at each of them.
     void lathe(const std::string& mat, double cx, double cy, const std::vector<Pt>& profile, const Rgb& col, int sides, bool smooth = false,
@@ -268,7 +275,7 @@ void outlet(Pen& p, double r, double a, double bore, const Rgb& col, double reac
     p.column(kPaint, polar(r - 0.05, a, z), polar(r + 0.12, a, z), bore * 1.7, bore * 1.7, tint(col, 0.8), 14);
     p.tube(kPaint, {polar(r, a, z), polar(r + reach, a, z)}, bore, col, 10);
     const V3 v = polar(r + reach * 0.45, a, z);
-    p.column(kPaint, polar(r + reach * 0.45 - 0.25, a, z), polar(r + reach * 0.45 + 0.25, a, z), bore * 1.5, bore * 1.5, {0.05f, 0.14f, 0.32f}, 12);
+    p.wheel(kPaint, polar(r + reach * 0.45 - 0.25, a, z), polar(r + reach * 0.45 + 0.25, a, z), bore * 1.5, {0.05f, 0.14f, 0.32f}, 12);
     p.rod("steel", v, {v[0], v[1], z + bore + 0.75}, 0.035, kGalvanised, 5);
     p.column(kPaint, {v[0], v[1], z + bore + 0.75}, {v[0], v[1], z + bore + 0.80}, 0.24, 0.24, {0.50f, 0.05f, 0.03f}, 12);
     p.box("concrete", (v[0] + polar(r + reach * 0.9, a, 0)[0]) / 2, (v[1] + polar(r + reach * 0.9, a, 0)[1]) / 2, -0.3, 0.4, 0.4, z - bore + 0.3, kConcrete, false);
@@ -648,14 +655,14 @@ void hoist(Pen& far, Pen& near, double y, double z, double s, bool load, const R
     f.box(kPaint, 0, 0, s + 0.25, 12.1, 0.5, 0.35, kYellow);
     for (double a : {-5.9, 5.9}) f.box(kPaint, a, 0, s + 0.1, 0.35, 2.4, 0.4, kYellow);
     if (load) container(f, s - 2.5, containerPaint(colour));
-    for (double a : {-2.2, 2.2}) n.column("steel", {a, -0.35, s + 1.5}, {a, 0.35, s + 1.5}, 0.42, 0.42, tint(paint, 0.6), 12);
+    for (double a : {-2.2, 2.2}) n.wheel("steel", {a, -0.35, s + 1.5}, {a, 0.35, s + 1.5}, 0.42, tint(paint, 0.6), 12);
 }
 
 void bogies(Pen& far, Pen& near, double x, double y, double reach, const Rgb& paint) {  // the wheels at a corner of a crane on rails
     far.box(kPaint, x, y, 1.55, reach, 0.75, 0.85, tint(paint, 0.85));
     for (double s : {-0.25, 0.25}) {
         far.box(kPaint, x + s * reach, y, 0.75, reach * 0.42, 0.6, 0.8, tint(paint, 0.75));
-        for (double e : {-0.13, 0.13}) near.column("steel", {x + (s + e * 0.85) * reach, y - 0.16, 0.42}, {x + (s + e * 0.85) * reach, y + 0.16, 0.42}, 0.4, 0.4, {0.18f, 0.17f, 0.16f}, 16);
+        for (double e : {-0.13, 0.13}) near.wheel("steel", {x + (s + e * 0.85) * reach, y - 0.16, 0.42}, {x + (s + e * 0.85) * reach, y + 0.16, 0.42}, 0.4, {0.18f, 0.17f, 0.16f}, 16);
     }
 }
 
@@ -756,7 +763,7 @@ void shipToShore(Pen far, Pen near, const Thing& t) {
     near.box("steel", sx, sy, 3.3, 2.3, 6.8, 0.15, kGalvanised);
     near.ladder({X + 1.0, -G + 0.9, 0.3}, {X + 1.0, -G + 0.9, 3.4}, {0, 1, 0}, {1, 0, 0}, kYellow, false);
     far.box(kPaint, -X - 1.4, -G * 0.0 - 1.6, 4.0, 1.6, 2.4, 2.6, kWhite);                       // switch cabinet on the sill
-    near.column(kPaint, {-X + 2.6, -G - 1.6, 5.2}, {-X + 2.6, -G - 0.95, 5.2}, 2.1, 2.1, kYellow, 28);  // the reel of the supply cable
+    near.wheel(kPaint, {-X + 2.6, -G - 1.6, 5.2}, {-X + 2.6, -G - 0.95, 5.2}, 2.1, kYellow, 28);  // the reel of the supply cable
     near.tube("rubber", {{-X + 4.6, -G - 1.2, 5.2}, {-X + 5.2, -G - 1.2, 0.3}}, 0.05, kDark, 5);
     // the cables of the trolley hang in loops
     const double end = up ? hinge : hinge + outreach - 4;
@@ -776,7 +783,7 @@ void gantry(Pen far, Pen near, const Thing& t, bool tyres, bool open) {
             far.bar(kPaint, {x, y, base}, {x, y, H}, leg, leg, paint, {0, 1, 0});
             if (tyres) {
                 far.box(kPaint, x, y, 1.1, 0.7, 0.5, 0.9, tint(paint, 0.7));
-                for (double e : {-0.85, 0.85}) far.column("rubber", {x + e, y - 0.32, 0.78}, {x + e, y + 0.32, 0.78}, 0.78, 0.78, kTyre, 18);
+                for (double e : {-0.85, 0.85}) far.wheel("rubber", {x + e, y - 0.32, 0.78}, {x + e, y + 0.32, 0.78}, 0.78, kTyre, 18);
                 for (double e : {-0.85, 0.85}) for (double q : {-0.34, 0.34}) near.column("steel", {x + e, y + q * 0.5, 0.78}, {x + e, y + q, 0.78}, 0.38, 0.38, kGalvanised, 12);
             } else {
                 bogies(far, near, x, y, 3.6, paint);
@@ -856,7 +863,7 @@ void slewing(Pen& far, Pen& near, const Thing& t, double z, double reach, double
     far.lattice(pivot, tip, 1.9, 1.5, 0.45, 0.18, paint, {0, 0, 1}, 1.25);
     for (double x : {-0.5, 0.5}) far.rod("steel", add(top, {x, 0, 0}), add(tip, {x * 0.6, 0, 0.3}), 0.04, kRope, 4);
     if (mast > 0) far.column("steel", {0.9, 0.8, z + 2.0}, add(pivot, {0.0, len * 0.28 * std::cos(luff), len * 0.28 * std::sin(luff) - 0.8}), 0.25, 0.17, kGalvanised, 10);
-    near.column("steel", add(tip, {-0.25, 0, 0}), add(tip, {0.25, 0, 0}), 0.55, 0.55, kDark, 14);
+    near.wheel("steel", add(tip, {-0.25, 0, 0}), add(tip, {0.25, 0, 0}), 0.55, kDark, 14);
     hook(far, near, tip, z * 0.4 + 5.0 + 6 * t.part(5), grab, paint);
     Pen cab = far;
     cab.o = far.at(1.9, 2.0, 0);
@@ -891,7 +898,7 @@ void harbourMobile(Pen far, Pen near, const Thing& t) {
     Pen base(far.m, t.p, t.ground, t.estimated ? t.width : t.heading + 90), wheels(near.m, t.p, t.ground, t.estimated ? t.width : t.heading + 90);
     base.box(kPaint, 0, 0, 1.3, 3.6, 16.5, 1.3, tint(paint, 0.85));
     for (int i = 0; i < 9; ++i)
-        for (double x : {-1.75, 1.75}) base.column("rubber", {x - 0.45, -7.2 + 1.8 * i, 0.72}, {x + 0.45, -7.2 + 1.8 * i, 0.72}, 0.72, 0.72, kTyre, 16);
+        for (double x : {-1.75, 1.75}) base.wheel("rubber", {x - 0.45, -7.2 + 1.8 * i, 0.72}, {x + 0.45, -7.2 + 1.8 * i, 0.72}, 0.72, kTyre, 16);
     for (double y : {-6.8, 6.8}) {
         base.bar(kPaint, {-5.6, y, 2.0}, {5.6, y, 2.0}, 0.9, 0.7, paint);
         for (double x : {-5.6, 5.6}) {
@@ -1082,6 +1089,10 @@ nlohmann::json lampMaterial(bool mast) {
 void emit(Mesh& farMesh, Mesh& nearMesh, const Thing& t) {
     Pen far(farMesh, t.p, t.ground, t.heading), near(nearMesh, t.p, t.ground, t.heading);
     const std::string& d = t.design;
+    // wheels stand on the head of the rail, or on the paving of a yard
+    const double lift = d == "ship_to_shore" ? 0.29 : t.kind == "crane" && t.group.starts_with("yard") ? 0.17 : 0.0;
+    far.o[2] += lift;
+    near.o[2] += lift;
     if (d == "steel_cone" || d == "steel_dome" || d == "floating_roof") steelTank(far, near, t);
     else if (d == "sphere") sphere(far, near, t);
     else if (d == "bullet") bullet(far, near, t);
@@ -1093,7 +1104,7 @@ void emit(Mesh& farMesh, Mesh& nearMesh, const Thing& t) {
     else if (d == "concrete_silo") concreteSilo(far, near, t);
     else if (d == "hyperboloid" || d == "fan") coolingTower(far, near, t);
     else if (d == "ship_to_shore") shipToShore(far, near, t);
-    else if (d == "yard_gantry") { Pen a(farMesh, t.p, t.ground, t.heading - 90), b(nearMesh, t.p, t.ground, t.heading - 90); gantry(a, b, t, true, false); }
+    else if (d == "yard_gantry") { Pen a(farMesh, t.p, t.ground + lift, t.heading - 90), b(nearMesh, t.p, t.ground + lift, t.heading - 90); gantry(a, b, t, true, false); }
     else if (d == "gantry") gantry(far, near, t, false, false);
     else if (d == "travel_lift") gantry(far, near, t, true, true);
     else if (d == "portal") portalCrane(far, near, t);
