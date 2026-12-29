@@ -50,6 +50,10 @@ struct Dam {
 // False when the axis is too short or has no ground under it.
 bool shapeDam(const DamInput& in, Dam& out);
 
+// Maps end a reservoir at the shore, a few metres short of the dam's face: the outlines of the water missing between
+// the face and the reservoir (`wet`), for the water layer.
+std::vector<Ring> waterAtDam(const Dam& d, const std::function<bool(const Pt&)>& wet);
+
 // The dams of a workspace, for layers that have to go over them (empty without any).
 std::vector<Dam> loadDams(const Workspace& ws, Sampler& sampler, DemCache& dem);
 

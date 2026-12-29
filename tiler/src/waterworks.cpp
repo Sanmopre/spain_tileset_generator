@@ -374,7 +374,7 @@ bool shapeDam(const DamInput& in, Dam& o) {
             // At the abutments the ground beside the dam is hillside, not dam: nowhere much thicker than its middle.
             if (o.inGround && concrete) {
                 for (size_t i = m0; i < m1; ++i) row[i - m0] = d[i][k];
-                const double most = quantile({row.begin(), row.begin() + long(m1 - m0)}, 0.5) + 3;
+                const double most = quantile({row.begin(), row.begin() + long(m1 - m0)}, 0.5) + (side > 0 ? 7 : 3);
                 for (size_t i = 0; i < N; ++i) d[i][k] = std::min(d[i][k], most);
             }
             // widened first by about as much as the smoothing takes in: nothing of the ground is left outside
@@ -395,6 +395,31 @@ bool shapeDam(const DamInput& in, Dam& o) {
     face(1, slopeDown, o.down, o.bottomDown);
     face(-1, slopeUp, o.up, o.bottomUp);
     return true;
+}
+
+std::vector<Ring> waterAtDam(const Dam& d, const std::function<bool(const Pt&)>& wet) {
+    std::vector<Ring> out;
+    size_t k = 0;
+    while (k + 1 < d.z.size() && d.z[k] > d.water) ++k;
+    Ring near, far;
+    auto close = [&] {
+        if (near.size() > 1) {
+            near.insert(near.end(), far.rbegin(), far.rend());
+            out.push_back(near);
+        }
+        near.clear();
+        far.clear();
+    };
+    for (size_t i = 0; i < d.c.size(); ++i) {
+        const double from = d.up[i][k] - 0.8;  // (a little inside the face)
+        double to = from;
+        while (to < from + 30 && !wet(off(d.c[i], d.n[i], -to))) to += 0.25;
+        if (to >= from + 30 || to == from) { close(); continue; }
+        near.push_back(off(d.c[i], d.n[i], -from));
+        far.push_back(off(d.c[i], d.n[i], -to));
+    }
+    close();
+    return out;
 }
 
 // --- rubble -----------------------------------------------------------------------------------------------------------

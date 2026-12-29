@@ -103,6 +103,20 @@ TEST(Waterworks, TheCrestFollowsItsRoad) {
     for (auto& p : d.c) EXPECT_NEAR(p[0], 3, 1e-6);
 }
 
+TEST(Waterworks, WaterReachesTheDam) {
+    DamInput in = input();
+    in.crest = 56;
+    in.ground = [](double x, double y) { return x < 0 ? std::max(50.0, valley(x, y)) : valley(x, y); };
+    Dam d;
+    ASSERT_TRUE(shapeDam(in, d));
+    const auto fill = waterAtDam(d, [](const Pt& p) { return p[0] < -20 && std::abs(p[1]) < 60; });  // mapped 20 m short
+    ASSERT_EQ(fill.size(), 1u);
+    EXPECT_TRUE(inside(fill, {-10, 0}));
+    EXPECT_FALSE(inside(fill, {-21, 0}));
+    EXPECT_FALSE(inside(fill, {0, 0}));  // not through the dam
+    EXPECT_FALSE(inside(fill, {-10, 80}));
+}
+
 TEST(Waterworks, StonesAreClosedAndFaceOutward) {
     for (unsigned seed = 1; seed <= 16; ++seed) {
         const obj::Part p = stone(seed, {1, 1, 1});

@@ -32,6 +32,7 @@
 #include "gltf.hpp"
 #include "mask.hpp"
 #include "water_level.hpp"
+#include "waterworks.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -594,6 +595,7 @@ int runWater(const WaterOptions& o) {
 
     MeshBuilder mb(proj, dem, geoid, o.surfaceOffset, o.maxEdge);
     size_t skipped = 0;
+    const std::vector<waterworks::Dam> dams = waterworks::loadDams(ws, sampler, dem);
     for (size_t i = 0; i < bodies.size(); ++i) {
         Body& b = bodies[i];
         const size_t before = mb.t.size();
@@ -617,6 +619,16 @@ int runWater(const WaterOptions& o) {
                 b.level = b.mappedLevel;
                 b.levelSource = mappedId;
             }
+            std::vector<Ring> fill;  // up to the face of its dam
+            for (auto& d : dams) {
+                const Pt& m = d.c[d.c.size() / 2];
+                const double N = dem.undulation(m[0], m[1]);
+                if (!(std::abs(d.water - N - b.level) < 0.1) || m[0] < b.x0 - 60 || m[0] > b.x1 + 60 || m[1] < b.y0 - 60 || m[1] > b.y1 + 60) continue;
+                for (auto& r : waterworks::waterAtDam(d, [&](const Pt& p) {
+                         return std::any_of(b.polys.begin(), b.polys.end(), [&](auto& q) { return pointInRings(q, p[0], p[1]); });
+                     })) fill.push_back(r);
+            }
+            for (auto& r : fill) b.polys.push_back({r});
             buildStanding(mb, b, int(i), fallbackN);
         } else {
             buildFlowing(mb, b, int(i), dem, o.step, bodies, standing, fallbackN);
