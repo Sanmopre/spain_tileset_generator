@@ -851,7 +851,23 @@ void damMesh(Mesh& m, const Dam& d, const Work& w) {
     const bool concrete = d.body == Dam::Body::Concrete;
     const bool stone_ = w.material == "stone" || w.material == "masonry" || w.material == "granite";
     for (bool downstream : {true, false}) {
-        if (!concrete && downstream && d.inGround) continue;  // grown over: the terrain and its photograph show it
+        if (!concrete && downstream && d.inGround) {
+            // Grown over: the terrain and its photograph show it. Only a shoulder from the crest down into that ground,
+            // which can lie a few metres lower than the crest.
+            std::vector<std::vector<V3>> x(N);
+            std::vector<std::vector<Rgb>> c(N);
+            std::vector<std::vector<Pt>> uv(N);
+            for (size_t i = 0; i < N; ++i)
+                for (int k = 0; k <= 6; ++k) {
+                    const double down = k == 0 ? -0.3 : 1.5 * k;
+                    x[i].push_back(at(off(d.c[i], d.n[i], d.half - 0.2 + 1.5 * std::max(0.0, down)), d.crest - down));
+                    c[i].push_back(shade({0.40f, 0.36f, 0.28f}, 0.8 + 0.4 * noise(d.s[i] / 5, k, 12)));
+                    uv[i].push_back({d.s[i], 1.8 * down});
+                }
+            const Pt t = direction(d.c[0], d.c[1]);
+            sheet(m, "soil", x, c, uv, -t[1] * d.n[0][0] + t[0] * d.n[0][1] <= 0);
+            continue;
+        }
         std::vector<std::vector<V3>> x(N, std::vector<V3>(K));
         std::vector<std::vector<Rgb>> c(N, std::vector<Rgb>(K));
         std::vector<std::vector<Pt>> uv(N, std::vector<Pt>(K));
