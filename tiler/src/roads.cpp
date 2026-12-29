@@ -627,11 +627,15 @@ private:
         std::map<std::pair<uint32_t, uint32_t>, uint32_t> mids;
         std::map<uint32_t, Pt> at;
         for (size_t i = 0; i < pts.size(); ++i) at[ids[i]] = pts[i];
+        // across the edge of a detailed district in small pieces: whole triangles are left out, large ones would leave teeth
+        const auto gone = [&](const Pt& p) { return leftOut_ && leftOut_->covers(p); };
+        const auto inside = std::count_if(pts.begin(), pts.end(), gone);
+        const double longest = inside > 0 && inside < std::ptrdiff_t(pts.size()) ? 0.4 : 3.0;
         std::function<void(uint32_t, uint32_t, uint32_t)> halve;
         const std::function<void(uint32_t, uint32_t, uint32_t)> split = [&](uint32_t a, uint32_t b, uint32_t c) {
             const auto len = [&](uint32_t i, uint32_t j) { return std::hypot(at[i][0] - at[j][0], at[i][1] - at[j][1]); };
             const double ab = len(a, b), bc = len(b, c), ca = len(c, a);
-            if (std::max({ab, bc, ca}) <= 3.0) tri(a, b, c, r);
+            if (std::max({ab, bc, ca}) <= longest) tri(a, b, c, r);
             else if (ab >= bc && ab >= ca) halve(a, b, c);
             else if (bc >= ca) halve(b, c, a);
             else halve(c, a, b);
