@@ -78,6 +78,30 @@ void portal(obj::Mesh& m, const Portal& p) {
     for (size_t k = 0; k + 1 < rim.size(); ++k) m.tri("concrete", c, rim[k], rim[k + 1], kMouth);  // faces `out`
 }
 
+Span Span::of(const std::vector<Pt>& whole, const std::vector<Pt>& piece) {
+    Span out;
+    if (whole.size() < 2 || piece.size() < 2) return out;
+    out.first = whole.front();
+    out.last = whole.back();
+    double len = 0;
+    for (size_t i = 1; i < whole.size(); ++i) len += std::hypot(whole[i][0] - whole[i - 1][0], whole[i][1] - whole[i - 1][1]);
+    if (len < 1e-9) return out;
+    auto along = [&](const Pt& p) {
+        double best = 1e300, at = 0, s = 0;
+        for (size_t i = 1; i < whole.size(); ++i) {
+            const double dx = whole[i][0] - whole[i - 1][0], dy = whole[i][1] - whole[i - 1][1], l = std::hypot(dx, dy);
+            const double t = l > 1e-9 ? std::clamp(((p[0] - whole[i - 1][0]) * dx + (p[1] - whole[i - 1][1]) * dy) / (l * l), 0.0, 1.0) : 0.0;
+            const double d = std::hypot(whole[i - 1][0] + dx * t - p[0], whole[i - 1][1] + dy * t - p[1]);
+            if (d < best) best = d, at = s + l * t;
+            s += l;
+        }
+        return at / len;
+    };
+    out.from = along(piece.front());
+    out.to = along(piece.back());
+    return out;
+}
+
 void pier(obj::Mesh& m, const Pt& c, const Pt& along, double halfAcross, double z0, double z1) {
     const Pt n = {-along[1], along[0]};
     m.box("concrete", {c[0], c[1], z0}, n, std::max(0.8, halfAcross), 0.6, z1 - z0, kConcrete);
@@ -91,6 +115,7 @@ void pier(obj::Mesh& m, const Pt& c, const Pt& along, double halfAcross, double 
 #include <ogrsf_frmts.h>
 
 #include "commands.hpp"
+#include "landmarks.hpp"
 
 namespace st {
 
@@ -102,6 +127,7 @@ struct RoadPiece {
     std::string osmId, highway, name, kind;  // kind: bridge or tunnel
     double width = 6;
     std::vector<obj::Pt> line;
+    structures::Span span;  // bridges: the way it is a piece of
 };
 
 std::string field(OGRFeature* f, const char* name) {
@@ -113,7 +139,7 @@ std::string field(OGRFeature* f, const char* name) {
 // rank lift above that; 1.2 m deep.
 void bridge(obj::Mesh& m, DemCache& dem, const RoadPiece& r) {
     const auto& L = r.line;
-    const double h0 = dem.ell(L.front()[0], L.front()[1]), h1 = dem.ell(L.back()[0], L.back()[1]);
+    const auto [h0, h1] = r.span.heights(dem.ell(r.span.first[0], r.span.first[1]), dem.ell(r.span.last[0], r.span.last[1]));
     if (!std::isfinite(h0) || !std::isfinite(h1)) return;
     std::vector<obj::Pt> pts;
     for (size_t i = 0; i < L.size(); ++i) {
@@ -177,6 +203,7 @@ int runStructures(const ObjectLayerOptions& o) {
     structures::TunnelEnds ends;
     Sampler sampler(ws);
     DemCache dem(sampler);
+    const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "roads");  // (what the roads layer leaves out)
     {
         GDALDataset* db = GDALDataset::FromHandle(
             GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
@@ -214,8 +241,15 @@ int runStructures(const ObjectLayerOptions& o) {
                     static const std::set<std::string> foot = {"footway", "path", "cycleway", "steps", "pedestrian", "corridor"};
                     if (foot.count(r.highway)) continue;
                     ends.add(r.line);
+                    roads.push_back(std::move(r));
+                    continue;
                 }
-                roads.push_back(std::move(r));
+                for (auto& piece : replaced.outside(r.line)) {
+                    RoadPiece part = r;
+                    part.span = structures::Span::of(r.line, piece);
+                    part.line = std::move(piece);
+                    roads.push_back(std::move(part));
+                }
             }
         GDALClose(db);
     }
@@ -223,6 +257,7 @@ int runStructures(const ObjectLayerOptions& o) {
         const RoadPiece& r = roads[ri];
         if (r.kind != "tunnel") continue;
         for (auto& p : structures::portalsAt(r.line, r.width / 2 + 1.0, r.width > 8 ? 7.0 : 6.0, dem, &ends)) {
+            if (replaced.covers(p.p)) continue;
             portals.push_back(p);
             portalRoad.push_back(ri);
         }

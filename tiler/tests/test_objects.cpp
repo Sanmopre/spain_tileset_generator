@@ -7,6 +7,7 @@
 #include "gltf.hpp"
 #include "materials.hpp"
 #include "objmesh.hpp"
+#include "structures.hpp"
 
 using namespace st;
 
@@ -212,4 +213,17 @@ TEST(Ktx2, EncodeAndTranscode) {
         EXPECT_LT(err / (w * h * 3), uastc ? 3.0 : 8.0) << (uastc ? "UASTC" : "ETC1S");
         ktxTexture_Destroy(ktxTexture(t));
     }
+}
+
+TEST(Structures, ACutBridgeKeepsTheHeightsOfItsEnds) {
+    using st::structures::Span;
+    const std::vector<st::obj::Pt> whole = {{0, 0}, {60, 0}, {60, 40}};  // 100 m, with a bend
+    const auto all = Span::of(whole, whole);
+    EXPECT_DOUBLE_EQ(all.from, 0);
+    EXPECT_DOUBLE_EQ(all.to, 1);
+    const auto end = Span::of(whole, {{60, 20}, {60, 40}});  // the piece past a detailed district
+    EXPECT_NEAR(end.from, 0.8, 1e-9);
+    const auto h = end.heights(10, 20);
+    EXPECT_NEAR(h[0], 18, 1e-9);
+    EXPECT_NEAR(h[1], 20, 1e-9);
 }
