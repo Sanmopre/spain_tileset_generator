@@ -288,31 +288,38 @@ const STEPS = {full:["init", "fetch", "status", "build", "blender", "terrain", "
                lowres:["init", "fetch", "status", "build", "terrain", "water", "landmarks", "assemble"]};
 
 // ---- simple or detailed (Blender) buildings ---------------------------------------------------------------------------
-// The detailed ones cover one round district for now; its spot is clicked on the map, or left to the middle of the area.
+// The detailed ones cover one round district and a ring around it without the closest level of detail; its spot is clicked on the
+// map, or left to the middle of the area. Blender builds blocks of 100 m, some minutes each, and goes on after a stop.
 function buildingsSwitch(el) {
-  const d = {radius: S.detail_radius, center: null}, layer = L.layerGroup();
+  const d = {radius: Math.min(110, S.detail_radius), middle: 150, center: null}, layer = L.layerGroup();
   const on = () => el.querySelector("select")?.value === "blender";
   const show = () => {
     layer.clearLayers();
     el.querySelector("[data-d=opts]").style.display = on() ? "" : "none";
     el.querySelector("[data-d=r]").textContent = d.radius + " m";
+    el.querySelector("[data-d=m]").textContent = d.middle ? d.middle + " m" : "none";
+    el.querySelector("[data-d=n]").textContent = `About ${Math.ceil(Math.PI * (d.radius + 40 + (d.middle ? d.middle + 50 : 0)) ** 2 / 10000)} blocks of 100 m, 1 to 5 minutes each. A stop loses nothing that is finished.`;
     el.querySelector("[data-d=where]").textContent = d.center ? "at the marked spot" : "in the middle of the area";
     if (on() && d.center) L.circle(d.center, {radius:d.radius, color:talos("amber"), weight:2, fillOpacity:0.15, interactive:false}).addTo(layer);
+    if (on() && d.center && d.middle) L.circle(d.center, {radius:d.radius + d.middle, color:talos("amber"), weight:1, dashArray:"4 4", fill:false, interactive:false}).addTo(layer);
   };
   layer.addTo(map);
   if (S.detail_radius) {
     el.innerHTML = `<label>Buildings</label>
       <select><option value="simple">simple: fast, made by the tiler</option><option value="blender">detailed: a district made in Blender, simple ones around it</option></select>
       <div data-d="opts" style="display:none"><label>Detailed district: <span data-d="where"></span>, radius <span data-d="r"></span></label>
-        <input type="range" min="30" max="${S.detail_radius}" step="5" value="${d.radius}">
+        <input type="range" data-d="radius" min="30" max="${S.detail_radius}" step="10" value="${d.radius}">
+        <label>Ring around it, a little simpler up close: <span data-d="m"></span></label>
+        <input type="range" data-d="middle" min="0" max="500" step="25" value="${d.middle}">
+        <div class="meta" data-d="n"></div>
         <div class="row"><button type="button" data-d="pick">Mark the spot on the map</button></div></div>`;
     el.querySelector("select").onchange = show;
-    el.querySelector("input").oninput = e => { d.radius = Number(e.target.value); show(); };
+    for (const k of ["radius", "middle"]) el.querySelector(`[data-d=${k}]`).oninput = e => { d[k] = Number(e.target.value); show(); };
     el.querySelector("[data-d=pick]").onclick = e => { e.stopPropagation(); startDraw("point", c => { if (c) d.center = c; show(); }); };
     show();
   }
   return {
-    value: () => on() ? {buildings:"blender", district: d.center ? {center:[d.center.lng, d.center.lat], radius:d.radius} : null} : {},
+    value: () => on() ? {buildings:"blender", district: {center: d.center && [d.center.lng, d.center.lat], radius:d.radius, middle:d.middle}} : {},
     remove: () => { map.removeLayer(layer); el.innerHTML = ""; },
   };
 }

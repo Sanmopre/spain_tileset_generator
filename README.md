@@ -150,7 +150,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | street furniture | ~600 m | contentless parent with error 20 |
 | power lines | ~2.3 km | contentless parent with error 80 |
 | airport | pavement and runway markings ~9 km; lines, signs and lights ~1 km | contentless parent with error 300, then ADD |
-| district | whole city blocks made with Blender: 32 m tiles near the camera, 64 m and 128 m tiles further out | quadtree, REPLACE, one origin for the whole district |
+| district | whole city blocks made with Blender, with four levels of detail that change at about 70, 180 and 500 m: 32 m tiles near the camera, up to 100 m further out | quadtree, REPLACE, one origin for the whole district |
 
 Shared resources (tree and furniture models, facade, roof and road textures) are stored once per layer under
 `<layer>/assets/` and referenced by relative URI from every tile, not copied into each `.glb`.
@@ -164,9 +164,10 @@ The buildings come in two kinds, chosen with an argument (and in atlas):
 .\run_pipeline.ps1 ... -Buildings blender -District regions\es\districts\madrid_latina.json
 ```
 
-With `blender`, a **district** of the area (up to about 110 m around a point) gets the buildings, streets and ground of
+With `blender`, a **district** of the area (everything within some distance of a point) gets the buildings, streets and ground of
 [blender_procedural_generation](https://github.com/Sanmopre/blender_procedural_generation); everything around it keeps
-the simple buildings. Without `-District` it is the middle of the area. It needs Blender 5.3 (`-Blender <exe>` if it is not found).
+the simple buildings. A district may be as large as a city: it is planned as a whole and built in blocks of 100 m, several at
+a time, so every building exists once and a stop loses nothing that is finished. Without `-District` it is the middle of the area. It needs Blender 5.3 (`-Blender <exe>` if it is not found).
 
 ```mermaid
 flowchart LR
@@ -177,11 +178,15 @@ flowchart LR
 - The step `blender` writes a package into the workspace, and `tiler district` cuts it into tiles. The global option `--detail all`
   (or a list of names) makes the other layers leave the district's buildings, roads, trees and furniture out and lower the
   terrain below it. Without the option the packages are ignored, so both kinds can be made from one workspace.
-- A district file has `name`, `center` (CRS metres or `[lon, lat]`), `radius` and optionally `style`: a style of the generator
+- A district file has `name`, `center` (CRS metres or `[lon, lat]`), `radius`, and optionally `middle`: the width in metres of a ring
+  around it that is built the same way but without the closest level of detail, so that the change to the simple buildings lies
+  farther away (default 150, 0 for none). Also optional is `style`: a style of the generator
   or a file such as `regions/es/styles/madrid_centro.json`. Without a style the area types drawn in atlas are used.
 - What the map says about a building goes along: height, roof height, shape, material and colour, courtyards, its name, and what
   it is (church, market, town hall, palace, theatre...), from its type or its name. The generator gives those a fitting design on
   their real outline, not a copy of the real building. Stairs, bridges and roof shapes come from the same map data.
+- The geometry of a district is always packed (`EXT_meshopt_compression`, rounded to half a millimetre), and larger pieces that
+  repeat (plants, air conditioners, cars) lie once in `district/assets/`, for all tiles that show them.
 - `--ktx2` is recommended: a district has a few hundred pictures and they take four times less video memory compressed. The first run
   encodes them (minutes), later runs reuse them.
 - The generator is the submodule `external/blender_procedural_generation`. The step moves it to the newest version of its main
@@ -303,7 +308,8 @@ workspace, the map colours every building with the type it will get, while the s
 
 **Simple or detailed buildings.** When `run_pipeline.ps1` has the `-Buildings` argument, "New area" and "Update / rebuild"
 offer both: the simple ones made by the tiler, or a district made in Blender with simple ones around it. The spot of the
-district is marked on the map, and is the middle of the area otherwise.
+district is marked on the map, and is the middle of the area otherwise. Two sliders set its radius (up to 1 km) and the ring
+around it.
 
 ### Water: OSM, IGN hydrography, satellites and bathymetry
 

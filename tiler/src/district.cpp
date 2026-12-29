@@ -1,17 +1,19 @@
 // tiler district: the detailed districts of the workspace (district.hpp) as 3D Tiles with distance levels.
 //
-// A package holds one GLB per block, metres from the district's origin, with three levels of detail for everything
-// that stands on the ground (node extras lod_group, lod). Here these become tiles:
+// A package holds one GLB per block (about 100 m), metres from the district's origin, with some levels of detail for
+// everything that stands on the ground (node extras lod_group, lod). Blocks are read and written one after the other, so
+// a district may be as large as a city. Here these become tiles:
 //   - one `transform` per district takes the local frame to the globe. Its columns are the derivatives of the
 //     projection at the origin, so a point lands where the CRS says (scale and convergence included), to about a
 //     centimetre at 400 m;
-//   - three families, each a grid that is refined with the level of detail: buildings, street things, trees. A tile of
+//   - per block three families, each a grid that is refined with the level of detail: buildings, street things, trees. A tile of
 //     level n is replaced by its children (level n - 1, a quarter of its area) at the distance the generator gives
 //     for that change. A building is always whole, in the tile of its centre;
 //   - the ground has one level, cut along the grid, with walls down its outer edge that close the seam with the
 //     terrain (which `tiler terrain --detail` lowers under the district);
 //   - pieces that repeat a lot stay instances (EXT_mesh_gpu_instancing); the others are merged by material, which
-//     keeps the number of draw calls low;
+//     keeps the number of draw calls low. The larger of them lie once in district/assets/, for all tiles that show them;
+//   - geometry is always packed (packMesh: EXT_meshopt_compression, rounded to half a millimetre and coarser far away);
 //   - textures are written once (district/assets/) and shared by all tiles; nothing is scaled or recompressed unless
 //     --ktx2 asks for GPU formats, and then in the best one (UASTC);
 //   - buildings also hold their plain volumes, a little inside the walls, as a primitive for rays only (material
@@ -181,10 +183,22 @@ public:
         return bytes;
     }
     size_t size() const { return files_.size(); }
+    // Geometry that many tiles show, written at once.
+    void share(const std::string& name, const std::vector<const PackedView*>& views) {
+        if (!shared_.insert(name).second) return;
+        std::vector<uint8_t> all;
+        for (const PackedView* v : views) all.insert(all.end(), v->bytes.begin(), v->bytes.end());
+        writeFile(dir_ / name, all);
+        sharedBytes_ += all.size();
+    }
+    size_t shared() const { return shared_.size(); }
+    size_t sharedBytes() const { return sharedBytes_; }
 
 private:
     fs::path dir_;
     std::map<std::string, std::pair<fs::path, bool>> files_;
+    std::set<std::string> shared_;
+    size_t sharedBytes_ = 0;
 };
 
 // Geometry of one tile under construction: triangles by material.
@@ -193,15 +207,25 @@ struct Soup {
     std::vector<uint32_t> idx;
 };
 
+constexpr int kLevels = 8;  // of detail, at most
+
 // A GLB of the package: meshes, materials, and what stands where.
 struct Block {
     json doc;
     fs::path dir;
     std::vector<Mesh> meshes;
-    std::vector<Item> items[kFamilies][3];
+    std::vector<Item> items[kFamilies][kLevels];
     std::vector<Item> ground;
     std::vector<Box> buildings;            // by the index in Item::building
     std::vector<std::string> buildingRef;
+    mutable std::map<int, std::vector<PackedMesh>> packed;  // the pieces that repeat, made when a tile needs them
+
+    const std::vector<PackedMesh>& pack(int mesh) const {
+        auto [it, fresh] = packed.try_emplace(mesh);
+        if (fresh)
+            for (const Prim& p : meshes[mesh].prims) it->second.push_back(packMesh(p.pos, p.nrm, p.uv, p.idx, -13));  // 0.1 mm
+        return it->second;
+    }
 };
 
 int familyOf(const std::string& group) { return group == "Buildings" ? kBuildings : group == "Trees" ? kTrees : kStreet; }
@@ -259,7 +283,7 @@ Block readBlock(const fs::path& p) {
         if (n.contains("mesh") && b.meshes[n["mesh"].get<int>()].tris) {
             Item it{n["mesh"].get<int>(), m, building};
             if (group.empty()) b.ground.push_back(it);
-            else b.items[familyOf(group)][std::clamp(lod, 0, 2)].push_back(it);
+            else b.items[familyOf(group)][std::clamp(lod, 0, kLevels - 1)].push_back(it);
             if (building >= 0) b.buildings[building].add(b.meshes[it.mesh].box.moved(m));
         }
         for (const json& c : n.value("children", json::array())) visit(c.get<int>(), m, group, lod, building);
@@ -279,6 +303,8 @@ Block readBlock(const fs::path& p) {
 
 // Repeated pieces stay instances when that saves this many triangles in the tile; else they join their material's mesh.
 constexpr size_t kInstanceSaves = 3000;
+// Repeated pieces of at least this many bytes lie once in assets/; smaller ones are not worth a file of their own.
+constexpr size_t kShareBytes = 4096;
 
 struct TileWriter {
     const Block& b;
@@ -338,7 +364,8 @@ struct TileWriter {
     bool empty() const { return soups.empty() && repeated.empty(); }
 
     // The GLB; its vertices are relative to the middle of the tile.
-    std::vector<uint8_t> write(const std::string& name) {
+    std::vector<uint8_t> write(const std::string& name, int level) {
+        const int exp = std::min(-11 + std::max(level - 1, 0), -9);  // positions: 0.5 mm, 2 mm in the far levels
         GltfBuilder g;
         std::map<int, int> materialOf, samplerOf;
         std::map<std::pair<std::string, int>, int> textureOf;
@@ -380,9 +407,10 @@ struct TileWriter {
         const Vec3 mid{(box.lo[0] + box.hi[0]) / 2, box.lo[1], (box.lo[2] + box.hi[2]) / 2};
         auto primitive = [&](const std::vector<float>& pos, const std::vector<float>& nrm, const std::vector<float>& uv,
                              const std::vector<uint32_t>& idx, int mat) {
-            json at = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nrm, false)}};
-            if (!uv.empty()) at["TEXCOORD_0"] = g.addVec2(uv);
-            return json{{"attributes", at}, {"indices", g.addIndices(idx, uint32_t(pos.size() / 3))}, {"material", mat}, {"mode", 4}};
+            const PackedMesh m = packMesh(pos, nrm, uv, idx, exp);
+            json at = {{"POSITION", g.addPacked(m.pos)}, {"NORMAL", g.addPacked(m.nrm)}};
+            if (m.uv.count) at["TEXCOORD_0"] = g.addPacked(m.uv);
+            return json{{"attributes", at}, {"indices", g.addPacked(m.idx)}, {"material", mat}, {"mode", 4}};
         };
         json prims = json::array();
         for (auto& [src, s] : soups) {
@@ -408,7 +436,31 @@ struct TileWriter {
         for (auto& [mi, list] : repeated) {
             const Mesh& mesh = b.meshes[mi];
             json mp = json::array();
-            for (const Prim& p : mesh.prims) mp.push_back(primitive(p.pos, p.nrm, p.uv, p.idx, material(p.material)));
+            const std::vector<PackedMesh>& packed = b.pack(mi);
+            size_t size = 0;
+            for (const PackedMesh& m : packed) size += m.bytes();
+            int buffer = -1;
+            if (size >= kShareBytes) {
+                const std::string file = mesh.key.substr(mesh.key.find(':') + 1) + ".bin";
+                std::vector<const PackedView*> views;
+                for (const PackedMesh& m : packed) views.insert(views.end(), {&m.pos, &m.nrm, &m.uv, &m.idx});
+                assets.share(file, views);
+                buffer = g.addExternalBuffer("../assets/" + file, size);
+            }
+            size_t offset = 0;
+            auto view = [&](const PackedView& v) {
+                const int a = buffer < 0 ? g.addPacked(v) : g.addPacked(v, buffer, offset);
+                offset += v.bytes.size();
+                return a;
+            };
+            for (size_t i = 0; i < packed.size(); ++i) {
+                const PackedMesh& m = packed[i];
+                json at;
+                at["POSITION"] = view(m.pos);  // (in the order of the file)
+                at["NORMAL"] = view(m.nrm);
+                if (m.uv.count) at["TEXCOORD_0"] = view(m.uv);
+                mp.push_back({{"attributes", at}, {"indices", view(m.idx)}, {"material", material(mesh.prims[i].material)}, {"mode", 4}});
+            }
             const int mo = g.addMesh({{"primitives", mp}, {"extras", {{"prototype", mesh.key}}}});
             std::vector<float> t, r, s;
             for (const Item* i : list) {
@@ -488,23 +540,27 @@ Soup rayVolumes(const json& building, const json& origin, double inset) {
     return out;
 }
 
-// Walls down the outer edge of the ground: its open edges that lie on the border of the footprint.
-void groundSkirt(std::map<int, Soup>& soups, const Box& rect, double depth) {
+// Walls down the outer edge of the ground: its open edges that lie on the outline of the district (segments x0, z0, x1, z1).
+void groundSkirt(std::map<int, Soup>& soups, const std::vector<std::array<double, 4>>& outline, double depth) {
+    constexpr double tol = 0.02;
+    auto on = [&](const std::array<double, 4>& l, double x, double z) {
+        const double dx = l[2] - l[0], dz = l[3] - l[1], q = std::clamp(((x - l[0]) * dx + (z - l[1]) * dz) / (dx * dx + dz * dz), 0.0, 1.0);
+        return std::hypot(x - l[0] - q * dx, z - l[1] - q * dz) < tol;
+    };
     for (auto& [mat, s] : soups) {
         std::map<std::array<int64_t, 3>, uint32_t> at;  // vertices by place: seams of normals and textures do not count
         std::vector<uint32_t> id(s.pos.size() / 3);
         for (size_t i = 0; i < id.size(); ++i)
             id[i] = at.try_emplace({std::llround(s.pos[3 * i] * 1000.0), std::llround(s.pos[3 * i + 1] * 1000.0), std::llround(s.pos[3 * i + 2] * 1000.0)}, uint32_t(i)).first->second;
-        auto side = [&](uint32_t v) {
-            constexpr double tol = 0.02;
-            return (std::abs(s.pos[3 * v] - rect.lo[0]) < tol ? 1 : 0) | (std::abs(s.pos[3 * v] - rect.hi[0]) < tol ? 2 : 0) |
-                   (std::abs(s.pos[3 * v + 2] - rect.lo[2]) < tol ? 4 : 0) | (std::abs(s.pos[3 * v + 2] - rect.hi[2]) < tol ? 8 : 0);
-        };
+        std::vector<std::vector<int>> side(id.size());  // the segments a vertex lies on
+        for (size_t v = 0; v < id.size(); ++v)
+            for (size_t k = 0; k < outline.size(); ++k)
+                if (on(outline[k], s.pos[3 * v], s.pos[3 * v + 2])) side[v].push_back(int(k));
         std::map<std::pair<uint32_t, uint32_t>, std::pair<int, std::pair<uint32_t, uint32_t>>> edges;
         for (size_t i = 0; i + 2 < s.idx.size(); i += 3)
             for (int k = 0; k < 3; ++k) {
                 const uint32_t a = s.idx[i + k], c = s.idx[i + (k + 1) % 3];
-                if (!(side(a) & side(c))) continue;
+                if (std::none_of(side[a].begin(), side[a].end(), [&](int l) { return std::find(side[c].begin(), side[c].end(), l) != side[c].end(); })) continue;
                 auto& e = edges[{std::min(id[a], id[c]), std::max(id[a], id[c])}];
                 ++e.first;
                 e.second = {a, c};
@@ -624,7 +680,7 @@ std::vector<District> loadDistricts(const Workspace& ws) {
             throw std::runtime_error("district " + d.name + ": contract " + std::to_string(d.doc.value("contract", 0)) + ", this tiler reads " +
                                      std::to_string(kContract) + " (tools/district.py makes it again)");
         if (d.doc.at("crs") != ws.crs) throw std::runtime_error("district " + d.name + " is in " + d.doc["crs"].get<std::string>() + ", the workspace in " + ws.crs);
-        d.footprint = d.doc.at("footprint").get<std::vector<std::array<double, 2>>>();
+        d.footprints = d.doc.at("footprints").get<std::vector<std::vector<std::array<double, 2>>>>();
         d.replaces = d.doc.value("replaces", std::vector<std::string>{});
         out.push_back(std::move(d));
     }
@@ -637,16 +693,17 @@ MultiPolygon districtAreas(const Workspace& ws) {
     const std::vector<District> ds = loadDistricts(ws);
     if (ds.empty()) return out;
     const Projector proj(ws);
-    for (const District& d : ds) {
-        Polygon p;
-        p.rings.emplace_back();
-        for (auto [x, y] : d.footprint) {
-            proj.toGeo(x, y);
-            p.rings[0].push_back({x, y});
+    for (const District& d : ds)
+        for (const auto& ring : d.footprints) {
+            Polygon p;
+            p.rings.emplace_back();
+            for (auto [x, y] : ring) {
+                proj.toGeo(x, y);
+                p.rings[0].push_back({x, y});
+            }
+            p.rings[0].push_back(p.rings[0].front());
+            out.polys.push_back(std::move(p));
         }
-        p.rings[0].push_back(p.rings[0].front());
-        out.polys.push_back(std::move(p));
-    }
     return out;
 }
 
@@ -700,32 +757,47 @@ int runDistrict(const DistrictOptions& o) {
             return r;
         };
         Box rect;
-        for (const auto& p : d.footprint) rect.add(Vec3{p[0] - e0, 0, n0 - p[1]});
+        std::vector<std::array<double, 4>> outline;
+        for (const auto& ring : d.footprints)
+            for (size_t i = 0; i < ring.size(); ++i) {
+                const auto &p = ring[i], &q = ring[(i + 1) % ring.size()];
+                rect.add(Vec3{p[0] - e0, 0, n0 - p[1]});
+                if (p != q) outline.push_back({p[0] - e0, n0 - p[1], q[0] - e0, n0 - q[1]});
+            }
 
         // distances at which the levels change, by family: the largest of the generator's groups in it
-        double range[kFamilies][3] = {};
+        double range[kFamilies][kLevels] = {};
+        int levels[kFamilies] = {};
         for (auto& [group, r] : d.doc.at("lod_ranges").items())
-            for (size_t i = 0; i < std::min<size_t>(3, r.size()); ++i) {
+            for (size_t i = 0; i < std::min<size_t>(kLevels, r.size()); ++i) {
+                levels[familyOf(group)] = std::max(levels[familyOf(group)], int(i) + 1);
                 double& v = range[familyOf(group)][i];
                 v = std::max(v, r[i].is_array() ? r[i][1].get<double>() : r[i].get<double>());
             }
         std::map<std::string, const json*> plain;
         for (const json& b : d.doc.at("buildings")) plain[b.at("ref")] = &b;
 
-        int blockNo = 0;
-        json families = json::array();
+        json blocks = json::array();
         Region whole;
+        Progress prog("district " + d.name, d.doc.at("blocks").size());
         for (const json& bl : d.doc.at("blocks")) {
             const Block b = readBlock(d.dir / bl.at("uri").get<std::string>());
-            const std::string stem = d.name + "/" + (blockNo ? std::to_string(blockNo) + "_" : "");
-            ++blockNo;
+            const std::string stem = d.name + "/" + bl.at("id").get<std::string>() + "_";
+            json families = json::array();
+            Region of;
+            // the grid of the block. What reaches over its border (a building stands where its middle is) stays in the last cell
+            const std::array<double, 4> bb = bl.at("box").get<std::array<double, 4>>();
+            const double size[2] = {bb[2] - bb[0], bb[3] - bb[1]}, corner[2] = {bb[0] - e0, n0 - bb[3]};
+            const int cellsAcross[2] = {std::max(1, int(std::lround(size[0] / o.cell))), std::max(1, int(std::lround(size[1] / o.cell)))};
             using Cell = std::array<int, 2>;
             auto cellAt = [&](const Vec3& p, int level) {
-                const double size = o.cell * (1 << level);
-                return Cell{int(std::floor((p[0] - rect.lo[0]) / size)), int(std::floor((p[2] - rect.lo[2]) / size))};
+                Cell c;
+                for (int k = 0; k < 2; ++k)
+                    c[k] = std::clamp(int(std::floor((p[2 * k] - corner[k]) / size[k] * cellsAcross[k])), 0, cellsAcross[k] - 1) >> level;
+                return c;
             };
-            auto put = [&](TileWriter& w, const std::string& name) {
-                const auto glb = w.write(name);
+            auto put = [&](TileWriter& w, const std::string& name, int level) {
+                const auto glb = w.write(name, level);
                 writeFile(out / (stem + name + ".glb"), glb);
                 ++tiles;
                 bytes += glb.size();
@@ -752,28 +824,29 @@ int runDistrict(const DistrictOptions& o) {
                     for (const Item& i : b.ground) w.bake(i, [&](const Vec3& p) { return cellAt(p, 1) == c; });
                     std::erase_if(w.soups, [](const auto& s) { return s.second.idx.empty(); });
                     if (w.empty()) continue;
-                    groundSkirt(w.soups, rect, o.skirt);
+                    groundSkirt(w.soups, outline, o.skirt);
                     w.box.lo[1] -= o.skirt;
                     const Region tr = region(w.box);
                     r.add(tr);
                     kids.push_back({{"boundingVolume", tr.toJson()}, {"geometricError", 0.0},
-                                    {"content", put(w, "ground_" + std::to_string(c[0]) + "_" + std::to_string(c[1]))}});
+                                    {"content", put(w, "ground_" + std::to_string(c[0]) + "_" + std::to_string(c[1]), 0)}});
                 }
                 if (!kids.empty()) {
                     families.push_back({{"boundingVolume", r.toJson()}, {"geometricError", top}, {"refine", "REPLACE"}, {"children", spatialTree(kids, top)}});
-                    whole.add(r);
+                    of.add(r);
                 }
             }
 
             for (int fam = 0; fam < kFamilies; ++fam) {
-                std::map<Cell, std::vector<const Item*>> cells[3];
-                std::set<Cell> used[3];
-                for (int lod = 0; lod < 3; ++lod)
+                std::map<Cell, std::vector<const Item*>> cells[kLevels];
+                std::set<Cell> used[kLevels];
+                const int last = std::max(levels[fam], 1) - 1;
+                for (int lod = 0; lod <= last; ++lod)
                     for (const Item& i : b.items[fam][lod]) {
                         const Box box = i.building >= 0 ? b.buildings[i.building] : b.meshes[i.mesh].box.moved(i.m);
                         const Vec3 mid = (box.lo + box.hi) * 0.5;
                         cells[lod][cellAt(mid, lod)].push_back(&i);
-                        for (int l = lod; l < 3; ++l) used[l].insert(cellAt(mid, l));
+                        for (int l = lod; l <= last; ++l) used[l].insert(cellAt(mid, l));
                     }
                 struct Out { json tile; Region region; };
                 std::function<std::optional<Out>(const Cell&, int)> node = [&](const Cell& c, int lod) -> std::optional<Out> {
@@ -796,7 +869,7 @@ int runDistrict(const DistrictOptions& o) {
                                 if (i >= 0 && plain.count(b.buildingRef[i])) w.rays.push_back(rayVolumes(*plain[b.buildingRef[i]], origin, 0.45));
                         }
                         r.add(region(w.box));
-                        t["content"] = put(w, std::string(kFamilyName[fam]) + std::to_string(lod) + "_" + std::to_string(c[0]) + "_" + std::to_string(c[1]));
+                        t["content"] = put(w, std::string(kFamilyName[fam]) + std::to_string(lod) + "_" + std::to_string(c[0]) + "_" + std::to_string(c[1]), lod);
                     } else if (kids.empty()) {
                         return std::nullopt;
                     }
@@ -806,27 +879,31 @@ int runDistrict(const DistrictOptions& o) {
                 };
                 json kids = json::array();
                 Region r;
-                for (const Cell& c : used[2])
-                    if (auto n = node(c, 2)) { r.add(n->region); kids.push_back(std::move(n->tile)); }
+                for (const Cell& c : used[last])
+                    if (auto n = node(c, last)) { r.add(n->region); kids.push_back(std::move(n->tile)); }
                 if (kids.empty()) continue;
-                const double err = fam == kBuildings ? top : range[fam][2] / o.distancePerError;
+                const double err = fam == kBuildings ? top : range[fam][last] / o.distancePerError;
                 families.push_back({{"boundingVolume", r.toJson()}, {"geometricError", err}, {"refine", "REPLACE"}, {"children", spatialTree(kids, err)}});
-                whole.add(r);
+                of.add(r);
             }
+            prog.tick();
+            if (families.empty()) continue;
+            blocks.push_back({{"boundingVolume", of.toJson()}, {"geometricError", top}, {"refine", "REPLACE"}, {"children", families}});
+            whole.add(of);
         }
         total.add(whole);
-        roots.push_back({{"boundingVolume", whole.toJson()}, {"geometricError", top}, {"refine", "REPLACE"}, {"transform", transform}, {"children", families}});
+        roots.push_back({{"boundingVolume", whole.toJson()}, {"geometricError", top}, {"refine", "REPLACE"}, {"transform", transform}, {"children", spatialTree(blocks, top)}});
         for (const json& c : d.doc.value("credits", json::array()))
             if (std::find(credits.begin(), credits.end(), c) == credits.end()) credits.push_back(c);
         about.push_back({{"name", d.name}, {"buildings", d.doc["buildings"].size()}, {"generator", d.doc.value("generator", json())}});
-        std::printf("district: %s, %zu buildings, %.0f x %.0f m\n", d.name.c_str(), d.doc["buildings"].size(), rect.hi[0] - rect.lo[0], rect.hi[2] - rect.lo[2]);
+        std::printf("district: %s, %zu buildings in %zu block(s), %.0f x %.0f m\n", d.name.c_str(), d.doc["buildings"].size(), d.doc["blocks"].size(), rect.hi[0] - rect.lo[0], rect.hi[2] - rect.lo[2]);
     }
     const size_t assetBytes = assets.write(threads);
     const double rootErr = std::max(2 * top, total.diagonalM());
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"}, {"children", roots}};
     writeJson(out / "tileset.json", tilesetDoc(root, rootErr, {{"digital_twin", {{"layer", "district"}, {"districts", about}, {"attribution", credits}}}}), 1);
-    std::printf("district: %zu tiles (%.1f MB, %.2f M triangles and %zu draw calls over all levels), %zu shared textures (%.1f MB), %.1fs\n",
-                tiles, bytes / 1e6, triangles / 1e6, drawn, assets.size(), assetBytes / 1e6, timer.seconds());
+    std::printf("district: %zu tiles (%.1f MB, %.2f M triangles and %zu draw calls over all levels), %zu shared textures (%.1f MB) and pieces (%zu, %.1f MB), %.1fs\n",
+                tiles, bytes / 1e6, triangles / 1e6, drawn, assets.size(), assetBytes / 1e6, assets.shared(), assets.sharedBytes() / 1e6, timer.seconds());
     return 0;
 }
 
