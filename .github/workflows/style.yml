@@ -1,0 +1,33 @@
+# Takes over new versions of the style (external/talos-style, https://github.com/Sanmopre/talos-style): makes the PDF of the
+# plan with it, and commits both to main if that works. Atlas takes the newest style by itself each time it starts.
+name: style
+
+on:
+  schedule:
+    - cron: "11 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: style
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Newest style
+        run: |
+          git submodule update --init --remote external/talos-style
+          git diff --quiet -- external/talos-style && echo "already the newest" && exit 0
+          pip install -q typst
+          tools/make_plan_pdf.sh
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Style: talos-style $(git -C external/talos-style log -1 --format='%h %s')" -- external/talos-style '*.pdf'
+          git push origin HEAD:main
