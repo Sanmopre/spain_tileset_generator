@@ -1,0 +1,1 @@
+Drawn by tools/make_industry_textures.py, part of this project.

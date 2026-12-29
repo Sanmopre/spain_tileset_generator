@@ -208,6 +208,15 @@ int main(int argc, char** argv) {
     waterworks->add_option("--detail-error", wwo.detailError, "single stones, joints, railings and bollards within ~29x this (m)")->capture_default_str();
     waterworks->add_option("--threads", wwo.threads);
 
+    IndustryOptions indo;
+    auto* industry = app.add_subcommand("industry", "ports and industry: storage tanks, silos, cranes, container stacks, pipes");
+    industry->add_option("--ws", indo.ws, "workspace directory")->required();
+    industry->add_option("--out", indo.out, "output tileset directory")->required();
+    industry->add_option("--textures", indo.textures, "texture folder with industry/, waterworks/ and roads/ (\"\" for plain colours)")->capture_default_str();
+    industry->add_option("--view-error", indo.viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")->capture_default_str();
+    industry->add_option("--detail-error", indo.detailError, "stairs, railings, wheels and pipes within ~29x this (m)")->capture_default_str();
+    industry->add_option("--threads", indo.threads);
+
     LandmarksOptions lmo;
     auto* landmarks = app.add_subcommand("landmarks", "placed 3D models (landmarks/landmarks.yaml, via the build step landmarks)");
     landmarks->add_option("--ws", lmo.ws, "workspace directory")->required();
@@ -276,6 +285,7 @@ int main(int argc, char** argv) {
         if (*power) return runPower(pwo);
         if (*district) return runDistrict(dio);
         if (*waterworks) return runWaterworks(wwo);
+        if (*industry) return runIndustry(indo);
         if (*landmarks) return runLandmarks(lmo);
         for (size_t i = 0; i < objCmds.size(); ++i)
             if (*objCmds[i].first) return kObj[i].run(objCmds[i].second);

@@ -10,6 +10,7 @@ the water sources (journal decision 57) and the distant building boxes (decision
 |---|---|---|---|
 | 1.1 | **Simplified footprints for distant buildings** instead of leaving out the pieces that do not fit a rectangle | Since decision 58 about 20 % of building pieces (courtyard blocks, L shapes) are not drawn beyond ~3 km. A footprint simplified to a few metres would fill those gaps without the old slabs | M |
 | 1.2 | **Spillways, gates and intake towers of dams** | Dams, weirs, piers and breakwaters are drawn (layer `waterworks`), but a dam is a plain wall with a road on it | M |
+| 1.3 | **Ships, refinery units and flares** | Ports and industry are drawn (layer `industry`), but their quays are empty of ships and a refinery is only its tanks | M |
 | 1.4 | **Terrain from EMODnet where the MDT has no data** (open sea) | Open-sea chunks outside MDT coverage still have no terrain at all; the sea floor only reaches where the MDT reaches | S |
 | 1.5 | **Check the water rules in other regions** (Doñana, Ebro delta, Tablas de Daimiel, a Pyrenean lake) | The GSW / WorldCover / IGN thresholds were measured only in Manzanares and Huelva | S |
 | 1.6 | **Width of small rivers** (under ~14 m) | Wide rivers have their real width, slope and weirs now; WorldCover's 10 m pixels cannot measure narrower ones, which stay ribbons with OSM's or a typical width. The 2 m lidar ground or the aerial photo could | M |

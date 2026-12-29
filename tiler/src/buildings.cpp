@@ -1037,18 +1037,9 @@ int runBuildings(const BuildingsOptions& o) {
             for (auto* p : *geom->toMultiPolygon()) addPoly(p);
         if (b.polys.empty()) continue;
         // area-weighted centroid of the exterior rings (OGR's Centroid() needs GEOS, not built in)
-        double cx = 0, cy = 0, aw = 0;
-        for (auto& p : b.polys) {
-            const Ring& r = p[0];
-            for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++) {
-                const double c = r[j][0] * r[i][1] - r[i][0] * r[j][1];
-                cx += (r[j][0] + r[i][0]) * c;
-                cy += (r[j][1] + r[i][1]) * c;
-                aw += c;
-            }
-        }
-        if (std::abs(aw) < 1e-9) { cx = b.polys[0][0][0][0]; cy = b.polys[0][0][0][1]; }
-        else { cx /= 3 * aw; cy /= 3 * aw; }
+        std::vector<const Ring*> outer;
+        for (auto& p : b.polys) outer.push_back(&p[0]);
+        const auto [cx, cy] = bdetail::centroidOf(outer);
         if (inDistricts.count(b.osmId.empty() ? b.catRef : b.osmId)) { ++replacedCount; continue; }
         if (replaced.covers({cx, cy})) { ++replacedCount; continue; }  // a placed landmark model stands here
         b.x = cx;

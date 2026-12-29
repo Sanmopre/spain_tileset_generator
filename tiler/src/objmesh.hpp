@@ -79,8 +79,9 @@ private:
     std::map<std::string, Part> parts_;
 };
 
-// glTF material for a catalogue id: vertex-coloured PBR (white base), with the id in extras.surface_material.
-json gltfMaterial(const std::string& id);
+// glTF material for a catalogue id, or for a kind of it with pictures of its own ("painted_metal#tank"): vertex-coloured
+// PBR (white base), with the id in extras.surface_material.
+json gltfMaterial(const std::string& name);
 
 // Tiling pictures of a material: files relative to LayerSpec::textureDir, metres covered by one copy.
 struct Texture {
@@ -110,6 +111,7 @@ struct LayerSpec {
     double detailError = 0;
     fs::path textureDir;
     std::map<std::string, Texture> textures;          // material -> pictures (copied to <layer>/assets)
+    std::map<std::string, json> materials;            // material -> its whole glTF material (lamps), in place of gltfMaterial's
     std::vector<Model> models;                        // what Mesh::placed refers to
     std::function<json(GltfBuilder&, const std::vector<int>& rows)> columns;  // row keys -> property table columns
     std::vector<lights::Lamp> lamps;                  // warning lights, in coarse tiles of their own (inside the AOI)
