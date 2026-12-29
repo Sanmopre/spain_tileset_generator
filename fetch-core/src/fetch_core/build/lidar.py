@@ -54,6 +54,7 @@ FLOOR, GROUND_FLOOR = 3.0, 3.7
 MIN_ROOF_CELLS, MIN_ROOF_SHARE = 12, 0.35
 END, BRIDGE_REACH = 3.0, 14.0  # metres: how far from the ends of a mapped bridge, and to its sides, the ground under it is taken from the old model
 TREE_MIN, TREE_MAX = 3.0, 45.0
+MAX_GRID_CROWN = 14.0
 MATCH = 4.0                # metres between a mapped trunk and the middle of its crown
 
 
@@ -607,6 +608,8 @@ def run(ws, log) -> dict:
         rr_, cc_, hh, dd = crowns(chm)
         for a_, b_, hx, dx in zip(rr_, cc_, hh, dd):
             px, py = X0 + (b_ + .5) * CELL, Y1 - (a_ + .5) * CELL
+            if coarse:                                      # crowns that touch are one patch on a grid
+                dx = min(dx, MAX_GRID_CROWN, .9 * hx)
             if x0 <= px < x1 and y0 <= py < y1:
                 found.append((float(px), float(py), round(float(hx), 1), round(float(dx), 1)))
         log(f"  E{x0:.0f} N{y0:.0f}: {len(x) / 1e6:.1f} M points, {stats['buildings_measured']} buildings, {len(found)} trees so far")

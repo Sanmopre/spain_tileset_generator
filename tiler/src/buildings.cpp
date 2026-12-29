@@ -74,6 +74,7 @@ struct Building {
     std::string heightSource = "default";  // height, levels, <cadastre id>, profile or default
     bool detailed = false;                 // gets the profile's details
     double measuredRise = NAN;             // lidar: from the eaves to the ridge (height is that of the ridge)
+    double stretch = 1;                    // measured walls: their storeys are this much higher than those of the facade picture
     double parapet = 0;                    // top part of `height` that is a parapet round a flat roof
     double eave() const { return std::max(groundMean + height - parapet, groundMax + 1.0); }
     double top() const { return eave() + parapet + (shape == RoofShape::Flat ? 0.0 : maxRise) + (detailed ? bdetail::kMaxRise : 0.0); }
@@ -231,6 +232,7 @@ struct Surf {
     MeshOut* mesh;
     std::array<float, 3> color;
     const TexSet* tex = nullptr;  // null: no TEXCOORD_0
+    double stretch = 1;           // storeys of the wall, against those of the picture
 };
 
 // Roof surface over a footprint: the lower envelope of up to 4 planes, each rising inwards from one side of the
@@ -353,7 +355,7 @@ void extrude(const std::vector<Ring>& rings, double base, double eave, double gr
     // Walls: for CCW rings the outside is on the right of each edge, so u runs left to right seen from outside. Each
     // edge is split where the roof face above it changes, so its top follows the roof.
     MeshOut& wm = *wall.mesh;
-    auto vAt = [&](const Surf& s, double h) { return s.tex ? float(1.0 - (h - ground) / s.tex->sizeV) : 0.f; };
+    auto vAt = [&](const Surf& s, double h) { return s.tex ? float(1.0 - (h - ground) / (s.tex->sizeV * s.stretch)) : 0.f; };
     auto uSpan = [&](const Surf& s, double len) {
         if (!s.tex) return 0.f;
         const double bays = s.tex->bay > 0 ? std::round(len / s.tex->bay) : 0;
@@ -558,7 +560,7 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
         req.ground = b.groundMean;
         req.eave = b.eave();
         req.parapet = b.parapet;
-        req.floorM = fac ? fac->floor : 3.0;
+        req.floorM = (fac ? fac->floor : 3.0) * b.stretch;
         req.bayM = fac && fac->bay > 0 ? fac->bay : 3.5;
         req.wall = wall;
         req.seed = hash64(b.osmId, 100 + k);
@@ -597,7 +599,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
         const double minRect = tex ? tex->minRectangularity : 1.0;
         Surf wall{nullptr, colorFor(b.type)}, top{nullptr, {}}, par{nullptr, {}};
         if (textured) {
-            wall = {&meshes[b.facade], b.tint, &tex->facades[b.facade]};
+            wall = {&meshes[b.facade], b.tint, &tex->facades[b.facade], b.stretch};
             top = {&meshes[1000 + b.roof], b.tint, &tex->roofs[b.roof]};
             const auto pl = tex->plain.find(b.facade);
             const int pf = pl != tex->plain.end() ? pl->second : b.facade;
@@ -1121,6 +1123,14 @@ int runBuildings(const BuildingsOptions& o) {
         std::printf("\n");
     } else if (!o.textures.empty()) {
         std::printf("buildings: no %s, untextured\n", (o.textures / "textures.json").string().c_str());
+    }
+
+    // A measured wall is no whole number of storeys: the storeys are stretched to fill it, or the roof cuts the top windows.
+    for (auto& b : bs) {
+        if (b.heightSource != "lidar" || !tex) continue;
+        const double floorM = tex->facades[b.facade].floor, walls = b.height - (b.shape == RoofShape::Flat ? 1.0 : 0.0);
+        const double n = std::round(walls / floorM);
+        if (n >= 1) b.stretch = std::clamp(walls / (n * floorM), 0.8, 1.25);
     }
 
     // Details: flat-roofed buildings of the profile's types, tall and large enough. The top of the walls becomes a
