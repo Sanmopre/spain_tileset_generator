@@ -1,12 +1,12 @@
 ﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water / roads / furniture / power / airport
-# / rail / structures / barriers / greenhouses / energy -> assemble + validate.
+# / rail / structures / barriers / greenhouses / energy -> query layer -> assemble + validate.
 # Usage: .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
 #                           [-LowRes [-Exclude manzanares,huelva]] [-BuildingProfile metropolis] [-Only terrain,buildings]
 #                           [-Compress] [-Trees ez] [-Resume]
 # -Country: the fetcher (<country>-fetch, e.g. es -> spain-fetch) and the regional inputs (regions\<country>\: example
 #           AOIs, building zones and profiles, landmarks, overrides). The tiler is the same for every country.
 # -Only: run just these steps (init, upgrade, fetch, status, build, blender, terrain, water, buildings, trees, roads, furniture, power,
-#           airport, rail, structures, barriers, greenhouses, energy, district, landmarks, assemble), e.g. to rebuild some layers
+#           airport, rail, structures, barriers, greenhouses, energy, district, landmarks, query, assemble), e.g. to rebuild some layers
 #           of a workspace that is already fetched.
 # -Compress: every layer with EXT_meshopt_compression and the terrain imagery as KTX2 / Basis (KHR_texture_basisu).
 #           Smaller downloads and GPU memory; the client must support both extensions (CesiumJS and cesium-native do).
@@ -168,6 +168,7 @@ if ($Buildings -eq "blender") {
     Remove-Item -Recurse -Force (Join-Path $out "district")   # of an earlier run with -Buildings blender
 }
 Step "landmarks" { & $tiler @comp landmarks --ws $ws --out $out @(if ($LowRes) { $mask } else { @() }) }   # nothing written without landmarks
+Step "query"     { & $tiler query --out $out }   # heights and lines of sight anywhere (contract/query.md); after every change of a layer
 Step "assemble"  {
     # the look of the viewer: github.com/Sanmopre/talos-style. Not worth stopping for: without it the viewer only looks bare
     $style = Join-Path $root "external\talos-style\web"

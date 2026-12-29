@@ -284,8 +284,8 @@ async function toggleChunks(name, keep) {
 function stepChecks(steps, checked, name) {
   return steps.map(s => `<label><input type="checkbox" name="${name}" value="${s}" ${checked.includes(s) ? "checked" : ""}>${s}${s === "blender" || s === "district" ? " (detailed buildings only)" : ""}</label>`).join("");
 }
-const STEPS = {full:["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "district", "landmarks", "assemble"],
-               lowres:["init", "fetch", "status", "build", "terrain", "water", "landmarks", "assemble"]};
+const STEPS = {full:["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "district", "landmarks", "query", "assemble"],
+               lowres:["init", "fetch", "status", "build", "terrain", "water", "landmarks", "query", "assemble"]};
 
 // ---- simple or detailed (Blender) buildings ---------------------------------------------------------------------------
 // The detailed ones cover one round district and a ring around it without the closest level of detail; its spot is clicked on the

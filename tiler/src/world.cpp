@@ -9,6 +9,7 @@
 #include "commands.hpp"
 #include "common.hpp"
 #include "materials.hpp"
+#include "query.hpp"
 
 namespace st {
 
@@ -54,6 +55,13 @@ int runWorld(const WorldOptions& o) {
             break;
         }
     }
+    // the query layers of the areas (query.hpp), as one
+    json queries = json::array();
+    for (const auto& dir : o.tilesets) {
+        const fs::path q = fs::absolute(fs::is_directory(dir) ? dir : fs::path(dir).parent_path()) / "query" / "index.json";
+        if (fs::exists(q)) queries.push_back(fs::relative(q, out / "query").generic_string());
+    }
+    if (!queries.empty()) writeJson(out / "query" / "index.json", {{"format", "terrain-query"}, {"version", query::kQueryVersion}, {"areas", queries}}, 1);
     writeJson(out / "tileset.json", tilesetDoc(root, maxErr * 2, extras), 1);
     std::printf("world: wrote %s (%zu areas)\n", (out / "tileset.json").string().c_str(), children.size());
     return 0;

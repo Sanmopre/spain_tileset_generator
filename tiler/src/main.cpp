@@ -203,6 +203,11 @@ int main(int argc, char** argv) {
     district->add_option("--skirt", dio.skirt, "depth of the walls down the edge of the district's ground, m")->capture_default_str();
     district->add_option("--threads", dio.threads);
 
+    QueryOptions qo;
+    auto* queryCmd = app.add_subcommand("query", "query/: ground, buildings and trees for height and line of sight questions anywhere, made from the finished layers");
+    queryCmd->add_option("--out", qo.out, "tileset directory")->required();
+    queryCmd->add_option("--threads", qo.threads);
+
     AssembleOptions ao;
     auto* assemble = app.add_subcommand("assemble", "root tileset.json + attribution + viewer + validation");
     assemble->add_option("--out", ao.out, "output tileset directory")->required();
@@ -249,6 +254,7 @@ int main(int argc, char** argv) {
         if (*landmarks) return runLandmarks(lmo);
         for (size_t i = 0; i < objCmds.size(); ++i)
             if (*objCmds[i].first) return kObj[i].run(objCmds[i].second);
+        if (*queryCmd) return runQuery(qo);
         if (*assemble) return runAssemble(ao);
         if (*world) return runWorld(wdo);
         if (*regroup) return runRegroup(rgo);
