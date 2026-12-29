@@ -692,6 +692,7 @@ int runTrees(const TreesOptions& o) {
     }
     std::atomic<size_t> canopyTrees{0}, speciesTrees{0};
 
+    const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "trees");  // landmark models and detailed districts have their own trees
     // OSM single trees, grouped by content tile.
     std::map<TileId, std::vector<Instance>> osmTrees;
     {
@@ -699,7 +700,6 @@ int runTrees(const TreesOptions& o) {
         GDALDataset* db = GDALDataset::FromHandle(
             GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
         if (db) {
-            const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "trees");
             if (OGRLayer* l = db->GetLayerByName("osm_trees")) {
                 std::mt19937 rng(o.seed);
                 std::uniform_real_distribution<float> U(0, 1);
@@ -812,7 +812,7 @@ int runTrees(const TreesOptions& o) {
                         d *= std::clamp(cv / 50.f, 0.3f, 1.6f);  // stand cover where the canopy map has a gap
                     }
                 }
-                if (d <= 0 || U(rng) > d / genD) continue;
+                if (d <= 0 || U(rng) > d / genD || replaced.covers({x, y})) continue;
                 double lon = x, lat = y;
                 proj.toGeo(lon, lat);
                 if (!gr.contains(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
