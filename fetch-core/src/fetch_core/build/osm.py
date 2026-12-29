@@ -185,6 +185,22 @@ def energy_row(tags: dict):
             "name": tags.get("name") or "", "operator": tags.get("operator") or ""}
 
 
+# Masts, towers and chimneys drawn by the tiler's masts layer. Of the towers, those for communication (tower:type) and
+# those without a type; the others (observation, lighting, cooling, bell towers...) look too different.
+MASTS = {"mast", "tower", "communications_tower", "chimney", "water_tower"}
+
+
+def mast_row(tags: dict):
+    kind = tags.get("man_made")
+    if kind not in MASTS or tags.get("building", "no") != "no":
+        return None
+    if kind in ("tower", "mast") and tags.get("tower:type", "communication") not in ("communication", "radio", "radar"):
+        return None
+    return {"kind": kind, "height": _f(parse_length(tags.get("height"))),
+            "construction": tags.get("tower:construction") or tags.get("mast:construction") or "",
+            "name": tags.get("name") or "", "operator": tags.get("operator") or ""}
+
+
 def intermittent(tags: dict) -> str:
     """"yes" when OSM says the water is not always there (intermittent=yes, seasonal=yes or a month list), else ""."""
     if tags.get("intermittent") == "yes" or tags.get("water") == "intermittent":
@@ -262,6 +278,14 @@ def run(ws, log) -> dict:
                                        "rotor_diameter", "name", "operator", "area_m2")}
     ba_geom, ba = [], {k: [] for k in ("osm_id", "barrier", "height", "material", "fence_type", "name")}
 
+    ma_geom, ma = [], {k: [] for k in ("osm_id", "kind", "height", "construction", "name", "operator")}
+
+    def add_mast(g, oid, row):
+        ma_geom.append(shapely.to_wkb(g))
+        ma["osm_id"].append(oid)
+        for k, v in row.items():
+            ma[k].append(v)
+
     def add_energy(g, oid, row):
         en_geom.append(shapely.to_wkb(g))
         en["osm_id"].append(oid)
@@ -290,6 +314,9 @@ def run(ws, log) -> dict:
         erow = energy_row(tags)
         if erow:
             add_energy(g, oid, erow)
+        mrow = mast_row(tags)
+        if mrow:
+            add_mast(shapely.centroid(g), oid, mrow)
         brow = barrier_row(tags)
         if brow:  # a closed wall / hedge mapped as an area: its outline
             add_barrier(shapely.boundary(g), oid, brow)
@@ -470,6 +497,12 @@ def run(ws, log) -> dict:
                     ep[k].append(v)
                 ep["hub_height"].append(_f(parse_length(tags.get("hub_height") or tags.get("height:hub"))))
             continue
+        mrow = mast_row(tags)
+        if mrow:
+            g = project(wkb)
+            if g is not None:
+                add_mast(g, f"n{tags.get('osm_id')}", mrow)
+            continue
         if tags.get("power") in POWER_SUPPORTS and power_vertices:
             g = project(wkb)
             if g is not None and _vkey(g.x, g.y) in power_vertices:
@@ -536,6 +569,8 @@ def run(ws, log) -> dict:
                 "MultiPolygon", ws.crs)
     write_layer(db, "osm_energy_points", ep_geom,
                 {k: np.array(v, dtype=float if k in num else object) for k, v in ep.items()}, "Point", ws.crs)
+    write_layer(db, "osm_masts", ma_geom, {k: np.array(v, dtype=float if k == "height" else object) for k, v in ma.items()},
+                "Point", ws.crs)
     write_layer(db, "osm_greenhouses", gh_geom,
                 {k: np.array(v, dtype=float if k in ("height", "area_m2") else object) for k, v in gh.items()},
                 "MultiPolygon", ws.crs)
@@ -547,6 +582,6 @@ def run(ws, log) -> dict:
               "street_furniture": len(f_geom), "aeroway_lines": len(ae_geom), "aeroway_areas": len(a_geom),
               "aeroway_points": len(ap_geom), "power_lines": len(pw_geom), "power_supports": len(ps_geom),
               "railways": len(rl_geom), "barriers": len(ba_geom), "greenhouses": len(gh_geom),
-              "energy_areas": len(en_geom), "energy_points": len(ep_geom)}
+              "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom)}
     log(f"  OSM -> {db.name}: {counts}")
     return {"pbf": source, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}

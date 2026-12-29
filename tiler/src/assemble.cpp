@@ -184,6 +184,7 @@ int runAssemble(const AssembleOptions& o) {
                                         {"barriers", "barrier", false},
                                         {"greenhouses", "greenhouse", false},
                                         {"energy", "energy", false},
+                                        {"masts", "mast", false},
                                         {"structures", "structure", false},
                                         {"district", "district", false},
                                         {"landmarks", "model", false}};

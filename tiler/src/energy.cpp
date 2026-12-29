@@ -6,7 +6,7 @@
 // are left out. Plants get a perimeter fence.
 // Wind turbines (generator:source=wind, points): a tapered white tower to the hub height (hub_height=*, height=* or
 // 80 m), a nacelle and three blades (rotor:diameter=* or 90 m), turned to a per-turbine heading around the prevailing
-// north-westerly.
+// north-westerly. The tall ones (lights.hpp) carry warning lights on the nacelle.
 // Substations (areas over 60 m2): a gravel pad, a perimeter fence and equipment on a grid inside: transformers and
 // steel gantries.
 #include <cmath>
@@ -16,6 +16,7 @@
 #include <ogrsf_frmts.h>
 
 #include "commands.hpp"
+#include "lights.hpp"
 #include "objmesh.hpp"
 
 namespace st {
@@ -180,11 +181,15 @@ void solar(obj::Mesh& m, DemCache& dem, const Area& a) {
     }
 }
 
+double headingOf(const Turbine& t) {  // towards the wind
+    return (300.0 + double(hash(t.osmId) % 41) - 20.0) * 3.14159265358979 / 180;
+}
+
 void turbine(obj::Mesh& m, DemCache& dem, const Turbine& t) {
     const double g = dem.ell(t.p[0], t.p[1]);
     if (!std::isfinite(g)) return;
     const uint32_t h = hash(t.osmId);
-    const double heading = (300.0 + double(h % 41) - 20.0) * 3.14159265358979 / 180;  // towards the wind
+    const double heading = headingOf(t);
     const Pt ax{std::sin(heading), std::cos(heading)}, n{-ax[1], ax[0]};
     const double H = t.hub, R = t.rotor / 2;
     m.column("steel", {t.p[0], t.p[1], g - 1.0}, {t.p[0], t.p[1], g + H - 2.0}, std::max(1.6, H * 0.024), std::max(1.0, H * 0.015), kWhite, 12);
@@ -199,6 +204,21 @@ void turbine(obj::Mesh& m, DemCache& dem, const Turbine& t) {
         const V3 dir{n[0] * std::sin(ang), n[1] * std::sin(ang), std::cos(ang)};
         const V3 root = obj::add(hub, obj::mul(dir, 1.2)), tip = obj::add(hub, obj::mul(dir, R));
         m.beam("rubber", root, tip, 0.75, 0.12, kWhite);
+    }
+}
+
+// On the back of the nacelle; above 150 m to the blades' tips, also half-way up the tower.
+void turbineLamps(std::vector<lights::Lamp>& out, DemCache& dem, const Turbine& t) {
+    const double g = dem.ell(t.p[0], t.p[1]), tip = t.hub + t.rotor / 2;
+    if (!std::isfinite(g)) return;
+    const double a = headingOf(t);
+    const V3 back{t.p[0] - std::sin(a) * 6.0, t.p[1] - std::cos(a) * 6.0, g + t.hub + 2.15};
+    out.push_back({back, 0.22, lights::warningTop("wind_turbine", tip)});
+    out.push_back({{back[0], back[1], back[2] + 0.5}, 0.2, lights::warningDay("wind_turbine")});
+    if (tip <= 150) return;
+    for (int i = 0; i < 3; ++i) {
+        const double b = 2.0943951023931953 * i, r = std::max(1.6, t.hub * 0.024) + 0.1;
+        out.push_back({{t.p[0] + std::cos(b) * r, t.p[1] + std::sin(b) * r, g + t.hub / 2}, 0.12, lights::warningMiddle("wind_turbine")});
     }
 }
 
@@ -363,6 +383,9 @@ int runEnergy(const ObjectLayerOptions& o) {
     spec.viewError = o.viewError;
     spec.threads = o.threads;
     spec.items = nA + turbines.size();
+    const lights::Obstacles obstacles(ws);
+    for (const Turbine& t : turbines)
+        if (obstacles.lit(t.p, t.hub + t.rotor / 2)) turbineLamps(spec.lamps, dem, t);
     spec.anchor = [&](size_t i) { return i < nA ? areas[i].centre : turbines[i - nA].p; };
     spec.featureOf = [&](size_t i) { return int(i); };
     spec.emit = [&](size_t i, obj::Mesh& m) {

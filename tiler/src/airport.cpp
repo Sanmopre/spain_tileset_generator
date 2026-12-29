@@ -39,6 +39,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "district.hpp"
+#include "lights.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -48,6 +49,7 @@ namespace {
 using Pt = std::array<double, 2>;  // workspace CRS
 using Line = std::vector<Pt>;
 namespace ap = airport;
+using lights::Light;
 
 // Heights above the (graded) DEM. The terrain mesh may sit up to its mesh error (0.5 m) off the DEM on curved
 // ground; the airport DEM is graded smooth, where it is far closer.
@@ -85,7 +87,6 @@ struct AArea {
 struct APoint {
     std::string osmId, aeroway, ref, kind, colour;
     Pt p;
-    Pt axis{0, 0};  // where a lamp shines, when it is worked out (0, 0: every way, or not known)
 };
 
 std::string text(OGRFeature* f, const char* name) {
@@ -148,14 +149,13 @@ struct Chain {
 
 // --- mesh ---------------------------------------------------------------------------------------------------------
 enum Mat : int {
-    MAsphalt, MConcrete, MPaintWhite, MPaintYellow, MLightWhite, MLightGreen, MLightRed, MLightBlue, MLightYellow,
-    MMetal, MWindsock, MSignRed, MShoulder, MSignBlack, MSignYellow, MSignWhiteText, MSignYellowText, MSignBlackText,
-    MTyres0, MTyres1, MTyres2, MOil, MSeal0, MSeal1, NumMats
+    MAsphalt, MConcrete, MPaintWhite, MPaintYellow, MMetal, MWindsock, MSignRed, MShoulder, MSignBlack, MSignYellow, MSignWhiteText, MSignYellowText, MSignBlackText,
+    MTyres0, MTyres1, MTyres2, MOil, MSeal0, MSeal1,
+    NumMats  // and on: the lights (Builder::light)
 };
 constexpr bool isPavement(int m) { return m == MAsphalt || m == MConcrete || m == MShoulder; }
 constexpr bool isWear(int m) { return m >= MTyres0 && m <= MSeal1; }
-const char* kMatNames[NumMats] = {"asphalt", "concrete", "paint_white", "paint_yellow", "light_white", "light_green",
-                                  "light_red", "light_blue", "light_yellow", "metal", "windsock", "sign_red", "shoulder", "sign_black", "sign_yellow",
+const char* kMatNames[NumMats] = {"asphalt", "concrete", "paint_white", "paint_yellow", "metal", "windsock", "sign_red", "shoulder", "sign_black", "sign_yellow",
                                   "sign_text_white", "sign_text_yellow", "sign_text_black", "tyres_0", "tyres_1", "tyres_2", "oil",
                                   "seal_0", "seal_1"};
 
@@ -182,7 +182,15 @@ public:
     std::vector<V> v;
     std::vector<T> t;
     std::vector<Feature> features;
+    std::vector<Light> lights;  // materials NumMats, NumMats + 1, ...
     int feat = 0, lod = 0;
+
+    // The material of a light (the same one for equal lights).
+    int light(const Light& l) {
+        auto it = std::find(lights.begin(), lights.end(), l);
+        if (it == lights.end()) it = lights.insert(lights.end(), l);
+        return NumMats + int(it - lights.begin());
+    }
 
     int addFeature(Feature f) { features.push_back(std::move(f)); return int(features.size() - 1); }
 
@@ -279,6 +287,20 @@ public:
             tri(bot[i], top[i + 1], top[i], mat);
         }
         for (int i = 1; i + 1 < sides; ++i) tri(cap[0], cap[i], cap[i + 1], mat);
+    }
+    // A lamp's lens: a disc of radius r at p, `facing` a horizontal direction (unit) and tilted up by `tilt` degrees.
+    // Its normal is the axis of the beam. Two lenses back to back must not touch (2 cm apart at least): clients
+    // take what touches for one lamp.
+    void lens(Pt p, double h, Pt facing, double tilt, double r, int mat) {
+        const double c = std::cos(tilt * std::numbers::pi / 180), s = std::sin(tilt * std::numbers::pi / 180);
+        const std::array<float, 3> n{float(facing[0] * c), float(facing[1] * c), float(s)};
+        const Pt right = leftOf(facing);  // to the right of somebody who looks at the lens
+        std::array<uint32_t, 8> ring;
+        for (int i = 0; i < 8; ++i) {
+            const double a = 2 * std::numbers::pi * i / 8, x = r * std::cos(a), y = r * std::sin(a);
+            ring[i] = vert(p + right * x - facing * (y * s), h + y * c, n);
+        }
+        for (int i = 1; i + 1 < 8; ++i) tri(ring[0], ring[i], ring[i + 1], mat);
     }
     // Box with its long axis along `d` (unit), half sizes hl (along) x hw (across), from h0 to h1.
     void box(Pt c, Pt d, double hl, double hw, double h0, double h1, int mat) {
@@ -464,13 +486,13 @@ public:
             const int dir = end == 0 ? 1 : -1;
             const double reach = std::min(1.0, L / 2400);
             // main wheels, 3 to 11 m apart: a bundle each side of the centreline, thickest around the aiming point
-            for (int i = 0, n = int(150 * busy); i < n; ++i) {
+            for (int i = 0, n = int(120 * busy); i < n; ++i) {
                 const double s = r_.thr[end] + dir * reach * (430 + 170 * g(rng)), side = u(rng) < 0.5 ? -1 : 1;
-                lay(s, side * (3.4 + 1.5 * g(rng)), 18 + 26 * u(rng), 1.6 + 2.2 * u(rng), MTyres0 + int(3 * u(rng)), 0.35 + 0.5 * u(rng), 0.004 * g(rng));
+                lay(s, side * (3.4 + 1.5 * g(rng)), 18 + 26 * u(rng), 1.6 + 2.2 * u(rng), MTyres0 + int(3 * u(rng)), 0.10 + 0.24 * u(rng), 0.004 * g(rng));
             }
         }
         for (int i = 0, n = int(L / 28 * busy); i < n; ++i)  // take-off and roll-out, all along
-            lay(r_.usableStart + L * u(rng), 4.2 * g(rng) * 0.8, 25 + 30 * u(rng), 1.2 + 2.6 * u(rng), MTyres0 + int(3 * u(rng)), 0.10 + 0.22 * u(rng), 0.006 * g(rng));
+            lay(r_.usableStart + L * u(rng), 4.2 * g(rng) * 0.8, 25 + 30 * u(rng), 1.2 + 2.6 * u(rng), MTyres0 + int(3 * u(rng)), 0.06 + 0.14 * u(rng), 0.006 * g(rng));
         for (int i = 0, n = int(L * r_.width / 1900); i < n; ++i) {
             const double z = 4 + 5 * u(rng);
             lay(r_.usableStart + L * u(rng), (2 * u(rng) - 1) * (half - z - 1), z, z, MSeal0 + int(2 * u(rng)), 0.5 + 0.4 * u(rng), 2 * u(rng) - 1);
@@ -1047,7 +1069,7 @@ std::vector<uint8_t> buildGlb(const Builder& b, const std::vector<std::array<dou
                 }
                 idx.push_back(lt->second);
             }
-        json m = {{"name", std::string("airport_") + kMatNames[mat]}};
+        json m = {{"name", "airport_" + (mat < NumMats ? kMatNames[mat] : b.lights[mat - NumMats].name)}};
         auto colour = [](float r, float g2, float bb) { return json::array({r, g2, bb, 1.0}); };
         json pbr = {{"metallicFactor", 0.0}, {"roughnessFactor", 0.9}};
         // signs are lit from inside
@@ -1080,20 +1102,11 @@ std::vector<uint8_t> buildGlb(const Builder& b, const std::vector<std::array<dou
             case MSignWhiteText: sign(0.85f, 0.85f, 0.85f); break;
             case MSignYellowText: sign(0.9f, 0.58f, 0.03f); break;
             case MSignBlackText: pbr["baseColorFactor"] = colour(0.01f, 0.01f, 0.01f); pbr["roughnessFactor"] = 0.5; break;
-            default: {  // lights: emissive
-                static const std::map<int, std::array<float, 3>> lc = {{MLightWhite, {1.0f, 0.95f, 0.8f}}, {MLightGreen, {0.1f, 1.0f, 0.3f}},
-                    {MLightRed, {1.0f, 0.05f, 0.02f}}, {MLightBlue, {0.1f, 0.3f, 1.0f}}, {MLightYellow, {1.0f, 0.7f, 0.05f}}};
-                const auto c = lc.at(mat);
-                pbr["baseColorFactor"] = colour(c[0], c[1], c[2]);
-                m["emissiveFactor"] = {c[0], c[1], c[2]};
-                // Emission beyond emissiveFactor's [0, 1], so the lights reach the renderer's glow (bloom). Per colour:
-                // pure red and blue look much darker than white at the same strength.
-                static const std::map<int, double> strength = {{MLightWhite, 4.0}, {MLightYellow, 5.0}, {MLightGreen, 5.0},
-                                                               {MLightBlue, 8.0}, {MLightRed, 8.0}};
-                m["extensions"] = {{"KHR_materials_emissive_strength", {{"emissiveStrength", strength.at(mat) * lightStrength}}}};
+            default:
+                m = lights::material(b.lights[mat - NumMats], lightStrength);
+                m["name"] = "airport_" + b.lights[mat - NumMats].name;
+                pbr = m["pbrMetallicRoughness"];
                 g.useExtension("KHR_materials_emissive_strength");
-                m["extras"] = {{"cast_shadows", false}, {"light", true}};
-            }
         }
         m["pbrMetallicRoughness"] = pbr;
         json attrs = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nrm, false)}, {"_FEATURE_ID_0", g.addScalarF(fid)}};
@@ -1148,19 +1161,158 @@ std::vector<uint8_t> buildGlb(const Builder& b, const std::vector<std::array<dou
     return g.toGlb();
 }
 
-int lightMaterial(const std::string& colour, const std::string& kind) {
+// The colour OSM gives a light, else the usual one of its kind.
+lights::Colour lightColour(const std::string& colour, const std::string& kind) {
     const std::string c = colour.substr(0, colour.find(';'));
-    if (c == "green") return MLightGreen;
-    if (c == "red") return MLightRed;
-    if (c == "blue") return MLightBlue;
-    if (c == "yellow" || c == "amber" || c == "orange") return MLightYellow;
-    if (c == "white") return MLightWhite;
-    if (kind == "txc") return MLightGreen;
-    if (kind == "txe") return MLightBlue;
-    if (kind == "rwt") return MLightGreen;
-    if (kind == "papi") return MLightRed;
-    return MLightWhite;
+    if (c == "green") return lights::kGreen;
+    if (c == "red") return lights::kRed;
+    if (c == "blue") return lights::kBlue;
+    if (c == "yellow" || c == "amber" || c == "orange") return lights::kYellow;
+    if (c == "white") return lights::kWhite;
+    if (kind == "txc" || kind == "rwt") return lights::kGreen;
+    if (kind == "txe") return lights::kBlue;
+    return lights::kWhite;
 }
+const char* colourName(const lights::Colour& c) {
+    return c == lights::kGreen ? "green" : c == lights::kRed ? "red" : c == lights::kBlue ? "blue" : c == lights::kYellow ? "yellow" : "white";
+}
+
+// Places the airport's lights: which way each lamp shines, in which colour, and the group a client switches it with
+// ("airport/<code>/<runway>/edge" ...; <code> is the aerodrome's ref, <runway> its two numbers, the lower first).
+// The lamps go in the coarse tiles (seen from ~9 km, as lights are; Godot-Digital-Twin draws them as sprites a few
+// pixels wide), their housings and stalks in the detail ones.
+class LightPlacer {
+public:
+    // raised: how much higher than the terrain the ground is that a lamp stands on (paved shoulders).
+    LightPlacer(Builder& b, const std::vector<AArea>& areas, std::function<double(Pt)> raised) : b_(b), areas_(areas), raised_(std::move(raised)) {}
+
+    std::string airportGroup(Pt p) const {
+        const AArea* named = nullptr;
+        for (const AArea& a : areas_) {
+            if (a.aeroway != "aerodrome") continue;
+            if (inside(a.rings, p)) return "airport/" + (a.ref.empty() ? std::string("airport") : a.ref);
+            if (!named && !a.ref.empty()) named = &a;
+        }
+        return "airport/" + (named ? named->ref : std::string("airport"));
+    }
+    std::string runwayGroup(const Runway& r) const {
+        std::string name;
+        if (r.des[0] && r.des[1]) {
+            std::array<std::string, 2> d{r.des[0]->text(), r.des[1]->text()};
+            std::sort(d.begin(), d.end());
+            name = d[0] + "-" + d[1];
+        } else {
+            name = r.ref.empty() ? "runway" : r.ref;
+            std::replace(name.begin(), name.end(), '/', '-');
+        }
+        return airportGroup(r.c.at(r.c.length() / 2, 0)) + "/" + name;
+    }
+
+    // A lamp that shines to all sides.
+    void around(Pt p, double lift, lights::Colour colour, const std::string& group) {
+        const int mat = b_.light({std::string("light_") + colourName(colour), colour, lights::strengthOf(colour), group});
+        const double g = ground(p);
+        if (lift > 0) return lamp([&] { b_.prism(p, g + lift - 0.02, g + lift + 0.05, 0.2, 6, mat); });  // flush in the pavement
+        b_.prism(p, g - 0.1, g + 0.23, 0.03, 4, MMetal);
+        lamp([&] { b_.prism(p, g + 0.23, g + 0.35, 0.1, 6, mat); });
+    }
+    // A lamp whose lens faces `facing`: flush in pavement (lift > 0) or `height` m above the ground on a stalk.
+    void beam(Pt p, double lift, double height, Pt facing, lights::Colour colour, const std::string& group,
+              std::array<double, 2> spread, double tilt, double intensity = 1.0) {
+        Light l{std::string("light_") + colourName(colour), colour, lights::strengthOf(colour), group, spread};
+        l.intensity = intensity;
+        const double r = lift > 0 ? 0.07 : 0.09, h = ground(p) + (lift > 0 ? lift + 0.06 : height - 0.08);
+        lamp([&] { b_.lens(p + facing * 0.09, h, facing, tilt, r, b_.light(l)); });
+    }
+    void housing(Pt p, double lift, double height) {
+        const double g = ground(p);
+        if (lift > 0) return b_.prism(p, g + lift - 0.02, g + lift + 0.13, 0.085, 8, MMetal);
+        b_.prism(p, g - 0.1, g + height - 0.18, height > 1 ? 0.05 : 0.03, 4, MMetal);
+        b_.prism(p, g + height - 0.18, g + height, 0.085, 8, MMetal);
+    }
+
+    // Edge, centreline and threshold lights show each way what a pilot who comes that way must see (ICAO Annex 14,
+    // 5.3.9 to 5.3.12): yellow edges on the last 600 m (or third), red ones before a displaced threshold; a centreline red
+    // and white from 900 m before the end and red from 300 m; green thresholds, red ends.
+    void edge(const Runway& r, Pt p, double lift) {
+        const double s = std::get<0>(r.c.project(p));
+        housing(p, lift, 0.35);
+        for (int end : {0, 1}) {
+            const double left = remaining(r, end, s);
+            const auto colour = beforeThreshold(r, end, s) ? lights::kRed
+                                : left < std::min(600.0, usable(r) / 3) ? lights::kYellow : lights::kWhite;
+            beam(p, lift, 0.35, towards(r, end, s), colour, runwayGroup(r) + "/edge", {60, 25}, 3.5);
+        }
+    }
+    void centreline(const Runway& r, Pt p, double lift) {
+        const double s = std::get<0>(r.c.project(p));
+        housing(p, std::max(lift, 0.01), 0);
+        for (int end : {0, 1}) {
+            const double left = remaining(r, end, s);
+            const bool red = left < 300 || (left < 900 && int(std::floor(left / 30.0)) % 2 == 0);
+            beam(p, std::max(lift, 0.01), 0, towards(r, end, s), red ? lights::kRed : lights::kWhite, runwayGroup(r) + "/centreline",
+                 {15, 10}, 3.5);
+        }
+    }
+    void threshold(const Runway& r, Pt p, double lift) {
+        const double s = std::get<0>(r.c.project(p));
+        const int end = std::fabs(s - r.thr[0]) < std::fabs(s - r.thr[1]) ? 0 : 1;
+        housing(p, lift, 0.35);
+        beam(p, lift, 0.35, towards(r, end, s), lights::kGreen, runwayGroup(r) + "/threshold", {30, 15}, 4.0, 1.5);
+        if (std::fabs(r.thr[end] - (end == 0 ? r.usableStart : r.usableEnd)) < 30)  // not at a displaced threshold
+            beam(p, lift, 0.35, towards(r, 1 - end, s), lights::kRed, runwayGroup(r) + "/threshold", {30, 15}, 3.0);
+    }
+    void wingBar(const Runway& r, Pt p, double lift) {  // beside the threshold, green only
+        const double s = std::get<0>(r.c.project(p));
+        housing(p, lift, 0.35);
+        beam(p, lift, 0.35, towards(r, std::fabs(s - r.thr[0]) < std::fabs(s - r.thr[1]) ? 0 : 1, s), lights::kGreen, runwayGroup(r) + "/threshold", {30, 15}, 4.0, 1.5);
+    }
+    void touchdown(const Runway& r, Pt p, double lift) {
+        const double s = std::get<0>(r.c.project(p));
+        housing(p, std::max(lift, 0.01), 0);
+        beam(p, std::max(lift, 0.01), 0, towards(r, std::fabs(s - r.thr[0]) < std::fabs(s - r.thr[1]) ? 0 : 1, s), lights::kWhite, runwayGroup(r) + "/touchdown", {15, 10}, 5.0);
+    }
+    void approach(const Runway& r, Pt p, double lift, lights::Colour colour) {
+        const double s = std::get<0>(r.c.project(p));
+        const int end = std::fabs(s - r.thr[0]) < std::fabs(s - r.thr[1]) ? 0 : 1;
+        housing(p, lift, 1.5);
+        beam(p, lift, 1.5, towards(r, end, s), colour, runwayGroup(r) + "/approach", {25, 15}, 5.0, 2.0);
+    }
+
+    // A PAPI: four units in a line across, 9 m apart, the nearest 15 m from the runway's edge, on the `side` (1: to the
+    // left of the chain) of the runway at position s, for the pilots who land on `end`. Each unit is white from above
+    // its angle and red from below; on the 3 degree slope the two next to the runway are red and the other two white.
+    void papi(const Runway& r, int end, double s, int side, const std::vector<Pt>& mapped = {}) {
+        static constexpr double kAngles[4] = {3.5, 3.0 + 1.0 / 6, 3.0 - 1.0 / 6, 2.5};  // from the runway outwards
+        const Pt facing = towards(r, end, s);
+        for (int i = 0; i < 4; ++i) {
+            const Pt p = mapped.size() == 4 ? mapped[i] : r.c.at(s, side * (r.width / 2 + 15 + 9 * i));
+            const double g = ground(p);
+            const Pt across = leftOf(facing);
+            b_.box(p, across, 0.75, 0.55, g + 0.35, g + 0.85, MMetal);
+            for (double x : {-0.55, 0.55})
+                for (double y : {-0.35, 0.35}) b_.prism(p + across * x + facing * y, g - 0.1, g + 0.35, 0.03, 4, MMetal);
+            Light l{"light_papi_" + std::to_string(i + 1), {1.0f, 0.98f, 0.92f}, 8.0, runwayGroup(r) + "/papi", {10, 8}, lights::kRed};
+            l.intensity = 4.0;  // 15,000 cd and more
+            lamp([&] { b_.lens(p + facing * 0.57, g + 0.62, facing, kAngles[i], 0.16, b_.light(l)); });
+        }
+    }
+
+private:
+    double ground(Pt p) { return b_.ground(p) + raised_(p); }
+    template <typename Fn>
+    void lamp(Fn&& draw) { const int lod = b_.lod; b_.lod = 0; draw(); b_.lod = lod; }
+    static double usable(const Runway& r) { return r.usableEnd - r.usableStart; }
+    // For a pilot who lands on `end` and is at s: the way back to where they came from (a lamp for them faces it), the
+    // runway left, and whether the threshold is still ahead.
+    static Pt towards(const Runway& r, int end, double s) { return end == 0 ? r.c.dir(s) * -1.0 : r.c.dir(s); }
+    static double remaining(const Runway& r, int end, double s) { return end == 0 ? r.usableEnd - s : s - r.usableStart; }
+    static bool beforeThreshold(const Runway& r, int end, double s) { return end == 0 ? s < r.thr[0] - 5 : s > r.thr[1] + 5; }
+
+    Builder& b_;
+    const std::vector<AArea>& areas_;
+    std::function<double(Pt)> raised_;
+};
 
 }  // namespace
 
@@ -1469,6 +1621,7 @@ int runAirport(const AirportOptions& o) {
     // What the map does not have is worked out: lights, holding positions, windsocks (airport_lights.hpp).
     const Obstacles obstacles = Obstacles::load(ws);
     size_t worked = 0;
+    std::vector<const Runway*> bars;  // without a PAPI in the map
     {
         std::vector<APoint> more;
         for (const Runway& r : runways) {
@@ -1480,13 +1633,14 @@ int runAirport(const AirportOptions& o) {
             }
             if (f.length() >= 700)
                 for (const ap::Lamp& q : ap::runwayLights(f)) {
-                    if (have.count(q.kind)) continue;
+                    if (have.count(std::string(q.kind) == "rwb" ? "rwt" : q.kind)) continue;
                     // (the chain ends at the stopways: approach lights go on straight)
                     const double at = std::clamp(q.s, 0.0, r.c.length() - 1e-6);
                     const Pt d = r.c.dir(at), p = r.c.at(at, q.t) + d * (q.s - at);
                     if (std::string(q.kind) == "als" && obstacles.near(p, 2.5)) continue;
-                    more.push_back({"", "navigationaid", r.ref, q.kind, q.colour, p, d * double(q.face)});
+                    more.push_back({"", "navigationaid", r.ref, q.kind, "", p});
                 }
+            if (f.length() >= 700 && r.width >= 29 && !have.count("papi")) bars.push_back(&r);
             // aircraft wait before the runway: where a taxiway comes nearer than the holding distance
             if (r.width >= 18) {
                 std::vector<std::pair<Pt, const ALine*>> best;
@@ -1685,9 +1839,21 @@ int runAirport(const AirportOptions& o) {
         }
     }
 
-    // Lights and windsocks. The lamps go in the coarse tiles (seen from ~9 km, as lights are; Godot-Digital-Twin
-    // draws them as sprites a few pixels wide), their stalks and boxes in the detail ones.
-    auto lamp = [&](auto&& draw) { b.lod = 0; draw(); b.lod = 1; };
+    // Lights and windsocks.
+    LightPlacer placer(b, areas, shoulderLift);
+    auto nearestRunway = [&](Pt p) {
+        const Runway* best = nullptr;
+        double bd = 1500.0;
+        for (const Runway& r : runways) {
+            // beyond the ends too: the approach lights
+            const Pt e0 = r.c.p.front(), e1 = r.c.p.back(), d = unit(e1 - e0);
+            const double along = dot2(p - e0, d), across = std::fabs(dot2(p - e0, leftOf(d)));
+            const double dist = std::hypot(across * 3, std::max({0.0, -along, along - len2(e1 - e0)}));
+            if (dist < bd) { bd = dist; best = &r; }
+        }
+        return best;
+    };
+    std::vector<const APoint*> papis;
     for (const APoint& p : points) {
         if (p.aeroway == "windsock") {
             b.feat = b.addFeature({p.osmId, "windsock", p.ref, "windsock", "", 0});
@@ -1696,21 +1862,27 @@ int runAirport(const AirportOptions& o) {
             // sock: a tapered tube from the mast top, toward the north-east
             const Pt d = unit(Pt{1, 1});
             const Pt n = leftOf(d);
-            const int sides = 8;
+            const int sides = 12;
             const double len = 3.6, r0 = 0.45, r1 = 0.2, h = g + 5.7;
-            std::vector<uint32_t> a, c;
-            for (int i = 0; i <= sides; ++i) {
-                const double ang = 2 * std::numbers::pi * i / sides;
-                const double cs = std::cos(ang), sn = std::sin(ang);
-                const std::array<float, 3> nn{float(n[0] * cs), float(n[1] * cs), float(sn)};
-                a.push_back(b.vert(p.p + n * (r0 * cs), h + r0 * sn, nn));
-                c.push_back(b.vert(p.p + d * len + n * (r1 * cs), h - 0.2 + r1 * sn, nn));
-            }
-            for (int i = 0; i < sides; ++i) {
-                b.tri(a[i], c[i], c[i + 1], MWindsock);
-                b.tri(a[i], c[i + 1], a[i + 1], MWindsock);
-                b.tri(a[i], c[i + 1], c[i], MWindsock);  // inside, so the open tube reads from every side
-                b.tri(a[i], a[i + 1], c[i + 1], MWindsock);
+            // five bands, orange and white, the end hanging a little
+            for (int band = 0; band < 5; ++band) {
+                std::vector<uint32_t> a, c;
+                auto ring = [&](std::vector<uint32_t>& to, double u) {
+                    const double r = r0 + (r1 - r0) * u;
+                    for (int i = 0; i <= sides; ++i) {
+                        const double ang = 2 * std::numbers::pi * i / sides, cs = std::cos(ang), sn = std::sin(ang);
+                        to.push_back(b.vert(p.p + d * (0.1 + len * u) + n * (r * cs), h - 0.7 * u * u + r * sn, {float(n[0] * cs), float(n[1] * cs), float(sn)}));
+                    }
+                };
+                ring(a, band / 5.0);
+                ring(c, (band + 1) / 5.0);
+                const int mat = band % 2 ? MPaintWhite : MWindsock;
+                for (int i = 0; i < sides; ++i) {
+                    b.tri(a[i], c[i], c[i + 1], mat);
+                    b.tri(a[i], c[i + 1], a[i + 1], mat);
+                    b.tri(a[i], c[i + 1], c[i], mat);  // inside, so the open tube reads from every side
+                    b.tri(a[i], a[i + 1], c[i + 1], mat);
+                }
             }
             ++counts["windsocks"];
             continue;
@@ -1718,30 +1890,61 @@ int runAirport(const AirportOptions& o) {
         if (p.aeroway != "navigationaid" && p.aeroway != "papi") continue;
         const std::string kind = p.aeroway == "papi" ? "papi" : p.kind;
         b.feat = b.addFeature({p.osmId, p.aeroway, p.ref, "light:" + kind, "", 0});
-        const int mat = lightMaterial(p.colour, kind);
-        const double g = b.ground(p.p) + shoulderLift(p.p), lift = surfaceLift(p.p);
-        if (kind == "papi") {
-            // a PAPI unit: a box with its lamp
-            const Runway* r = nullptr;
-            double rd = 1e300;
-            for (const Runway& rr : runways) { const double d = std::get<2>(rr.c.project(p.p)); if (d < rd) { rd = d; r = &rr; } }
-            const Pt d = r ? r->c.dir(std::get<0>(r->c.project(p.p))) : Pt{1, 0};
-            b.box(p.p, leftOf(d), 0.9, 0.4, g, g + 0.8, MMetal);
-            lamp([&] { b.prism(p.p, g + 0.8, g + 0.95, 0.18, 8, MLightRed); });
-        } else if (lift > 0) {
-            lamp([&] { b.prism(p.p, g + lift - 0.02, g + lift + 0.05, 0.2, 6, mat); });  // flush in the pavement
-        } else {
-            const double hgt = kind == "als" ? 1.5 : 0.35;  // approach lights on posts, edge lights on stalks
-            b.prism(p.p, g - 0.1, g + hgt - 0.12, kind == "als" ? 0.05 : 0.03, 4, MMetal);
-            lamp([&] { b.prism(p.p, g + hgt - 0.12, g + hgt, 0.1, 6, mat); });
-        }
+        const double lift = surfaceLift(p.p);
+        const Runway* r = nearestRunway(p.p);
+        if (kind == "papi" && r) { papis.push_back(&p); continue; }  // drawn below, a bar at a time
+        if (kind == "rwe" && r) placer.edge(*r, p.p, lift);
+        else if (kind == "rwc" && r) placer.centreline(*r, p.p, lift);
+        else if (kind == "rwt" && r) placer.threshold(*r, p.p, lift);
+        else if (kind == "als" && r) placer.approach(*r, p.p, lift, lightColour(p.colour, kind));
+        else if (kind == "rwb" && r) placer.wingBar(*r, p.p, lift);
+        else if (kind == "tdz" && r) placer.touchdown(*r, p.p, lift);
+        else placer.around(p.p, lift, lightColour(p.colour, kind), placer.airportGroup(p.p) + (kind.starts_with("tx") ? "/taxiway" : "/other"));
         ++counts["light_" + kind];
+    }
+    // PAPI: mapped as one point for the bar or as one for each unit
+    while (!papis.empty()) {
+        const APoint& first = *papis.front();
+        const Runway& r = *nearestRunway(first.p);
+        const auto [s, t, d] = r.c.project(first.p);
+        const int side = t >= 0 ? 1 : -1;
+        std::vector<Pt> bar;
+        std::erase_if(papis, [&](const APoint* q) {
+            if (nearestRunway(q->p) != &r) return false;
+            const auto [qs, qt, qd] = r.c.project(q->p);
+            if (std::fabs(qs - s) > 30 || (qt >= 0 ? 1 : -1) != side) return false;
+            bar.push_back(q->p);
+            return true;
+        });
+        std::sort(bar.begin(), bar.end(), [&](Pt a, Pt c) { return std::fabs(std::get<1>(r.c.project(a))) < std::fabs(std::get<1>(r.c.project(c))); });
+        b.feat = b.addFeature({first.osmId, first.aeroway, first.ref, "light:papi", "", 0});
+        placer.papi(r, std::fabs(s - r.thr[0]) < std::fabs(s - r.thr[1]) ? 0 : 1, s, side, bar);
+        ++counts["papi"];
     }
 
     // The detailed districts bring their own pavement, paint and signs.
     std::vector<std::vector<Pt>> footprints;
     for (const District& d : loadDistricts(ws)) footprints.insert(footprints.end(), d.footprints.begin(), d.footprints.end());
     if (!footprints.empty()) std::printf("airport: leaving out what lies in the detailed districts, %zu triangles\n", leaveOut(b, footprints));
+
+    // PAPI where the map has none: left of the runway at the aiming point, else on the right.
+    for (const Runway* r : bars)
+        for (int end : {0, 1}) {
+            const int dir = end == 0 ? 1 : -1;
+            const double s = r->thr[end] + dir * ap::touchdownLayout(r->thr[1] - r->thr[0], r->width).aimingStart;
+            for (int side : {dir, -dir}) {
+                bool free = true;
+                for (int i = 0; i < 4; ++i) {
+                    const Pt p = r->c.at(s, side * (r->width / 2 + 15 + 9 * i));
+                    free = free && !paved(p) && shoulderLift(p) == 0 && !obstacles.near(p, 3);
+                }
+                if (!free) continue;
+                b.feat = b.addFeature({"", "navigationaid", r->ref, "light:papi", "", 0});
+                placer.papi(*r, end, s, side);
+                ++counts["papi"];
+                break;
+            }
+        }
 
     // --- tiles ---
     Projector proj(ws);

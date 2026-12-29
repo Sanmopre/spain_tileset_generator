@@ -316,6 +316,11 @@ def main():
             spec = json.load(f)
     else:
         spec = middle_of(ws)
+    if spec.get("kind") == "airport":       # a whole airport has its own way in, with the same arguments
+        import airport
+        return airport.main(["--ws", str(a.ws), "--airport", str(a.district), "--generator", str(a.generator), "--python", a.python]
+                            + (["--blender", a.blender] if a.blender else []) + (["--jobs", a.jobs] if a.jobs else [])
+                            + (["--update"] if a.update else []) + (["--request-only"] if a.request_only else []))
     if a.update and a.generator == GENERATOR:
         update(a.python)
     script = None if a.request_only else check(a.generator.resolve(), a.python)

@@ -77,3 +77,14 @@ def test_district_files_name_styles_that_exist():
         style = json.loads(p.read_text(encoding="utf-8")).get("style")
         if style:
             assert (p.parent / style if style.endswith(".json") else district.GENERATOR / "styles" / f"{style}.json").exists(), p
+
+
+def test_airports_have_their_own_way_in(tmp_path, monkeypatch):
+    import airport
+    f = tmp_path / "a.json"
+    f.write_text(json.dumps({"kind": "airport", "name": "a"}))
+    got = []
+    monkeypatch.setattr(airport, "main", got.append)
+    monkeypatch.setattr(sys, "argv", ["district.py", "--ws", str(tmp_path), "--district", str(f), "--jobs", "3", "--zones", "z"])
+    district.main()
+    assert got[0][:4] == ["--ws", str(tmp_path), "--airport", str(f)] and got[0][-2:] == ["--jobs", "3"]

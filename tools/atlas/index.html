@@ -226,7 +226,7 @@ function srcRows(sources) {
   }).join("");
 }
 
-const LAYER_ORDER = ["terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "landmarks"];
+const LAYER_ORDER = ["terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "masts", "landmarks"];
 function renderAreas() {
   const el = $("#tab-areas");
   const running = new Set(S.jobs.filter(j => j.status === "running" || j.status === "queued").map(j => j.name));
@@ -284,18 +284,20 @@ async function toggleChunks(name, keep) {
 function stepChecks(steps, checked, name) {
   return steps.map(s => `<label><input type="checkbox" name="${name}" value="${s}" ${checked.includes(s) ? "checked" : ""}>${s}${s === "blender" || s === "district" ? " (detailed buildings only)" : ""}</label>`).join("");
 }
-const STEPS = {full:["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "district", "landmarks", "assemble"],
+const STEPS = {full:["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "masts", "district", "landmarks", "assemble"],
                lowres:["init", "fetch", "status", "build", "terrain", "water", "landmarks", "assemble"]};
 
 // ---- simple or detailed (Blender) buildings ---------------------------------------------------------------------------
 // The detailed ones cover one round district and a ring around it without the closest level of detail; its spot is clicked on the
 // map, or left to the middle of the area. Blender builds blocks of 100 m, some minutes each, and goes on after a stop.
 function buildingsSwitch(el) {
-  const d = {radius: Math.min(110, S.detail_radius), middle: 150, center: null}, layer = L.layerGroup();
-  const on = () => el.querySelector("select")?.value === "blender";
+  const d = {radius: Math.min(110, S.detail_radius), middle: 150, center: null, aircraft: 50}, layer = L.layerGroup();
+  const on = () => el.querySelector("select")?.value === "blender", airport = () => el.querySelector("select")?.value === "airport";
   const show = () => {
     layer.clearLayers();
     el.querySelector("[data-d=opts]").style.display = on() ? "" : "none";
+    el.querySelector("[data-d=air]").style.display = airport() ? "" : "none";
+    el.querySelector("[data-d=a]").textContent = d.aircraft ? d.aircraft + " %" : "none, all stands empty";
     el.querySelector("[data-d=r]").textContent = d.radius + " m";
     el.querySelector("[data-d=m]").textContent = d.middle ? d.middle + " m" : "none";
     el.querySelector("[data-d=n]").textContent = `About ${Math.ceil(Math.PI * (d.radius + 40 + (d.middle ? d.middle + 50 : 0)) ** 2 / 10000)} blocks of 100 m, 1 to 5 minutes each. A stop loses nothing that is finished.`;
@@ -306,7 +308,10 @@ function buildingsSwitch(el) {
   layer.addTo(map);
   if (S.detail_radius) {
     el.innerHTML = `<label>Buildings</label>
-      <select><option value="simple">simple: fast, made by the tiler</option><option value="blender">detailed: a district made in Blender, simple ones around it</option></select>
+      <select><option value="simple">simple: fast, made by the tiler</option><option value="blender">detailed: a district made in Blender, simple ones around it</option><option value="airport">detailed airport: terminals, hangars, stands and aprons made in Blender</option></select>
+      <div data-d="air" style="display:none"><label>Stands with a parked aircraft: <span data-d="a"></span></label>
+        <input type="range" data-d="aircraft" min="0" max="100" step="10" value="${d.aircraft}">
+        <div class="meta">The whole airport of the area, from its aprons, taxiways and buildings on the map. Runways and taxiways stay free.</div></div>
       <div data-d="opts" style="display:none"><label>Detailed district: <span data-d="where"></span>, radius <span data-d="r"></span></label>
         <input type="range" data-d="radius" min="30" max="${S.detail_radius}" step="10" value="${d.radius}">
         <label>Ring around it, a little simpler up close: <span data-d="m"></span></label>
@@ -314,12 +319,12 @@ function buildingsSwitch(el) {
         <div class="meta" data-d="n"></div>
         <div class="row"><button type="button" data-d="pick">Mark the spot on the map</button></div></div>`;
     el.querySelector("select").onchange = show;
-    for (const k of ["radius", "middle"]) el.querySelector(`[data-d=${k}]`).oninput = e => { d[k] = Number(e.target.value); show(); };
+    for (const k of ["radius", "middle", "aircraft"]) el.querySelector(`[data-d=${k}]`).oninput = e => { d[k] = Number(e.target.value); show(); };
     el.querySelector("[data-d=pick]").onclick = e => { e.stopPropagation(); startDraw("point", c => { if (c) d.center = c; show(); }); };
     show();
   }
   return {
-    value: () => on() ? {buildings:"blender", district: {center: d.center && [d.center.lng, d.center.lat], radius:d.radius, middle:d.middle}} : {},
+    value: () => airport() ? {buildings:"blender", district: {airport: true, aircraft: d.aircraft / 100}} : on() ? {buildings:"blender", district: {center: d.center && [d.center.lng, d.center.lat], radius:d.radius, middle:d.middle}} : {},
     remove: () => { map.removeLayer(layer); el.innerHTML = ""; },
   };
 }

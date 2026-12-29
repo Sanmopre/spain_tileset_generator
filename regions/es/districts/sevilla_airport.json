@@ -2,6 +2,6 @@
  "kind": "airport",
  "name": "sevilla_airport",
  "aircraft": 0.5,
- "lettering": "Sevilla",
+ "lettering": "Aeropuerto de Sevilla",
  "look": {"roof": "wave", "soffit": 1}
 }

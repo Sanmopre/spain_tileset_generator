@@ -364,7 +364,7 @@ struct TileWriter {
     bool empty() const { return soups.empty() && repeated.empty(); }
 
     // The GLB; its vertices are relative to the middle of the tile.
-    std::vector<uint8_t> write(const std::string& name, int level) {
+    std::vector<uint8_t> write(const std::string& name, int level, const std::string& district) {
         const int exp = std::min(-11 + std::max(level - 1, 0), -9);  // positions: 0.5 mm, 2 mm in the far levels
         GltfBuilder g;
         std::map<int, int> materialOf, samplerOf;
@@ -402,6 +402,10 @@ struct TileWriter {
             });
             if (m.contains("extensions"))
                 for (auto& [e, _] : m["extensions"].items()) g.useExtension(e);
+            // Street lamps, lit signs and the rooms behind the windows: the client can switch them, district by district
+            const json x = m.value("extras", json::object());
+            if (!x.contains("light_group") && (x.contains("lit_share") || x.value("surface_material", "") == "light"))
+                m["extras"]["light_group"] = "district/" + district;
             return it->second = g.addMaterial(m);
         };
         const Vec3 mid{(box.lo[0] + box.hi[0]) / 2, box.lo[1], (box.lo[2] + box.hi[2]) / 2};
@@ -797,7 +801,7 @@ int runDistrict(const DistrictOptions& o) {
                 return c;
             };
             auto put = [&](TileWriter& w, const std::string& name, int level) {
-                const auto glb = w.write(name, level);
+                const auto glb = w.write(name, level, d.name);
                 writeFile(out / (stem + name + ".glb"), glb);
                 ++tiles;
                 bytes += glb.size();

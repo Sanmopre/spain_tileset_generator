@@ -3,6 +3,8 @@ markings and equipment, made with Blender by the generator in external/blender_p
 any airport of the map. Writes <ws>/detail/<name>/ like tools/district.py, which the tiler puts into the tileset (tiler district).
 Runways and the taxiways outside the aprons stay in the airport layer of the tiler (tiler airport), which ends where this begins.
 
+run_pipeline.ps1 -Buildings blender -District <airport file> does it all (tools/district.py hands files of this kind over).
+
 usage (the Python of the fetcher): python tools/airport.py --ws ws/sevilla --airport regions/es/districts/sevilla_airport.json
            [--generator external/blender_procedural_generation] [--python <python with bpy>] [--blender <blender executable>]
            [--jobs 2] [--update] [--request-only]
@@ -88,7 +90,7 @@ def make_request(ws, spec, out):
     return q
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--ws", required=True, type=pathlib.Path)
     p.add_argument("--airport", type=pathlib.Path, help="default: the whole airport in the workspace")
@@ -98,7 +100,7 @@ def main():
     p.add_argument("--jobs", help="blocks built at the same time (default: what the processors and the memory allow)")
     p.add_argument("--update", action="store_true", help="first take the newest version of the generator (the submodule)")
     p.add_argument("--request-only", action="store_true")
-    a = p.parse_args()
+    a = p.parse_args(argv)
     ws = a.ws.resolve()
     if a.airport:
         with open(a.airport, encoding="utf-8") as f:

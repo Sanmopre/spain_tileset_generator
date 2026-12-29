@@ -1,12 +1,12 @@
 ﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water / roads / furniture / power / airport
-# / rail / structures / barriers / greenhouses / energy -> assemble + validate.
+# / rail / structures / barriers / greenhouses / energy / masts -> assemble + validate.
 # Usage: .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
 #                           [-LowRes [-Exclude manzanares,huelva]] [-BuildingProfile metropolis] [-Only terrain,buildings]
 #                           [-Compress] [-Trees ez] [-Resume]
 # -Country: the fetcher (<country>-fetch, e.g. es -> spain-fetch) and the regional inputs (regions\<country>\: example
 #           AOIs, building zones and profiles, landmarks, overrides). The tiler is the same for every country.
 # -Only: run just these steps (init, upgrade, fetch, status, build, blender, terrain, water, buildings, trees, roads, furniture, power,
-#           airport, rail, structures, barriers, greenhouses, energy, district, landmarks, assemble), e.g. to rebuild some layers
+#           airport, rail, structures, barriers, greenhouses, energy, masts, district, landmarks, assemble), e.g. to rebuild some layers
 #           of a workspace that is already fetched.
 # -Compress: every layer with EXT_meshopt_compression and the terrain imagery as KTX2 / Basis (KHR_texture_basisu).
 #           Smaller downloads and GPU memory; the client must support both extensions (CesiumJS and cesium-native do).
@@ -30,6 +30,7 @@
 #           layers inside it; the rest of the area stays as it is. Default "simple": no Blender, every building by the tiler.
 #           Needs Blender 5.3; the first run downloads the textures.
 # -District: files regions\<country>\districts\*.json (name, center, radius, middle, style; several: separated by commas).
+#           A file with "kind": "airport" makes a whole airport (tools/airport.py; example: sevilla_airport.json).
 #           A step that was stopped goes on with the blocks that are missing.
 #           Default: the middle of the area. -Blender: the Blender executable (default: on the PATH, or the newest one in
 #           Program Files). -PinnedGenerator: the version of the generator recorded in this repository instead of its
@@ -159,6 +160,7 @@ if (-not $LowRes) {
     Step "barriers"    { & $tiler @comp barriers --ws $ws --out $out }      # walls, fences, hedges, guard rails
     Step "greenhouses" { & $tiler @comp greenhouses --ws $ws --out $out }   # greenhouses and plastic-tunnel farmland
     Step "energy"      { & $tiler @comp energy --ws $ws --out $out }        # solar fields, wind turbines, substations
+    Step "masts"       { & $tiler @comp masts --ws $ws --out $out }         # communication masts, chimneys; warning lights of tall buildings
 }
 if ($Buildings -eq "blender") {
     # its few hundred pictures always stay compressed on the graphics card: four times less memory

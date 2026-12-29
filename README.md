@@ -2,7 +2,8 @@
 
 Command-line apps turn an area (today: of Spain) into one self-contained **3D Tiles 1.1** folder that loads from disk
 in any 3D Tiles client. They implement the plan in
-`Spain Digital Twin — Source Downloader & Tileset Generator Plan.pdf`. Where this prototype departs from the plan,
+`Spain Digital Twin — Source Downloader & Tileset Generator Plan.pdf` (made from [docs/plan/plan.typ](docs/plan/plan.typ)
+with `tools/make_plan_pdf.sh`). Where this prototype departs from the plan,
 and why, is recorded in the project journal (kept outside the repository). Open work, ranked, is in
 [NEXT_STEPS.md](NEXT_STEPS.md).
 
@@ -149,6 +150,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |
 | street furniture | ~600 m | contentless parent with error 20 |
 | power lines | ~2.3 km | contentless parent with error 80 |
+| warning lights of tall structures | ~20 km | coarse tiles of their own (`<layer>/lamps`), error 700 |
 | airport | pavement and runway markings ~9 km; lines, signs and lights ~1 km | contentless parent with error 300, then ADD |
 | district | whole city blocks made with Blender, with four levels of detail that change at about 70, 180 and 500 m: 32 m tiles near the camera, up to 100 m further out | quadtree, REPLACE, one origin for the whole district |
 
@@ -246,6 +248,7 @@ tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/tex
 tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
+tiler masts     --ws ws/huelva --out tiles/huelva [--view-error 200]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
 tiler district  --ws ws/madrid --out tiles/madrid --detail all [--ktx2] [--meshopt]
 tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
@@ -381,6 +384,8 @@ them are procedural meshes with one property-table row per OSM way or area, plus
 | `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges, fences (posts every 2.5 m and wire mesh, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
+
+| `masts` | communication towers and masts, chimneys and water towers (`man_made=*`, table `osm_masts`), and the warning lights of tall buildings. Lattice towers with four braced legs, guyed masts, poles, all with panel antennas and dishes; tapered chimneys. Masts mapped on a building are left out. |
 
 A tunnel way only gets a portal at an end where it leaves the ground. That means a surface way (not a tunnel, layer
 0 or above) continues it there, and no other tunnel way does: OSM splits long tunnels into several ways, and
@@ -547,9 +552,31 @@ Where OSM maps an airport (`aeroway=*`), a full run adds an `airport` layer: run
 textured pavement with ICAO Annex 14 markings, yellow taxiway centrelines, holding positions, mandatory signs,
 stand lead-in lines, lights and windsocks. The geometry is OSM's; the markings are drawn from the ICAO rules
 (threshold stripes by runway width, designators from `ref`, touchdown zone by landing distance), so any airport
-OSM maps with runway `ref`s and `width`s gets them. Before that, `spain-fetch build` grades the DEM under the
+OSM maps with runway `ref`s and `width`s gets them. Runways and wide taxiways have paved shoulders, taxiways a double
+yellow edge line, and the pavement is worn: rubber where wheels touch down, tyre tracks, sealed cracks
+(`assets/textures/airport`, drawn by the generator's `scripts/airport_textures.py`). Before that, `spain-fetch build` grades the DEM under the
 pavement (the `airport` step), so runways are smooth along and level across, and the terrain, the pavement and
 building ground heights agree.
+
+Most airports have no lights, holding positions or signs in OSM. What the map lacks is worked out from the ICAO layout,
+each kind on its own ([airport_lights.hpp](tiler/src/airport_lights.hpp)): edge, threshold and runway end lights; centreline, touchdown zone and
+900 m of approach lights for runways 45 m wide and 1,800 m long or more, 420 m of simple ones for smaller ones; a PAPI at each end; blue
+taxiway edge lights; holding positions with their red signs where a taxiway comes near a runway; direction signs before the junctions of
+taxiways with a `ref`; windsocks. Posts and signs keep clear of roads, railways and buildings.
+
+**Airports in full detail (optional).** The buildings and aprons can be made with Blender, like the detailed districts:
+
+```powershell
+.\run_pipeline.ps1 -Aoi regions\es\examples\sevilla_airport_aoi.geojson -Name sevilla -Buildings blender -District regions\es\districts\sevilla_airport.json
+```
+
+A district file with `"kind": "airport"` makes the whole airport of the workspace ([tools/airport.py](tools/airport.py)): terminals with their halls behind
+glass, passenger bridges, control tower, hangars, cargo sheds, car parks, stands with markings and equipment, floodlights, fences. What
+each building is follows from its type, name and place on the map; stands are worked out from the gates, the terminal's
+walls and the taxi lines. `aircraft` is the share of the stands with a parked aircraft (default 0.5; 0 leaves all of them empty for your own
+traffic); nothing ever stands on a runway, a taxiway or a road. `center` and `radius` limit it to a part of a large airport, `lettering` is
+the name on the terminal, `look` its roof and colours. In the atlas it is the choice "detailed airport". The airport layer
+ends exactly where the detailed ground begins.
 
 Airports OSM lacks or maps wrongly can be drawn by hand: a GeoJSON per airport in
 [regions/es/overrides/aeroways/](regions/es/overrides/aeroways/) with the same OSM tags as properties (`aeroway=runway` with `ref`,
@@ -573,6 +600,46 @@ roads, aeroways and water. The class decides the generated trees, so a `sand` or
 along the CEUS runway, which SIOSE maps as forest (decision 45).
 
 ![Barajas, runway 36L threshold: a top-down render of the generated airport geometry (approach from the right)](docs/images/barajas_threshold.png)
+
+### Lights: directional, flashing, switchable
+
+A lamp is a small mesh whose material has `extras.light: true` and an emissive strength. Any glTF viewer shows it as
+a glowing surface. More extras say how it behaves, for a client that reads them
+([Godot Digital Twin](https://github.com/Sanmopre/godot_twin) does):
+
+| extra | meaning |
+|---|---|
+| `light_group` | the path the lamp is switched by, see below |
+| `light_beam` | [horizontal, vertical] half angles in degrees. The lamp is a flat lens that shines along its normal; without a beam it shines to all sides |
+| `light_below` | [r, g, b], the colour seen from below the axis of the beam: a PAPI unit is white above and red below |
+| `light_flash` | [period, on, phase] in seconds of UTC, so lamps with the same numbers flash together |
+| `light_hours` | `"night"` or `"day"`: lit only then |
+| `light_intensity` | its light compared with an ordinary runway lamp: how far it is seen |
+
+Groups are paths, and switching one switches everything under it:
+
+| group | lamps |
+|---|---|
+| `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline`, `touchdown` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
+| `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
+| `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
+| `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |
+
+**Runway lights.** Each lens points the way the real one does. Edge lights are white, and yellow over the last 600 m
+or third of the runway. Threshold lights are green towards the approach and red from the runway. Centreline lights turn
+red and white over the last 900 m, and red over the last 300 m. Lights are drawn where OSM maps them, and worked out where it does not (see Airports).
+
+**PAPI.** A bar of four units 9 m apart, the nearest one 15 m from the runway's edge. They are set to 3.5°, 3.17°,
+2.83° and 2.5°, the nearest to the runway the steepest, so on a 3° slope the pilot sees two white and two red,
+and four red or four white when too low or too high.
+
+**Warning lights.** Up to 45 m a structure has a steady red lamp on top. Above that the lamp on top flashes red 40
+times a minute, all of them together, with steady red lamps every 50 m or less below it. Wind turbines carry theirs on
+the nacelle, and a white flash by day. Lit is what stands 100 m or more above the ground, and what comes near the
+surfaces kept free around a runway: from 30 m high within 4 km, rising 5 % beyond, lower in line with the runway and beside
+it (at least 10 m). The rule for the 4 km around a runway is stricter than ICAO Annex 14 (45 m), to allow for ground
+higher than the runway, and there every line of 110 kV or more is lit on all its towers. It is meant to look right, not
+to be a survey of which obstacles are lit in reality.
 
 ### Landmarks: your own 3D models
 
