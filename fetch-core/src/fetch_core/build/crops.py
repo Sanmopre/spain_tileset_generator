@@ -317,6 +317,7 @@ def run(ws, log, fields: list[Field], jobs: int | None = None) -> dict:
     obstacles = Obstacles(ws) if len(geoms) else None
     T, R = [], []                                       # trees: x, y, radius, clear, field; rows: line, width, field, spacing
     colour, colour_n = np.zeros((len(fields), 3)), np.zeros(len(fields))
+    ground, ground_n = np.zeros((len(fields), 3)), np.zeros(len(fields))
     margin = 40.0
     canopy = ws.norm("forest.tif")
     now = {}
@@ -343,6 +344,13 @@ def run(ws, log, fields: list[Field], jobs: int | None = None) -> dict:
                 for c in range(3):
                     colour[:, c] += np.bincount(fid[m] - 1, rgb[c][m], len(fields))
                 colour_n[:] += np.bincount(fid[m] - 1, minlength=len(fields))
+                # the ground between the plants: what is not darker than the field as a whole
+                bright = rgb.sum(0, dtype=np.int32)
+                mean = colour.sum(1) / np.maximum(colour_n, 1)
+                m &= bright > 0.97 * mean[np.maximum(fid, 1) - 1]
+                for c in range(3):
+                    ground[:, c] += np.bincount(fid[m] - 1, rgb[c][m], len(fields))
+                ground_n[:] += np.bincount(fid[m] - 1, minlength=len(fields))
                 yield ch, b, (rgb, fid, crops, free, RES)
 
     def take(ch, b, found):
@@ -435,16 +443,17 @@ def run(ws, log, fields: list[Field], jobs: int | None = None) -> dict:
         angle = spacing = math.nan
         how = "none"
         mean = colour[i] / max(colour_n[i], 1)
+        geoms[i] = obstacles.cut(f.geom)                      # sown by area: not on the tracks through it
         if f.crop == "arable":
-            geoms[i] = obstacles.cut(f.geom)                  # sown by area: not on the tracks through it
             state = field_state(mean) if colour_n[i] else "bare"
             species, how, angle = species_of(state, f.ref, mean.sum()), "sown", main_direction(f.geom)
         elif nr[i]:
-            how = "rows"
+            how, mean = "rows", ground[i] / max(ground_n[i], 1)
             c = np.array(first[i][0].coords)
             d = c[-1] - c[0]
             angle, spacing = math.degrees(math.atan2(d[1], d[0])) % 180, first[i][3]
         elif nt[i]:
+            mean = ground[i] / max(ground_n[i], 1)
             how, spacing = "trees", spacing_of(T[order[start[i]:start[i + 1]], :2])
         for k, v in (("ref", f.ref), ("crop", f.crop), ("planting", how), ("state", state), ("species", species),
                      ("row_angle", angle), ("spacing", spacing), ("plants", int(nt[i] + nr[i])), ("area_m2", f.geom.area),

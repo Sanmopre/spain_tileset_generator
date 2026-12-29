@@ -10,7 +10,7 @@
 //            level 18: model level 0, with wires and posts      from ~40 m
 //            (their shadows are those of the next level: extras.shadow_stand_in and shadow_only, as in district.cpp)
 //   fields   level 16: squares of 4 m, level 1                  from ~400 m
-//            level 18: squares of 2 m, level 0                  from ~40 m
+//            level 18: squares of 2 m, level 0; clods and dry grass on the ground of groves  from ~40 m
 #include "crops.hpp"
 
 #include <array>
@@ -423,13 +423,15 @@ int runCrops(const CropsOptions& o) {
         const std::string kind = i.species;
         const double ca = std::isfinite(i.angle) ? std::cos(i.angle) : 1, sa = std::isfinite(i.angle) ? std::sin(i.angle) : 0;
         fields.push_back(i);
-        if (!o.fields || i.crop != "arable" || kind.empty() || !assets.byName.contains(kind + "_a")) continue;
+        // what lies on the ground of groves and vineyards: squares too, only close
+        const bool grove = i.crop != "arable" && std::string(f->GetFieldAsString("planting")) != "none";
+        if (!o.fields || (!grove && (i.crop != "arable" || kind.empty() || !assets.byName.contains(kind + "_a")))) continue;
         const OGRGeometry* geom = f->GetGeometryRef();
         if (!geom || geom->IsEmpty()) continue;
-        std::unique_ptr<OGRGeometry> inner(geom->Buffer(-1.2));
+        std::unique_ptr<OGRGeometry> inner(geom->Buffer(grove ? -1.8 : -1.2));
         if (!inner || inner->IsEmpty()) continue;
-        ++count[kind];
-        for (const double side : {4.0, 2.0}) {
+        if (!grove) ++count[kind];
+        for (const double side : grove ? std::vector<double>{4.0} : std::vector<double>{4.0, 2.0}) {
             // in the frame of its rows; row by row of squares, cut at the boundary
             std::vector<std::vector<std::array<double, 2>>> rings;
             std::function<void(const OGRGeometry*)> take = [&](const OGRGeometry* q) {
@@ -458,9 +460,9 @@ int runCrops(const CropsOptions& o) {
                         if (!wanted(x, y, lon, lat)) continue;
                         const bool turn = U(rng) < 0.5f;
                         const float h = float(side / 2) * (turn ? -1 : 1);
-                        Piece p{x, y, float(ca) * h, float(sa) * h, 1, 0.92f + 0.16f * U(rng), pick(kind, "ab", U(rng)), true, id};
+                        Piece p{x, y, float(ca) * h, float(sa) * h, 1, 0.92f + 0.16f * U(rng), grove ? pick("litter", "abc", U(rng)) : pick(kind, "ab", U(rng)), true, id};
                         Bucket& b = tiles[tileAt(kTile, lon, lat)];
-                        (side == 4.0 ? b.large : b.small).push_back(p);
+                        (side == 4.0 && !grove ? b.large : b.small).push_back(p);
                     }
             }
         }
