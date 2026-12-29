@@ -24,5 +24,8 @@ std::string idForMaterialName(const std::string& name);
 std::string idForLandcoverClass(const std::string& cls);
 // Adds extras.surface_material and the catalogue values to every material of a glTF document that has none.
 void annotate(json& gltf);
+// Sets extras.surface_material from a table {"<glTF material>": "<id>"} (`materials` of a district.json); names that are not in
+// it keep what they have.
+void nameSurfaces(json& gltf, const json& table);
 
 }  // namespace st::materials

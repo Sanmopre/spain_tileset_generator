@@ -39,6 +39,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "ktx2.hpp"
+#include "materials.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -233,8 +234,9 @@ struct Block {
 
 int familyOf(const std::string& group) { return group == "Buildings" ? kBuildings : group == "Trees" ? kTrees : kStreet; }
 
-Block readBlock(const fs::path& p) {
-    const GlbFile f = GlbFile::read(p);
+Block readBlock(const fs::path& p, const json& surfaces) {
+    GlbFile f = GlbFile::read(p);
+    materials::nameSurfaces(f.doc, surfaces);
     Block b;
     b.dir = p.parent_path();
     for (const json& m : f.doc.at("meshes")) {
@@ -819,7 +821,7 @@ int runDistrict(const DistrictOptions& o) {
         Region whole;
         Progress prog("district " + d.name, d.doc.at("blocks").size());
         for (const json& bl : d.doc.at("blocks")) {
-            const Block b = readBlock(d.dir / bl.at("uri").get<std::string>());
+            const Block b = readBlock(d.dir / bl.at("uri").get<std::string>(), d.doc.value("materials", json::object()));
             const std::string stem = d.name + "/" + bl.at("id").get<std::string>() + "_";
             json families = json::array();
             Region of;
