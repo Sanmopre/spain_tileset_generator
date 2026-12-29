@@ -42,6 +42,10 @@ struct GlbFile {
     std::vector<uint32_t> indices(int accessor) const;
 };
 
+// What is left of a glTF material for a piece that only casts a shadow: the picture that cuts it out, if it has one. Fully
+// transparent, for viewers that do not know the mark (extras.shadow_only).
+nlohmann::json shadowMaterial(const nlohmann::json& m);
+
 // Translation, rotation (quaternion x y z w) and scale of a matrix without shear (column-major). False if it mirrors
 // or shears.
 bool decomposeTrs(const std::array<double, 16>& m, std::array<float, 3>& t, std::array<float, 4>& r, std::array<float, 3>& s);
