@@ -73,6 +73,8 @@ struct Building {
     int profile = 0;                       // BuildingProfiles index
     std::string heightSource = "default";  // height, levels, <cadastre id>, profile or default
     bool detailed = false;                 // gets the profile's details
+    double measuredRise = NAN;             // lidar: from the eaves to the ridge (height is that of the ridge)
+    double stretch = 1;                    // measured walls: their storeys are this much higher than those of the facade picture
     double parapet = 0;                    // top part of `height` that is a parapet round a flat roof
     double eave() const { return std::max(groundMean + height - parapet, groundMax + 1.0); }
     double top() const { return eave() + parapet + (shape == RoofShape::Flat ? 0.0 : maxRise) + (detailed ? bdetail::kMaxRise : 0.0); }
@@ -180,6 +182,22 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
             if (auto it = t.plain.find(b.facade); it != t.plain.end()) b.facade = it->second;
         break;
     }
+    // A measured roof decides between tiles and a flat roof: another set for the same type of building, or the first in the file, when the chosen one is the other kind.
+    // (Where only the height was measured, from a coarse grid, there is no rise and the map or the set decides.)
+    if (b.heightSource == "lidar" && std::isfinite(b.measuredRise)) {
+        const bool sloped = parseShape(b.roofShapeTag) != RoofShape::Flat && b.measuredRise > 0.3;
+        auto fits = [&](int k) { return (t.roofs[k].pitch > 0) == sloped; };
+        if (!fits(b.roof)) {
+            std::vector<int> sets;
+            for (auto& r : t.rules)
+                if ((r.types.count("*") || r.types.count(b.type)) && (r.profiles.empty() || r.profiles.count(profile)))
+                    for (int k : r.roofs)
+                        if (fits(k)) sets.push_back(k);
+            for (int k = 0; sets.empty() && k < int(t.roofs.size()); ++k)
+                if (fits(k)) sets.push_back(k);
+            if (!sets.empty()) b.roof = sets[0];
+        }
+    }
     // roof shape: OSM roof:shape when tagged (and the roof set is pitched), otherwise the roof set's list
     const TexSet& rs = t.roofs[b.roof];
     b.pitch = rs.pitch;
@@ -187,6 +205,23 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
     if (!rs.shapes.empty()) b.shape = rs.shapes[hash64(b.osmId, 5) % rs.shapes.size()];
     if (!b.roofShapeTag.empty() && rs.pitch > 0) b.shape = parseShape(b.roofShapeTag);
     if (b.pitch <= 0) b.shape = RoofShape::Flat;
+    // A measured roof: the walls end at its eaves, and it rises as far as was measured, whatever slope that takes.
+    // An outline that no simple roof fits is closed level, halfway up.
+    if (b.measuredRise > 0.3 && b.shape != RoofShape::Flat) {
+        double area = 0, rect = 0;
+        for (auto& p : b.polys) {
+            area += std::abs(signedArea(p[0]));
+            rect += std::abs(signedArea(minAreaRect(p[0])));
+        }
+        if (area < t.minRectangularity * rect) {
+            b.shape = RoofShape::Flat;
+            b.height = std::max(b.height - b.measuredRise / 2, 2.0);
+        } else {
+            b.height = std::max(b.height - b.measuredRise, 2.0);
+            b.maxRise = b.measuredRise;
+            b.pitch = 2.0;
+        }
+    }
     // small per-building brightness variation, so a street of the same facade isn't uniform
     const float v = 0.88f + 0.12f * float(hash64(b.osmId, 3) % 1000) / 999.f;
     b.tint = {v, v * (0.99f + 0.01f * float(hash64(b.osmId, 4) % 100) / 99.f), v * 0.985f};
@@ -197,6 +232,7 @@ struct Surf {
     MeshOut* mesh;
     std::array<float, 3> color;
     const TexSet* tex = nullptr;  // null: no TEXCOORD_0
+    double stretch = 1;           // storeys of the wall, against those of the picture
 };
 
 // Roof surface over a footprint: the lower envelope of up to 4 planes, each rising inwards from one side of the
@@ -319,7 +355,7 @@ void extrude(const std::vector<Ring>& rings, double base, double eave, double gr
     // Walls: for CCW rings the outside is on the right of each edge, so u runs left to right seen from outside. Each
     // edge is split where the roof face above it changes, so its top follows the roof.
     MeshOut& wm = *wall.mesh;
-    auto vAt = [&](const Surf& s, double h) { return s.tex ? float(1.0 - (h - ground) / s.tex->sizeV) : 0.f; };
+    auto vAt = [&](const Surf& s, double h) { return s.tex ? float(1.0 - (h - ground) / (s.tex->sizeV * s.stretch)) : 0.f; };
     auto uSpan = [&](const Surf& s, double len) {
         if (!s.tex) return 0.f;
         const double bays = s.tex->bay > 0 ? std::round(len / s.tex->bay) : 0;
@@ -524,7 +560,7 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
         req.ground = b.groundMean;
         req.eave = b.eave();
         req.parapet = b.parapet;
-        req.floorM = fac ? fac->floor : 3.0;
+        req.floorM = (fac ? fac->floor : 3.0) * b.stretch;
         req.bayM = fac && fac->bay > 0 ? fac->bay : 3.5;
         req.wall = wall;
         req.seed = hash64(b.osmId, 100 + k);
@@ -563,7 +599,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
         const double minRect = tex ? tex->minRectangularity : 1.0;
         Surf wall{nullptr, colorFor(b.type)}, top{nullptr, {}}, par{nullptr, {}};
         if (textured) {
-            wall = {&meshes[b.facade], b.tint, &tex->facades[b.facade]};
+            wall = {&meshes[b.facade], b.tint, &tex->facades[b.facade], b.stretch};
             top = {&meshes[1000 + b.roof], b.tint, &tex->roofs[b.roof]};
             const auto pl = tex->plain.find(b.facade);
             const int pf = pl != tex->plain.end() ? pl->second : b.facade;
@@ -970,7 +1006,13 @@ int runBuildings(const BuildingsOptions& o) {
         if (std::isnan(b.groundMin)) { ++skipped; continue; }
         b.levels = field(f.get(), "levels", NAN);
         b.height = field(f.get(), "height", NAN);
-        if (std::isfinite(b.height) && b.height > 0) b.heightSource = "height";
+        if (std::isfinite(b.height) && b.height > 0) {
+            b.heightSource = "height";
+            if (text("height_source") == "lidar") {
+                b.heightSource = "lidar";
+                b.measuredRise = field(f.get(), "roof_height", NAN);
+            }
+        }
         else if (!std::isnan(b.levels)) {
             b.height = b.levels * 3.0 + 1.0;
             // floors from the cadastre: the height source is the cadastre's id (the source up to "+osm")
@@ -1064,7 +1106,10 @@ int runBuildings(const BuildingsOptions& o) {
                 for (auto& p : b.polys)
                     if (!ext || std::abs(signedArea(p[0])) > std::abs(signedArea(*ext))) ext = &p[0];
                 const double ra = std::abs(signedArea(minAreaRect(*ext)));
-                if (ra <= 0 || std::abs(signedArea(*ext)) / ra < tex->minRectangularity) b.shape = RoofShape::Flat;
+                if (ra <= 0 || std::abs(signedArea(*ext)) / ra < tex->minRectangularity) {
+                    b.shape = RoofShape::Flat;
+                    if (b.measuredRise > 0.3) b.height += b.measuredRise / 2;
+                }
             }
             ++perFacade[tex->facades[b.facade].name];
             ++perFacade[std::string("roof ") + shapeName(b.shape)];
@@ -1078,6 +1123,14 @@ int runBuildings(const BuildingsOptions& o) {
         std::printf("\n");
     } else if (!o.textures.empty()) {
         std::printf("buildings: no %s, untextured\n", (o.textures / "textures.json").string().c_str());
+    }
+
+    // A measured wall is no whole number of storeys: the storeys are stretched to fill it, or the roof cuts the top windows.
+    for (auto& b : bs) {
+        if (b.heightSource != "lidar" || !tex) continue;
+        const double floorM = tex->facades[b.facade].floor, walls = b.height - (b.shape == RoofShape::Flat ? 1.0 : 0.0);
+        const double n = std::round(walls / floorM);
+        if (n >= 1) b.stretch = std::clamp(walls / (n * floorM), 0.8, 1.25);
     }
 
     // Details: flat-roofed buildings of the profile's types, tall and large enough. The top of the walls becomes a

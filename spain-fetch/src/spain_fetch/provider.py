@@ -2,6 +2,7 @@
 the Spanish workspace CRS and the regional facts the tiler needs (written to manifest workspace.region)."""
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
 from pathlib import Path
@@ -23,11 +24,13 @@ REGION = {
 
 # A rebuilt step makes these stale (they run again after it if the workspace had them), in this order.
 FOLLOWUPS = [
+    (("dem", "osm", "catastro"), ("lidar",), "what the points correct is rebuilt"),
+    (("lidar",), ("airport", "landmarks", "roadnet", "landcover", "heights", "forest"), "the points changed the ground, buildings and trees"),
     (("dem",), ("airport", "landmarks"), "dem is rebuilt"),
     (("osm",), ("catastro", "landmarks", "roadnet", "hydro", "landcover", "heights", "forest"), "osm rebuilds the database"),
     (("catastro",), ("roadnet", "landcover", "heights", "forest"), "catastro changed the buildings"),
-    (("roadnet",), ("landcover",), "the streets changed"),
-    (("dem",), ("hydro",), "the water's surfaces and beds are measured from the dem"),
+    (("roadnet",), ("lidar_streets", "landcover"), "the streets changed"),
+    (("dem", "lidar"), ("hydro",), "the water's surfaces and beds are measured from the ground"),
     (("airport",), ("heights",), "airport grading changes the ground"),
     (("landmarks",), ("landcover", "heights"), "landmarks changed"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
@@ -106,6 +109,9 @@ PROVIDER = Provider(
     check_settings=_check,
     classes_extra=(Path(__file__).parent / "data" / "siose_classes.yaml").read_text(encoding="utf-8"),
     region_dir=Path(__file__).resolve().parents[3] / "regions" / "es",
+    lidar_dir=Path(os.environ.get("SPAIN_LIDAR_DIR") or Path(__file__).resolve().parents[3] / "data" / "lidar"),
+    lidar_credit=config.LIDAR_ATTRIBUTION,
+    lidar_grid_year=config.LIDAR_GRID_YEAR,
     chunked_sources=(("mdt", "tif"), ("pnoa", "tif"), ("siose", "gpkg")),
     upgrade=upgrade,
 )
