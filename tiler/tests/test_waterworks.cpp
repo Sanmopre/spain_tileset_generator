@@ -311,25 +311,26 @@ TEST(Water, RiversRunDownhillOverABed) {
                                   {{{"id", "way_lake"}, {"draw", "1"}, {"river", "0"}}, "POLYGON" + box(300, 700, 500, 800)}});
     GDALClose(db);
 
-    Sampler sampler(w);
-    DemCache dem(sampler);
-    EXPECT_NEAR(dem.waterLevel(X0 + 500, Y0 + 230), 5.0, 0.03);
-    EXPECT_NEAR(dem.ell(X0 + 500, Y0 + 230) - dem.bed(X0 + 500, Y0 + 230), 2.0, 1e-6);
-    EXPECT_NEAR(dem.drop(X0 + 500, Y0 + 600), 0.0, 1e-6);
-    EXPECT_NEAR(dem.flow(X0 + 500, Y0 + 230)[0], 1.0, 1e-6);
-    EXPECT_TRUE(std::isnan(dem.waterLevel(X0 + 500, Y0 + 600)));
-    std::vector<float> h;  // the ground of the terrain layer, one row across the river
-    double lon = X0 + 500, lat = Y0 + 230;
-    Projector(w).toGeo(lon, lat);
-    ASSERT_TRUE(sampler.heights({lon - 1e-4, lat - 1e-4, lon + 1e-4, lat + 1e-4}, 3, h));
-    EXPECT_NEAR(h[4], dem.ell(X0 + 500, Y0 + 230) - 2.0, 0.01);
+    {  // Windows cannot delete files that are still open
+        Sampler sampler(w);
+        DemCache dem(sampler);
+        EXPECT_NEAR(dem.waterLevel(X0 + 500, Y0 + 230), 5.0, 0.03);
+        EXPECT_NEAR(dem.ell(X0 + 500, Y0 + 230) - dem.bed(X0 + 500, Y0 + 230), 2.0, 1e-6);
+        EXPECT_NEAR(dem.drop(X0 + 500, Y0 + 600), 0.0, 1e-6);
+        EXPECT_NEAR(dem.flow(X0 + 500, Y0 + 230)[0], 1.0, 1e-6);
+        EXPECT_TRUE(std::isnan(dem.waterLevel(X0 + 500, Y0 + 600)));
+        std::vector<float> h;  // the ground of the terrain layer, one row across the river
+        double lon = X0 + 500, lat = Y0 + 230;
+        Projector(w).toGeo(lon, lat);
+        ASSERT_TRUE(sampler.heights({lon - 1e-4, lat - 1e-4, lon + 1e-4, lat + 1e-4}, 3, h));
+        EXPECT_NEAR(h[4], dem.ell(X0 + 500, Y0 + 230) - 2.0, 0.01);
+    }
 
     WaterOptions o;
     o.ws = ws;
     o.out = out;
     ASSERT_EQ(runWater(o), 0);
-    std::ifstream f(out / "water" / "tileset.json");
-    const json doc = json::parse(f);
+    const json doc = json::parse(std::ifstream(out / "water" / "tileset.json"));
     EXPECT_EQ(doc["asset"]["extras"]["flowing_bodies"], 1);
     EXPECT_EQ(doc["asset"]["extras"]["standing_bodies"], 1);
     const std::string all = glbText(out / "water");
