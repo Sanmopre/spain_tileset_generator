@@ -1,0 +1,30 @@
+{
+ "asphalt": {
+  "file": "airport/asphalt.jpg",
+  "normal": "airport/asphalt_n.jpg",
+  "size_m": 30.0
+ },
+ "concrete": {
+  "file": "airport/concrete.jpg",
+  "normal": "airport/concrete_n.jpg",
+  "size_m": 30.0
+ },
+ "tyres_0": {
+  "file": "airport/tyres_0.png"
+ },
+ "tyres_1": {
+  "file": "airport/tyres_1.png"
+ },
+ "tyres_2": {
+  "file": "airport/tyres_2.png"
+ },
+ "oil": {
+  "file": "airport/oil.png"
+ },
+ "seal_0": {
+  "file": "airport/seal_0.png"
+ },
+ "seal_1": {
+  "file": "airport/seal_1.png"
+ }
+}

@@ -1,0 +1,11 @@
+{
+  "type": "FeatureCollection",
+  "name": "sevilla_airport",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "Seville airport 4.4 x 2.8 km (one runway, the terminal, hangars, general aviation, aircraft factory)"},
+      "geometry": {"type": "Polygon", "coordinates": [[[-5.918, 37.406], [-5.868, 37.406], [-5.868, 37.431], [-5.918, 37.431], [-5.918, 37.406]]]}
+    }
+  ]
+}
