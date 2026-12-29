@@ -446,7 +446,7 @@ them are procedural meshes with one property-table row per OSM way or area, plus
   travel lifts, tower and pillar cranes. Containers are instances of 18 boxes, without the marks of real companies.
 * Close up a second mesh adds stairs, ladders, railings, wheels, valves and the frames and doors of the containers.
 * Floodlights of cranes and high masts are lit at night (light group `port/apron`: clients light the ground under groups that
-  end in `apron`). What is over 100 m, or near a runway, gets red warning lights.
+  end in `apron`). `tiler terrain` lies 0.5 m lower under the paving, so that it never shows through. What is over 100 m, or near a runway, gets red warning lights.
 * `buildings`, `trees` and `furniture` leave the places of `industry_areas` empty (their `drop` column). In container yards that
   includes small buildings that Overture found in satellite pictures: those are stacks of containers.
 * Not drawn: ships, refinery units, flares. Overture, the source used without a Geofabrik extract, has no `man_made=crane`:
@@ -861,8 +861,8 @@ to its fetcher table. Nothing in `tiler/` changes. A forest step, if there is on
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 70 tests (one with a non-Spanish provider in EPSG:25832)
-tiler\build.cmd test                                                # 66 GoogleTest tests (one with a German workspace)
+.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 100 tests (one with a non-Spanish provider in EPSG:25832)
+tiler\build.cmd test                                                # 87 GoogleTest tests (one with a German workspace)
 ```
 
 ## Sources, licences and attribution

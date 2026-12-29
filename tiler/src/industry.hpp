@@ -51,4 +51,7 @@ inline const std::string kContainer = "painted_metal#container", kTank = "painte
                          kCorrugated = "metal_sheet#silo", kYard = "concrete#yard", kShell = "concrete#shell", kFlood = "light#port";
 nlohmann::json floodMaterial();
 
+// The paved yards of a workspace (rings, exterior first, workspace CRS): the terrain keeps clear of their paving.
+std::vector<std::vector<std::vector<Pt>>> pavedYards(const Workspace& ws);
+
 }  // namespace st::industry

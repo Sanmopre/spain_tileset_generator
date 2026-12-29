@@ -160,6 +160,11 @@ TEST(Industry, QuayLayer) {
     EXPECT_TRUE(buildings.covers({X0 + 100, Y0 + 200}));
     EXPECT_FALSE(buildings.covers({X0 + 120, Y0 + 500}));
     EXPECT_TRUE(trees.covers({X0 + 120, Y0 + 500}));
+    // the terrain keeps clear of the paving
+    const auto yards = pavedYards(w);
+    ASSERT_EQ(yards.size(), 1u);
+    ASSERT_EQ(yards[0].size(), 1u);
+    EXPECT_EQ(yards[0][0].size(), 4u);
     fs::remove_all(ws);
     fs::remove_all(out);
 }

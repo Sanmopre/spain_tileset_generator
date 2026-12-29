@@ -143,7 +143,7 @@ Ring cut(Ring r, double x0, double y0, double x1, double y1) {
     return r;
 }
 
-constexpr double kBlock = 100, kCell = 10, kPaving = 0.17;  // the paving lies under the roads (0.25 m and more) and over the ground (0.15 m)
+constexpr double kBlock = 100, kCell = 5, kPaving = 0.17;  // the paving lies under the roads (0.25 m and more) and over the ground (0.15 m)
 
 // The paving of a yard in one square of kBlock metres: concrete, cut into cells that follow the ground.
 void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by) {
@@ -183,6 +183,17 @@ void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by
 }
 
 }  // namespace
+
+std::vector<std::vector<Ring>> pavedYards(const Workspace& ws) {
+    std::vector<std::vector<Ring>> out;
+    if (!fs::exists(ws.db())) return out;
+    GDALDataset* db = GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+    if (!db) return out;
+    for (Yard& y : loadYards(db)) out.push_back(std::move(y.rings));
+    GDALClose(db);
+    return out;
+}
+
 }  // namespace industry
 
 int runIndustry(const IndustryOptions& o) {
