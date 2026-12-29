@@ -36,11 +36,12 @@ ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline"
                "bathymetry"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
+# lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_bridges the decks;
 # airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover);
 # roadnet makes the curated streets (needs the final ground and buildings), which landcover paints;
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints
-ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "airport", "landmarks", "roadnet", "hydro", "landcover",
-                   "heights", "forest"]
+ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "airport", "landmarks", "roadnet", "lidar_bridges",
+                   "hydro", "landcover", "heights", "forest"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},
@@ -82,6 +83,12 @@ IGN_COURSE_WIDTH_M = 5.0       # IGN permanent centre lines are 5-20 m wide (anc
 # --- Geoid grid (EGM08-REDNAP), from the PROJ CDN ------------------------------------
 GEOID_URL = "https://cdn.proj.org/es_ign_egm08-rednap.tif"
 GEOID_NAME = "EGM08-REDNAP (es_ign_egm08-rednap.tif)"
+
+# --- PNOA-LiDAR point clouds ----------------------------------------------------------
+# https://centrodedescargas.cnig.es/CentroDescargas/lidar-tercera-cobertura: LAZ, 1 x 1 km, 5 points / m2, classified, EPSG:25830,
+# heights above sea level. The site checks that a person asks for each file, so there is no fetcher: download the squares
+# of the area by hand into data/lidar (or SPAIN_LIDAR_DIR). The build step lidar reads what touches the workspace.
+LIDAR_ATTRIBUTION = "Lidar (PNOA-LiDAR): © Instituto Geográfico Nacional de España, CC BY 4.0, scne.es"
 
 CANOPY_ATTRIBUTION = ("Canopy height: Meta and World Resources Institute (WRI), Global Canopy Height Map v2, CC BY 4.0")
 MFE_ATTRIBUTION = ("Forest species and cover: Mapa Forestal de España 1:25.000 (MFE25), "

@@ -22,8 +22,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+lidar = ["laspy[lazrs]>=2.5", "scipy>=1.13"]   # point clouds (build step lidar)
 overture = ["pyarrow>=15"]
-test = ["pytest>=8", "jsonschema>=4", "lxml>=5"]
+test = ["pytest>=8", "jsonschema>=4", "lxml>=5", "laspy[lazrs]>=2.5", "scipy>=1.13"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

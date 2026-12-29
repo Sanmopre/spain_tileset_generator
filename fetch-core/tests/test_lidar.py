@@ -1,0 +1,170 @@
+"""Build step lidar on an invented cloud whose every height is known."""
+import json
+
+import numpy as np
+import pyogrio
+import pyogrio.raw as R
+import pytest
+import rasterio
+import shapely
+
+pytest.importorskip("laspy")
+pytest.importorskip("scipy")
+from fetch_core.build import lidar
+from fetch_core.build.osm import write_layer
+from fetch_core.build.rasters import workspace_grid, write_array_cog
+from fetch_core.workspace import Workspace
+
+CRS = "EPSG:25830"
+X, Y = 440600.0, 4473100.0            # south-west corner of the 200 x 200 m with points
+GEOID = 52.0
+
+
+def ground(x, y):
+    """5 % up to the east, and a bank of 3 m that a 5 m model smooths away"""
+    return 600 + .05 * (x - X) + 3.0 * (y - Y > 150)
+
+
+# name: (x, y, width, depth, eaves above the ground at its middle, rise of the roof, shape)
+HOUSES = {"flat": (20, 20, 20, 14, 12.0, 0.0, "flat"), "gabled": (60, 20, 24, 10, 7.0, 2.5, "gabled"), "hipped": (110, 20, 22, 14, 9.0, 3.0, "hipped"),
+          "skillion": (150, 20, 18, 9, 5.0, 2.6, "skillion"), "gone": (20, 60, 12, 12, 0.0, 0.0, "")}
+TREES = [(40, 100, 9.0, 3.0), (60, 100, 14.0, 4.0), (72, 118, 6.0, 1.8), (120, 100, 18.0, 5.0)]     # x, y, height, radius
+DECK = 618.0                          # a bridge along y = 180, from x = 20 to 180
+
+
+def roof(kind, w, d, rise, u, v):
+    """height over the eaves at u, v from the middle"""
+    a, b = d / 2 - np.abs(v), w / 2 - np.abs(u)
+    s = rise / (d / 2)
+    return {"flat": 0 * u, "gabled": a * s, "hipped": np.minimum(a, b) * s, "skillion": (v + d / 2) * rise / d, "": 0 * u}[kind]
+
+
+def cloud(rng, offset=0.0):
+    n = 200 * 200 * 5
+    x, y = rng.uniform(0, 200, n), rng.uniform(0, 200, n)
+    z = ground(x + X, y + Y); c = np.full(n, 2, np.uint8)
+    for ox, oy, w, d, eave, rise, kind in HOUSES.values():
+        k = (x > ox) & (x < ox + w) & (y > oy) & (y < oy + d)
+        if kind:
+            z[k] = ground(ox + w / 2 + X, oy + d / 2 + Y) + eave + roof(kind, w, d, rise, x[k] - ox - w / 2, y[k] - oy - d / 2); c[k] = 6
+    k = (np.abs(y - 180) < 4) & (x > 20) & (x < 180)
+    z[k] = DECK + .01 * (x[k] - 20); c[k] = 17
+    for tx, ty, h, r in TREES:
+        q = np.hypot(x - tx, y - ty); k = q < r
+        z[k] = ground(tx + X, ty + Y) + h - .45 * h * (q[k] / r) ** 2; c[k] = 5
+    return x + X, y + Y, z + rng.normal(0, .04, n) + offset, c
+
+
+def make(tmp_path, offset=0.0):
+    import laspy
+    ws = Workspace(tmp_path / "w")
+    ws._manifest = {"workspace": {"crs": CRS, "chunk_size_m": 2500}, "chunks": ["E440000_N4472500"], "files": {}, "failures": {}, "build": {}, "attribution": []}
+    for d in ("raw/lidar", "norm", "db"):
+        ws.p(d).mkdir(parents=True)
+    ws.save()
+    las = laspy.create(point_format=6, file_version="1.4")
+    las.header.scales, las.header.offsets = [.01] * 3, [X, Y, 0]
+    las.x, las.y, las.z, las.classification = cloud(np.random.default_rng(3), offset)
+    las.write(ws.p("raw", "lidar", "invented.laz"))
+    # the elevation model of the map: 5 m cells, without the bank
+    tr, w, h, _ = workspace_grid(ws, 5.0)
+    xs = tr.c + (np.arange(w) + .5) * 5
+    dem = np.repeat((600 + .05 * (xs - X))[None], h, 0).astype("float32")
+    for k, up in (("orthometric", 0), ("ellipsoidal", GEOID)):
+        write_array_cog(dem + np.float32(up), ws.norm(f"dem_{k}.tif"), tr, CRS, nodata=-9999.0)
+    n = len(HOUSES)
+    write_layer(ws.db_path, "osm_buildings", [shapely.to_wkb(shapely.box(X + a, Y + b, X + a + c, Y + b + d)) for a, b, c, d, *_ in HOUSES.values()],
+                {"osm_id": np.array(list(HOUSES), object), "building": np.array(["yes"] * n, object), "height": np.array([25.0] + [np.nan] * (n - 1)),
+                 "levels": np.array([4.0, 9.0, np.nan, np.nan, 2.0]), "roof_shape": np.array([""] * n, object), "roof_height": np.full(n, np.nan)}, "MultiPolygon", CRS)
+    # one mapped tree 1.5 m from its crown, one that is not there, one beyond the points
+    write_layer(ws.db_path, "osm_trees", [shapely.to_wkb(shapely.Point(X + a, Y + b)) for a, b in ((41.5, 100), (90, 60), (900, 900))],
+                {"osm_id": np.array(["n1", "n2", "n3"], object), "leaf_type": np.array(["broadleaved", "", ""], object),
+                 "species": np.array(["Platanus", "", ""], object), "height": np.full(3, np.nan)}, "Point", CRS)
+    L = shapely.LineString([(X + 20, Y + 180), (X + 180, Y + 180)])
+    write_layer(ws.db_path, "road_segments", [shapely.to_wkb(L)], {"road": np.array(["r1"], object), "bridge": np.array(["yes"], object), "width": np.array([7.0]),
+                "lift0": np.array([0.0]), "lift1": np.array([0.0])}, "LineString", CRS)
+    return ws
+
+
+def table(ws, layer):
+    meta, _, wkb, data = R.read(ws.db_path, layer=layer)
+    return shapely.from_wkb(wkb), {f: data[i] for i, f in enumerate(meta["fields"])}
+
+
+@pytest.fixture(scope="module")
+def built(tmp_path_factory):
+    ws = make(tmp_path_factory.mktemp("lidar"))
+    return ws, lidar.run(ws, lambda *_: None)
+
+
+def test_buildings(built):
+    ws, rep = built
+    _, b = table(ws, "osm_buildings")
+    at = {k: i for i, k in enumerate(b["osm_id"])}
+    for name, (_, _, _, _, eave, rise, kind) in HOUSES.items():
+        i = at[name]
+        if not kind:
+            assert b["height_source"][i] == "" and np.isnan(b["height"][i]) and b["levels"][i] == 2
+            continue
+        assert b["roof_shape"][i] == kind, name
+        assert b["height"][i] == pytest.approx(eave + rise, abs=.35), name
+        assert b["roof_height"][i] == pytest.approx(rise, abs=.6), name
+    assert b["map_height"][at["flat"]] == 25 and b["levels"][at["flat"]] == 4       # the mapped floors fit the measured height
+    assert b["levels"][at["gabled"]] == 2                                          # nine floors in 7 m do not
+    assert rep["buildings_measured"] == 4
+
+
+def test_ground(built):
+    ws, _ = built
+    with rasterio.open(ws.norm("dem_orthometric.tif")) as o, rasterio.open(ws.norm("dem_ellipsoidal.tif")) as e:
+        assert o.res == (1.0, 1.0)
+        for x, y in ((100, 60), (100, 148), (100, 153), (30, 27)):                 # both sides of the bank, and under a house
+            z = next(o.sample([(X + x, Y + y)]))[0]
+            assert z == pytest.approx(ground(X + x, Y + y), abs=.25)
+            assert next(e.sample([(X + x, Y + y)]))[0] - z == pytest.approx(GEOID, abs=.01)
+        assert next(o.sample([(X + 100, Y + 1000)]))[0] == pytest.approx(605, abs=.05)   # the old model, far from the points
+
+
+def test_trees(built):
+    ws, rep = built
+    g, t = table(ws, "osm_trees")
+    lone = {(tx, ty): (h, r) for tx, ty, h, r in TREES}
+    seen = [(p.x - X, p.y - Y, h, d, s) for p, h, d, s in zip(g, t["height"], t["crown_diameter"], t["source"]) if "lidar" in s]
+    assert len(seen) == len(TREES)
+    for x, y, h, d, _ in seen:
+        (tx, ty), (H, r) = min(lone.items(), key=lambda k: np.hypot(k[0][0] - x, k[0][1] - y))
+        assert np.hypot(tx - x, ty - y) < 1.8 and h == pytest.approx(H, abs=.6) and d == pytest.approx(2 * r, rel=.25)
+    assert rep["trees"] == {"lidar": 3, "map": 1, "map+lidar": 1, "map, no crown seen": 1}
+    assert t["species"][list(t["source"]).index("map+lidar")] == "Platanus"
+
+
+def test_bridge(built):
+    ws, _ = built
+    assert lidar.run_bridges(ws, lambda *_: None)["measured"] == 1
+    _, r = table(ws, "road_segments")
+    for k, x in (("lift0", 20), ("lift1", 180)):
+        assert r[k][0] + ground(X + x, Y + 180) == pytest.approx(DECK + .01 * (x - 20), abs=.25)
+
+
+def test_again_is_the_same(built):
+    ws, rep = built
+    before = [table(ws, k) for k in ("osm_buildings", "osm_trees")]
+    again = lidar.run(ws, lambda *_: None)
+    assert {k: again[k] for k in ("trees", "roof_shapes", "height_change_m")} == {k: rep[k] for k in ("trees", "roof_shapes", "height_change_m")}
+    for (_, a), layer in zip(before, ("osm_buildings", "osm_trees")):
+        b = table(ws, layer)[1]
+        assert list(a) == list(b)
+        for k in a:
+            np.testing.assert_array_equal(a[k], b[k])
+
+
+def test_other_height_system_is_refused(tmp_path):
+    with pytest.raises(RuntimeError, match="sea level"):
+        lidar.run(make(tmp_path, offset=GEOID), lambda *_: None)
+
+
+def test_without_files_nothing_changes(tmp_path):
+    ws = make(tmp_path)
+    ws.p("raw", "lidar", "invented.laz").unlink()
+    assert "skipped" in lidar.run(ws, lambda *_: None)
+    assert "height_source" not in table(ws, "osm_buildings")[1]

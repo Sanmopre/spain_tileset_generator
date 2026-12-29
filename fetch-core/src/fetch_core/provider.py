@@ -44,6 +44,8 @@ class Provider:
     check_settings: Callable[[dict], None] | None = None
     classes_extra: str = ""            # YAML text appended to the core classes.yaml (national class mappings)
     region_dir: Path | None = None     # regional inputs: landmarks/landmarks.yaml, overrides/aeroways, overrides/landcover
+    lidar_dir: Path | None = None      # classified point clouds (LAS / LAZ) that people put there: build step lidar
+    lidar_credit: str = ""             # attribution when they are used
     chunked_sources: tuple[tuple[str, str], ...] = ()  # (source, file extension) of per-chunk raw files, for status
     upgrade: Callable | None = None    # upgrade(ws, log): bring an older workspace's own files to the contract
 

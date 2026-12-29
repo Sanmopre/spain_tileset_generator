@@ -256,7 +256,7 @@ Individual commands:
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
 spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid,coastline,catastro,hydro,gsw,bathymetry]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,airport,landmarks,hydro,landcover,heights,forest] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_bridges,hydro,landcover,heights,forest] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
@@ -553,6 +553,35 @@ The building metadata gains `source` (osm, catastro, catastro+osm), `cadastre_re
 37,500 Catastro buildings (248,469 parts) became 108,728 volumes; 21,134 OSM buildings were merged, 572 kept, and
 only 465 heights still come from the profile (before: about 17,000). Without Catastro files the step leaves the
 OSM buildings as they are.
+
+### Measured with lidar: ground, buildings, trees, bridge decks (optional)
+
+Where there are classified lidar points, the build step `lidar` (fetch-core, for any country) replaces guesses by measurements:
+
+| points | what changes | where it is kept |
+|---|---|---|
+| ground | a 1 m ground model instead of the 5 m one, with a soft edge (12 m) to the old one around the points; under buildings it goes on from the ground beside them | `norm/dem_*.tif`; the old one stays as `norm/dem_*_map.tif` |
+| building | height of the ridge, height and shape of the roof (flat, one slope, gabled, hipped); the mapped floors only where they fit the measured walls | `osm_buildings`: `height`, `roof_height`, `roof_shape`, `levels`, `height_source` = `lidar`; the values of the map stay in `map_*` |
+| vegetation | one tree per crown, with height and crown diameter. A mapped tree gives its species to the crown above it; no tree is scattered at random where there are points | `osm_trees`: `height`, `crown_diameter`, `source`; the mapped ones stay in `osm_trees_map` |
+| bridge | the real height of the road decks (step `lidar_bridges`) | `road_segments`: `lift0`, `lift1` |
+
+The Blender districts take the same measurements: roofs, storeys, and the trees in their place with their size.
+
+**Getting the points.** The [third lidar survey of the IGN](https://centrodedescargas.cnig.es/CentroDescargas/lidar-tercera-cobertura)
+has 5 points per m², in LAZ files of 1 x 1 km. Its download button asks for a reCAPTCHA, so there is no fetcher: download the squares
+of the area by hand and put them in `data/lidar/` (or `SPAIN_LIDAR_DIR`, or `ws/<name>/raw/lidar/`), then
+
+```
+pip install -e "fetch-core[lidar]"
+spain-fetch build --ws ws/<name> --steps lidar
+```
+
+and the tiler's layers again. Any other cloud works that is LAS or LAZ in the CRS of the workspace, with heights above sea level and ASPRS
+classes; one with ellipsoidal heights is refused. Without files the step does nothing. To go back to the map: take the files away and run
+`--steps dem,osm`.
+
+Not measured: kerbs, thin fences, lamps, facades, species. Buildings newer than the flight keep the values of the map. The exported
+`roads.xml` and SUMO network keep the bridge heights they had before `lidar_bridges`.
 
 ### Building profiles: rural, town, metropolis
 
@@ -857,6 +886,7 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | JRC Global Surface Water 1984-2021 v1.4 (occurrence) | how often each place was water: permanence, unmapped water (with WorldCover) | EC JRC / Google, public bucket `storage.googleapis.com/global-surface-water` | Copernicus programme data: free of charge, without restriction of use; cite the source and Pekel et al. (2016) | EC JRC / Google, Global Surface Water; Pekel et al. (2016), Nature 540, 418-422 | yes, with the citation |
 | EMODnet Digital Bathymetry (DTM) | sea floor under the sea | EMODnet, WCS `ows.emodnet-bathymetry.eu` | CC BY 4.0 | EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM) | yes, with attribution; not for navigation |
 | Global Canopy Height Map v2 | tree positions and heights | Meta and World Resources Institute, public S3 bucket `dataforgood-fb-data` | CC BY 4.0 | Meta and World Resources Institute (WRI), Global Canopy Height Map v2 | yes, with attribution |
+| PNOA-LiDAR, third survey | ground, building heights and roofs, trees, bridge decks (when files are in `data/lidar/`) | IGN, manual download | CC BY 4.0 | © Instituto Geográfico Nacional de España, scne.es | yes, with attribution |
 | Mapa Forestal de España 1:25.000 (MFE25) | tree species and cover (when files are in `data/mfe25/`) | MITECO, manual download | CC BY 4.0 | © MITECO, Mapa Forestal de España 1:25.000 | yes, with attribution |
 | ambientCG materials | facade, roof, road, sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
 | Poly Haven materials | concrete, rock and timber of dams, breakwaters and piers (`assets/textures/waterworks`) | polyhaven.com | CC0 1.0 | none required | yes |

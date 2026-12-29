@@ -73,6 +73,7 @@ struct Building {
     int profile = 0;                       // BuildingProfiles index
     std::string heightSource = "default";  // height, levels, <cadastre id>, profile or default
     bool detailed = false;                 // gets the profile's details
+    double measuredRise = NAN;             // lidar: from the eaves to the ridge (height is that of the ridge)
     double parapet = 0;                    // top part of `height` that is a parapet round a flat roof
     double eave() const { return std::max(groundMean + height - parapet, groundMax + 1.0); }
     double top() const { return eave() + parapet + (shape == RoofShape::Flat ? 0.0 : maxRise) + (detailed ? bdetail::kMaxRise : 0.0); }
@@ -180,6 +181,21 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
             if (auto it = t.plain.find(b.facade); it != t.plain.end()) b.facade = it->second;
         break;
     }
+    // A measured roof decides between tiles and a flat roof: another set for the same type of building, or the first in the file, when the chosen one is the other kind.
+    if (b.heightSource == "lidar") {
+        const bool sloped = parseShape(b.roofShapeTag) != RoofShape::Flat && b.measuredRise > 0.3;
+        auto fits = [&](int k) { return (t.roofs[k].pitch > 0) == sloped; };
+        if (!fits(b.roof)) {
+            std::vector<int> sets;
+            for (auto& r : t.rules)
+                if ((r.types.count("*") || r.types.count(b.type)) && (r.profiles.empty() || r.profiles.count(profile)))
+                    for (int k : r.roofs)
+                        if (fits(k)) sets.push_back(k);
+            for (int k = 0; sets.empty() && k < int(t.roofs.size()); ++k)
+                if (fits(k)) sets.push_back(k);
+            if (!sets.empty()) b.roof = sets[0];
+        }
+    }
     // roof shape: OSM roof:shape when tagged (and the roof set is pitched), otherwise the roof set's list
     const TexSet& rs = t.roofs[b.roof];
     b.pitch = rs.pitch;
@@ -187,6 +203,23 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
     if (!rs.shapes.empty()) b.shape = rs.shapes[hash64(b.osmId, 5) % rs.shapes.size()];
     if (!b.roofShapeTag.empty() && rs.pitch > 0) b.shape = parseShape(b.roofShapeTag);
     if (b.pitch <= 0) b.shape = RoofShape::Flat;
+    // A measured roof: the walls end at its eaves, and it rises as far as was measured, whatever slope that takes.
+    // An outline that no simple roof fits is closed level, halfway up.
+    if (b.measuredRise > 0.3 && b.shape != RoofShape::Flat) {
+        double area = 0, rect = 0;
+        for (auto& p : b.polys) {
+            area += std::abs(signedArea(p[0]));
+            rect += std::abs(signedArea(minAreaRect(p[0])));
+        }
+        if (area < t.minRectangularity * rect) {
+            b.shape = RoofShape::Flat;
+            b.height = std::max(b.height - b.measuredRise / 2, 2.0);
+        } else {
+            b.height = std::max(b.height - b.measuredRise, 2.0);
+            b.maxRise = b.measuredRise;
+            b.pitch = 2.0;
+        }
+    }
     // small per-building brightness variation, so a street of the same facade isn't uniform
     const float v = 0.88f + 0.12f * float(hash64(b.osmId, 3) % 1000) / 999.f;
     b.tint = {v, v * (0.99f + 0.01f * float(hash64(b.osmId, 4) % 100) / 99.f), v * 0.985f};
@@ -970,7 +1003,13 @@ int runBuildings(const BuildingsOptions& o) {
         if (std::isnan(b.groundMin)) { ++skipped; continue; }
         b.levels = field(f.get(), "levels", NAN);
         b.height = field(f.get(), "height", NAN);
-        if (std::isfinite(b.height) && b.height > 0) b.heightSource = "height";
+        if (std::isfinite(b.height) && b.height > 0) {
+            b.heightSource = "height";
+            if (text("height_source") == "lidar") {
+                b.heightSource = "lidar";
+                b.measuredRise = field(f.get(), "roof_height", NAN);
+            }
+        }
         else if (!std::isnan(b.levels)) {
             b.height = b.levels * 3.0 + 1.0;
             // floors from the cadastre: the height source is the cadastre's id (the source up to "+osm")
@@ -1064,7 +1103,10 @@ int runBuildings(const BuildingsOptions& o) {
                 for (auto& p : b.polys)
                     if (!ext || std::abs(signedArea(p[0])) > std::abs(signedArea(*ext))) ext = &p[0];
                 const double ra = std::abs(signedArea(minAreaRect(*ext)));
-                if (ra <= 0 || std::abs(signedArea(*ext)) / ra < tex->minRectangularity) b.shape = RoofShape::Flat;
+                if (ra <= 0 || std::abs(signedArea(*ext)) / ra < tex->minRectangularity) {
+                    b.shape = RoofShape::Flat;
+                    if (b.measuredRise > 0.3) b.height += b.measuredRise / 2;
+                }
             }
             ++perFacade[tex->facades[b.facade].name];
             ++perFacade[std::string("roof ") + shapeName(b.shape)];
