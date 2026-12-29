@@ -18,6 +18,8 @@ STEP = 0.75
 STRAIGHT = 48.0         # degrees
 SIGNAL_REACH = 45.0     # metres before the junction at which a traffic light still belongs to it
 
+SOFT = ("unpaved", "dirt", "ground", "compacted", "fine_gravel", "gravel", "sand", "earth", "grass")
+
 
 @dataclass
 class Turn:
@@ -68,6 +70,7 @@ class Net:
     at: dict                     # (road, end) -> junction
     marks: list = field(default_factory=list)
     crossings: list = field(default_factory=list)      # (road, distance along, with lights)
+    over: list = field(default_factory=list)           # lines painted across junctions: (junction, kind, line, width, dash, gap)
     part: dict = field(default_factory=dict)           # (road, dir) -> number of the group of streets that reach each other
 
     def lanes(self, i: int, d: str) -> int:
@@ -241,6 +244,23 @@ def outline(g: Graph, j: Junction, cuts: dict, houses):
             area = area.difference(shapely.union_all(beyond)) if beyond else area
     keep = [q for q in geom.polygons(area) if q.area > 0.5]
     return shapely.MultiPolygon(keep).simplify(0.03) if keep else None
+
+
+def pave_turns(net: Net, houses):
+    """a wide junction with far corners: what the vehicles drive over is paved too"""
+    for j in net.junctions.values():
+        if j.outline is None:
+            continue
+        ways = shapely.union_all([shapely.LineString(t.line) for t in j.turns if t.turn != "uturn" and geom.length(t.line) > 0.3])
+        if ways.is_empty or ways.difference(j.outline).length < 0.3:
+            continue
+        more = shapely.union_all([j.outline, ways.buffer(1.5)])
+        more = more.buffer(2.0, 8).buffer(-2.0, 8)
+        if houses is not None and len(near := houses.query(more)):
+            more = more.difference(shapely.union_all(houses.geometries[near]).buffer(0.4)).union(j.outline)
+        arms = shapely.union_all([geom.ribbon(net.line[i], net.graph.roads[i].side(True), net.graph.roads[i].side(False)) for i, _ in j.arms])
+        keep = [q for q in geom.polygons(more.difference(arms)) if q.area > 0.5]
+        j.outline = shapely.MultiPolygon(keep).simplify(0.03) if keep else j.outline
 
 
 # --------------------------------------------------------------------------------------------- turns
@@ -514,7 +534,7 @@ def paint(net: Net, crossings: list):
             h /= max(np.hypot(*h), 1e-9)
             n = np.array([-h[1], h[0]])
             net.marks.append(Mark(i, kind, s - thick / 2, s + thick / 2, (a + b) / 2, abs(b - a), np.array([q + n * a, q + n * b])))
-        soft = r.surface in ("unpaved", "dirt", "ground", "compacted", "fine_gravel", "gravel", "sand", "earth", "grass")
+        soft = r.surface in SOFT
         paved = not soft and r.cls not in ("track", "pedestrian")
         for s, lit in sorted(zebras.get(i, ())):
             net.crossings.append((i, s, lit))
@@ -587,6 +607,33 @@ def paint(net: Net, crossings: list):
                     add("arrow", s, s + 5, net.off(i, d, k), 1.2, turns=(";".join(sorted(to)) + ("" if e == 1 else "|back")))
 
 
+def paint_over(net: Net):
+    """the lines between lanes go on through a junction for those who do not wait there: round a roundabout, along a main street past
+    its side streets, and where a street only changes its width"""
+    g = net.graph
+    for j in net.junctions.values():
+        way = {}
+        for t in j.turns:
+            r, o = g.roads[t.src[0]], g.roads[t.dst[0]]
+            if t.turn == "through" and (r.ring and o.ring if j.ring else j.kind == "joint" or j.signs.get(t.src[:2]) == "priority" and r.rank >= 5 and o.rank >= 5):
+                way.setdefault(t.src, []).append(t)
+        way = {k: v[0] for k, v in way.items() if len(v) == 1}
+        between = lambda a, b: (geom.at(a, np.linspace(0, geom.length(a), 12)) + geom.at(b, np.linspace(0, geom.length(b), 12))) / 2
+        for (i, d, k), t in way.items():
+            r = g.roads[i]
+            if r.surface in SOFT or r.cls in ("track", "pedestrian", "service") or geom.length(t.line) < 1.5:
+                continue
+            u = way.get((i, d, k + 1))
+            fast = r.speed > 60
+            if u and u.dst[:2] == t.dst[:2] and u.dst[2] == t.dst[2] + 1:
+                net.over.append((j.id, "lane", between(t.line, u.line), 0.10, 2.0, 2.0 if j.ring else 9.0 if fast else 5.5))
+            elif not u and d == "f" and r.nb and not r.shared and k == r.nf - 1:
+                o, f, m = t.dst
+                back = way.get((o, "b" if f == "f" else "f", g.roads[o].nb - 1 if f == "f" else g.roads[o].nf - 1))
+                if back and back.dst == (i, "b", r.nb - 1) and m == net.lanes(o, f) - 1:
+                    net.over.append((j.id, "centre", between(t.line, back.line[::-1]), 0.10, 2.0, 2.0))
+
+
 def _minus(a, b, busy):
     out = [(a, b)]
     for x, y in busy:
@@ -641,7 +688,9 @@ def lay_out(g: Graph, rings: list[Ring], buildings: list, points: list, crossing
         j.outline = outline(g, j, want, houses)
     net = Net(g, rings, junctions, line, where)
     connect(net)
+    pave_turns(net, houses)
     rule(net, points)
     net.part = groups(net)
     paint(net, crossings)
+    paint_over(net)
     return net

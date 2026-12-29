@@ -226,4 +226,9 @@ TEST(Structures, ACutBridgeKeepsTheHeightsOfItsEnds) {
     const auto h = end.heights(10, 20);
     EXPECT_NEAR(h[0], 18, 1e-9);
     EXPECT_NEAR(h[1], 20, 1e-9);
+    auto raised = end;  // a curated bridge of several pieces: its ends hang above the ground
+    raised.lift0 = 5;
+    raised.lift1 = 1;
+    EXPECT_NEAR(raised.heights(10, 20)[0], 15 + 0.8 * 6, 1e-9);
+    EXPECT_NEAR(raised.heights(10, 20)[1], 21, 1e-9);
 }

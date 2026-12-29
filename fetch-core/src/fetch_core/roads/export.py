@@ -366,7 +366,13 @@ def tables(net: Net, z: Heights) -> dict:
             continue
         shift = (r.side(True) - r.side(False)) / 2
         mk.append(shapely.LineString(m.line))
-        for c, v in {"road": names.road[m.road], "kind": m.kind, "s0": m.s0, "s1": m.s1, "off": m.off - shift, "width": m.width, "dash": m.dash, "gap": m.gap, "turns": m.turns}.items():
+        for c, v in {"road": names.road[m.road], "kind": m.kind, "s0": m.s0, "s1": m.s1, "off": m.off - shift, "width": m.width, "dash": m.dash, "gap": m.gap, "turns": m.turns, "junction": ""}.items():
+            mc[c].append(v)
+    for k, kind, p, width, dash, gap in net.over:
+        if k in z.off or net.junctions[k].level[1]:
+            continue
+        mk.append(shapely.LineString(p))
+        for c, v in {"road": "", "kind": kind, "s0": 0.0, "s1": geom.length(p), "off": 0.0, "width": width, "dash": dash, "gap": gap, "turns": "", "junction": f"j{k}"}.items():
             mc[c].append(v)
     isl, ic = [], defaultdict(list)
     for q in net.rings:

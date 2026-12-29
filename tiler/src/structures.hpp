@@ -37,9 +37,12 @@ void portal(obj::Mesh& m, const Portal& p);
 struct Span {
     obj::Pt first{}, last{};  // the ends of the whole way
     double from = 0, to = 1;
+    double lift0 = 0, lift1 = 0;  // the deck above the ground at the ends of the way (curated streets: a bridge of several pieces)
     static Span of(const std::vector<obj::Pt>& whole, const std::vector<obj::Pt>& piece);
     // The deck at the ends of the piece, from the ground at the ends of the whole way.
-    std::array<double, 2> heights(double h0, double h1) const { return {h0 + (h1 - h0) * from, h0 + (h1 - h0) * to}; }
+    std::array<double, 2> heights(double h0, double h1) const {
+        return {h0 + lift0 + (h1 + lift1 - h0 - lift0) * from, h0 + lift0 + (h1 + lift1 - h0 - lift0) * to};
+    }
 };
 // Bridge pier: a concrete wall-column across the deck at c (along: unit direction of the deck), from z0 to z1.
 void pier(obj::Mesh& m, const obj::Pt& c, const obj::Pt& along, double halfAcross, double z0, double z1);

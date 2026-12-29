@@ -240,6 +240,8 @@ def rebuild(g: Graph, found: list[list[int]]) -> list[Ring]:
         told = [r.nf for r in rs if r.counted]
         lanes = max(told) if told else 2 if radius >= 16 and (entering > 1 or max([r.rank for r, _ in arms], default=0) >= 6) else 1
         lw = 5.0 if lanes == 1 and radius < 14 else 4.5 if lanes == 1 else 4.0
+        if not told and radius >= 25 and sum((r.nb if e == 0 else r.nf) > 1 for r, e in arms) > 1:
+            lanes = 3                            # the large ones where main streets meet
         while lanes > 1 and radius - lanes * lw / 2 < 4:
             lanes -= 1
         lw = max(3.0, min(lw, 2 * (radius - 1.5) / lanes))

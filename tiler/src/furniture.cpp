@@ -391,7 +391,9 @@ int runFurniture(const FurnitureOptions& o) {
             items.push_back(std::move(it));
             points.push_back({geom->toPoint()->getX(), geom->toPoint()->getY()});
         }
-        if (OGRLayer* rl = db->GetLayerByName("osm_roads"))
+        OGRLayer* rl = db->GetLayerByName("road_segments");  // the curated streets, as the roads layer draws them
+        if (!rl) rl = db->GetLayerByName("osm_roads");
+        if (rl)
             for (auto& f : *rl) {
                 OGRGeometry* geom = f->GetGeometryRef();
                 if (!geom || wkbFlatten(geom->getGeometryType()) != wkbLineString) continue;
