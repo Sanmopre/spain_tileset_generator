@@ -2,6 +2,7 @@
 // memory (about 4-8x smaller than decoded JPEG / PNG), with a full mip chain.
 #pragma once
 #include <cstdint>
+#include <filesystem>
 #include <vector>
 
 namespace st {
@@ -10,5 +11,8 @@ namespace st {
 // (higher quality, for normal maps); srgb marks colour data.
 std::vector<uint8_t> encodeKtx2(const std::vector<uint8_t>& pixels, int w, int h, int channels, bool srgb, bool uastc,
                                 int quality = 128);
+
+// A JPEG of a texture set as KTX2 (GDAL decodes it): colour as ETC1S (sRGB), normal maps as UASTC (linear).
+std::vector<uint8_t> jpegToKtx2(const std::filesystem::path& jpg, bool normalMap);
 
 }  // namespace st

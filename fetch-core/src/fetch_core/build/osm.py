@@ -201,6 +201,26 @@ def mast_row(tags: dict):
             "name": tags.get("name") or "", "operator": tags.get("operator") or ""}
 
 
+# Dams, weirs, piers, breakwaters, groynes and quays: lines and areas, drawn by the tiler's waterworks layer.
+WATERWORKS = {("waterway", "dam"): "dam", ("man_made", "dam"): "dam", ("waterway", "weir"): "weir",
+              ("man_made", "pier"): "pier", ("waterway", "pontoon"): "pier", ("man_made", "breakwater"): "breakwater",
+              ("man_made", "groyne"): "groyne", ("man_made", "quay"): "quay"}
+
+
+def waterworks_row(tags: dict):
+    """Fields of a dam, weir, pier, breakwater, groyne or quay, or None. Heights and levels stay NaN when not tagged."""
+    kind = next((w for (k, v), w in WATERWORKS.items() if tags.get(k) == v), None)
+    if kind is None or tags.get("location") in ("underground", "underwater"):
+        return None
+    h, w = parse_length(tags.get("height")), parse_length(tags.get("width") or tags.get("est_width"))
+    return {"kind": kind, "name": tags.get("name") or "", "height": float(h) if h and 0 < h <= 300 else np.nan,
+            "width": float(w) if w and 0.3 <= w <= 200 else np.nan, "crest_m": _f(parse_length(tags.get("ele"))),
+            "material": (tags.get("material") or "").split(";")[0], "surface": tags.get("surface") or "",
+            "dam_type": (tags.get("dam:type") or "").split(";")[0],
+            "floating": "yes" if tags.get("floating") == "yes" or tags.get("waterway") == "pontoon" else "",
+            "highway": tags.get("highway") or "", "lit": tags.get("lit") or ""}
+
+
 def intermittent(tags: dict) -> str:
     """"yes" when OSM says the water is not always there (intermittent=yes, seasonal=yes or a month list), else ""."""
     if tags.get("intermittent") == "yes" or tags.get("water") == "intermittent":
@@ -277,6 +297,16 @@ def run(ws, log) -> dict:
     en_geom, en = [], {k: [] for k in ("osm_id", "power", "source", "method", "substation", "voltage", "height",
                                        "rotor_diameter", "name", "operator", "area_m2")}
     ba_geom, ba = [], {k: [] for k in ("osm_id", "barrier", "height", "material", "fence_type", "name")}
+    ww_fields = ("osm_id", "kind", "name", "height", "width", "crest_m", "material", "surface", "dam_type", "floating",
+                 "highway", "lit")
+    wl_geom, wl = [], {k: [] for k in ww_fields}
+    wa_geom, wa = [], {k: [] for k in ww_fields}
+
+    def add_waterworks(geoms, cols, g, oid, row):
+        geoms.append(shapely.to_wkb(g))
+        cols["osm_id"].append(oid)
+        for k, v in row.items():
+            cols[k].append(v)
 
     ma_geom, ma = [], {k: [] for k in ("osm_id", "kind", "height", "construction", "name", "operator")}
 
@@ -299,7 +329,11 @@ def run(ws, log) -> dict:
         for k, v in row.items():
             ba[k].append(v)
 
-    for wkb, tags in read("multipolygons"):
+    polygons = read("multipolygons")
+    element = lambda t: f"r{t['osm_id']}" if t.get("osm_id") else f"w{t.get('osm_way_id')}"
+    # dams that are also tagged building=*: drawn as dams only (Overture lists them once more, as a building)
+    dam_ids = {element(t) for _, t in polygons if (waterworks_row(t) or {}).get("kind") in ("dam", "weir")}
+    for wkb, tags in polygons:
         g = project(wkb)
         if g is None or g.is_empty:
             continue
@@ -310,7 +344,12 @@ def run(ws, log) -> dict:
             if g.is_empty:
                 continue
         # OSM ids are prefixed with their element type: n<node>, w<way>, r<relation>
-        oid = f"r{tags['osm_id']}" if tags.get("osm_id") else f"w{tags.get('osm_way_id')}"
+        oid = element(tags)
+        wrow = waterworks_row(tags)
+        if wrow:
+            add_waterworks(wa_geom, wa, g, oid, wrow)
+        if oid in dam_ids and tags.get("building"):
+            continue
         erow = energy_row(tags)
         if erow:
             add_energy(g, oid, erow)
@@ -394,6 +433,16 @@ def run(ws, log) -> dict:
         if g is None:
             continue
         oid = f"w{tags.get('osm_id')}"
+        wrow = waterworks_row(tags) if g.geom_type == "LineString" else None
+        if wrow:  # (goes on: the way can be a road or a footway too)
+            # GDAL keeps closed ways without area=yes as lines: man_made and waterway are not among its area keys
+            poly = shapely.make_valid(shapely.Polygon(g.coords)) if g.is_closed and len(g.coords) >= 4 \
+                and tags.get("area") != "no" else None
+            parts = [p for p in shapely.get_parts(poly) if p.geom_type in ("Polygon", "MultiPolygon")] if poly else []
+            if parts:
+                add_waterworks(wa_geom, wa, shapely.union_all(parts), oid, wrow)
+            else:
+                add_waterworks(wl_geom, wl, g, oid, wrow)
         brow = barrier_row(tags)
         if brow and g.geom_type == "LineString":
             add_barrier(g, oid, brow)
@@ -576,12 +625,17 @@ def run(ws, log) -> dict:
                 "MultiPolygon", ws.crs)
     write_layer(db, "osm_barriers", ba_geom,
                 {k: np.array(v, dtype=float if k == "height" else object) for k, v in ba.items()}, "MultiLineString", ws.crs)
+    for layer, geoms, cols, gtype in (("osm_waterworks", wl_geom, wl, "LineString"),
+                                      ("osm_waterworks_areas", wa_geom, wa, "MultiPolygon")):
+        write_layer(db, layer, geoms, {k: np.array(v, dtype=float if k in ("height", "width", "crest_m") else object)
+                                       for k, v in cols.items()}, gtype, ws.crs)
 
     counts = {"buildings": len(b_geom), "land_polygons": len(l_geom), "roads": len(r_geom),
               "waterways": len(w_geom), "trees": len(t_geom),
               "street_furniture": len(f_geom), "aeroway_lines": len(ae_geom), "aeroway_areas": len(a_geom),
               "aeroway_points": len(ap_geom), "power_lines": len(pw_geom), "power_supports": len(ps_geom),
               "railways": len(rl_geom), "barriers": len(ba_geom), "greenhouses": len(gh_geom),
-              "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom)}
+              "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom),
+              "waterworks": len(wl_geom) + len(wa_geom)}
     log(f"  OSM -> {db.name}: {counts}")
     return {"pbf": source, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}

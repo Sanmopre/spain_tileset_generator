@@ -31,6 +31,7 @@
 #include "ktx2.hpp"
 #include "landmarks.hpp"
 #include "structures.hpp"
+#include "waterworks.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -123,22 +124,6 @@ RoadStyle loadStyle(const fs::path& dir) {
     for (auto& [hw, kinds] : byHighway.items())
         for (auto& k : kinds) s.markings[hw].insert(k.get<std::string>());
     return s;
-}
-
-// A JPEG of the texture set as KTX2 (GDAL decodes it).
-std::vector<uint8_t> toKtx2(const fs::path& jpg, bool normalMap) {
-    GDALDataset* d = GDALDataset::FromHandle(GDALOpen(jpg.string().c_str(), GA_ReadOnly));
-    if (!d || d->GetRasterCount() < 3) {
-        if (d) GDALClose(d);
-        throw std::runtime_error("cannot read RGB image " + jpg.string());
-    }
-    const int w = d->GetRasterXSize(), h = d->GetRasterYSize();
-    std::vector<uint8_t> px(size_t(w) * h * 3);
-    int bands[3] = {1, 2, 3};
-    const CPLErr err = d->RasterIO(GF_Read, 0, 0, w, h, px.data(), w, h, GDT_Byte, 3, bands, 3, 3 * w, 1, nullptr);
-    GDALClose(d);
-    if (err != CE_None) throw std::runtime_error("cannot read " + jpg.string());
-    return encodeKtx2(px, w, h, 3, !normalMap, normalMap);
 }
 
 int pickSurface(const RoadStyle& s, const std::string& highway, const std::string& surface) {
@@ -342,10 +327,12 @@ public:
     }
 
     void setSidewalks(const SidewalkParams& p) { sw_ = p; }
+    void setDams(const std::vector<waterworks::Dam>* dams) { dams_ = dams; }  // a road on a dam lies on its crest
     double sidewalkMetres() const { return sidewalkMetres_; }
 
 private:
     SidewalkParams sw_;
+    const std::vector<waterworks::Dam>* dams_ = nullptr;
     double sidewalkMetres_ = 0;
     Projector& proj_;
     DemCache& dem_;
@@ -415,9 +402,14 @@ private:
                 for (double c : cols_)
                     if (const double g = dem(across(st, c)); std::isfinite(g)) deck = std::max(deck, g);
             }
+            double crest = NAN;
+            if (dams_)
+                for (auto& d : *dams_)
+                    if (const double z = d.crestAt(st.c); std::isfinite(z)) crest = z + 0.3;  // (the slab, waterworks.cpp)
             for (double c : cols_) {
                 double h;
-                if (bridge_) h = deck;
+                if (std::isfinite(crest)) h = std::max(crest, std::min(dem(st.c), crest + 1.5)) - offset_ + 0.05;
+                else if (bridge_) h = deck;
                 else h = dem(across(st, c));
                 if (!std::isfinite(h)) {
                     h = dem(st.c);  // edge off the DEM: use the centre
@@ -950,6 +942,8 @@ int runRoads(const RoadsOptions& o) {
     Projector proj(ws);
     Mesh mesh;
     RoadMesher mesher(proj, dem, style, mesh, o.step, o.surfaceOffset, o.rankOffset, o.lineLift);
+    const std::vector<waterworks::Dam> dams = waterworks::loadDams(ws, sampler, dem);
+    if (!dams.empty()) mesher.setDams(&dams);
     SidewalkEnv swEnv;
     if (o.sidewalks) {
         GDALDataset* db = GDALDataset::FromHandle(
@@ -1023,9 +1017,9 @@ int runRoads(const RoadsOptions& o) {
         if (style.ktx2) {
             // once per layer, not per tile: colour as ETC1S (sRGB), normal maps as UASTC (linear), full mip chains
             for (const Surface& sf : style.surfaces) {
-                writeFile(out / "assets" / assetFile(style, sf.file), toKtx2(style.dir / sf.file, false));
+                writeFile(out / "assets" / assetFile(style, sf.file), jpegToKtx2(style.dir / sf.file, false));
                 if (!sf.normalFile.empty())
-                    writeFile(out / "assets" / assetFile(style, sf.normalFile), toKtx2(style.dir / sf.normalFile, true));
+                    writeFile(out / "assets" / assetFile(style, sf.normalFile), jpegToKtx2(style.dir / sf.normalFile, true));
             }
         }
     }

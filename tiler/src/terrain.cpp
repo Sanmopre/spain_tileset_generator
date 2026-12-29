@@ -15,6 +15,7 @@
 #include "mask.hpp"
 #include "rtin.hpp"
 #include "tile_journal.hpp"
+#include "waterworks.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -151,8 +152,34 @@ std::vector<float> roadUpScale(Sampler& sampler, const GeoRect& r, int n, int ro
     return up;
 }
 
+// Ground that must not show: under the water in front of a dam (waterworks::groundInDam). Rings in lon / lat.
+struct Sunk {
+    std::vector<waterworks::Ring> rings;
+    double west = 1e300, south = 1e300, east = -1e300, north = -1e300;
+    float level = 0;  // ellipsoidal
+};
+std::vector<Sunk> sunkGround(const Workspace& ws) {
+    std::vector<Sunk> out;
+    Sampler sampler(ws);
+    DemCache dem(sampler);
+    Projector proj(ws);
+    for (auto& d : waterworks::loadDams(ws, sampler, dem)) {
+        Sunk s;
+        s.level = float(d.water - 2.0);
+        s.rings = waterworks::groundInDam(d);
+        for (auto& r : s.rings)
+            for (auto& p : r) {
+                proj.toGeo(p[0], p[1]);
+                s.west = std::min(s.west, p[0]); s.east = std::max(s.east, p[0]);
+                s.south = std::min(s.south, p[1]); s.north = std::max(s.north, p[1]);
+            }
+        if (!s.rings.empty()) out.push_back(std::move(s));
+    }
+    return out;
+}
+
 TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler,
-                     std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const fs::path& outDir, int roadClass) {
+                     std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const std::vector<Sunk>& sunk, const fs::path& outDir, int roadClass) {
     TileResult res;
     const GeoRect r = tileRect(t);
     // Area mask: a tile no mask edge comes near is either all kept or all dropped.
@@ -164,6 +191,14 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     const int n = gridSize(t.z, o.geomLevel);
     std::vector<float> h;
     if (!sampler.heights(r, n, h)) return res;
+    for (auto& s : sunk) {
+        if (s.west > r.east || s.east < r.west || s.south > r.north || s.north < r.south) continue;
+        for (int j = 0; j < n; ++j)
+            for (int i = 0; i < n; ++i) {
+                const obj::Pt p = {r.west + r.width() * i / (n - 1), r.north - r.height() * j / (n - 1)};
+                if (float& z = h[size_t(j) * n + i]; z > s.level && waterworks::inside(s.rings, p)) z = s.level;
+            }
+    }
     std::vector<uint8_t> valid;
     markHoles(h, valid);
     auto it = rtins.find(n);
@@ -403,6 +438,9 @@ int runTerrain(const TerrainOptions& o) {
     const MultiPolygon districts = districtAreas(ws);
     for (size_t i = 0; i < districts.polys.size(); ++i) std::printf("terrain: lowered under detailed district %zu\n", i + 1);
 
+    const std::vector<Sunk> sunk = sunkGround(ws);
+    if (!sunk.empty()) std::printf("terrain: lowered under the water in front of %zu dam%s\n", sunk.size(), sunk.size() == 1 ? "" : "s");
+
     // Root level: the deepest level at which the AOI is covered by at most 4 tiles.
     int rootLevel = o.minLevel;
     if (rootLevel < 0) {
@@ -458,7 +496,7 @@ int runTerrain(const TerrainOptions& o) {
             if (const auto* e = journal.find(path, tdir / (path + ".glb"))) {
                 results[i] = {e->bytes > 0, e->region, e->vertices, e->triangles, e->bytes};
             } else {
-                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, tdir, roadClass);
+                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, sunk, tdir, roadClass);
                 journal.add(path, {r.region, r.vertices, r.triangles, r.bytes});
             }
         } catch (const std::exception& e) {

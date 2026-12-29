@@ -54,10 +54,10 @@ TO_GEO = Transformer.from_crs(config.WORK_CRS, config.GEO_CRS, always_xy=True)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]{1,40}$")
 CHUNK_SOURCES = {"mdt": "tif", "pnoa": "tif", "siose": "gpkg"}
 STEPS_FULL = ["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture",
-              "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "masts", "district", "landmarks", "query", "assemble"]
+              "power", "airport", "rail", "structures", "waterworks", "barriers", "greenhouses", "energy", "masts", "district", "landmarks", "query", "assemble"]
 STEPS_BLENDER = {"blender", "district"}  # only with detailed buildings (-Buildings blender)
 STEPS_LOWRES = ["init", "fetch", "status", "build", "terrain", "water", "landmarks", "query", "assemble"]
-TILER_LAYERS = {"terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers",
+TILER_LAYERS = {"terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "waterworks", "barriers",
                 "greenhouses", "energy", "masts", "district", "landmarks", "query"}
 
 
