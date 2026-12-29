@@ -141,7 +141,7 @@ double lump(double s, double h, double seed) {
 }
 Rgb leaf(const Border& b, double shade) {
     const float v = float(shade), k = float(b.tint);
-    return {(0.11f + 0.10f * k) * v, (0.23f + 0.09f * k) * v, (0.08f + 0.03f * k) * v};  // (the picture halves it)
+    return {(0.085f + 0.065f * k) * v, (0.165f + 0.06f * k) * v, (0.065f + 0.02f * k) * v};  // (the picture halves it)
 }
 void hedge(Mesh& m, const Border& b, double s0, double s1, bool detail) {
     const double h = b.height, seed = b.tint * 40;

@@ -16,9 +16,9 @@ def street():
     return parcels, houses, Near([box(-20, -6.5, 80, 0.5)])
 
 
-def borders(pools=(), drives=NONE, mapped=NONE, wet=NONE):
+def borders(pools=(), drives=NONE, mapped=NONE, wet=NONE, lanes=NONE):
     parcels, houses, streets = street()
-    return plot_borders(parcels, houses, list(pools), streets, drives, mapped, wet)
+    return plot_borders(parcels, houses, list(pools), streets, drives, mapped, wet, lanes)
 
 
 def test_closed_plots_share_a_border_and_stay_off_street_and_houses():
@@ -106,3 +106,13 @@ def test_neighbouring_pools_share_one_terrace():
     around_pools(pools, NONE, NONE, NONE)
     k = {q["id"]: q["ground"] for q in pools}
     assert k["a"] == k["b"] != k["c"]
+
+
+def test_service_roads_get_a_gate_where_they_end_and_stay_open_where_they_pass():
+    rows, _ = borders(lanes=Near([box(12, -5, 17, 9)]))                             # ends in A: one gate as wide as the road
+    gate = next(r for r in rows if r["ref"] == "A" and r["piece"] == "car_gate")
+    assert abs(gate["geom"].length - 5) < 0.01 and abs(gate["geom"].centroid.x - 14.5) < 0.01
+    through = box(1, -5, 4.5, 40)                                                   # in at the front, out at the back
+    rows, _ = borders(lanes=Near([through]))
+    assert not any(r["geom"].intersects(through.buffer(-0.01)) for r in rows)
+    assert any(r["ref"] == "A" and r["piece"] == "car_gate" for r in rows)

@@ -33,6 +33,7 @@ HOLE = 0.14                    # the terrain ends this far outside the basin, un
 POOL_AREA = (4.0, 3000.0)      # smaller is a hot tub or a mapping error, larger a lake
 HOUSE_PLOT = (90.0, 12000.0)   # plots of houses that are closed, m2
 FRONT = 9.0                    # a side of a plot no further than this from a street is its front, m
+LANE_GATE = 7.0                # a lane that meets a plot on more than this runs along it, m
 MIN_PIECE = 0.8                # shorter leftovers of a border are dropped, m
 CAR_GATE, DOOR, POST = 3.2, 1.0, 0.35
 
@@ -260,6 +261,9 @@ def gates(run, key, use, drives) -> list[tuple]:
     """Cuts a front run into (line, piece): the gates where a drive crosses it, else near one end."""
     n = run.length
     car = {"flats": 4.0, "industry": 5.0, "public": 4.0}.get(use, CAR_GATE)
+    hit = shapely.intersection(run, drives)
+    if not hit.is_empty:
+        car = min(max(car, hit.length), LANE_GATE)
     need = car + DOOR + 3 * POST
     if n < need + 0.6:
         if n < DOOR + 2 * POST:
@@ -267,7 +271,6 @@ def gates(run, key, use, drives) -> list[tuple]:
         a = (n - DOOR) / 2
         cuts = [(0, a, "run"), (a, a + DOOR, "door"), (a + DOOR, n, "run")]
     else:
-        hit = shapely.intersection(run, drives)
         at = run.project(hit.centroid) - car / 2 if not hit.is_empty else \
             0.8 if rnd(key, "end") < 0.5 else n - need - 0.4
         a = min(max(at, POST + 0.1), n - need)
@@ -283,8 +286,11 @@ def gates(run, key, use, drives) -> list[tuple]:
     return out
 
 
-def plot_borders(parcels, buildings, pools, streets: Near, drives: Near, mapped: Near, keep_out: Near) -> tuple[list[dict], dict]:
-    """parcels: [(polygon, ref)]; buildings: [(polygon, dict type, floors, dwellings, year)]. streets, mapped and keep_out are grown already."""
+def plot_borders(parcels, buildings, pools, streets: Near, drives: Near, mapped: Near, keep_out: Near,
+                 lanes: Near | None = None) -> tuple[list[dict], dict]:
+    """parcels: [(polygon, ref)]; buildings: [(polygon, dict type, floors, dwellings, year)]. streets, mapped and keep_out are grown already.
+    drives: ways to a gate; lanes: service roads and tracks as wide as they are drawn, nothing closes them but the gate of the plot they end in."""
+    lanes = lanes or Near([])
     if not parcels:
         return [], {}
     full = np.array([p for p, _ in parcels], dtype=object)
@@ -313,7 +319,11 @@ def plot_borders(parcels, buildings, pools, streets: Near, drives: Near, mapped:
         beside = [int(j) for j in tree.query(p, predicate="dwithin", distance=0.3) if j != i]
         others = shapely.union_all([closed[j][0] if j in closed else full[j] for j in beside]).buffer(0.3) if beside else shapely.Polygon()
         done = [closed[j][0] for j in beside if j in closed and j < i]
-        free = ring.difference(shapely.union_all([houses.union(ring, 0.3).buffer(0.2), mapped.union(ring), keep_out.union(ring)]))
+        lane = lanes.union(p)
+        met = [q.length for q in lines(shapely.line_merge(ring.intersection(lane)))]
+        passing = len(met) > 1 or sum(met) > LANE_GATE                            # it goes through or along the plot, not just into it
+        free = ring.difference(shapely.union_all([houses.union(ring, 0.3).buffer(0.2), mapped.union(ring), keep_out.union(ring),
+                                                  *([lane] if passing else [])]))
         front = free.difference(others)
         party = free.intersection(others)
         if done:
@@ -332,18 +342,22 @@ def plot_borders(parcels, buildings, pools, streets: Near, drives: Near, mapped:
         party = shapely.union_all([party, *[s for s, d in zip(sides, away) if d > FRONT]])
         rest = [q for q in lines(party) if q.length >= MIN_PIECE]
         rows = []
-        way_in = drives.union(p)
+        way_in = drives.union(p) if passing or lane.is_empty else lane
+        crossed = shapely.union_all([lane, *[q.buffer(0.05) for q in lines(ring.intersection(drives.union(p))) if q.length < 4]])     # stays open
+
+        def runs(parts):
+            return [q for s in parts for q in lines(s.difference(crossed)) if q.length >= MIN_PIECE]
         if fronts:
             entrance = max(fronts, key=lambda s: (s.length > 4.5) + (s.length > 1.8) + 2 * way_in.intersects(s) + min(s.length, 12) / 100)
             rows += [row(g, ref, "front", use, f_style, f_h, piece) for g, piece in gates(facing(entrance, p), ref, use, way_in)]
-            rows += [row(facing(q, p), ref, "front", use, f_style, f_h, "run") for q in lines(shapely.union_all([s for s in fronts if s is not entrance]))]
+            rows += [row(facing(q, p), ref, "front", use, f_style, f_h, "run") for q in runs(lines(shapely.union_all([s for s in fronts if s is not entrance])))]
         elif rest:                                                               # away from any street: the side a way comes to, else the longest
             entrance = max(rest, key=lambda s: 1000 * way_in.intersects(s) + s.length)
             rest = [q for q in rest if q is not entrance]
             rows += [row(g, ref, "party", use, p_style, p_h, piece) for g, piece in gates(facing(entrance, p), ref, use, way_in)]
-        rows += [row(facing(q, p), ref, "party", use, p_style, p_h, "run") for q in rest]
+        rows += [row(facing(q, p), ref, "party", use, p_style, p_h, "run") for q in runs(rest)]
         green = shapely.Polygon()                                                # hedges stand just inside, clear of everything and of each other
-        busy = shapely.union_all([houses.union(p).buffer(0.45), keep_out.union(p).buffer(0.1), way_in,
+        busy = shapely.union_all([houses.union(p).buffer(0.45), keep_out.union(p).buffer(0.1), way_in, lane,
                                   *[r["geom"].buffer(1.0) for r in rows if r["piece"] != "run"]])
         for r in [r for r in rows if r["style"].endswith("hedge") and r["piece"] == "run" and r["geom"].length > 1.5]:
             h = r["geom"].offset_curve(0.50, join_style="mitre", mitre_limit=2)
@@ -392,6 +406,16 @@ def street_areas(db) -> list:
     return out
 
 
+def lane_areas(db) -> list:
+    """Service roads and tracks as they are drawn, a little wider."""
+    curated = "road_segments" in set(pyogrio.list_layers(db)[:, 0])
+    joints = [g.buffer(0.25) for g, r in _rows(db, "road_junctions", ["highway", "bridge", "tunnel"])
+              if r["highway"] not in STREETS and not r["tunnel"] and not r["bridge"]] if curated else []
+    return joints + [g.buffer((r["width"] if r["width"] and np.isfinite(r["width"]) else 3.5) / 2 + 0.25, cap_style="flat")
+                     for g, r in _rows(db, "road_segments" if curated else "osm_roads", ["highway", "width", "tunnel", "bridge"])
+                     if r["highway"] not in STREETS and not r["tunnel"] and not r["bridge"]]
+
+
 def run(ws, log) -> dict:
     db = ws.db_path
     if not db.exists():
@@ -428,12 +452,13 @@ def run(ws, log) -> dict:
         q["tint"] = rnd(q["id"], "tiles")
         q.setdefault("axis", 0.0)
 
-    ways = [g.buffer(1.2, cap_style="flat") for n in ("osm_roads", "osm_paths") for g, r in _rows(db, n, ["highway"]) if r["highway"] not in STREETS]
+    ways = [g.buffer(1.2, cap_style="flat") for g, _ in _rows(db, "osm_paths", ["highway"])]
+    lanes = lane_areas(db)
     bars = [g.buffer(1.5) for g, _ in _rows(db, "osm_barriers", ["osm_id"])]
     wet = [g.buffer(0.5) for g, r in _rows(db, "osm_land", ["grp"]) if r["grp"] == "water"]
     wet += [g.buffer(1.5) for n in ("osm_waterways", "osm_railways") for g, _ in _rows(db, n, ["osm_id"])]
-    wet += [g.buffer(0.35) for g, part, _ in ground if part == "coping"]
-    borders, uses = plot_borders(parcels, buildings, pools, streets, Near(ways), Near(bars), Near(wet))
+    wet += [g.buffer(0.35) for g, part, _ in ground if part == "coping"] + [g.buffer(0.1) for g, part, _ in ground if part != "coping"]
+    borders, uses = plot_borders(parcels, buildings, pools, streets, Near(ways), Near(bars), Near(wet), Near(lanes))
 
     text, num = object, float
     if pools:
