@@ -36,6 +36,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "ktx2.hpp"
+#include "materials.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -402,9 +403,11 @@ struct TileWriter {
             });
             if (m.contains("extensions"))
                 for (auto& [e, _] : m["extensions"].items()) g.useExtension(e);
-            // Street lamps, lit signs and the rooms behind the windows: the client can switch them, district by district
+            // Street lamps, lit signs, shop windows and the rooms behind the windows: the client can switch them, district by district
             const json x = m.value("extras", json::object());
-            if (!x.contains("light_group") && (x.contains("lit_share") || x.value("surface_material", "") == "light"))
+            const auto glow = m.value("emissiveFactor", std::vector<double>{});
+            const bool lamp = x.value("surface_material", materials::idForMaterialName(m.value("name", ""))) == "light";
+            if (!x.contains("light_group") && (lamp || x.contains("lit_share") || std::any_of(glow.begin(), glow.end(), [](double c) { return c > 0; })))
                 m["extras"]["light_group"] = "district/" + district;
             return it->second = g.addMaterial(m);
         };
