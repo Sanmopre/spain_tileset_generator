@@ -12,9 +12,9 @@ from ..workspace import now_iso
 
 def core_steps() -> dict:
     """The generic build steps, by name."""
-    from . import airport, heights, landmarks, osm, roadnet, sea
+    from . import airport, heights, landmarks, osm, plots, roadnet, sea
     return {"sea": sea.run, "osm": osm.run, "airport": airport.run, "landmarks": landmarks.run,
-            "roadnet": roadnet.run, "heights": heights.run}
+            "roadnet": roadnet.run, "plots": plots.run, "heights": heights.run}
 
 
 def run_build(ws, steps, log, provider, resume: bool = False) -> None:

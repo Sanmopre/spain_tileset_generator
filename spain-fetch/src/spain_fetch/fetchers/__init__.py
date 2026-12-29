@@ -15,6 +15,7 @@ def fetchers() -> dict:
         "geoid": geoid.fetch,
         "coastline": coastline.fetch,
         "catastro": catastro.fetch,
+        "parcels": catastro.fetch_parcels,
         "hydro": hydro.fetch,
         "gsw": gsw.fetch,
         "bathymetry": bathymetry.fetch,

@@ -32,14 +32,15 @@ PNOA_DEFAULT_RES_M = 0.5
 # "full": everything (terrain at 0.5 m imagery, buildings, trees, roads, furniture).
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
-ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline", "catastro", "hydro", "gsw",
-               "bathymetry"]
+ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline", "catastro", "parcels", "hydro",
+               "gsw", "bathymetry"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
 # airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover);
 # roadnet makes the curated streets (needs the final ground and buildings), which landcover paints;
+# plots closes the plots along them (walls, fences) and places the pools;
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints
-ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "airport", "landmarks", "roadnet", "hydro", "landcover",
+ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "airport", "landmarks", "roadnet", "plots", "hydro", "landcover",
                    "heights", "forest"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,
@@ -51,6 +52,9 @@ PROFILES = {
 
 # --- Catastro INSPIRE Buildings (fetchers/catastro.py, build/catastro.py) ---------------------------------------
 CATASTRO_BU_FEED = "https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml"
+CATASTRO_CP_FEED = "https://www.catastro.hacienda.gob.es/INSPIRE/CadastralParcels/ES.SDGC.CP.atom.xml"
+PARCELS_ATTRIBUTION = ("Plots: Dirección General del Catastro (Ministerio de Hacienda), INSPIRE Cadastral Parcels, "
+                       "free reuse with attribution")
 CATASTRO_ATTRIBUTION = ("Buildings: Dirección General del Catastro (Ministerio de Hacienda), INSPIRE Buildings, "
                         "free reuse with attribution")
 

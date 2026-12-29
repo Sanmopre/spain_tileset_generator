@@ -33,6 +33,8 @@ struct TerrainOptions {
     // DEM over road. 0 turns it off.
     double roadClearance = 0.15;
     double roadMaxError = 80.0;
+    double poolMaxError = 45.0;  // tiles drawn instead of a parent of at most this error are cut out over swimming pools (the layer pools
+                                 // is loaded where they show: below its viewError)
     // Area masks (GeoJSON or workspace directories, see mask.hpp): keep only the inside of `clip`, cut out every
     // `exclude`. A low-resolution background excludes the high-resolution areas, which clip to the same polygons.
     std::filesystem::path clip;
@@ -231,6 +233,18 @@ int runGreenhouses(const ObjectLayerOptions& o);
 int runEnergy(const ObjectLayerOptions& o);
 int runMasts(const ObjectLayerOptions& o);       // communication masts, chimneys, water towers; lights of tall buildings
 int runStructures(const ObjectLayerOptions& o);  // road bridge piers and parapets, road tunnel portals
+
+// Swimming pools and the borders of plots (plots.hpp).
+struct PlotsOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path textures = "assets/textures";  // plots/ and roads/; "" = plain colours
+    int contentLevel = 16;
+    double viewError = 50.0;     // per-tile parents: the layer loads within ~29x this (m)
+    double detailError = 5.0;    // bars, wires, leaves, ladders and sunloungers within ~29x this
+    unsigned threads = 0;
+};
+int runPools(const PlotsOptions& o);
+int runPlots(const PlotsOptions& o);
 
 // Dams, weirs, piers, breakwaters, groynes and quays.
 struct WaterworksOptions {

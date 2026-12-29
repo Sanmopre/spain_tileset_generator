@@ -32,6 +32,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
+#include "plots.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -692,7 +693,9 @@ int runTrees(const TreesOptions& o) {
     }
     std::atomic<size_t> canopyTrees{0}, speciesTrees{0};
 
-    const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "trees");  // landmark models and detailed districts have their own trees
+    const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "trees");
+    const plots::KeepOut taken = plots::KeepOut::load(ws, 0.6);  // swimming pools, and walls and fences between plots
+    // landmark models and detailed districts have their own trees
     // OSM single trees, grouped by content tile.
     std::map<TileId, std::vector<Instance>> osmTrees;
     {
@@ -707,7 +710,7 @@ int runTrees(const TreesOptions& o) {
                     auto* p = f->GetGeometryRef();
                     if (!p || wkbFlatten(p->getGeometryType()) != wkbPoint) continue;
                     double x = p->toPoint()->getX(), y = p->toPoint()->getY();
-                    if (replaced.covers({x, y})) continue;
+                    if (replaced.covers({x, y}) || taken.covers({x, y})) continue;
                     proj.toGeo(x, y);
                     const std::string leaf = f->GetFieldAsString("leaf_type");
                     const double ht = f->GetFieldAsDouble("height");
@@ -812,7 +815,7 @@ int runTrees(const TreesOptions& o) {
                         d *= std::clamp(cv / 50.f, 0.3f, 1.6f);  // stand cover where the canopy map has a gap
                     }
                 }
-                if (d <= 0 || U(rng) > d / genD || replaced.covers({x, y})) continue;
+                if (d <= 0 || U(rng) > d / genD || (replaced.covers({x, y}) || taken.covers({x, y}))) continue;
                 double lon = x, lat = y;
                 proj.toGeo(lon, lat);
                 if (!gr.contains(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;

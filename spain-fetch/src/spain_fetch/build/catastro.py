@@ -17,6 +17,9 @@ Combination:
 * Type from the Catastro use when OSM gives none: residential -> apartments (more than one dwelling) or house,
   agriculture -> farm_auxiliary, industrial -> industrial, office, retail, public services -> public.
 
+It also hands on what the build step plots needs: cadastre_pools (the open-air pools of the zips' otherconstruction file) and
+parcels (the plots, raw/parcels/<municipality>.zip).
+
 Extra fields: source (osm, catastro, catastro+osm), osm_ref (the OSM building merged in), cadastre_ref (cadastral
 reference), cadastre_use, cadastre_year, cadastre_dwellings, cadastre_units, cadastre_condition, floors_below.
 """
@@ -24,6 +27,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from zipfile import ZipFile
 
 import numpy as np
 import pyogrio
@@ -32,7 +36,9 @@ import shapely
 from pyproj import CRS as PCRS, Transformer
 
 from .. import config
+from fetch_core.build.osm import write_layer
 from fetch_core.build.rasters import workspace_grid
+from fetch_core.build.roadnet import drop
 
 MAX_FLOORS = 60
 COVER = 0.5
@@ -71,31 +77,58 @@ def _col(meta, data, name):
     return data[f.index(name)] if name in f else np.full(len(data[0]) if data else 0, None, dtype=object)
 
 
+def read_gml(zip_path: Path, kind: str, bounds):
+    """(geometries, meta, columns) of the zip's <kind>.gml inside `bounds` (EPSG:25830), reprojected to it; None without any."""
+    n = next((n for n in ZipFile(zip_path).namelist() if n.lower().endswith(f".{kind}.gml")), None)
+    if n is None:
+        return None
+    src = f"/vsizip/{zip_path.as_posix()}/{n}"
+    info = pyogrio.read_info(src)
+    fcrs = PCRS.from_user_input(info["crs"]) if info.get("crs") else PCRS.from_user_input("EPSG:25830")
+    to_f = Transformer.from_crs(config.WORK_CRS, fcrs, always_xy=True)
+    to_w = Transformer.from_crs(fcrs, config.WORK_CRS, always_xy=True)
+    meta, _, wkb, data = R.read(src, bbox=to_f.transform_bounds(*bounds))[:4]
+    if wkb is None or len(wkb) == 0:
+        return None
+    g = shapely.from_wkb(wkb)
+    if not fcrs.equals(PCRS.from_user_input(config.WORK_CRS)):
+        g = shapely.transform(g, lambda xy: np.column_stack(to_w.transform(xy[:, 0], xy[:, 1])))
+    return shapely.make_valid(g), meta, data
+
+
+def read_pools(zip_path: Path, bounds) -> list[dict]:
+    """The open-air pools of a municipality's buildings zip: polygon, localId (<cadastral reference>_PI.<n>), reference."""
+    got = read_gml(zip_path, "otherconstruction", bounds)
+    if got is None:
+        return []
+    g, meta, data = got
+    nature, lid = _col(meta, data, "constructionNature"), _col(meta, data, "localId")
+    return [{"geom": p, "id": str(lid[i]), "ref": str(lid[i]).split("_")[0]} for i in range(len(g))
+            if "pool" in str(nature[i] or "").lower() and (p := polygons_only(g[i])) is not None]
+
+
+def read_parcels(zip_path: Path, bounds) -> list[dict]:
+    """The plots of a municipality's parcels zip: polygon, cadastral reference (14 characters)."""
+    got = read_gml(zip_path, "cadastralparcel", bounds)
+    if got is None:
+        return []
+    g, meta, data = got
+    ref, lid = _col(meta, data, "nationalCadastralReference"), _col(meta, data, "localId")
+    return [{"geom": p, "ref": str(ref[i] or lid[i])} for i in range(len(g)) if (p := polygons_only(g[i])) is not None]
+
+
+def write_plots(ws, db, pools: list[dict], parcels: list[dict]) -> None:
+    """cadastre_pools and parcels for the build step plots (left out when there are none)."""
+    drop(db, ("cadastre_pools", "parcels"))
+    for layer, rows, fields in (("cadastre_pools", pools, ("id", "ref")), ("parcels", parcels, ("ref",))):
+        if rows:
+            write_layer(db, layer, [shapely.to_wkb(r["geom"]) for r in rows], {k: np.array([r[k] for r in rows], dtype=object) for k in fields},
+                        "MultiPolygon", ws.crs)
+
+
 def read_town(zip_path: Path, bounds) -> tuple[dict, dict]:
     """Buildings and parts of one municipality zip inside `bounds` (EPSG:25830), reprojected to EPSG:25830."""
-    names = [n for n in __import__("zipfile").ZipFile(zip_path).namelist()]
-    pick = lambda kind: next((n for n in names if n.lower().endswith(f".{kind}.gml")), None)  # noqa: E731
-    out = []
-    for kind in ("building", "buildingpart"):
-        n = pick(kind)
-        if n is None:
-            out.append(None)
-            continue
-        src = f"/vsizip/{zip_path.as_posix()}/{n}"
-        info = pyogrio.read_info(src)
-        fcrs = PCRS.from_user_input(info["crs"]) if info.get("crs") else PCRS.from_user_input("EPSG:25830")
-        to_f = Transformer.from_crs(config.WORK_CRS, fcrs, always_xy=True)
-        to_w = Transformer.from_crs(fcrs, config.WORK_CRS, always_xy=True)
-        meta, _, wkb, data = R.read(src, bbox=to_f.transform_bounds(*bounds))[:4]
-        if wkb is None or len(wkb) == 0:
-            out.append(None)
-            continue
-        g = shapely.from_wkb(wkb)
-        if not fcrs.equals(PCRS.from_user_input(config.WORK_CRS)):
-            g = shapely.transform(g, lambda xy: np.column_stack(to_w.transform(xy[:, 0], xy[:, 1])))
-        g = shapely.make_valid(g)
-        out.append((g, meta, data))
-    b, p = out
+    b, p = (read_gml(zip_path, kind, bounds) for kind in ("building", "buildingpart"))
     blds = {}
     if b is not None:
         g, meta, data = b
@@ -251,11 +284,16 @@ def run(ws, log) -> dict:
                 geometry_type="MultiPolygon", crs=config.WORK_CRS, promote_to_multi=True)
     osm = {f: data[i] for i, f in enumerate(fields) if f not in ("ground_min", "ground_max", "ground_mean")}
     osm["geom"] = list(shapely.from_wkb(wkb)) if wkb is not None else []
+    bounds = workspace_grid(ws, 5.0)[3]
+    pools = [p for z in zips for p in read_pools(z, bounds)]
+    parcels = [p for z in sorted(ws.raw("parcels").glob("*.zip")) for p in read_parcels(z, bounds)]
+    write_plots(ws, db, pools, parcels)
+    if pools or parcels:
+        log(f"  {len(pools)} pools, {len(parcels)} plots in the workspace")
     if not zips:
         log("  no Catastro files (spain-fetch fetch --only catastro): osm_buildings left as OSM")
         return {"skipped": "no raw/catastro/*.zip"}
 
-    bounds = workspace_grid(ws, 5.0)[3]
     blds, parts = {}, {"ref": [], "id": [], "geom": [], "above": [], "below": []}
     for z in zips:
         b, p = read_town(z, bounds)
@@ -272,7 +310,7 @@ def run(ws, log) -> dict:
     hv = np.asarray(out["height"], float)
     stats.update({"municipalities": [z.stem for z in zips], "catastro_buildings": len(blds),
                   "rows": len(geoms), "rows_with_height": int(np.sum(np.isfinite(lv) | np.isfinite(hv))),
-                  "osm_buildings": len(osm["geom"]),
+                  "osm_buildings": len(osm["geom"]), "pools": len(pools), "parcels": len(parcels),
                   "outputs": [f"{ws.rel(db)}#osm_buildings", f"{ws.rel(db)}#osm_buildings_osm"]})
     log(f"  {stats['catastro_buildings']} Catastro buildings, {stats['catastro_parts']} parts -> "
         f"{stats.get('catastro_volumes', 0)} volumes "

@@ -28,6 +28,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
+#include "plots.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -379,10 +380,12 @@ int runFurniture(const FurnitureOptions& o) {
             return 0;
         }
         const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "furniture");
+        const plots::KeepOut taken = plots::KeepOut::load(ws, 0.3);
         for (auto& f : *layer) {
             OGRGeometry* geom = f->GetGeometryRef();
             if (!geom || wkbFlatten(geom->getGeometryType()) != wkbPoint) continue;
             if (replaced.covers({geom->toPoint()->getX(), geom->toPoint()->getY()})) continue;
+            if (taken.covers({geom->toPoint()->getX(), geom->toPoint()->getY()})) continue;  // a wall or a pool is there
             Item it;
             it.osmId = text(f.get(), "osm_id");
             it.kind = text(f.get(), "kind");

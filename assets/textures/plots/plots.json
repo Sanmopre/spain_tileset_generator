@@ -1,0 +1,47 @@
+{
+ "source": "Poly Haven (polyhaven.com), CC0 1.0; mosaic, foliage and ripples computed by tools/import_plot_textures.py",
+ "materials": {
+  "plaster": {
+   "file": "plaster.jpg",
+   "normal_file": "plaster_n.jpg",
+   "size_m": 2.5,
+   "roughness": 0.92,
+   "asset": "white_plaster_02",
+   "url": "https://polyhaven.com/a/white_plaster_02"
+  },
+  "stone": {
+   "file": "stone.jpg",
+   "normal_file": "stone_n.jpg",
+   "size_m": 2.0,
+   "roughness": 0.92,
+   "asset": "stone_wall",
+   "url": "https://polyhaven.com/a/stone_wall"
+  },
+  "concrete": {
+   "file": "concrete.jpg",
+   "normal_file": "concrete_n.jpg",
+   "size_m": 1.6,
+   "roughness": 0.92,
+   "asset": "concrete_block_wall",
+   "url": "https://polyhaven.com/a/concrete_block_wall"
+  },
+  "porcelain": {
+   "file": "mosaic.jpg",
+   "normal_file": "mosaic_n.jpg",
+   "size_m": 0.8,
+   "roughness": 0.25
+  },
+  "vegetation": {
+   "file": "foliage.jpg",
+   "normal_file": "foliage_n.jpg",
+   "size_m": 1.2,
+   "roughness": 0.75
+  },
+  "water": {
+   "file": "",
+   "normal_file": "ripples_n.jpg",
+   "size_m": 4.0,
+   "roughness": 0.03
+  }
+ }
+}

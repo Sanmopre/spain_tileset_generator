@@ -1,0 +1,8 @@
+Made by tools/import_plot_textures.py from Poly Haven textures (https://polyhaven.com), CC0 1.0 Universal
+(public domain dedication).
+
+  white_plaster_02: https://polyhaven.com/a/white_plaster_02
+  stone_wall: https://polyhaven.com/a/stone_wall
+  concrete_block_wall: https://polyhaven.com/a/concrete_block_wall
+
+The mosaic, the foliage and the ripples are computed by the script.

@@ -338,6 +338,7 @@ def run(ws, log) -> dict:
     gh_geom, gh = [], {k: [] for k in ("osm_id", "kind", "name", "height", "area_m2")}
     en_geom, en = [], {k: [] for k in ("osm_id", "power", "source", "method", "substation", "voltage", "height",
                                        "rotor_diameter", "name", "operator", "area_m2")}
+    sp_geom, sp = [], {k: [] for k in ("osm_id", "name", "access")}
     ba_geom, ba = [], {k: [] for k in ("osm_id", "barrier", "height", "material", "fence_type", "name")}
     ww_fields = ("osm_id", "kind", "name", "height", "width", "crest_m", "material", "surface", "dam_type", "floating",
                  "highway", "lit")
@@ -436,6 +437,10 @@ def run(ws, log) -> dict:
             b["area_m2"].append(g.area)
             b["part_of"].append(tags.get("overture:building") or "")  # rows with the same value are parts of one building
             continue
+        if tags.get("leisure") == "swimming_pool" and tags.get("location") not in ("indoor", "roof", "rooftop") and tags.get("indoor", "no") == "no":
+            sp_geom.append(shapely.to_wkb(g))
+            for k, v in {"osm_id": oid, "name": tags.get("name") or "", "access": tags.get("access") or ""}.items():
+                sp[k].append(v)
         m = cm.osm_polygon_class(tags)
         if m:
             cls, grp = m
@@ -670,6 +675,7 @@ def run(ws, log) -> dict:
     write_layer(db, "osm_greenhouses", gh_geom,
                 {k: np.array(v, dtype=float if k in ("height", "area_m2") else object) for k, v in gh.items()},
                 "MultiPolygon", ws.crs)
+    write_layer(db, "osm_pools", sp_geom, {k: np.array(v, dtype=object) for k, v in sp.items()}, "MultiPolygon", ws.crs)
     write_layer(db, "osm_barriers", ba_geom,
                 {k: np.array(v, dtype=float if k == "height" else object) for k, v in ba.items()}, "MultiLineString", ws.crs)
     for layer, geoms, cols, gtype in (("osm_waterworks", wl_geom, wl, "LineString"),
@@ -681,7 +687,7 @@ def run(ws, log) -> dict:
               "waterways": len(w_geom), "trees": len(t_geom),
               "street_furniture": len(f_geom), "aeroway_lines": len(ae_geom), "aeroway_areas": len(a_geom),
               "aeroway_points": len(ap_geom), "power_lines": len(pw_geom), "power_supports": len(ps_geom),
-              "turn_restrictions": len(tr), "railways": len(rl_geom), "barriers": len(ba_geom), "greenhouses": len(gh_geom),
+              "turn_restrictions": len(tr), "railways": len(rl_geom), "barriers": len(ba_geom), "pools": len(sp_geom), "greenhouses": len(gh_geom),
               "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom),
               "waterworks": len(wl_geom) + len(wa_geom)}
     log(f"  OSM -> {db.name}: {counts}")

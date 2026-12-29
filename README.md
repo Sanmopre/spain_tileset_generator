@@ -72,13 +72,13 @@ flowchart TB
     INIT --> FETCH
     subgraph FETCH["fetch (per source, per chunk, cached)"]
         direction LR
-        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro"] ~~~ F8["hydro, gsw,<br/>bathymetry"]
+        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro,<br/>parcels"] ~~~ F8["hydro, gsw,<br/>bathymetry"]
     end
     FETCH --> RAW[("raw/<br/>one file per chunk")]
     RAW --> BUILD
     subgraph BUILD["build"]
         direction LR
-        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied, sea floor<br/>from EMODnet)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B8["roadnet<br/>curated streets: lanes,<br/>junctions, roundabouts;<br/>XML and SUMO network"] ~~~ B7["hydro<br/>OSM + IGN + satellite<br/>water fused"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"]
+        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied, sea floor<br/>from EMODnet)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B8["roadnet<br/>curated streets: lanes,<br/>junctions, roundabouts;<br/>XML and SUMO network"] ~~~ B9["plots<br/>swimming pools; walls, fences<br/>and gates along plot lines"] ~~~ B7["hydro<br/>OSM + IGN + satellite<br/>water fused"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"]
     end
     BUILD --> NORM[("norm/*.tif<br/>db/ws_*.gpkg<br/>manifest.json")]
 ```
@@ -167,6 +167,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | street furniture | ~600 m | contentless parent with error 20 |
 | power lines | ~2.3 km | contentless parent with error 80 |
 | warning lights of tall structures | ~20 km | coarse tiles of their own (`<layer>/lamps`), error 700 |
+| walls, fences and gates of plots; swimming pools | ~1.5 km; bars, wires, leaves, ladders and sunloungers ~150 m | contentless parent with error 50, then ADD |
 | airport | pavement and runway markings ~9 km; lines, signs and lights ~1 km | contentless parent with error 300, then ADD |
 | district | whole city blocks made with Blender, with four levels of detail that change at about 70, 180 and 500 m: 32 m tiles near the camera, up to 100 m further out; the closest trees cast the shadows of simpler ones | quadtree, REPLACE, one origin for the whole district |
 
@@ -255,8 +256,8 @@ Individual commands:
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid,coastline,catastro,hydro,gsw,bathymetry]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,airport,landmarks,hydro,landcover,heights,forest] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,airport,landmarks,roadnet,plots,hydro,landcover,heights,forest] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
@@ -270,6 +271,8 @@ tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/tex
 tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
 tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
+tiler plots     --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--view-error 50] [--detail-error 5]
+tiler pools     --ws ws/huelva --out tiles/huelva [--textures assets/textures]   (then terrain: it is cut out over the pools)
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
 tiler masts     --ws ws/huelva --out tiles/huelva [--view-error 200]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
@@ -553,6 +556,29 @@ The building metadata gains `source` (osm, catastro, catastro+osm), `cadastre_re
 37,500 Catastro buildings (248,469 parts) became 108,728 volumes; 21,134 OSM buildings were merged, 572 kept, and
 only 465 heights still come from the profile (before: about 17,000). Without Catastro files the step leaves the
 OSM buildings as they are.
+
+### Swimming pools, walls and fences
+
+The build step `plots` places swimming pools and closes plots; `tiler pools` and `tiler plots` draw them.
+
+* **Pools are measured.** Catastro's buildings zip also lists every open-air pool it knows (`otherconstruction`), and OSM adds the ones only it has
+  (`leisure=swimming_pool`). Indoor pools and those on a roof are left out. The terrain is cut out over each one, so it is a real basin: a
+  mosaic floor that falls to the deep end, water above it, edge stones, and a paved terrace that is level on a slope, with a ladder,
+  sunloungers and parasols where there is room. Depths, tiles and paving are invented.
+* **The plot lines are real, what stands on them is a guess.** The source `parcels` (Catastro INSPIRE Cadastral Parcels, one zip per municipality)
+  has the lines. No source says whether a plot is closed or how, so rules decide it from the buildings on it: houses with a
+  garden, newer blocks of flats and any with a pool, workshops, schools, and farms with a pool are closed; town houses that fill their plot, old
+  estates on open lawns, empty plots and fields stay open. Neighbours in the same block often look alike.
+* **Kinds.** Low walls with railings or a hedge, plastered and stone walls, blockwork with mesh, welded mesh with or without a hedge, steel sheet,
+  timber posts with wire; car gates and doors on the street side, where a drive comes in if the map has one.
+* **Nothing overlaps.** Borders keep clear of buildings, streets, water, pools and the barriers mapped in OSM (`tiler barriers`), a border
+  between two closed plots is drawn once, and trees and street furniture keep off all of them.
+
+The rules and the mix of kinds are the tables `STYLES` and `use_of` in [plots.py](fetch-core/src/fetch_core/build/plots.py). Another country gets the same by
+writing the layers `parcels` (`ref`) and `cadastre_pools` (`id`, `ref`) in a build step of its own; without them there are OSM's pools and no estimated borders.
+For an existing workspace: `spain-fetch fetch --ws <ws> --only catastro,parcels`, `spain-fetch build --ws <ws> --steps osm`, then the tiler's layers
+`plots`, `pools`, `terrain`, `trees`, `furniture`, `query` and `assemble`.
+Detailed districts made with Blender bring their own ground and keep neither.
 
 ### Building profiles: rural, town, metropolis
 
@@ -852,7 +878,8 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | EGM08-REDNAP geoid | ellipsoidal ↔ orthometric heights | IGN, via PROJ-data (`cdn.proj.org`) | CC BY 4.0 | © Instituto Geográfico Nacional de España | yes, with attribution |
 | ESA WorldCover 2021 v200 | land cover where SIOSE has none; low-res areas | ESA, public S3 bucket | CC BY 4.0 | © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium | yes, with attribution |
 | OpenStreetMap | buildings, roads, water, rail, power, aeroways, barriers, furniture, coastline | Geofabrik extracts, Overpass API (coastline) | ODbL 1.0 | © OpenStreetMap contributors (openstreetmap.org/copyright) | yes, with attribution; **share-alike** on derived databases (see below) |
-| Catastro INSPIRE Buildings | building footprints, floors, use, year | Dirección General del Catastro, ATOM feeds (`catastro.hacienda.gob.es/INSPIRE`) | Catastro free reuse terms (open reuse, citing the source) | Fuente: Dirección General del Catastro (Ministerio de Hacienda) | yes, with attribution, without altering the meaning of the data |
+| Catastro INSPIRE Cadastral Parcels | plot lines | Dirección General del Catastro, ATOM feeds (`catastro.hacienda.gob.es/INSPIRE`) | as the buildings below | Fuente: Dirección General del Catastro | yes, with attribution |
+| Catastro INSPIRE Buildings | building footprints, floors, use, year, open-air pools | Dirección General del Catastro, ATOM feeds (`catastro.hacienda.gob.es/INSPIRE`) | Catastro free reuse terms (open reuse, citing the source) | Fuente: Dirección General del Catastro (Ministerio de Hacienda) | yes, with attribution, without altering the meaning of the data |
 | IGN Hidrografía (INSPIRE HY-P, BTN25 water network) | lakes, reservoirs, watercourses, wetlands, dams (build step hydro) | IGN, OGC API Features `api-features.idee.es` | CC BY 4.0 | Hydrography: © Instituto Geográfico Nacional de España (scne.es) | yes, with attribution |
 | JRC Global Surface Water 1984-2021 v1.4 (occurrence) | how often each place was water: permanence, unmapped water (with WorldCover) | EC JRC / Google, public bucket `storage.googleapis.com/global-surface-water` | Copernicus programme data: free of charge, without restriction of use; cite the source and Pekel et al. (2016) | EC JRC / Google, Global Surface Water; Pekel et al. (2016), Nature 540, 418-422 | yes, with the citation |
 | EMODnet Digital Bathymetry (DTM) | sea floor under the sea | EMODnet, WCS `ows.emodnet-bathymetry.eu` | CC BY 4.0 | EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM) | yes, with attribution; not for navigation |
