@@ -294,7 +294,7 @@ public:
             json o = {{"name", "crop_" + name}, {"pbrMetallicRoughness", pbr}, {"doubleSided", m.contains("cutoff") && !m.value("one_sided", false)}, {"extras", {{"surface_material", m.at("surface")}}}};
             if (m.contains("cutoff")) { o["alphaMode"] = "MASK"; o["alphaCutoff"] = m["cutoff"]; }
             if (m.contains("normal")) o["normalTexture"] = {{"index", texture(m["normal"])}};
-            if (shadows == kNone) o["extras"]["cast_shadows"] = false;
+            if (shadows == kNone || !m.value("shadows", true)) o["extras"]["cast_shadows"] = false;
             if (shadows == kNextLevel) o["extras"]["shadow_stand_in"] = true;
             if (shadowOnly) {  // seen by nobody, but the sun
                 o["name"] = "crop_" + name + "_shadow";

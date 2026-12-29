@@ -291,9 +291,9 @@ def card(Q, foot, along, up, w, h, uv, no, mat=0, parts=1):
     """an upright picture; no: its normal (mostly up: a field is lit as one surface)"""
     u0, v0, u1, v1 = uv
     P = np.array([foot - along * w / 2, foot + along * w / 2, foot + along * w / 2 + up * h, foot - along * w / 2 + up * h])
-    no = np.asarray(no, float); out = MT.unit(np.cross(along, up)); out = out if no @ out >= 0 else -out
+    no = np.asarray(no, float); g = np.cross(along, up); flat = MT.unit(g * [1, 1, 0]); back = no - 2 * (no @ flat) * flat
     # two faces, one for each side: a two-sided one turns its normal round for its back, so that one that looks up looks down there (black)
-    for q, n in (([0, 1, 2, 3], no), ([3, 2, 1, 0], no - 2 * (no @ out) * out)) if no @ np.cross(along, up) >= 0 else (([3, 2, 1, 0], no), ([0, 1, 2, 3], no - 2 * (no @ out) * out)):
+    for q, n in (([0, 1, 2, 3], no), ([3, 2, 1, 0], back)) if no @ flat >= 0 else (([3, 2, 1, 0], no), ([0, 1, 2, 3], back)):
         Q.add(P, np.array([q]), np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]), np.repeat(n[None], 4, 0), mat)
 
 
@@ -342,7 +342,11 @@ def litter(seed: int, L=4.0):
     """4 x 4 m of what lies on the ground of a grove or a vineyard: clods and stones, dry grass, a few weeds. Level 0 only."""
     rng = np.random.default_rng(seed); Q = MT.Quads(); n = 230; at = rng.uniform(-L / 2, L / 2, (n, 2)); size = .012 + .045 * rng.random(n) ** 3.5
     for (x, y), r in zip(at, size):
-        a = np.arange(6) * math.tau / 6 + rng.uniform(0, 6); k = rng.uniform(.75, 1.2, 6); f = rng.uniform(.45, .8); c = np.array([x, y, 0.])
+        c = np.array([x, y, 0.])
+        if r < .024:                                         # most are small: four faces do
+            b = np.arange(4) * math.tau / 4 + rng.uniform(0, 6); V = np.concatenate([np.stack([np.cos(b) * r * rng.uniform(.8, 1.2, 4), np.sin(b) * r, np.full(4, -.01)], 1), [[0, 0, r * .8]]])
+            Q.add(V + c, np.array([[i, (i + 1) % 4, 4, 4] for i in range(4)]), V[:, :2] * 1.7 + rng.random(2), MT.unit(V + [0, 0, .02]), 0); continue
+        a = np.arange(6) * math.tau / 6 + rng.uniform(0, 6); k = rng.uniform(.75, 1.2, 6); f = rng.uniform(.45, .8)
         low = np.stack([np.cos(a) * r * k, np.sin(a) * r * k, np.full(6, -.02)], 1); up = low * [.72, .72, 0] + [0, 0, r * f]; top = np.array([[0, 0, r * f * 1.25]])
         V = np.concatenate([low, up, top]); q = [[i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i] for i in range(6)] + [[6 + i, 6 + (i + 1) % 6, 6 + (i + 2) % 6, 12] for i in (0, 2, 4)]
         no = MT.unit(V * [1, 1, .9] + [0, 0, .02]); Q.add(V + c, np.array(q), (V[:, :2] + V[:, 2:]) * 1.7 + rng.random(2), no, 0)
@@ -449,7 +453,7 @@ def main():
     mats["far"] = {"texture": "far.png", "cutoff": .4, "surface": "vegetation"}
     mats["steel"] = {"factor": [.42, .42, .40], "surface": "metal_sheet"}
     mats["post"] = {"factor": [.30, .22, .15], "surface": "wood"}
-    mats["soil"] = {"texture": "soil.jpg", "normal": "soil_n.jpg", "tint": True, "surface": "soil", "mean": np.round(TP.linear(a).mean((0, 1)), 4).tolist()}
+    mats["soil"] = {"texture": "soil.jpg", "normal": "soil_n.jpg", "tint": True, "shadows": False, "surface": "soil", "mean": np.round(TP.linear(a).mean((0, 1)), 4).tolist()}
     models, far = {}, Far(); pic = lambda k: [TP.picture(str(OUT / "textures" / f"bark_{k}.jpg"), (1, 1, 1)), TP.picture(str(GEN / "textures" / "generated" / f"leaf_{k}.png"), (1, 1, 1)),
                                                TP.picture(str(GEN / "textures" / "generated" / f"leaf_{k}.png"), (mats[f"leaf_{k}_in"]["factor"][0],) * 3), np.array([[[.88, .30, .02, 1]]], np.float32)]
     todo = [("olive_a", "olive", False, lambda: farm_tree("olive", .46, 2300, ("dome", 4.2, 2.35, .95, .21), 11)),
@@ -479,9 +483,9 @@ def main():
         mats[f"field_{n}"] = {"texture": "arable.png", "cutoff": .4, "one_sided": True, "tint": n != "sunflower", "mean": np.round(TP.linear(c[..., :3])[on].mean(0), 4).tolist(), "surface": "grass" if n in ("wheat", "barley", "stubble", "alfalfa") else "vegetation"}
         for s in "ab": models[f"{n}_{s}"] = ([*sown(n, 70 + ord(s)), None], [[f"field_{n}"]] * 3)
     for s in "ab": models[f"ploughed_{s}"] = ([*furrows(80 + ord(s)), None], [["soil"]] * 3)
-    mats["dry_grass"] = {"texture": "arable.png", "cutoff": .4, "one_sided": True, "factor": [.80, .76, .70], "surface": "grass"}
-    mats["weed"] = {"texture": "arable.png", "cutoff": .4, "one_sided": True, "factor": [.85, .85, .75], "surface": "vegetation"}
-    mats["clod"] = {"texture": "soil.jpg", "tint": True, "surface": "soil", "mean": mats["soil"]["mean"]}
+    mats["dry_grass"] = {"texture": "arable.png", "cutoff": .4, "one_sided": True, "factor": [.80, .76, .70], "shadows": False, "surface": "grass"}
+    mats["weed"] = {"texture": "arable.png", "cutoff": .4, "one_sided": True, "factor": [.85, .85, .75], "shadows": False, "surface": "vegetation"}
+    mats["clod"] = {"texture": "soil.jpg", "tint": True, "shadows": False, "surface": "soil", "mean": mats["soil"]["mean"]}
     for s in "abc": models[f"litter_{s}"] = ([*litter(90 + ord(s)), None], [["clod", "dry_grass", "weed"]] * 3)
     doc = {"source": {"name": "made by tools/make_crop_assets.py; leaf and bark scans: Poly Haven", "license": "CC0 1.0", "url": "https://polyhaven.com"}, "materials": mats,
            "models": {n: write(n, *m) for n, m in models.items()}}
