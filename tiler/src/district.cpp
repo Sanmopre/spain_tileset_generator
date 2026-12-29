@@ -166,7 +166,7 @@ public:
                 const auto& [src, srgb] = all[i].second;
                 if (Compression::ktx2) {
                     // encoding takes minutes, and a picture's name is the hash of its content: kept next to the package
-                    const fs::path kept = src.parent_path() / "ktx2_rdo" / all[i].first;
+                    const fs::path kept = src.parent_path() / "ktx2" / all[i].first;
                     if (!fs::exists(kept)) writeFile(kept, toKtx2(src, srgb));
                     fs::copy_file(kept, dir_ / all[i].first, fs::copy_options::overwrite_existing);
                 } else {
