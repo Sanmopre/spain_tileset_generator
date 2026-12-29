@@ -293,7 +293,8 @@ int runIndustry(const IndustryOptions& o) {
     spec.emit = [&](size_t i, obj::Mesh& m) { obj::Mesh rest; rest.feature = m.feature; items[i].make(m, rest); };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { obj::Mesh rest; rest.feature = m.feature; items[i].make(rest, m); };
     spec.models = containerModels();
-    spec.materials[kFlood] = floodMaterial();
+    spec.materials[kFlood] = lampMaterial(true);
+    spec.materials[kCraneLamp] = lampMaterial(false);
     if (!o.textures.empty() && fs::exists(o.textures / "industry" / "industry.json")) {
         spec.textureDir = o.textures;
         const json made = readJsonFile(o.textures / "industry" / "industry.json").at("materials");

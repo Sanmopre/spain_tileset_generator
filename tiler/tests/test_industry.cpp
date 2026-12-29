@@ -119,11 +119,12 @@ TEST(Industry, ContainersFillTheirBlockAndAllModelsExist) {
 }
 
 TEST(Industry, FloodlightsShineDownAndLightTheGround) {
-    const json m = floodMaterial();
+    const json m = lampMaterial(true);
     EXPECT_EQ(m["extras"]["surface_material"], "light");
     EXPECT_EQ(m["extras"]["light_hours"], "night");
     const std::string group = m["extras"]["light_group"];
     EXPECT_TRUE(group.ends_with("/apron")) << group;
+    EXPECT_EQ(lampMaterial(false)["extras"]["light_group"], "port/cranes");  // those only glow
     obj::Mesh far, near;
     emit(far, near, thing("light_mast", "high_mast", 0.5, 0, 0, 30));
     for (const auto& n : far.parts().at(kFlood).nrm) EXPECT_LT(n[2], -0.5);
@@ -152,7 +153,7 @@ TEST(Industry, QuayLayer) {
     o.textures = "";
     ASSERT_EQ(runIndustry(o), 0);
     const std::string all = glbText(out / "industry");
-    for (const char* it : {"node_1", "way_2", "ship_to_shore", "EXT_mesh_gpu_instancing", "port/apron", "concrete#yard"}) EXPECT_NE(all.find(it), std::string::npos) << it;
+    for (const char* it : {"node_1", "way_2", "ship_to_shore", "EXT_mesh_gpu_instancing", "port/cranes", "concrete#yard"}) EXPECT_NE(all.find(it), std::string::npos) << it;
     EXPECT_EQ(all.find("way_far"), std::string::npos);
     // the other layers leave the tank's place empty, the yard only of trees
     const Workspace w = Workspace::load(ws);

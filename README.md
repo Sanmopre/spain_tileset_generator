@@ -445,8 +445,8 @@ them are procedural meshes with one property-table row per OSM way or area, plus
   ship-to-shore (some with the boom up), yard gantries on tyres, portal jib cranes, mobile harbour cranes, shipyard gantries,
   travel lifts, tower and pillar cranes. Containers are instances of 18 boxes, without the marks of real companies.
 * Close up a second mesh adds stairs, ladders, railings, wheels, valves and the frames and doors of the containers.
-* Floodlights of cranes and high masts are lit at night (light group `port/apron`: clients light the ground under groups that
-  end in `apron`). `tiler terrain` lies 0.5 m lower under the paving, so that it never shows through. What is over 100 m, or near a runway, gets red warning lights.
+* The floodlights of high masts (light group `port/apron`: clients light the ground under groups that end in `apron`) and the
+  lamps of cranes (`port/cranes`, which only glow) are lit at night. `tiler terrain` lies 0.5 m lower under the paving, so that it never shows through. What is over 100 m, or near a runway, gets red warning lights.
 * `buildings`, `trees` and `furniture` leave the places of `industry_areas` empty (their `drop` column). In container yards that
   includes small buildings that Overture found in satellite pictures: those are stacks of containers.
 * Not drawn: ships, refinery units, flares. Overture, the source used without a Geofabrik extract, has no `man_made=crane`:
@@ -690,7 +690,7 @@ Groups are paths, and switching one switches everything under it:
 |---|---|
 | `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline`, `touchdown` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
 | `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
-| `port/apron` | floodlights of cranes and high masts in ports (at night) |
+| `port/apron`, `port/cranes` | floodlights of high masts and lamps of cranes in ports (at night) |
 | `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
 | `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |
 
@@ -861,7 +861,7 @@ to its fetcher table. Nothing in `tiler/` changes. A forest step, if there is on
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 100 tests (one with a non-Spanish provider in EPSG:25832)
+.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 83 tests (one with a non-Spanish provider in EPSG:25832)
 tiler\build.cmd test                                                # 87 GoogleTest tests (one with a German workspace)
 ```
 

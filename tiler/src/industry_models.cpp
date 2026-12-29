@@ -207,11 +207,11 @@ struct Pen {
             }
     }
     // A floodlight: its housing, and the lens, which shines along `way`.
-    void flood(const V3& p, const V3& way, double size = 0.5) {
+    void flood(const V3& p, const V3& way, double size = 0.5, const std::string& lamp = kCraneLamp) {
         const V3 w = unit(way), s = std::abs(w[2]) > 0.95 ? V3{1, 0, 0} : unit(cross({0, 0, 1}, w)), u = cross(w, s);
         bar("aluminium", sub(p, mul(w, 0.16)), p, size * 1.1, size * 0.8, tint(kGalvanised, 0.8), u);
         const V3 q = add(p, mul(w, 0.03)), S = mul(s, size / 2), U = mul(u, size * 0.35);
-        face(kFlood, add(q, mul(add(S, U), -1)), add(q, sub(S, U)), add(q, add(S, U)), add(q, sub(U, S)), {1, 1, 1});
+        face(lamp, add(q, mul(add(S, U), -1)), add(q, sub(S, U)), add(q, add(S, U)), add(q, sub(U, S)), {1, 1, 1});
     }
 };
 
@@ -942,7 +942,7 @@ void highMast(Pen far, Pen near, const Thing& t) {
     const int n = 8;
     for (int i = 0; i < n; ++i) {
         const double a = 2 * kPi * i / n;
-        far.flood(polar(1.55, a, H - 0.95), {std::cos(a) * 0.75, std::sin(a) * 0.75, -1}, 0.62);
+        far.flood(polar(1.55, a, H - 0.95), {std::cos(a) * 0.75, std::sin(a) * 0.75, -1}, 0.62, kFlood);
         if (i % 2 == 0) near.rod("steel", polar(0.12, a, H - 0.3), polar(1.1, a, H - 0.65), 0.03, kGalvanised, 4);
     }
     near.railing(arc(1.35, 0, 2 * kPi, H - 0.6, H - 0.6), kGalvanised, 1.1, 0.9);
@@ -1069,11 +1069,12 @@ std::vector<obj::Model> containerModels() {
     return out;
 }
 
-nlohmann::json floodMaterial() {
-    // the group ends in "apron": such lamps light the ground in clients that follow the marks (as on an airport's apron)
-    lights::Light l{"light_port", {1.0f, 0.93f, 0.80f}, 6.0, "port/apron", {75, 75}, {}, {0, 0, 0}, "night", 4.0};
+nlohmann::json lampMaterial(bool mast) {
+    // Groups that end in "apron" light the ground in clients that follow the marks (as on an airport's apron). Only the masts: with
+    // several lamps on every crane too, a quay has hundreds of lights over each other.
+    lights::Light l{mast ? "light_port" : "light_crane", {1.0f, 0.93f, 0.80f}, 6.0, mast ? "port/apron" : "port/cranes", {75, 75}, {}, {0, 0, 0}, "night", 4.0};
     auto m = lights::material(l);
-    m["name"] = kFlood;
+    m["name"] = mast ? kFlood : kCraneLamp;
     m["extras"]["surface_material"] = "light";
     return m;
 }

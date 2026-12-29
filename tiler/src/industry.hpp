@@ -48,8 +48,8 @@ std::vector<std::vector<int>> stacking(const Thing& block);
 
 // Names of the glTF materials with pictures of their own (obj::LayerSpec::textures) and of the floodlights.
 inline const std::string kContainer = "painted_metal#container", kTank = "painted_metal#tank", kPaint = "painted_metal",
-                         kCorrugated = "metal_sheet#silo", kYard = "concrete#yard", kShell = "concrete#shell", kFlood = "light#port";
-nlohmann::json floodMaterial();
+                         kCorrugated = "metal_sheet#silo", kYard = "concrete#yard", kShell = "concrete#shell", kFlood = "light#port", kCraneLamp = "light#crane";
+nlohmann::json lampMaterial(bool mast);
 
 // The paved yards of a workspace (rings, exterior first, workspace CRS): the terrain keeps clear of their paving.
 std::vector<std::vector<std::vector<Pt>>> pavedYards(const Workspace& ws);
