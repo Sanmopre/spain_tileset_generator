@@ -916,7 +916,7 @@ int runDistrict(const DistrictOptions& o) {
                     if (w.empty()) continue;
                     of.add(region(w.box));
                     const std::string file = stem + "_" + std::to_string(lod) + ".glb";
-                    const auto glb = w.write(stem, lod);
+                    const auto glb = w.write(stem, lod, d.name);
                     writeFile(out / "states" / file, glb);
                     ++stateFiles;
                     stateBytes += glb.size();
