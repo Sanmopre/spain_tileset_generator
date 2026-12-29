@@ -479,8 +479,9 @@ lower than their surroundings, and the imagery then covers the road.
 - friction and roughness
 
 The ids are asphalt, concrete, road_paint, stone_paving, gravel, soil, sand, rock, vegetation, grass, wetland, water,
-snow, brick, stone, plaster, roof_tile, metal_sheet, steel, wire_mesh, aluminium, glass, porcelain, wood,
-plastic_film, plastic, solar_panel, rubber, light, terrain and generic. The values are typical figures from the
+snow, brick, stone, plaster, roof_tile, metal_sheet, painted_metal, steel, wire_mesh, aluminium, glass, porcelain, wood,
+plastic_film, plastic, solar_panel, rubber, light, skin, clothing, terrain and generic. In detailed districts they come from the
+generator (`blender/surfaces.py`, by the name of each Blender material), through `materials` of `district.json`. The values are typical figures from the
 literature, for simulation, not measurements. Terrain pixels reach a material through their land-cover class:
 `landcover_classes.json` and the terrain property table have a `material` column.
 
