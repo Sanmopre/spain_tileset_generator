@@ -245,6 +245,7 @@ tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river can
 tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
 tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
+tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
 tiler district  --ws ws/madrid --out tiles/madrid --detail all [--ktx2] [--meshopt]
@@ -378,9 +379,25 @@ them are procedural meshes with one property-table row per OSM way or area, plus
 |---|---|
 | `rail` | ballast bed, concrete sleepers every 0.6 m and steel rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
 | `structures` | road bridges: concrete parapets on both edges and piers every ~30 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Road tunnels: a concrete headwall with splayed wing walls and a dark arched mouth. |
+| `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
 | `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges, fences (posts every 2.5 m and wire mesh, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
+
+**Dams, piers and breakwaters** (`tiler waterworks`, build tables `osm_waterworks` and `osm_waterworks_areas`):
+
+* Dams. Where the elevation model holds the dam, its faces follow the ground level by level, smoothed along the crest, so an arch
+  dam keeps its curve and no terrain sticks out. Where it does not, they get the slope of their kind (`dam:type`, `material`).
+  The crest is level, at the height of the IGN or of the ground, with parapets, lamps and joints between the blocks; the road on
+  it lies on the slab (`tiler roads` takes the crest from the same code). An embankment keeps its grown-over side and gets rock armour
+  towards the water. Spillways, gates and intake towers are not drawn.
+* Breakwaters, groynes, quays. Each stretch of the outline is land, a quay wall (kerb, slabs, bollards, fenders, ladders) or
+  a slope of rock armour, chosen by the height behind it and how open the water in front is. Nearby, every stone is an
+  instance of 16 broken blocks.
+* Piers. `floating=yes`: pontoons with guide piles, cleats, posts and a gangway; otherwise a timber or concrete deck on piles down
+  to the sea floor.
+* Tagged `height`, `width` and `material` win over the defaults. Workspaces built before this layer need `spain-fetch build` again.
+* Pictures: `assets/textures/waterworks`, written by `tools/import_waterworks_textures.py`.
 
 A tunnel way only gets a portal at an end where it leaves the ground. That means a surface way (not a tunnel, layer
 0 or above) continues it there, and no other tunnel way does: OSM splits long tunnels into several ways, and
@@ -735,6 +752,7 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | Global Canopy Height Map v2 | tree positions and heights | Meta and World Resources Institute, public S3 bucket `dataforgood-fb-data` | CC BY 4.0 | Meta and World Resources Institute (WRI), Global Canopy Height Map v2 | yes, with attribution |
 | Mapa Forestal de España 1:25.000 (MFE25) | tree species and cover (when files are in `data/mfe25/`) | MITECO, manual download | CC BY 4.0 | © MITECO, Mapa Forestal de España 1:25.000 | yes, with attribution |
 | ambientCG materials | facade, roof, road, sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
+| Poly Haven materials | concrete, rock and timber of dams, breakwaters and piers (`assets/textures/waterworks`) | polyhaven.com | CC0 1.0 | none required | yes |
 | Poly Haven models | street lamp, picnic table, utility box (`assets/furniture`) | polyhaven.com | CC0 1.0 | none required | yes |
 | Stylized Nature MegaKit (Quaternius) | tree models (`assets/trees`) | quaternius.com | CC0 1.0 | none required | yes |
 | EZ-Tree (Daniel Greenheck) | realistic tree models with `-Trees ez` (`assets/trees_ez`), generated by `tools/import_ez_trees.py`; bark textures from TextureCan and Poly Haven, leaf cards from the package | npm `@dgreenheck/ez-tree` | MIT (bark textures CC0) | keep the MIT notice (copied to `assets/trees_ez/LICENSE.txt`) | yes |

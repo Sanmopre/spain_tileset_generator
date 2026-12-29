@@ -3,6 +3,7 @@
 #include <cmath>
 #include <memory>
 
+#include "ktx2.hpp"
 #include "materials.hpp"
 
 namespace st::obj {
@@ -24,6 +25,11 @@ size_t Mesh::triangles() const {
 }
 
 uint32_t Mesh::vert(Part& p, const V3& x, const V3& n, const Rgb& c) {
+    const double ax = std::abs(n[0]), ay = std::abs(n[1]), az = std::abs(n[2]);
+    return vert(p, x, n, c, az >= ax && az >= ay ? Pt{x[0], -x[1]} : ax >= ay ? Pt{x[1], -x[2]} : Pt{x[0], -x[2]});
+}
+uint32_t Mesh::vert(Part& p, const V3& x, const V3& n, const Rgb& c, const Pt& uv) {
+    p.uv.push_back(uv);
     p.pos.push_back(x);
     p.nrm.push_back(n);
     p.col.push_back(c);
@@ -227,6 +233,146 @@ struct TileOut {
     Region region;
     size_t tris = 0;
 };
+
+std::string assetName(const std::string& file) {
+    return Compression::ktx2 ? fs::path(file).replace_extension(".ktx2").generic_string() : file;
+}
+
+// One tile: a primitive per material, and a node of copies per model.
+TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, const std::vector<int>& rows) {
+    TileOut r;
+    double clon = 0, clat = 0, ch = 0;
+    size_t n = 0;
+    auto place = [&](const V3& x, double pad) {
+        double lon = x[0], lat = x[1];
+        pj.toGeo(lon, lat);
+        r.region.addRect({lon, lat, lon, lat});
+        r.region.addHeight(x[2] - pad);
+        r.region.addHeight(x[2] + pad);
+        clon += lon; clat += lat; ch += x[2];
+        ++n;
+        return geodeticToEcef(lon, lat, x[2]);
+    };
+    std::map<std::string, std::vector<Vec3>> ecef;
+    for (auto& [mat, p] : mesh.parts())
+        for (auto& x : p.pos) ecef[mat].push_back(place(x, 0));
+    std::map<int, std::vector<Vec3>> copies;
+    double reach = 1.0;
+    for (auto& [mi, list] : mesh.placed)
+        for (auto& c : list) {
+            const double s = std::max({c.scale[0], c.scale[1], c.scale[2]});
+            reach = std::max(reach, s);
+            copies[mi].push_back(place(c.p, s));
+        }
+    const Enu f = enuFrame(clon / n, clat / n, ch / n);
+    const double padLat = reach / 111320.0 * kDeg, padLon = padLat / std::cos(r.region.s);
+    r.region.w -= padLon; r.region.e += padLon; r.region.s -= padLat; r.region.n += padLat;
+    r.region.lo -= 1.0; r.region.hi += 1.0;
+
+    GltfBuilder g;
+    std::map<std::string, int> materials;
+    int sampler = -1;
+    auto materialFor = [&](const std::string& id) {
+        if (auto it = materials.find(id); it != materials.end()) return it->second;
+        json m = gltfMaterial(id);
+        if (auto t = spec.textures.find(id); t != spec.textures.end()) {
+            if (sampler < 0) sampler = g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497);
+            auto tex = [&](const std::string& file) {  // tiles are at <layer>/{z}/{x}/{y}.glb
+                const int img = g.addImageUri("../../assets/" + assetName(file));
+                return Compression::ktx2 ? g.addTextureBasisu(img, sampler) : g.addTexture(img, sampler);
+            };
+            m["pbrMetallicRoughness"]["baseColorTexture"] = {{"index", tex(t->second.file)}};
+            m["pbrMetallicRoughness"]["roughnessFactor"] = t->second.roughness;
+            if (!t->second.normalFile.empty()) m["normalTexture"] = {{"index", tex(t->second.normalFile)}};
+        }
+        return materials[id] = g.addMaterial(m);
+    };
+    // attributes of a part whose positions and normals are in the frame of the tile (y up) already
+    auto attributes = [&](const std::string& mat, const Part& p, const std::vector<float>& pos, const std::vector<float>& nr) {
+        std::vector<float> col;
+        for (auto& c : p.col) col.insert(col.end(), c.begin(), c.end());
+        json a = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nr, false)}, {"COLOR_0", g.addVec3(col, false)}};
+        if (auto t = spec.textures.find(mat); t != spec.textures.end()) {
+            double u0 = 1e300, v0 = 1e300;  // whole copies away, so the pattern goes on in the next tile
+            for (auto& q : p.uv) u0 = std::min(u0, q[0]), v0 = std::min(v0, q[1]);
+            u0 = std::floor(u0 / t->second.size), v0 = std::floor(v0 / t->second.size);
+            std::vector<float> uv;
+            for (auto& q : p.uv) uv.insert(uv.end(), {float(q[0] / t->second.size - u0), float(q[1] / t->second.size - v0)});
+            a["TEXCOORD_0"] = g.addVec2(uv);
+            if (!t->second.normalFile.empty()) a["TANGENT"] = g.addVec4(computeTangents(pos, nr, uv, p.idx));
+        }
+        return a;
+    };
+    json prims = json::array();
+    for (auto& [mat, p] : mesh.parts()) {
+        if (p.idx.empty()) continue;
+        std::vector<float> pos, nr;
+        const auto& e = ecef[mat];
+        for (size_t i = 0; i < p.pos.size(); ++i) {
+            const Vec3 q = toYUp(e[i] - f.origin);
+            const Vec3 nn = toYUp(normalize(f.east * p.nrm[i][0] + f.north * p.nrm[i][1] + f.up * p.nrm[i][2]));
+            pos.insert(pos.end(), {float(q[0]), float(q[1]), float(q[2])});
+            nr.insert(nr.end(), {float(nn[0]), float(nn[1]), float(nn[2])});
+        }
+        r.tris += p.idx.size() / 3;
+        json a = attributes(mat, p, pos, nr);
+        a["_FEATURE_ID_0"] = g.addScalarF(p.fid);
+        prims.push_back({{"attributes", a},
+                         {"indices", g.addIndices(p.idx, uint32_t(p.pos.size()))},
+                         {"material", materialFor(mat)},
+                         {"mode", 4},
+                         {"extensions", {{"EXT_mesh_features", {{"featureIds", json::array({{{"featureCount", rows.size()},
+                             {"attribute", 0}, {"propertyTable", 0}, {"label", spec.label}}})}}}}}});
+    }
+    if (!prims.empty()) {
+        const int m = g.addMesh({{"name", spec.layer}, {"primitives", prims}});
+        const Vec3 c3 = toYUp(f.origin);
+        g.addNode({{"mesh", m}, {"translation", {c3[0], c3[1], c3[2]}}});
+        g.useExtension("EXT_mesh_features");
+    }
+    // copies: in a local frame x east, y up, z south
+    const Vec3 c0 = toYUp(f.east), c1 = toYUp(f.up), c2 = toYUp(f.north * -1.0), c3 = toYUp(f.origin);
+    const json frame = {c0[0], c0[1], c0[2], 0, c1[0], c1[1], c1[2], 0, c2[0], c2[1], c2[2], 0, c3[0], c3[1], c3[2], 1};
+    for (auto& [mi, list] : mesh.placed) {
+        if (list.empty()) continue;
+        const Model& mo = spec.models.at(size_t(mi));
+        std::vector<float> pos, nr, tr, rot, sc, fid;
+        for (auto& x : mo.part.pos) pos.insert(pos.end(), {float(x[0]), float(x[2]), float(-x[1])});
+        for (auto& x : mo.part.nrm) nr.insert(nr.end(), {float(x[0]), float(x[2]), float(-x[1])});
+        for (size_t i = 0; i < list.size(); ++i) {
+            const Placed& c = list[i];
+            const Vec3 d = copies[mi][i] - f.origin;
+            tr.insert(tr.end(), {float(dot(d, f.east)), float(dot(d, f.up)), float(-dot(d, f.north))});
+            rot.insert(rot.end(), {float(c.q[0]), float(c.q[2]), float(-c.q[1]), float(c.q[3])});
+            sc.insert(sc.end(), {float(c.scale[0]), float(c.scale[2]), float(c.scale[1])});
+            fid.push_back(c.fid);
+        }
+        r.tris += list.size() * mo.part.idx.size() / 3;
+        const int m = g.addMesh({{"name", mo.name}, {"primitives", json::array({{
+            {"attributes", attributes(mo.material, mo.part, pos, nr)},
+            {"indices", g.addIndices(mo.part.idx, uint32_t(mo.part.pos.size()))},
+            {"material", materialFor(mo.material)}, {"mode", 4}}})}});
+        const size_t k = list.size();
+        g.addNode({{"name", mo.name}, {"mesh", m}, {"matrix", frame},
+                   {"extensions",
+                    {{"EXT_mesh_gpu_instancing",
+                      {{"attributes", {{"TRANSLATION", g.addAccessor(g.addBufferView(tr), gl::FLOAT, k, "VEC3")},
+                                       {"ROTATION", g.addAccessor(g.addBufferView(rot), gl::FLOAT, k, "VEC4")},
+                                       {"SCALE", g.addAccessor(g.addBufferView(sc), gl::FLOAT, k, "VEC3")},
+                                       {"_FEATURE_ID_0", g.addAccessor(g.addBufferView(fid), gl::FLOAT, k, "SCALAR")}}}}},
+                     {"EXT_instance_features",
+                      {{"featureIds", json::array({{{"featureCount", rows.size()}, {"attribute", 0}, {"propertyTable", 0},
+                                                    {"label", spec.label}}})}}}}}});
+        g.useExtension("EXT_mesh_gpu_instancing", true);
+        g.useExtension("EXT_instance_features");
+    }
+    g.useExtension("EXT_structural_metadata");
+    g.doc()["extensions"]["EXT_structural_metadata"] = {
+        {"schema", {{"id", spec.schemaId}, {"classes", {{spec.className, {{"name", spec.label}, {"properties", spec.classProps}}}}}}},
+        {"propertyTables", json::array({{{"class", spec.className}, {"count", rows.size()}, {"properties", spec.columns(g, rows)}}})}};
+    r.glb = g.toGlb();
+    return r;
+}
 }  // namespace
 
 LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const LayerSpec& spec) {
@@ -246,100 +392,68 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
     // geometry, one thread (layers may sample the DEM in emit)
     struct Job {
         TileId id;
-        Mesh mesh;
+        Mesh mesh, detail;
         std::vector<int> rows;
     };
     std::vector<Job> jobs;
     for (auto& [id, items] : byTile) {
-        Job j{id, {}, {}};
+        Job j{id, {}, {}, {}};
         std::map<int, int> rowOf;
         for (size_t it : items) {
             const int key = spec.featureOf(it);
             auto [r, fresh] = rowOf.try_emplace(key, int(j.rows.size()));
             if (fresh) j.rows.push_back(key);
-            j.mesh.feature = float(r->second);
+            j.mesh.feature = j.detail.feature = float(r->second);
             spec.emit(it, j.mesh);
+            if (spec.emitDetail) spec.emitDetail(it, j.detail);
         }
         if (!j.mesh.empty()) jobs.push_back(std::move(j));
     }
     if (jobs.empty()) return res;
+    for (auto& [id, t] : spec.textures)
+        for (const std::string& file : {t.file, t.normalFile}) {
+            if (file.empty()) continue;
+            const fs::path to = out / "assets" / assetName(file);
+            fs::create_directories(to.parent_path());
+            if (Compression::ktx2) writeFile(to, jpegToKtx2(spec.textureDir / file, file == t.normalFile));
+            else fs::copy_file(spec.textureDir / file, to, fs::copy_options::overwrite_existing);
+        }
 
-    std::vector<TileOut> results(jobs.size());
+    std::vector<TileOut> results(jobs.size()), details(jobs.size());
     const unsigned threads = spec.threads ? spec.threads : defaultThreads();
     std::vector<std::unique_ptr<Projector>> projs;
     for (unsigned t = 0; t < threads; ++t) projs.push_back(std::make_unique<Projector>(ws));
     parallelFor(jobs.size(), threads, [&](size_t ji, unsigned t) {
-        const Projector& pj = *projs[t];
         const Job& j = jobs[ji];
-        TileOut& r = results[ji];
-        // tile centre
-        double clon = 0, clat = 0, ch = 0;
-        size_t n = 0;
-        std::map<std::string, std::vector<Vec3>> ecef;
-        for (auto& [mat, p] : j.mesh.parts()) {
-            auto& e = ecef[mat];
-            e.resize(p.pos.size());
-            for (size_t i = 0; i < p.pos.size(); ++i) {
-                double lon = p.pos[i][0], lat = p.pos[i][1];
-                pj.toGeo(lon, lat);
-                e[i] = geodeticToEcef(lon, lat, p.pos[i][2]);
-                r.region.addRect({lon, lat, lon, lat});
-                r.region.addHeight(p.pos[i][2]);
-                clon += lon; clat += lat; ch += p.pos[i][2];
-                ++n;
-            }
-        }
-        const Enu f = enuFrame(clon / n, clat / n, ch / n);
-        const double padLat = 1.0 / 111320.0 * kDeg, padLon = padLat / std::cos(r.region.s);
-        r.region.w -= padLon; r.region.e += padLon; r.region.s -= padLat; r.region.n += padLat;
-        r.region.lo -= 1.0; r.region.hi += 1.0;
-
-        GltfBuilder g;
-        json prims = json::array();
-        for (auto& [mat, p] : j.mesh.parts()) {
-            if (p.idx.empty()) continue;
-            std::vector<float> pos, nr, col;
-            const auto& e = ecef[mat];
-            for (size_t i = 0; i < p.pos.size(); ++i) {
-                const Vec3 q = toYUp(e[i] - f.origin);
-                const Vec3 nn = toYUp(normalize(f.east * p.nrm[i][0] + f.north * p.nrm[i][1] + f.up * p.nrm[i][2]));
-                pos.insert(pos.end(), {float(q[0]), float(q[1]), float(q[2])});
-                nr.insert(nr.end(), {float(nn[0]), float(nn[1]), float(nn[2])});
-                col.insert(col.end(), p.col[i].begin(), p.col[i].end());
-            }
-            r.tris += p.idx.size() / 3;
-            prims.push_back({{"attributes", {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nr, false)},
-                                             {"COLOR_0", g.addVec3(col, false)}, {"_FEATURE_ID_0", g.addScalarF(p.fid)}}},
-                             {"indices", g.addIndices(p.idx, uint32_t(p.pos.size()))},
-                             {"material", g.addMaterial(gltfMaterial(mat))},
-                             {"mode", 4},
-                             {"extensions", {{"EXT_mesh_features", {{"featureIds", json::array({{{"featureCount", j.rows.size()},
-                                 {"attribute", 0}, {"propertyTable", 0}, {"label", spec.label}}})}}}}}});
-        }
-        g.useExtension("EXT_mesh_features");
-        g.useExtension("EXT_structural_metadata");
-        g.doc()["extensions"]["EXT_structural_metadata"] = {
-            {"schema", {{"id", spec.schemaId}, {"classes", {{spec.className, {{"name", spec.label}, {"properties", spec.classProps}}}}}}},
-            {"propertyTables", json::array({{{"class", spec.className}, {"count", j.rows.size()},
-                                             {"properties", spec.columns(g, j.rows)}}})}};
-        const int mesh = g.addMesh({{"name", spec.layer}, {"primitives", prims}});
-        const Vec3 c3 = toYUp(f.origin);
-        g.addNode({{"mesh", mesh}, {"translation", {c3[0], c3[1], c3[2]}}});
-        r.glb = g.toGlb();
+        results[ji] = buildTile(*projs[t], spec, j.mesh, j.rows);
+        const bool any = !j.detail.empty() || std::any_of(j.detail.placed.begin(), j.detail.placed.end(),
+                                                          [](const auto& p) { return !p.second.empty(); });
+        if (any) details[ji] = buildTile(*projs[t], spec, j.detail, j.rows);
     });
 
     Region total;
     json children = json::array();
     for (size_t i = 0; i < jobs.size(); ++i) {
         TileOut& r = results[i];
-        if (r.glb.empty()) continue;
-        writeFile(out / (jobs[i].id.path() + ".glb"), r.glb);
-        total.add(r.region);
-        res.triangles += r.tris;
-        ++res.tiles;
-        json leaf = {{"boundingVolume", r.region.toJson()}, {"geometricError", 0.0},
-                     {"content", {{"uri", jobs[i].id.path() + ".glb"}}}};
-        children.push_back({{"boundingVolume", r.region.toJson()}, {"geometricError", spec.viewError},
+        TileOut& d = details[i];
+        const std::string name = jobs[i].id.path();
+        writeFile(out / (name + ".glb"), r.glb);
+        Region all = r.region;
+        if (!d.glb.empty()) {
+            writeFile(out / (name + "_detail.glb"), d.glb);
+            all.add(d.region);
+        }
+        total.add(all);
+        res.triangles += r.tris + d.tris;
+        res.tiles += 1 + !d.glb.empty();
+        json leaf = {{"boundingVolume", all.toJson()}, {"geometricError", 0.0}, {"content", {{"uri", name + ".glb"}}}};
+        if (!d.glb.empty()) {
+            leaf["geometricError"] = spec.detailError;
+            leaf["refine"] = "ADD";
+            leaf["children"] = json::array({{{"boundingVolume", d.region.toJson()}, {"geometricError", 0.0},
+                                             {"content", {{"uri", name + "_detail.glb"}}}}});
+        }
+        children.push_back({{"boundingVolume", all.toJson()}, {"geometricError", spec.viewError},
                             {"refine", "REPLACE"}, {"children", json::array({leaf})}});
     }
     const double rootErr = std::max(100.0, total.diagonalM());

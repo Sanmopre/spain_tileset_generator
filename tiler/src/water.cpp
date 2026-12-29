@@ -31,6 +31,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "mask.hpp"
+#include "water_level.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -85,35 +86,6 @@ bool pointInRings(const std::vector<Ring>& rings, double x, double y) {
                 x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
                 in = !in;
     return in;
-}
-
-// Median orthometric DEM height of the cells whose centres fall inside the polygon (scanline fill).
-double medianLevel(Sampler& s, const Body& b) {
-    Sampler::Window w;
-    if (!s.readDemOrthometric(b.x0, b.y0, b.x1, b.y1, w)) return NAN;
-    std::vector<float> vals;
-    for (int r = 0; r < w.h; ++r) {
-        const double y = w.y1 - (r + 0.5) * w.res;
-        std::vector<double> xs;
-        for (auto& poly : b.polys)
-            for (auto& ring : poly)
-                for (size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++)
-                    if ((ring[i][1] > y) != (ring[j][1] > y))
-                        xs.push_back((ring[j][0] - ring[i][0]) * (y - ring[i][1]) / (ring[j][1] - ring[i][1]) + ring[i][0]);
-        std::sort(xs.begin(), xs.end());
-        for (size_t k = 0; k + 1 < xs.size(); k += 2) {
-            const int c0 = std::max(0, int(std::ceil((xs[k] - w.x0) / w.res - 0.5)));
-            const int c1 = std::min(w.w - 1, int(std::floor((xs[k + 1] - w.x0) / w.res - 0.5)));
-            for (int c = c0; c <= c1; ++c) {
-                const float v = w.data[size_t(r) * w.w + c];
-                if (v > -9000.f) vals.push_back(v);
-            }
-        }
-    }
-    if (vals.empty()) return NAN;
-    auto mid = vals.begin() + vals.size() / 2;
-    std::nth_element(vals.begin(), mid, vals.end());
-    return *mid;
 }
 
 // Geoid undulation from the workspace's geoid grid (norm/geoid.tif, lon/lat degrees), bilinear. Over the open sea
@@ -629,7 +601,7 @@ int runWater(const WaterOptions& o) {
         if (b.sea) {
             buildStanding(mb, b, int(i), fallbackN);
         } else if (!b.flowing) {
-            b.level = medianLevel(sampler, b);
+            b.level = medianLevel(sampler, b.polys, b.x0, b.y0, b.x1, b.y1);
             if (!std::isfinite(b.level)) {
                 // too small to cover a DEM cell centre: lowest vertex
                 for (auto& r : b.polys)
@@ -641,8 +613,7 @@ int runWater(const WaterOptions& o) {
             if (!std::isfinite(b.level)) { ++skipped; continue; }
             b.levelSource = "dem";
             // The mapped level, when it is above the LiDAR-time level by a plausible amount and below the dam.
-            if (std::isfinite(b.mappedLevel) && b.mappedLevel > b.level && b.mappedLevel - b.level <= o.maxLevelRaise &&
-                !(b.mappedLevel > b.damCrest)) {
+            if (useMappedLevel(b.level, b.mappedLevel, b.damCrest, o.maxLevelRaise)) {
                 b.level = b.mappedLevel;
                 b.levelSource = mappedId;
             }

@@ -1,0 +1,29 @@
+{
+ "source": "Poly Haven (polyhaven.com), CC0 1.0",
+ "materials": {
+  "concrete": {
+   "file": "concrete.jpg",
+   "normal_file": "concrete_n.jpg",
+   "size_m": 2.0,
+   "roughness": 0.88,
+   "asset": "concrete_layers_02",
+   "url": "https://polyhaven.com/a/concrete_layers_02"
+  },
+  "rock": {
+   "file": "rock.jpg",
+   "normal_file": "rock_n.jpg",
+   "size_m": 1.8,
+   "roughness": 0.92,
+   "asset": "rock_boulder_dry",
+   "url": "https://polyhaven.com/a/rock_boulder_dry"
+  },
+  "timber": {
+   "file": "timber.jpg",
+   "normal_file": "timber_n.jpg",
+   "size_m": 1.5,
+   "roughness": 0.85,
+   "asset": "wood_planks_grey",
+   "url": "https://polyhaven.com/a/wood_planks_grey"
+  }
+ }
+}

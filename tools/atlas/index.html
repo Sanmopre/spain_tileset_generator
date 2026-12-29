@@ -226,7 +226,7 @@ function srcRows(sources) {
   }).join("");
 }
 
-const LAYER_ORDER = ["terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "landmarks"];
+const LAYER_ORDER = ["terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "waterworks", "barriers", "greenhouses", "energy", "landmarks"];
 function renderAreas() {
   const el = $("#tab-areas");
   const running = new Set(S.jobs.filter(j => j.status === "running" || j.status === "queued").map(j => j.name));
@@ -284,7 +284,7 @@ async function toggleChunks(name, keep) {
 function stepChecks(steps, checked, name) {
   return steps.map(s => `<label><input type="checkbox" name="${name}" value="${s}" ${checked.includes(s) ? "checked" : ""}>${s}${s === "blender" || s === "district" ? " (detailed buildings only)" : ""}</label>`).join("");
 }
-const STEPS = {full:["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "district", "landmarks", "assemble"],
+const STEPS = {full:["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "waterworks", "barriers", "greenhouses", "energy", "district", "landmarks", "assemble"],
                lowres:["init", "fetch", "status", "build", "terrain", "water", "landmarks", "assemble"]};
 
 // ---- simple or detailed (Blender) buildings ---------------------------------------------------------------------------
