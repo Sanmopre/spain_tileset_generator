@@ -18,6 +18,7 @@ dependencies = [
     "pyogrio>=0.9",
     "pyyaml>=6",
     "osmium>=4",            # turn restrictions of the OSM extract
+    "scipy>=1.13",          # trees and rows in the orthophoto (build step crops)
     "eclipse-sumo>=1.20",   # netconvert: the network for traffic simulations (build step roadnet)
 ]
 

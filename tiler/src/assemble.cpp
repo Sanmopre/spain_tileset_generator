@@ -175,6 +175,7 @@ int runAssemble(const AssembleOptions& o) {
     static const LayerInfo kLayers[] = {{"terrain", "terrain", false},
                                         {"buildings", "building", false},
                                         {"trees", "tree", false},
+                                        {"crops", "tree", false},
                                         {"water", "water", true},
                                         {"roads", "road", false},
                                         {"furniture", "furniture", false},
@@ -223,7 +224,7 @@ int runAssemble(const AssembleOptions& o) {
                       {{"layer",
                         {{"name", "Tileset layer"},
                          {"properties",
-                          {{"name", {{"type", "STRING"}, {"description", "terrain, buildings, trees, water, roads, furniture, airport, district or landmarks"}}},
+                          {{"name", {{"type", "STRING"}, {"description", "terrain, buildings, trees, crops, water, roads, furniture, airport, district or landmarks"}}},
                            {"material",
                             {{"type", "STRING"}, {"description", "material family a client should render it with"}}},
                            {"is_water", {{"type", "BOOLEAN"}}}}}}}}}};

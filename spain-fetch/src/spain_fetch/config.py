@@ -38,9 +38,10 @@ ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline"
 EXTRA_SOURCES = ["overture"]
 # airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover);
 # roadnet makes the curated streets (needs the final ground and buildings), which landcover paints;
+# crops reads the farmland off the orthophoto (after the streets, the water and the canopy heights);
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "airport", "landmarks", "roadnet", "hydro", "landcover",
-                   "heights", "forest"]
+                   "heights", "forest", "crops"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},
@@ -58,6 +59,8 @@ CATASTRO_ATTRIBUTION = ("Buildings: Dirección General del Catastro (Ministerio 
 LANDCOVER_WFS_URL = "https://servicios.idee.es/wfs-inspire/ocupacion-suelo"
 LANDCOVER_TYPENAME = "lcv:LandCoverUnit"
 LANDCOVER_PAGE = 1000
+LANDCOVER_WMS_URL = "https://servicios.idee.es/wms-inspire/ocupacion-suelo"   # when the WFS is down
+LANDCOVER_WMS_LAYER = "LC.LandCoverSurfaces"
 
 # --- Water: IGN hydrography (fetcher hydro); GSW and EMODnet bathymetry are in the core ----
 # IGN "Hidrografía" (INSPIRE HY-P, the BTN25 water) over OGC API Features, GeoJSON in WGS84 (CRS84).

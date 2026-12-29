@@ -24,12 +24,13 @@ REGION = {
 # A rebuilt step makes these stale (they run again after it if the workspace had them), in this order.
 FOLLOWUPS = [
     (("dem",), ("airport", "landmarks"), "dem is rebuilt"),
-    (("osm",), ("catastro", "landmarks", "roadnet", "hydro", "landcover", "heights", "forest"), "osm rebuilds the database"),
-    (("catastro",), ("roadnet", "landcover", "heights", "forest"), "catastro changed the buildings"),
+    (("osm",), ("catastro", "landmarks", "roadnet", "hydro", "landcover", "heights", "forest", "crops"), "osm rebuilds the database"),
+    (("catastro",), ("roadnet", "landcover", "heights", "forest", "crops"), "catastro changed the buildings"),
     (("roadnet",), ("landcover",), "the streets changed"),
     (("airport",), ("heights",), "airport grading changes the ground"),
     (("landmarks",), ("landcover", "heights"), "landmarks changed"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
+    (("ortho",), ("crops",), "the orthophoto changed"),
 ]
 
 
@@ -81,6 +82,13 @@ def upgrade(ws, log) -> None:
                     {f"cat_{k}": f"cadastre_{k}" for k in ("ref", "use", "year", "dwellings", "units", "condition")},
                     log)
     _rename_columns(ws.db_path, "water_bodies", {"ign_level": "mapped_level"}, log)
+    # woody crops have classes of their own (olive groves, vineyards, orchards)
+    table, text = ws.p("classes.yaml"), ws.p("classes.yaml").read_text(encoding="utf-8")
+    if "olive_grove" not in text:
+        table.with_name("classes_old.yaml").write_text(text, encoding="utf-8")
+        table.write_text(ws.default_classes(PROVIDER), encoding="utf-8")
+        ws.write_classes_json()
+        log("  classes.yaml: olive groves, vineyards and orchards added (the old one is classes_old.yaml); build landcover again")
     f = build.get("forest")
     if f is not None and "credits" not in f:
         from .build.forest import CANOPY_CREDIT, MFE_CREDIT

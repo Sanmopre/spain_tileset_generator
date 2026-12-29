@@ -211,7 +211,7 @@ std::string idForMaterialName(const std::string& raw) {
 std::string idForLandcoverClass(const std::string& cls) {
     static const json m = {{"unknown", "terrain"}, {"water", "water"},       {"wetland", "wetland"},
                            {"forest", "vegetation"}, {"shrub", "vegetation"}, {"grass", "grass"},
-                           {"cropland", "soil"},     {"built_up", "concrete"}, {"road", "asphalt"},
+                           {"cropland", "soil"},     {"olive_grove", "soil"},  {"vineyard", "soil"}, {"orchard", "soil"}, {"built_up", "concrete"}, {"road", "asphalt"},
                            {"bare_rock", "rock"},    {"sand", "sand"},         {"snow_ice", "snow"}};
     return m.value(cls, std::string("terrain"));
 }

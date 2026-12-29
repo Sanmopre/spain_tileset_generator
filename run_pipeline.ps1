@@ -149,6 +149,7 @@ if (-not $LowRes) {
         }
     }
     Step "trees"     { & $tiler @comp trees --ws $ws --out $out @treeArgs }
+    Step "crops"     { & $tiler @comp crops --ws $ws --out $out --assets (Join-Path $root "assets\crops") }   # olive groves, vineyards, orchards, arable fields; nothing written without farmland
     $sw = @()
     if ($Sidewalks) { $sw += "--sidewalks" }
     Step "roads"     { & $tiler @comp roads --ws $ws --out $out --textures (Join-Path $root "assets\textures") @sw }

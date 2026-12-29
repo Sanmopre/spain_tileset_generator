@@ -127,6 +127,9 @@ flowchart LR
     WS[("Workspace")] --> T["terrain"] & B["buildings"] & TR["trees"] & W["water"] & R["roads"] & F["furniture"]
     T --> LT["terrain/tileset.json<br/>quadtree, REPLACE<br/>mesh + baked PNOA<br/>+ class map"]
     B --> LB["buildings/tileset.json<br/>extruded footprints,<br/>facade + roof textures"]
+    WS --> CR["crops"] --> LCR["crops/tileset.json<br/>olive groves, vineyards,<br/>orchards, arable fields"]
+    LCR --> A
+    LCR --> Q
     TR --> LTR["trees/tileset.json<br/>instanced models,<br/>nested LOD subsets"]
     W --> LW["water/tileset.json<br/>sea, lakes and rivers,<br/>material = water"]
     R --> LRO["roads/tileset.json<br/>draped ribbons, markings,<br/>zebras, bridges"]
@@ -162,6 +165,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | terrain | always; full detail near the camera | quadtree, REPLACE |
 | buildings | ~3 km with textures, boxes further out (one per footprint piece, and only for pieces that fill at least 70 % of their box: courtyard blocks and L shapes get a simplified footprint instead, `--box-min-fill`, `--far-simplify`, `--no-far-footprints`); city details (balconies, shops, rooftop clutter) ~600 m | REPLACE; details ADD below a content tile with error 20 |
 | trees | billboards: 1/16 of them to ~12 km, 1/4 to ~6 km, all within ~2 km; low-poly models within ~800 m (at 1080 px) | nested random subsets, REPLACE |
+| crops | trees as pictures on cards: a third of them to ~5 km, all within ~1.3 km (vines and hedges from there on), models within ~200 m, the detailed ones within ~40 m; standing crops within ~400 m (at 1080 px) | nested levels, REPLACE; the fields are a tree of their own |
 | water | always | surface meshes |
 | roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |
 | street furniture | ~600 m | contentless parent with error 20 |
@@ -264,6 +268,7 @@ tiler terrain   --ws ws/manzanares --out tiles/manzanares --leaf-level 17 --tex 
 tiler buildings --ws ws/manzanares --out tiles/manzanares [--textures assets/textures]
                       [--profiles regions/es/zones/profiles.json --zones regions/es/zones/zones.geojson] [--profile metropolis]
 tiler trees     --ws ws/manzanares --out tiles/manzanares [--assets assets/trees] [--textured] [--no-instancing]
+tiler crops     --ws ws/manzanares --out tiles/manzanares [--assets assets/crops] [--no-fields]
 tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river canal stream] [--surface-offset 0.3]
                       [--seasonal] [--max-level-raise 10]
 tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
@@ -465,6 +470,38 @@ How `tiler trees` uses `forest.tif` (turn it off with `--no-canopy`):
 - **Where the canopy map has a gap,** the class density is scaled by the MFE cover.
 
 In Bernabéu, 115,800 of the 128,554 trees came from the canopy map.
+
+### Farmland: olive groves, vineyards, orchards and arable fields
+
+The build step `crops` finds out what grows on every field and where each plant stands, and `tiler crops` draws it:
+
+1. **Which crop.** SIOSE AR names the crop of every plot (codes 210 and 231 to 260), OpenStreetMap those where SIOSE maps no
+   farmland. In the land cover, olive groves, vineyards and orchards have classes of their own (12, 13 and 14).
+2. **Which plants.** The orthophoto is searched field by field (`fetch_core/build/planting.py`). Dark round spots are crowns:
+   every olive, almond or fruit tree and every bush vine becomes a point with its own crown radius. Where a 32 m piece of the
+   photo is one strong wave, the plants form rows (vines on wires, olive hedges); the rows are followed as lines, also where
+   they bend, and end at tracks and gaps. So the plants of the tileset stand on the ones of the photo on the terrain.
+3. **Heights** come from the crown radius and, per grove, from the canopy map (`forest.tif`).
+4. **Arable land** gets its state from the photo's mean colour (green, ripe or bare), rows along its longest side, and one of
+   the likely crops of that state: maize, sunflowers or alfalfa; wheat, barley or stubble; ploughed ground. The plants are
+   tinted with the colour the field has in the photo.
+
+The database gets the layers `crop_fields`, `crop_trees` and `crop_rows`. `tiler trees` leaves the ground of these plants alone
+and puts no tree lower than 6 m of the canopy map on a grove.
+
+Limits:
+
+- The photo tells a green field from a ripe one, not wheat from barley: the species of arable land is a guess (always the same
+  one for the same field). It shows the crop of the day of the flight.
+- No plants are invented: a field of the map whose plants have been pulled out, or are too young to be seen, stays empty.
+  Arable land of the map with trees or vines at even distances in the photo becomes a grove or a vineyard.
+- When the WFS of SIOSE does not answer (its GetFeature has given error 503 for days), the fetcher reads the same polygons from
+  the map service of the same data.
+
+The models in `assets/crops` are made by `tools/make_crop_assets.py`: the trees with the tree maker of the Blender generator, in
+the shapes trees have on farms, the vines and field crops there. Leaf and bark scans are from Poly Haven (CC0).
+A 5 km2 area near Montilla (Córdoba, `regions/es/examples/montilla_aoi.geojson`) has 112,000 olive trees, 52,000 bush vines, 480 km
+of vine rows and hedges, and 590 arable fields: 112 MB, 3 seconds of tiling after 4 minutes of reading the photo.
 
 ### Realistic trees from EZ-Tree (test)
 

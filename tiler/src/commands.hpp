@@ -106,6 +106,19 @@ struct TreesOptions {
     int shadowMinLevel = 14;
 };
 
+// Farmland from the build step crops: trees, vine rows, hedges, arable fields (crops.cpp has the levels).
+struct CropsOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path assets = "assets/crops";  // crops.json (tools/make_crop_assets.py)
+    bool fields = true;       // sow the arable fields too
+    double farShare = 1.0 / 3;  // of the trees, beyond the level of cards
+    double rootError = 110.0, cardError = 30.0, modelError = 4.0, closeError = 0.9;  // seen from ~44x this at 1080 px
+    double fieldError = 9.0;
+    unsigned threads = 0;
+    unsigned seed = 1;
+};
+int runCrops(const CropsOptions& o);
+
 struct WaterOptions {
     std::filesystem::path ws, out;
     int contentLevel = 15;

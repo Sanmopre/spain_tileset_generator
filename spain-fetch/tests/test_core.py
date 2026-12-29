@@ -63,6 +63,7 @@ def test_siose_prefix_mapping():
     assert cm.prefix_class("siose_codiige_prefix", "513") == 1      # water
     assert cm.prefix_class("siose_codiige_prefix", "240") == 5      # pasture mosaic
     assert cm.prefix_class("siose_codiige_prefix", "210") == 6      # crops
+    assert [cm.prefix_class("siose_codiige_prefix", c) for c in ("231", "232", "233", "234", "236")] == [14, 14, 13, 12, 14]
     assert cm.prefix_class("siose_codiige_prefix", "101") == 7
     assert cm.prefix_class("siose_codiige_prefix", "") == 0
 
@@ -72,6 +73,10 @@ def test_osm_rules():
     assert cm.osm_polygon_class({"natural": "water"}) == (1, "water")
     assert cm.osm_polygon_class({"landuse": "forest"}) == (3, "land")
     assert cm.osm_polygon_class({"amenity": "parking"}) == (8, "road")
+    assert cm.osm_polygon_class({"landuse": "orchard", "trees": "olive_trees"}) == (12, "land")
+    assert cm.osm_polygon_class({"landuse": "orchard", "trees": "orange_trees"}) == (14, "land")
+    assert cm.osm_polygon_class({"landuse": "vineyard"}) == (13, "land")
+    assert cm.osm_polygon_class({"landuse": "farmland"}) == (6, "land")
     assert cm.osm_polygon_class({"shop": "bakery"}) is None
     assert cm.road_width("footway", {}) is None
     assert cm.road_width("primary", {}) == 12
