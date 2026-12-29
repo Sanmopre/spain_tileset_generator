@@ -117,6 +117,7 @@ flowchart LR
     R --> LRO["roads/tileset.json<br/>draped ribbons, markings,<br/>zebras, bridges"]
     F --> LF["furniture/tileset.json<br/>instanced signs, lamps,<br/>bins, shelters, gates"]
     LT & LB & LTR & LW & LRO & LF --> A["assemble"]
+    LT & LB & LTR & LW & LRO & LF --> Q["query/<br/>ground, buildings and trees<br/>for height and sight questions"]
     A --> ROOT["tileset.json (root)<br/>+ ATTRIBUTION.txt<br/>+ viewer/ + validation"]
 ```
 
@@ -249,6 +250,7 @@ tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
 tiler district  --ws ws/madrid --out tiles/madrid --detail all [--ktx2] [--meshopt]
+tiler query     --out tiles/manzanares
 tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
 tiler world     --out tiles/world --tileset tiles/madrid_lowres --tileset tiles/manzanares [...]
 ```
@@ -611,6 +613,21 @@ roads leave out what lies in the footprint. After editing the file: `spain-fetch
 landmarks` (land cover and building heights follow), then the tiler layers. Low-resolution areas leave out
 landmarks inside the full areas they exclude.
 
+### Heights and lines of sight anywhere: the query layer
+
+A client can only ask the tiles it has loaded, and it loads what its cameras look at. `tiler query` makes a small extra
+layer, `query/`, that answers "how high is the ground here?" and "does A see B?" anywhere in the area with no camera
+there: the ground, water, buildings and other built things as plain triangles, trees and bushes as crowns with a trunk,
+and the land-cover classes. [Iris](https://github.com/Sanmopre/Iris) reads it through `TerrainQueryLayer` of its tile
+loader. The format is in [contract/query.md](contract/query.md).
+
+It is made from the finished layers, so it answers with the surfaces a client draws up close (points move by a few
+centimetres at most), and it is quick: the La Latina district and the ground around it, 906 MB of tiles, give 8 MB in
+about a second. The pipeline does it before `assemble`; run it again when a layer was rebuilt on its own
+(`-Only roads,query`). `tiler world` joins the query layers of its areas.
+
+Not in it: street furniture (lamps, signs, benches, parked cars), balconies and other small parts of buildings.
+
 ### Low-resolution background areas
 
 To fill the space around the detailed areas, a workspace can use the `lowres` profile: terrain only, with MDT25
@@ -712,7 +729,7 @@ to its fetcher table. Nothing in `tiler/` changes. A forest step, if there is on
 
 ```
 .venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 53 tests (one with a non-Spanish provider in EPSG:25832)
-tiler\build.cmd test                                                # 58 GoogleTest tests (one with a German workspace)
+tiler\build.cmd test                                                # 65 GoogleTest tests (one with a German workspace)
 ```
 
 ## Sources, licences and attribution
