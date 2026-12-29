@@ -181,7 +181,7 @@ struct Road {
     std::vector<Line> area;         // curated: a junction (one polygon, exterior first) instead of a street
     double lift = 0;                // of a junction on a bridge: above the ground at `middle`
     Pt middle{};
-    bool curated = false, island = false, paintOnly = false;  // paintOnly: a line painted across a junction
+    bool curated = false, island = false, median = false, paintOnly = false;  // paintOnly: a line painted across a junction
     double width = 4, lanes = NAN, layer = 0;
     bool bridge = false;
     Line line;
@@ -612,6 +612,7 @@ private:
             for (const Line& ring : r.area) kerbRing(ring, f, height);
             return true;
         }
+        if (r.median) lift_ += 0.12;  // raised ground between two carriageways: a paved top with the kerb as its side
         auto add = [&](const Pt& p) {
             Vec3 n = f.up;
             if (!r.bridge) {
@@ -655,7 +656,7 @@ private:
         }
         // An edge down into the ground hides the hair between a junction and its streets; on a bridge it is the side of the deck.
         const double deep = r.bridge ? 1.2 : 0.35;
-        const int mat = r.bridge && st_.concrete >= 0 ? st_.concrete : r.surface;
+        const int mat = (r.bridge && st_.concrete >= 0) ? st_.concrete : r.median && st_.kerb >= 0 ? st_.kerb : r.surface;
         for (const Line& ring : r.area) {
             const bool ccw = signedArea(ring) > 0, outer = &ring == &r.area[0];
             double s = 0;
@@ -1240,7 +1241,8 @@ int runRoads(const RoadsOptions& o) {
                 if (!g || !text(f.get(), "tunnel").empty()) continue;
                 Road r;
                 r.curated = true;
-                r.island = island;
+                r.median = island && text(f.get(), "kind") == "median";
+                r.island = island && !r.median;
                 r.id = text(f.get(), island ? "roundabout" : "junction");
                 r.highway = island ? "traffic_island" : text(f.get(), "highway");
                 r.surfaceTag = text(f.get(), "surface");
@@ -1250,6 +1252,13 @@ int runRoads(const RoadsOptions& o) {
                 r.middle = {field(f.get(), "x", 0.0), field(f.get(), "y", 0.0)};
                 r.surface = island && style.kerb >= 0 ? style.kerb : pickSurface(style, r.highway, r.surfaceTag);
                 r.rank = rankOf(r.highway);
+                if (r.id.empty()) r.id = "island";
+                if (r.median) {
+                    r.id = "median";
+                    r.rank = 9;
+                    if (style.sidewalk >= 0) r.surface = style.sidewalk;
+                    else if (style.concrete >= 0) r.surface = style.concrete;
+                }
                 r.width = 0;
                 auto add = [&](const OGRPolygon* p) {
                     auto ring = [&](const OGRLinearRing* lr) {
@@ -1320,7 +1329,7 @@ int runRoads(const RoadsOptions& o) {
         if (db) GDALClose(db);
         for (size_t i = 0; i < roads.size(); ++i)
             if (!roads[i].area.empty()) {
-                if (!roads[i].bridge && !roads[i].island) swEnv.addArea(roads[i].area);
+                if (!roads[i].bridge && roads[i].id.rfind("rb", 0) != 0) swEnv.addArea(roads[i].area);
             } else if (drivable(roads[i].highway) && !roads[i].bridge && !roads[i].paintOnly) swEnv.addRoad(roads[i].line, roads[i].width / 2, int(i));
         SidewalkParams sp;
         sp.env = &swEnv;

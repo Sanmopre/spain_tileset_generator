@@ -329,7 +329,43 @@ def make_net(folder: Path) -> str:
 
 
 # --------------------------------------------------------------------------------------------- database
-def tables(net: Net, z: Heights) -> dict:
+def medians(net: Net, z: Heights, buildings=(), widest: float = 7.0, largest: float = 1200.0) -> list:
+    """[(ground, kind)] of what is left between the carriageways of a street, and of the islands that the lanes of a junction go round:
+    a median is paved, an island (large, outside the town) keeps its own ground inside the kerb"""
+    g = net.graph
+    flat = [i for i, p in net.line.items() if not z.below[i] and not g.roads[i].bridge and not g.roads[i].tunnel and not g.roads[i].level[1]]
+    band = {i: geom.ribbon(net.line[i], g.roads[i].side(True), g.roads[i].side(False)) for i in flat}
+    paved = shapely.union_all([*band.values(), *(j.outline for k, j in net.junctions.items() if j.outline is not None and k not in z.off)])
+    one = [i for i in flat if g.roads[i].oneway and g.roads[i].rank >= 4 and not g.roads[i].ring and g.roads[i].cls != "service"]
+    near = {net.at[i, e] for i in one for e in (0, 1)}
+    ground = shapely.union_all([*(band[i] for i in one), *(net.junctions[k].outline for k in near if net.junctions[k].outline is not None and k not in z.off)])
+    gaps = ground.buffer(widest / 2).buffer(-widest / 2).difference(paved.buffer(0.02, join_style="mitre")).buffer(-0.3).buffer(0.3)
+    tree = shapely.STRtree([band[i] for i in one])
+    rings = [shapely.Point(q.centre).buffer(q.radius) for q in net.rings]
+    out = []
+    houses = shapely.STRtree(buildings) if len(buildings) else None
+    free = lambda m: houses is None or not len(houses.query(m, predicate="intersects"))
+    streets = shapely.STRtree([band[i] for i in flat])
+    for h in (shapely.Polygon(h) for a in geom.polygons(paved.buffer(0.02, join_style="mitre")) for h in a.interiors):
+        for m in geom.polygons(h.buffer(-0.3).buffer(0.3)) if h.area < largest else ():
+            by = [g.roads[flat[k]] for k in streets.query(m.buffer(0.5), predicate="intersects")]
+            if m.area < 4 or not by or max(r.rank for r in by) < 4 or any(m.intersects(r) for r in rings) or not free(m):
+                continue
+            out.append((m.simplify(0.05), "median" if m.area < 150 or np.mean([r.urban for r in by]) > 0.5 else "island"))
+    done = shapely.STRtree([m for m, _ in out])
+    for m in geom.polygons(gaps):
+        m = m.simplify(0.05)
+        if m.area < 6 or any(m.intersects(r) for r in rings) or len(done.query(m, predicate="intersects")) or not free(m):
+            continue
+        # a carriageway along two of its sides, not the corner of a pavement: most of its edge is a kerb to a one-way street
+        edge = m.exterior
+        beside = shapely.union_all([band[one[k]].buffer(0.15) for k in tree.query(m.buffer(0.2), predicate="intersects")])
+        if edge.intersection(beside).length > 0.6 * edge.length:
+            out.append((m, "median"))
+    return out
+
+
+def tables(net: Net, z: Heights, buildings=()) -> dict:
     """layer -> (geometry type, geometries, columns): the streets as they are drawn"""
     g, names = net.graph, Names(net)
     seg, sc = [], defaultdict(list)
@@ -382,8 +418,13 @@ def tables(net: Net, z: Heights) -> dict:
         hole = [shapely.Polygon(h) for a in geom.polygons(ground) for h in a.interiors if shapely.Polygon(h).contains(shapely.Point(q.centre))]
         if hole:
             isl.append(max(hole, key=lambda h: h.area))
-            for c, v in {"roundabout": f"rb{q.id}", "radius": q.radius, "x": float(q.centre[0]), "y": float(q.centre[1])}.items():
+            for c, v in {"roundabout": f"rb{q.id}", "kind": "roundabout", "radius": q.radius, "x": float(q.centre[0]), "y": float(q.centre[1])}.items():
                 ic[c].append(v)
+    for m, kind in medians(net, z, buildings):
+        isl.append(m)
+        c = m.representative_point()
+        for k, v in {"roundabout": "", "kind": kind, "radius": 0.0, "x": c.x, "y": c.y}.items():
+            ic[k].append(v)
     fx = g.places
     out = {"road_segments": ("LineString", seg, sc), "road_junctions": ("MultiPolygon", jun, jc), "road_marks": ("LineString", mk, mc),
            "road_islands": ("Polygon", isl, ic),

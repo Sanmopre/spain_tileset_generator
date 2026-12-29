@@ -107,7 +107,7 @@ sequenceDiagram
 ### Curated streets, and the network for traffic simulations
 
 The build step `roadnet` turns the streets of the map into one network with real junctions, round roundabouts, lanes and
-permitted turns. The `roads`, `structures` and `furniture` layers and the Blender districts are drawn from it, and it is
+permitted turns, medians and islands between them. The `roads`, `structures` and `furniture` layers and the Blender districts are drawn from it, and it is
 exported to `<ws>/roads/`:
 
 * `roads.xml`: streets, lanes, junctions, turns, right of way, crossings and roundabouts, with heights. The format is described in

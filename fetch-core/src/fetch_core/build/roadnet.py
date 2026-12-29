@@ -128,7 +128,7 @@ def run(ws, log) -> dict:
     missing = export.make_net(folder / "sumo")
     log(f"  roads.xml: {report}")
     log(f"  SUMO network: {'roads/sumo/network.net.xml' if not missing else missing}")
-    for name, (kind, geoms, cols) in export.tables(net, z).items():
+    for name, (kind, geoms, cols) in export.tables(net, z, buildings).items():
         write_layer(db, name, [shapely.to_wkb(g) for g in geoms],
                     {k: np.array(v, dtype=float if isinstance(v[0], (int, float)) else object) for k, v in cols.items()}, kind, ws.crs)
     return {**report, "sumo_network": not missing, "curation": dict(net.graph.fixes.most_common()),

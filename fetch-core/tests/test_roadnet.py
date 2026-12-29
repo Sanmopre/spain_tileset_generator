@@ -189,3 +189,14 @@ def test_tables(written):
     kinds = set(t["road_marks"][2]["kind"])
     assert {"zebra", "yield"} <= kinds
     json.loads(t["road_segments"][2]["tags"][0])
+
+
+def test_median_between_two_carriageways():
+    out, back = way(1, [(-100, 0), (100, 0)], oneway="yes", highway="primary", lanes="2"), way(2, [(100, 10), (-100, 10)], oneway="yes", highway="primary", lanes="2")
+    net = curate([out, back])
+    flat = lambda n: type("Z", (), {"below": {i: False for i in n.line}, "off": {}})()
+    found = [m for m, _ in export.medians(net, flat(net))]
+    assert len(found) == 1 and 150 < found[0].length / 2 < 215
+    assert not any(found[0].intersects(shapely.LineString(p)) for p in net.line.values())
+    wide = curate([out, way(2, [(100, 40), (-100, 40)], oneway="yes", highway="primary", lanes="2")])
+    assert not export.medians(wide, flat(wide))

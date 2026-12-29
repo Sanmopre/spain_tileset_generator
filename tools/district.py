@@ -185,7 +185,7 @@ def read_network(gpkg, box):
             "junctions": [{"id": r["junction"], "kind": r["kind"], "highway": r["highway"], "xy": [round(r["x"], 3), round(r["y"], 3)], "rings": rings(p), "bridge": yes(r["bridge"])}
                           for r, g in rows(gpkg, "road_junctions", box) if not yes(r["tunnel"]) for p in polygons(g)],
             "marks": [{"kind": r["kind"], "pts": points(g), "width": round(r["width"], 2), "dash": round(r["dash"], 2)} for r, g in rows(gpkg, "road_marks", box) if r["kind"] != "arrow"],
-            "islands": [{"id": r["roundabout"], "rings": rings(g)} for r, g in rows(gpkg, "road_islands", box)]}
+            "islands": [{"id": r["roundabout"], "kind": r["kind"], "rings": rings(g)} for r, g in rows(gpkg, "road_islands", box)]}
 
 
 SHORT = {"Calle": "C/", "Plaza": "PL.", "Avenida": "AV.", "Paseo": "P.º", "Costanilla": "COST.", "Travesía": "TRAV.", "Carrera": "CRA."}

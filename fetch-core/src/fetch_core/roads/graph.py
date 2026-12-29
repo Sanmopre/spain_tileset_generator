@@ -486,16 +486,31 @@ def room(g: Graph, buildings: list, reach: float = 18.0) -> dict:
     return out
 
 
+def urban(g: Graph, space: dict, around: float = 200.0) -> dict:
+    """a street between houses, judged with the streets around it: both carriageways of an avenue get the same answer"""
+    ids = list(space)
+    if not ids:
+        return {}
+    mid = shapely.points([geom.at(g.roads[i].pts, [geom.length(g.roads[i].pts) / 2])[0] for i in ids])
+    share = np.array([np.mean(np.minimum(space[i][3], space[i][4]) < 17.5) for i in ids])
+    size = np.array([min(geom.length(g.roads[i].pts), around) for i in ids])
+    a, b = shapely.STRtree(mid).query(mid, predicate="dwithin", distance=around)
+    total, weight = np.zeros(len(ids)), np.zeros(len(ids))
+    np.add.at(total, a, (share * size)[b]), np.add.at(weight, a, size[b])
+    return {i: bool(t > 0.25 * w) for i, t, w in zip(ids, total, weight)}
+
+
 def fit(g: Graph, buildings: list):
     """Lanes that fit between the houses: guessed counts follow the room there is, widths shrink, and lines that run into a wall move away
     from it."""
     space = room(g, buildings)
     shift = {}
+    town = urban(g, space)
     for i, (s, l, r, wl, wr) in space.items():
         o = g.roads[i]
         if o.ring:
             continue
-        o.urban = bool(np.mean(np.minimum(wl, wr) < 17.5) > 0.25)
+        o.urban = town[i]
         if not o.limit:
             o.speed = float((URBAN_SPEED if o.urban else OPEN_SPEED).get(o.cls, o.speed))
         have = float(np.percentile(l + r, 25)) - 2 * SIDEWALK
