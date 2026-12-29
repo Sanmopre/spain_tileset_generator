@@ -23,7 +23,7 @@ struct Detail {
 struct District {
     std::string name;
     std::filesystem::path dir;
-    std::vector<std::array<double, 2>> footprint;  // the ground it covers, workspace CRS (open ring)
+    std::vector<std::vector<std::array<double, 2>>> footprints;  // the ground it covers, workspace CRS (open rings)
     std::vector<std::string> replaces;             // buildings of the workspace it contains (osm_id, else cadastre_ref)
     nlohmann::json doc;                            // district.json
 };

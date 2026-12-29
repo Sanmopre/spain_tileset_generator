@@ -4,11 +4,14 @@ the tileset (tiler --detail ...; run_pipeline.ps1 -Buildings blender does all of
 
 usage (the Python of the fetcher): python tools/district.py --ws ws/madrid --district regions/es/districts/madrid_latina.json
            [--generator external/blender_procedural_generation] [--python <python with bpy>] [--blender <blender executable>]
-           [--zones regions/es/zones/zones.geojson] [--update] [--request-only]
+           [--zones regions/es/zones/zones.geojson] [--jobs 2] [--update] [--request-only]
 
 A district file: name; center [E, N] in the CRS of the workspace, or [lon, lat]; radius in metres (the buildings whose centre is
-this near get the detail, and the ones around their streets); style (a style name of the generator, or a file, relative to the
+this near get the detail, and the ones around their streets), as large as you have time for; middle: so many metres around that
+are built the same way without the closest level of detail (default 150, 0 for none); style (a style name of the generator, or a file, relative to the
 district file; without it the styles drawn in --zones apply, regions/<country>/zones/zones.geojson); years [[from, to, weight], ...] for buildings without a year (optional).
+
+A stop does no harm: the same call again goes on with the blocks that are missing.
 
 This file knows the workspace, and nothing of the inside of the generator: the two talk through request.json and
 district.json, described in the generator's scripts/district.py, with one number (CONTRACT) that both must know. So a newer
@@ -19,7 +22,7 @@ import argparse, json, math, os, pathlib, re, subprocess, sys
 import pyogrio, pyproj, shapely, shapely.geometry
 
 CONTRACT = 2
-MAX_RADIUS = 110                 # metres: one model of about 200 buildings, what Blender and the memory of a PC take well
+MIDDLE_RADIUS = 110              # metres, of the district in the middle of an area that names none: one to two hours of Blender on four cores
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GENERATOR = ROOT / "external" / "blender_procedural_generation"
 FLOOR = 3.1                      # metres per floor, for buildings that only have a height
@@ -213,7 +216,8 @@ def make_request(ws, spec, folder, out, zones=None):
         x, y = pyproj.Transformer.from_crs(4326, crs, always_xy=True).transform(x, y)
     x, y = round(x), round(y)
     gpkg = next((ws / "db").glob("*.gpkg"))
-    reach = spec["radius"] + 150
+    middle = spec.get("middle", 150)
+    reach = spec["radius"] + 150 + (middle + spec.get("block", 100) if middle else 0)
     box = (x - reach, y - reach, x + reach, y + reach)
     ways, nodes, names = read_streets(gpkg, box)
     buildings = read_buildings(gpkg, box)
@@ -221,6 +225,7 @@ def make_request(ws, spec, folder, out, zones=None):
         sys.exit(f"no buildings within {reach} m of {x}, {y} in {ws}")
     near = [n for n in names if any(w["tags"].get("name") == n and any(math.dist(p, (x, y)) < spec["radius"] + 30 for p in w["pts"]) for w in ways)]
     r = {"contract": CONTRACT, "name": spec["name"], "crs": crs, "center": [x, y], "radius": spec["radius"], "ring": spec.get("ring", 25),
+         "middle": spec.get("middle", 150), "block": spec.get("block", 100),
          "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style"), folder, near, out),
          "zones": None if spec.get("style") else style_zones(zones), "buildings": buildings, "ways": ways, "nodes": nodes}
     if spec.get("years"):
@@ -232,7 +237,7 @@ def make_request(ws, spec, folder, out, zones=None):
 
 
 def middle_of(ws):
-    """a district for a workspace that has none: the middle of its area, as large as fits, up to MAX_RADIUS"""
+    """a district for a workspace that has none: the middle of its area, as large as fits, up to MIDDLE_RADIUS"""
     with open(ws / "aoi.geojson", encoding="utf-8") as f:
         doc = json.load(f)
     shapes = {(x.get("properties") or {}).get("role"): shapely.geometry.shape(x["geometry"]) for x in doc.get("features", [])}
@@ -240,7 +245,7 @@ def middle_of(ws):
     c = aoi.representative_point() if not aoi.contains(aoi.centroid) else aoi.centroid
     x0, y0, x1, y1 = aoi.bounds
     half = min((x1 - x0) * 111320 * math.cos(math.radians(c.y)), (y1 - y0) * 111320) / 2
-    return {"name": re.sub(r"\W+", "_", ws.name), "center": [c.x, c.y], "radius": round(max(40, min(MAX_RADIUS, half - 30)))}
+    return {"name": re.sub(r"\W+", "_", ws.name), "center": [c.x, c.y], "radius": round(max(40, min(MIDDLE_RADIUS, half - 30)))}
 
 
 def replaced(request, package):
@@ -301,6 +306,7 @@ def main():
     p.add_argument("--python", default=sys.executable, help="Python that runs the generator (numpy, shapely, Pillow..., and bpy unless --blender is given)")
     p.add_argument("--blender")
     p.add_argument("--zones")
+    p.add_argument("--jobs", help="blocks built at the same time (default: what the processors and the memory allow)")
     p.add_argument("--update", action="store_true", help="first take the newest version of the generator (the submodule)")
     p.add_argument("--request-only", action="store_true")
     a = p.parse_args()
@@ -318,7 +324,7 @@ def main():
     request = make_request(ws, spec, (a.district or ROOT / "x").resolve().parent, out, a.zones)
     if a.request_only:
         return
-    subprocess.run([a.python, str(script), str(out / "request.json"), str(out)] + (["--blender", a.blender] if a.blender else []), check=True)
+    subprocess.run([a.python, str(script), str(out / "request.json"), str(out)] + (["--blender", a.blender] if a.blender else []) + (["--jobs", a.jobs] if a.jobs else []), check=True)
     with open(out / "district.json", encoding="utf-8") as f:
         package = json.load(f)
     if package.get("contract") != CONTRACT:

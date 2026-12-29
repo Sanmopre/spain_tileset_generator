@@ -236,16 +236,20 @@ def detail_radius() -> int:
 def district_file(name: str, d: dict, aoi: dict) -> str:
     """Writes the district of detailed buildings of a workspace, for run_pipeline.ps1 -District."""
     try:
-        (lon, lat), radius = (float(v) for v in d["center"]), float(d["radius"])
+        shape = read_aoi(aoi)
+        c = shape.centroid if shape.contains(shape.centroid) else shape.representative_point()     # no spot marked: the middle
+        (lon, lat), radius, middle = (float(v) for v in d.get("center") or (c.x, c.y)), float(d["radius"]), float(d.get("middle", 150))
     except (KeyError, TypeError, ValueError):
         raise ValueError("district: a center [lon, lat] and a radius are needed")
     if not 30 <= radius <= MAX_DETAIL_M:
         raise ValueError(f"district: the radius must be between 30 and {MAX_DETAIL_M} m")
-    if not read_aoi(aoi).contains(shapely.Point(lon, lat)):
+    if not 0 <= middle <= MAX_MIDDLE_M:
+        raise ValueError(f"district: the ring around it must be between 0 and {MAX_MIDDLE_M} m wide")
+    if not shape.contains(shapely.Point(lon, lat)):
         raise ValueError("the spot of the detailed buildings is outside the area")
     p = REGION / "districts" / f"{name}.json"
     p.parent.mkdir(exist_ok=True)
-    p.write_text(json.dumps({"name": name, "center": [round(lon, 7), round(lat, 7)], "radius": radius}, indent=1) + "\n", encoding="utf-8")
+    p.write_text(json.dumps({"name": name, "center": [round(lon, 7), round(lat, 7)], "radius": radius, "middle": middle}, indent=1) + "\n", encoding="utf-8")
     return str(p.relative_to(ROOT))
 
 
@@ -368,7 +372,8 @@ def overlays() -> dict:
 STYLES = [("andalusian", "Andalusian city centre"), ("urban", "Urban area"), ("business", "Business district"),
           ("suburb", "Suburban zone"), ("village", "Village"), ("medieval", "Medieval old town"),
           ("industrial", "Industrial estate"), ("seaside", "Seaside promenade")]
-MAX_DETAIL_M = 110   # radius of a district of detailed buildings that Blender still builds in one go
+MAX_DETAIL_M = 1000  # radius of a district of detailed buildings; a matter of patience (a block of 100 m takes Blender minutes)
+MAX_MIDDLE_M = 500   # width of the ring around it without the closest level of detail
 MAX_PREVIEW = 6000   # buildings coloured at once
 
 
