@@ -13,15 +13,15 @@ the water sources (journal decision 57) and the distant building boxes (decision
 | 1.3 | **Ships, refinery units and flares** | Ports and industry are drawn (layer `industry`), but their quays are empty of ships and a refinery is only its tanks | M |
 | 1.4 | **Terrain from EMODnet where the MDT has no data** (open sea) | Open-sea chunks outside MDT coverage still have no terrain at all; the sea floor only reaches where the MDT reaches | S |
 | 1.5 | **Check the water rules in other regions** (Doñana, Ebro delta, Tablas de Daimiel, a Pyrenean lake) | The GSW / WorldCover / IGN thresholds were measured only in Manzanares and Huelva | S |
-| 1.6 | **River surfaces as polygons** for wide rivers (Guadalquivir, Guadiana, Tajo), if IGN or OSM `natural=water` + `water=river` cover them | Wide rivers are still drawn as lines with a fixed width | M |
-| 1.7 | **Lake and reservoir depth** (river-basin authority surveys, where published) | Only the sea has a floor; depth-based water effects do not work inland | M |
+| 1.6 | **Width of small rivers** (under ~14 m) | Wide rivers have their real width, slope and weirs now; WorldCover's 10 m pixels cannot measure narrower ones, which stay ribbons with OSM's or a typical width. The 2 m lidar ground or the aerial photo could | M |
+| 1.7 | **Surveyed depth of reservoirs and lakes** | Beds are estimates (dam height, river width, slopes around); the build step hydro takes surveys from `raw/bathymetry/inland`, but no open download for Spanish reservoirs was found | M |
 | 1.8 | **PNOA near-infrared water and vegetation index** | Water edges that match the draped photo exactly, and a better grass / bare / shrub split. There is no WMS: it needs the CNIG downloads, so a new bulk fetcher | L |
 
 ## 2. Content not in the database yet
 
 | # | Feature | Source | Effort |
 |---|---|---|---|
-| 2.1 | Measured building heights and roof shapes | PNOA-LiDAR surface models (CNIG) | L |
+| 2.1 | Measured roof shapes without a manual download (heights are done: build step `lidar`) | PNOA-LiDAR 0.5 m surface models, if the IGN serves them | L |
 | 2.2 | Street trees with species and height | City open data (e.g. Madrid's tree inventory) | M |
 | 2.3 | Tree species from the forest map | Mapa Forestal de España (MFE) (improvements §2.2) | M |
 | 2.4 | Place names and labels | IGN Nomenclátor Geográfico (NGBE) | S |
@@ -38,7 +38,7 @@ dataset. Add every new source to the README's sources table and to the manifest 
 ## 3. Geometry and look
 
 * Straight-skeleton roofs for complex footprints, and roof overhangs (improvements §3.2).
-* Tree impostors for the far levels and per-instance tint (`_TINT`, improvements §2.3); tree positions from LiDAR.
+* Tree impostors for the far levels and per-instance tint (`_TINT`, improvements §2.3).
 * Water LOD: water has no levels while the terrain does, so far away the coarse terrain can poke through or leave
   steps at tile borders.
 * Sidewalks (`-Sidewalks`) are off by default: check them in more towns and turn them on.

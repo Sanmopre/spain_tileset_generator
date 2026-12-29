@@ -2,7 +2,7 @@ import math
 
 import numpy as np
 import shapely
-from fetch_core.build.industry import make, rect, tank_design
+from fetch_core.build.industry import make, rect, tank_design, under
 from fetch_core.build.osm import industry_kind
 
 NOTHING = shapely.Polygon()
@@ -118,3 +118,9 @@ def test_mapped_cranes_keep_their_place():
     by = {o["osm_id"]: o for o in p.objects}
     assert by["n1"]["design"] == "portal" and (by["n1"]["x"], by["n1"]["y"]) == (100, 280) and not by["n1"].get("estimated")
     assert np.isfinite(by["n1"]["heading"])
+
+
+def test_a_building_drawn_around_its_silos_goes():
+    cells = [shapely.Point(8 * i, 8 * j).buffer(4) for i in range(5) for j in range(2)]
+    battery, office = shapely.box(-4, -4, 36, 12), shapely.box(30, 10, 80, 40)
+    assert under([battery, office], cells) == [battery]

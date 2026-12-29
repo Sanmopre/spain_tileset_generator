@@ -640,6 +640,15 @@ def _solid_lines(db):
             yield shapely.make_valid(g)
 
 
+def under(houses: list, footprints: list, share=0.3) -> list:
+    """The buildings that are mostly the silos or tanks standing there: the outline around a battery, the hall drawn under it."""
+    if not houses or not footprints:
+        return []
+    taken = shapely.union_all(footprints)
+    shapely.prepare(taken)
+    return [g for g in houses if g.area > 0 and taken.intersects(g) and taken.intersection(g).area > share * g.area]
+
+
 def run(ws, log) -> dict:
     db = ws.db_path
     features = [(g if g.geom_type != "MultiPolygon" else shapely.make_valid(g), r["osm_id"], r["kind"], json.loads(r["tags"] or "{}"))
@@ -663,7 +672,7 @@ def run(ws, log) -> dict:
     water = shapely.union_all([shapely.make_valid(g) for g in load_sea(ws)] + wet)
     quays = [g for g, r in _rows(db, "osm_waterworks", ["kind"]) if r["kind"] == "quay"] + \
             [shapely.boundary(g) for g, r in _rows(db, "osm_waterworks_areas", ["kind"]) if r["kind"] == "quay"]
-    solid, mistaken = [], []
+    solid, mistaken, houses = [], [], []
     grounds = shapely.union_all([y for y, _, _ in yards]) if yards else shapely.Polygon()
     shapely.prepare(grounds)
     for g, r in _rows(db, "osm_buildings", ["osm_id", "building", "height"]):
@@ -673,6 +682,7 @@ def run(ws, log) -> dict:
             mistaken.append(g)
             continue
         solid.append(g)
+        houses.append(g)
         # many tanks are on the map as plain buildings: a round one in a works or a port is a tank
         if r["building"] in ("yes", "industrial", "service", "") and g.area > 12 and is_round(g) and works.contains(shapely.centroid(g)):
             features.append((g, r["osm_id"], "storage_tank", {"height": str(r["height"])} if r["height"] == r["height"] else {}))
@@ -683,7 +693,9 @@ def run(ws, log) -> dict:
                                for g, r in _rows(db, "osm_roads", ["width", "tunnel"]) if not r["tunnel"]] or [shapely.Polygon()])
     plan = make(features, yards, ports, lambda x, y: works.intersects(shapely.Point(x, y)), water, quays, solid, roads, _photo(ws),
                 [p for g, r in _rows(db, "osm_railways", ["tunnel"]) if not r["tunnel"] for p in shapely.get_parts(g)], log)
-    plan.areas += [(g, {"kind": "no_building", "drop": "buildings"}) for g in mistaken]
+    mistaken += under(houses, [g for g, m in plan.areas if "buildings" in m["drop"]])
+    # (a building goes when its middle is covered, and that of an L lies outside its walls)
+    plan.areas += [(shapely.union(g, shapely.centroid(g).buffer(0.5)), {"kind": "no_building", "drop": "buildings"}) for g in mistaken]
 
     text = ("osm_id", "kind", "design", "name", "content", "colour", "grp", "drop")
     clean = lambda v, k: [r.get(k) or "" for r in v] if k in text else [int(r.get(k) or 0) for r in v] if k == "estimated" else [float(r.get(k, np.nan)) for r in v]

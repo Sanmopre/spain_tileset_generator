@@ -72,7 +72,7 @@ flowchart TB
     INIT --> FETCH
     subgraph FETCH["fetch (per source, per chunk, cached)"]
         direction LR
-        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro"] ~~~ F8["hydro, gsw,<br/>bathymetry"]
+        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro"] ~~~ F8["hydro, gsw,<br/>bathymetry,<br/>lidar_grids"]
     end
     FETCH --> RAW[("raw/<br/>one file per chunk")]
     RAW --> BUILD
@@ -255,8 +255,8 @@ Individual commands:
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid,coastline,catastro,hydro,gsw,bathymetry]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,airport,landmarks,hydro,landcover,heights,forest] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid,coastline,catastro,hydro,gsw,bathymetry,lidar_grids]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
@@ -364,14 +364,31 @@ The build step `hydro` (after `osm`, before `landcover`) fuses them with OSM int
   (`--seasonal` draws it anyway).
 * **Watercourses.** IGN permanent natural watercourses with no OSM water within 40 m (150 m for the same river
   name) are added as rivers, 5 m wide (IGN's class for permanent axes is 5-20 m), turned to run downhill.
+* **Rivers with their real width.** A river that is only a line, and that no water area covers, becomes an area where
+  WorldCover sees its water (about 14 m and wider); narrower ones stay ribbons. Stretches up to 400 m that
+  bridges or trees hide keep the width beside them. Checked on 10 km of the Tajo at Toledo, which OSM also maps as an area:
+  the measured river has 95 % of the mapped one's area.
+* **Rivers that run downhill.** Pieces of rivers mapped as areas (`water_bodies.river = 1`) have a surface that follows the
+  course: every cross-section takes a level from the DEM, never rising downstream, smoothed except at weirs and dams, where
+  the water falls. They were flat like lakes before: up to 9 m wrong on the 10 km of the Tajo around Toledo.
+* **Beds.** Rivers, lakes and reservoirs have a bed in the terrain, `norm/water.tif` (level, depth under the DEM, flow; see
+  `fetch_core/build/waterbed.py`). The DEM keeps the water surface, and only the drawn ground goes down to the bed. The
+  depths are **estimates** (`depth_source` in the metadata): of rivers from their width; of reservoirs from the height of the
+  water over the valley floor behind the dam, rising to nothing at the end of every arm; of lakes from their size and the slopes
+  around them. A survey replaces them: put GeoTIFFs with the height of the bed (metres above sea level, any CRS) in
+  `<ws>/raw/bathymetry/inland/` and run `spain-fetch build --steps hydro` again.
 * **Wetlands.** IGN wetlands are painted as wetland where SIOSE says bare ground or sand (tidal mud flats).
 
 In the tiler, a standing body whose IGN level is above the DEM's median, by at most `--max-level-raise` (10 m)
 and not above its dam's crest, is drawn at the IGN level: the water reaches the mapped shore instead of the
 drought-time one in the photo. Each water feature's metadata says `source` (osm, ign, osm+ign, gsw, coastline),
-`persistence`, `level_source` (dem, ign, sea, channel) and `occurrence_pct`. Under the sea the DEM is EMODnet's
+`persistence`, `level_source` (dem, ign, sea, course, channel), `occurrence_pct`, `depth_max` and `depth_source`
+(survey, dam, width, shore). Vertices of water with a bed carry in `COLOR_0` alpha how much of the bed the water hides; the
+flow direction in `TEXCOORD_1` is longer than 1 where the river falls (white water). Under the sea the DEM is EMODnet's
 sea floor (never above -1 m) instead of a flat -5 m, so depth-based water shading has real depths there.
-Workspaces built before this step still work: the tiler and the land cover fall back to the OSM layers.
+Workspaces built before this step still work: the tiler and the land cover fall back to the OSM layers, and without
+`norm/water.tif` water is flat and has no bed (run the build steps `hydro` and `landcover` again, then the tiler's `terrain`, `water`,
+`waterworks`, `structures`, `rail` and `query`).
 
 Results (December 2026), inside each buffered AOI (what the tiles hold):
 
@@ -579,6 +596,48 @@ The building metadata gains `source` (osm, catastro, catastro+osm), `cadastre_re
 37,500 Catastro buildings (248,469 parts) became 108,728 volumes; 21,134 OSM buildings were merged, 572 kept, and
 only 465 heights still come from the profile (before: about 17,000). Without Catastro files the step leaves the
 OSM buildings as they are.
+
+### Measured with lidar: ground, buildings, trees, bridge decks
+
+The build step `lidar` (fetch-core, for any country) replaces guesses by measurements. It works by itself with the heights that the IGN
+made from its first lidar survey (2008-2015) and serves without a login (source `lidar_grids`), and better with classified lidar points,
+which have to be downloaded by hand:
+
+| | by itself, from grids (2 m ground, 2.5 m for the rest) | with point files |
+|---|---|---|
+| ground (`norm/dem_*.tif`, the old one stays as `norm/dem_*_map.tif`) | 2 m instead of 5 m; under mapped bridges the old model, because the grid runs over some of them | 1 m, with a soft edge (12 m) to the old one; under buildings it goes on from the ground beside them |
+| buildings (`osm_buildings`: `height`, `levels`, `height_source` = `lidar`; the values of the map stay in `map_*`) | the height that 70 % of the roof stays under. The shape of the roof stays a guess, 2.5 m are too coarse for it. A mapped height stays, and so does a building from 2008 or later (Catastro) | height of the ridge, height and shape of the roof (flat, one slope, gabled, hipped) |
+| trees (`osm_trees`: `height`, `crown_diameter`, `source`; the mapped ones stay in `osm_trees_map`) | one per crown outside woods; in a dense row two crowns can become one | one per crown |
+| bridges (step `lidar_streets`; `road_segments`: `lift0`, `lift1`) | the decks that the grid of the ground runs over | the points on the deck |
+
+A mapped tree gives its species to the crown above it. A trunk that would stand on a roadway, because its crown hangs over it, goes to the
+edge (`lidar_streets`), and no tree is scattered at random where the trees were measured. The mapped floors
+only stay where they fit the measured walls. The Blender districts take the same measurements. The grids are 10 years old and more: what was
+built, felled or planted since is not in them.
+
+A workspace from before this step gets it with
+
+```
+spain-fetch fetch --ws ws/<name> --only lidar_grids
+spain-fetch build --ws ws/<name> --steps lidar
+```
+
+and the tiler's layers again.
+
+**Getting the points.** The [third lidar survey of the IGN](https://centrodedescargas.cnig.es/CentroDescargas/lidar-tercera-cobertura)
+has 5 points per m², in LAZ files of 1 x 1 km. Its download button asks for a reCAPTCHA, so there is no fetcher: download the squares
+of the area by hand and put them in `data/lidar/` (or `SPAIN_LIDAR_DIR`, or `ws/<name>/raw/lidar/`), then
+
+```
+pip install -e "fetch-core[lidar]"
+spain-fetch build --ws ws/<name> --steps lidar
+```
+
+and the tiler's layers again. Any other cloud works that is LAS or LAZ in the CRS of the workspace, with heights above sea level and ASPRS
+classes; one with ellipsoidal heights is refused. To go back to the map: take the files (and `raw/lidar_grids`) away and run `--steps dem,osm`.
+
+Not measured: kerbs, thin fences, lamps, facades, species. Buildings newer than the flight keep the values of the map. The exported
+`roads.xml` and SUMO network keep the bridge heights they had before `lidar_streets`.
 
 ### Building profiles: rural, town, metropolis
 
@@ -848,7 +907,7 @@ The tiler and `fetch-core` are shared; a country is one more Python package (say
 |---|---|---|
 | `crs` | `EPSG:25830` | a projected CRS in metres covering the country (Germany: EPSG:25832) |
 | `region` | ES, right, REDNAP, 1.668 m, plaster, Catastro, IGN | `country`, `driving_side`, `vertical_datum`, `rail_gauge_m`, `wall_material`, `cadastre {id, name, use_codes}`, `hydrography {id, name}`: written to `manifest.workspace.region` |
-| `fetchers` | mdt, pnoa, siose, catastro, hydro, geoid + the core's | one module per national source (`async def fetch(ws, http, log) -> dict`); the core adds osm, coastline, worldcover, gsw, bathymetry |
+| `fetchers` | mdt, pnoa, siose, catastro, hydro, geoid, heights (lidar_grids) + the core's | one module per national source (`async def fetch(ws, http, log) -> dict`); the core adds osm, coastline, worldcover, gsw, bathymetry |
 | `build_steps` / `build_funcs` | dem, ortho, catastro, hydro, landcover, forest + the core's | at least `dem` (writes `norm/dem_orthometric.tif`, `dem_ellipsoidal.tif` and `geoid.tif`), `ortho` and `landcover`; the rest are optional (the tiler reads what is there) |
 | `profiles`, `attribution`, `classes_extra` | full / lowres, IGN credits, SIOSE code table | workspace profiles (sources and steps), the credit lines, extra class mappings for national land cover |
 | `region_dir` | `regions/es/` | building zones, landmarks, aeroway and land-cover overrides, example AOIs |
@@ -861,8 +920,8 @@ to its fetcher table. Nothing in `tiler/` changes. A forest step, if there is on
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 83 tests (one with a non-Spanish provider in EPSG:25832)
-tiler\build.cmd test                                                # 87 GoogleTest tests (one with a German workspace)
+.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 96 tests (one with a non-Spanish provider in EPSG:25832)
+tiler\build.cmd test                                                # 88 GoogleTest tests (one with a German workspace)
 ```
 
 ## Sources, licences and attribution
@@ -884,6 +943,8 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | JRC Global Surface Water 1984-2021 v1.4 (occurrence) | how often each place was water: permanence, unmapped water (with WorldCover) | EC JRC / Google, public bucket `storage.googleapis.com/global-surface-water` | Copernicus programme data: free of charge, without restriction of use; cite the source and Pekel et al. (2016) | EC JRC / Google, Global Surface Water; Pekel et al. (2016), Nature 540, 418-422 | yes, with the citation |
 | EMODnet Digital Bathymetry (DTM) | sea floor under the sea | EMODnet, WCS `ows.emodnet-bathymetry.eu` | CC BY 4.0 | EMODnet Bathymetry Consortium, EMODnet Digital Bathymetry (DTM) | yes, with attribution; not for navigation |
 | Global Canopy Height Map v2 | tree positions and heights | Meta and World Resources Institute, public S3 bucket `dataforgood-fb-data` | CC BY 4.0 | Meta and World Resources Institute (WRI), Global Canopy Height Map v2 | yes, with attribution |
+| PNOA-LiDAR, first survey, as grids (MDT02, MDSnE, MDSnV) | ground, building heights, trees, bridge decks | IGN, WCS `servicios.idee.es` and `wcs-mds.idee.es` | CC BY 4.0 | © Instituto Geográfico Nacional de España, scne.es | yes, with attribution |
+| PNOA-LiDAR, third survey | ground, building heights and roofs, trees, bridge decks (when files are in `data/lidar/`) | IGN, manual download | CC BY 4.0 | © Instituto Geográfico Nacional de España, scne.es | yes, with attribution |
 | Mapa Forestal de España 1:25.000 (MFE25) | tree species and cover (when files are in `data/mfe25/`) | MITECO, manual download | CC BY 4.0 | © MITECO, Mapa Forestal de España 1:25.000 | yes, with attribution |
 | ambientCG materials | facade, roof, road, sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
 | Poly Haven materials | concrete, rock and timber of dams, breakwaters and piers (`assets/textures/waterworks`) | polyhaven.com | CC0 1.0 | none required | yes |

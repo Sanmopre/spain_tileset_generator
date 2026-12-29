@@ -55,6 +55,8 @@ def kind_of(row):
 def looks_of(row):
     """what the map knows about one part, in the words of the request"""
     out = {k: round(float(row[k]), 2) for k in ("height", "roof_height") if row.get(k)}
+    if row.get("height_source") == "lidar" and row.get("roof_z"):       # measured: from the street in front of it, where the generator starts
+        out["height"] = round(float(row["roof_z"]) - float(row["street_z"]), 2)
     out.update({k: str(row[k]).lower() for k in ("roof_shape", "roof_colour", "roof_material", "colour", "material") if row.get(k)})
     return out
 
@@ -169,7 +171,10 @@ def read_streets(gpkg, box):
             nodes.append({"id": f"n{r['osm_id']}", "xy": [round(c.x, 3), round(c.y, 3)], "tags": t})
     for r, g in rows(gpkg, "osm_trees", box):
         c = g.centroid
-        nodes.append({"id": f"t{r['osm_id']}", "xy": [round(c.x, 3), round(c.y, 3)], "tags": {"natural": "tree"}})
+        t = {"natural": "tree", **{k: str(r[k]) for k in ("species", "leaf_type") if r.get(k)}}
+        if r.get("crown_diameter"):             # measured (build step lidar): the crown stands here, this high and this wide
+            t.update(height=str(round(float(r["height"]), 1)), diameter_crown=str(round(float(r["crown_diameter"]), 1)))
+        nodes.append({"id": f"t{r['osm_id']}", "xy": [round(c.x, 3), round(c.y, 3)], "tags": t})
     return ways, nodes, sorted(set(names))
 
 
@@ -245,6 +250,8 @@ def make_request(ws, spec, folder, out, zones=None):
          "middle": spec.get("middle", 150), "block": spec.get("block", 100), "states": spec.get("states", True),
          "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style"), folder, near, out),
          "zones": None if spec.get("style") else style_zones(zones), "buildings": buildings, "ways": ways, "nodes": nodes}
+    if any("diameter_crown" in n["tags"] for n in nodes):
+        r["trees"] = "surveyed"       # none is made up in streets, squares and yards
     network = read_network(gpkg, box)
     if network:
         r["roads"] = network          # (a generator from before 2026-12-30 leaves it aside and draws the ways)

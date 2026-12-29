@@ -208,6 +208,7 @@ Sampler::Sampler(const Workspace& ws) : ws_(ws) {
     lc_ = openRaster(ws.landcover());
     demOrtho_ = openRaster(ws.demOrthometric());
     forest_ = openRaster(ws.forest());
+    water_ = openRaster(ws.water());
     if (!dem_) throw std::runtime_error("cannot open " + ws.dem().string());
 }
 Sampler::~Sampler() {
@@ -216,10 +217,11 @@ Sampler::~Sampler() {
     if (lc_) GDALClose(lc_);
     if (demOrtho_) GDALClose(demOrtho_);
     if (forest_) GDALClose(forest_);
+    if (water_) GDALClose(water_);
 }
 
 bool Sampler::warp(GDALDataset* src, const GeoRect& te, int w, int h, const char* resampling, const char* dstNodata,
-                   int bands, int gdalType, void* out) {
+                   int bands, int gdalType, void* out, int firstBand) {
     if (!src) return false;
     auto num = [](double v) { std::ostringstream s; s.precision(17); s << v; return s.str(); };
     CPLStringList args;
@@ -242,7 +244,7 @@ bool Sampler::warp(GDALDataset* src, const GeoRect& te, int w, int h, const char
     if (!dst) return false;
     auto* d = GDALDataset::FromHandle(dst);
     const int dtSize = GDALGetDataTypeSizeBytes(GDALDataType(gdalType));
-    int bandMap[4] = {1, 2, 3, 4};
+    int bandMap[4] = {firstBand, firstBand + 1, firstBand + 2, firstBand + 3};
     const CPLErr e = d->RasterIO(GF_Read, 0, 0, w, h, out, w, h, GDALDataType(gdalType), bands, bandMap,
                                  GSpacing(dtSize) * bands, GSpacing(dtSize) * bands * w, dtSize, nullptr);
     GDALClose(dst);
@@ -259,6 +261,13 @@ bool Sampler::heights(const GeoRect& r, int n, std::vector<float>& out) {
     for (auto& v : out) {
         if (v <= -9000.f || !std::isfinite(v)) v = std::numeric_limits<float>::quiet_NaN();
         else any = true;
+    }
+    std::vector<float> drop;
+    if (any && water_) {
+        drop.assign(out.size(), 0.f);
+        if (warp(water_, te, n, n, "bilinear", "0", 1, GDT_Float32, drop.data(), 2))
+            for (size_t i = 0; i < out.size(); ++i)
+                if (drop[i] > 0 && std::isfinite(out[i])) out[i] -= drop[i];
     }
     return any;
 }
@@ -296,6 +305,9 @@ bool Sampler::readDem(double x0, double y0, double x1, double y1, Window& out) {
 bool Sampler::readClasses(double x0, double y0, double x1, double y1, Window& out) { return readNative(lc_, x0, y0, x1, y1, out); }
 bool Sampler::readForest(int band, double x0, double y0, double x1, double y1, Window& out) {
     return forest_ && band <= forest_->GetRasterCount() && readNative(forest_, x0, y0, x1, y1, out, band);
+}
+bool Sampler::readWater(int band, double x0, double y0, double x1, double y1, Window& out) {
+    return water_ && band <= water_->GetRasterCount() && readNative(water_, x0, y0, x1, y1, out, band);
 }
 bool Sampler::readDemOrthometric(double x0, double y0, double x1, double y1, Window& out) {
     return readNative(demOrtho_, x0, y0, x1, y1, out);

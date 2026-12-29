@@ -44,6 +44,7 @@ struct Way {
     std::vector<Pt> n;           // left normals
     std::vector<double> s, z;    // distance, track bed height (ellipsoidal, rail foot level)
     std::vector<double> ground;  // DEM at the station
+    std::vector<double> drop;    // how far the bed of the water under it lies below that
 };
 
 std::string text(OGRFeature* f, const char* name) {
@@ -80,6 +81,7 @@ bool profile(Way& w, const std::vector<Pt>& line, DemCache& dem) {
         const double dx = b[0] - a[0], dy = b[1] - a[1], l = std::hypot(dx, dy);
         w.n.push_back(l > 1e-9 ? Pt{-dy / l, dx / l} : Pt{0, 1});
         w.ground.push_back(dem.ell(pts[i][0], pts[i][1]));
+        w.drop.push_back(dem.drop(pts[i][0], pts[i][1]));
     }
     // fill gaps in the DEM from the neighbours
     std::vector<double> g = w.ground;
@@ -131,7 +133,7 @@ void emitPiece(const Way& w, size_t i0, size_t i1, obj::Mesh& m) {
             const double clear = w.z[i] - 1.5 - w.ground[i];
             const bool due = std::fmod(w.s[i], 30.0) < kStep && w.s[i] > 10 && w.s.back() - w.s[i] > 10;
             if (due && clear > 2.0)
-                structures::pier(m, w.c[i], {w.n[i][1], -w.n[i][0]}, hw * 0.7, w.ground[i] - 0.5, w.z[i] - 1.5);
+                structures::pier(m, w.c[i], {w.n[i][1], -w.n[i][0]}, hw * 0.7, w.ground[i] - w.drop[i] - 0.5, w.z[i] - 1.5);
         }
     }
     for (double o : offsets) {
