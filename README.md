@@ -149,6 +149,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |
 | street furniture | ~600 m | contentless parent with error 20 |
 | power lines | ~2.3 km | contentless parent with error 80 |
+| warning lights of tall structures | ~20 km | coarse tiles of their own (`<layer>/lamps`), error 700 |
 | airport | pavement and runway markings ~9 km; lines, signs and lights ~1 km | contentless parent with error 300, then ADD |
 | district | whole city blocks made with Blender, with four levels of detail that change at about 70, 180 and 500 m: 32 m tiles near the camera, up to 100 m further out | quadtree, REPLACE, one origin for the whole district |
 
@@ -246,6 +247,7 @@ tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/tex
 tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
+tiler masts     --ws ws/huelva --out tiles/huelva [--view-error 200]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
 tiler district  --ws ws/madrid --out tiles/madrid --detail all [--ktx2] [--meshopt]
 tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
@@ -381,6 +383,8 @@ them are procedural meshes with one property-table row per OSM way or area, plus
 | `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges, fences (posts every 2.5 m and wire mesh, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
+
+| `masts` | communication towers and masts, chimneys and water towers (`man_made=*`, table `osm_masts`), and the warning lights of tall buildings. Lattice towers with four braced legs, guyed masts, poles, all with panel antennas and dishes; tapered chimneys. Masts mapped on a building are left out. |
 
 A tunnel way only gets a portal at an end where it leaves the ground. That means a surface way (not a tunnel, layer
 0 or above) continues it there, and no other tunnel way does: OSM splits long tunnels into several ways, and
@@ -573,6 +577,46 @@ roads, aeroways and water. The class decides the generated trees, so a `sand` or
 along the CEUS runway, which SIOSE maps as forest (decision 45).
 
 ![Barajas, runway 36L threshold: a top-down render of the generated airport geometry (approach from the right)](docs/images/barajas_threshold.png)
+
+### Lights: directional, flashing, switchable
+
+A lamp is a small mesh whose material has `extras.light: true` and an emissive strength. Any glTF viewer shows it as
+a glowing surface. More extras say how it behaves, for a client that reads them
+([Godot Digital Twin](https://github.com/Sanmopre/godot_twin) does):
+
+| extra | meaning |
+|---|---|
+| `light_group` | the path the lamp is switched by, see below |
+| `light_beam` | [horizontal, vertical] half angles in degrees. The lamp is a flat lens that shines along its normal; without a beam it shines to all sides |
+| `light_below` | [r, g, b], the colour seen from below the axis of the beam: a PAPI unit is white above and red below |
+| `light_flash` | [period, on, phase] in seconds of UTC, so lamps with the same numbers flash together |
+| `light_hours` | `"night"` or `"day"`: lit only then |
+| `light_intensity` | its light compared with an ordinary runway lamp: how far it is seen |
+
+Groups are paths, and switching one switches everything under it:
+
+| group | lamps |
+|---|---|
+| `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
+| `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
+| `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
+| `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |
+
+**Runway lights.** Each lens points the way the real one does. Edge lights are white, and yellow over the last 600 m
+or third of the runway. Threshold lights are green towards the approach and red from the runway. Centreline lights turn
+red and white over the last 900 m, and red over the last 300 m. Lights are drawn where OSM maps them.
+
+**PAPI.** A bar of four units 9 m apart, the nearest one 15 m from the runway's edge. They are set to 3.5°, 3.17°,
+2.83° and 2.5°, the nearest to the runway the steepest, so on a 3° slope the pilot sees two white and two red,
+and four red or four white when too low or too high.
+
+**Warning lights.** Up to 45 m a structure has a steady red lamp on top. Above that the lamp on top flashes red 40
+times a minute, all of them together, with steady red lamps every 50 m or less below it. Wind turbines carry theirs on
+the nacelle, and a white flash by day. Lit is what stands 100 m or more above the ground, and what comes near the
+surfaces kept free around a runway: from 30 m high within 4 km, rising 5 % beyond, lower in line with the runway and beside
+it (at least 10 m). The rule for the 4 km around a runway is stricter than ICAO Annex 14 (45 m), to allow for ground
+higher than the runway, and there every line of 110 kV or more is lit on all its towers. It is meant to look right, not
+to be a survey of which obstacles are lit in reality.
 
 ### Landmarks: your own 3D models
 

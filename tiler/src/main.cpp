@@ -171,6 +171,7 @@ int main(int argc, char** argv) {
         {"barriers", "OSM walls, fences, hedges and guard rails", 40.0, runBarriers},
         {"greenhouses", "OSM greenhouses and greenhouse farmland (plastic tunnels)", 120.0, runGreenhouses},
         {"energy", "OSM solar fields, wind turbines and substations", 200.0, runEnergy},
+        {"masts", "OSM communication masts and towers, chimneys and water towers; warning lights of tall buildings", 200.0, runMasts},
         {"structures", "road bridge piers and parapets, road tunnel portals (OSM bridge=* / tunnel=*)", 120.0, runStructures}};
     std::vector<std::pair<CLI::App*, ObjectLayerOptions>> objCmds;
     objCmds.reserve(std::size(kObj));
