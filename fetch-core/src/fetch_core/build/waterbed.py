@@ -230,7 +230,12 @@ def river_surface(mask, dem, falls, res: float):
         sy, sx = _gradient(surface, piece)
         steep = np.hypot(sx, sy) / res
         white = np.clip((steep - STEEP[0]) / (STEEP[1] - STEEP[0]), 0, 1)
-        white = np.maximum(white, 0.6 * ndimage.gaussian_filter(np.where(piece, white, 0), 6.0 / res))
+        # the foam goes on for some metres below the fall, whatever the size of the cells
+        disc = np.hypot(*np.mgrid[-int(8 / res) - 1:int(8 / res) + 2, -int(8 / res) - 1:int(8 / res) + 2]) * res <= 8.0
+        filled = _extend(surface, piece)
+        middle = (ndimage.maximum_filter(filled, footprint=disc) + ndimage.minimum_filter(filled, footprint=disc)) / 2
+        apron = ndimage.maximum_filter(np.where(piece, white, 0), footprint=disc) * (filled <= middle)
+        white = np.maximum(white, 0.8 * ndimage.gaussian_filter(apron, 3.0 / res))
         half = np.zeros(sec.count)
         np.maximum.at(half, sec.node, reach[piece])
         half = _blur(sec.grid(half[sec.node]), piece, 20.0 / res)
@@ -444,6 +449,9 @@ def build(bodies: list[dict], dams: list, weirs: list, dem, transform, crs, surv
             if cnt:
                 big = np.bincount(lab.ravel()) * res * res >= 400
                 big[0] = False
+                for i in np.flatnonzero(big):        # dead level: the model filled a hole in the water with a level from elsewhere
+                    v = np.unique(np.round(z[lab == i], 2), return_counts=True)[1]
+                    big[i] = v.max() < 0.4 * v.sum()
                 high = big[lab]
             wet = mask & ~high & (inside | (z < lv + 1.0))
             depth = river_bed(wet, half, along, res, seed=k)

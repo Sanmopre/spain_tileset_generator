@@ -117,3 +117,16 @@ def test_build_and_a_survey(tmp_path):
         d.write(np.full(shape, 7.0, "float32"), 1)
     bands, _ = W.build([lake], [], [], dem, tr, "EPSG:25830", tmp_path, lambda *_: None)
     assert lake["depth_source"] == "survey" and abs(bands[1][50, 50] - 13) < 0.01
+
+
+def test_flat_patches_in_a_river_are_no_islands(tmp_path):
+    shape, tr = (100, 400), from_origin(0, 500, RES, RES)
+    dem = np.full(shape, 25.0)
+    dem[30:70] = np.linspace(20, 18, 400)                    # a river 200 m wide
+    dem[45:52, 100:115] = 22.31                              # dead level: water that the elevation model filled in wrongly
+    rng = np.random.default_rng(1)
+    dem[45:52, 250:265] = 22 + rng.random((7, 15))           # a gravel bar
+    river = {"geom": shapely.box(0, 150, 2000, 350), "river": True, "draw": 1}
+    bands, _ = W.build([river], [], [], dem, tr, "EPSG:25830", tmp_path, lambda *_: None)
+    assert (bands[1][46:51, 102:113] > 2).all()              # the ground goes down under the water there
+    assert (bands[1][46:51, 252:263] == 0).all()
