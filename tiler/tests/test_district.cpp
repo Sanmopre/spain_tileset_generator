@@ -1,3 +1,4 @@
+#include <set>
 // Detailed districts: reading the packages, and which of them are in use.
 #include <gtest/gtest.h>
 #include <meshoptimizer.h>
@@ -115,6 +116,27 @@ TEST(District, PackedMeshKeepsItsShape) {
     EXPECT_EQ(b["extensions"]["EXT_meshopt_compression"]["byteOffset"], 100);
     const size_t at = a["extensions"]["EXT_meshopt_compression"]["byteOffset"];
     EXPECT_TRUE(std::equal(m.pos.bytes.begin(), m.pos.bytes.end(), f.bin.begin() + long(at)));
+}
+
+TEST(District, PackedMeshKeepsBuildingsApart) {
+    // two triangles with a common edge that belong to two buildings: the corners stay double, each with its number
+    const std::vector<float> pos{0, 0, 0, 10, 0, 0, 10, 0, 10, 0, 0, 0, 10, 0, 10, 0, 0, 10};
+    const std::vector<float> nrm{0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+    const st::PackedMesh m = st::packMesh(pos, nrm, {}, {0, 1, 2, 3, 4, 5}, -11, {0, 0, 0, 7, 7, 7});
+    ASSERT_EQ(m.fid.count, 6u);
+    EXPECT_EQ(m.fid.type, "SCALAR");
+    std::vector<float> id(6);
+    ASSERT_EQ(meshopt_decodeVertexBuffer(id.data(), 6, 4, m.fid.bytes.data(), m.fid.bytes.size()), 0);
+    meshopt_decodeFilterExp(id.data(), 6, 4);
+    std::vector<uint16_t> idx(6);
+    ASSERT_EQ(meshopt_decodeIndexBuffer(idx.data(), 6, m.idx.bytes.data(), m.idx.bytes.size()), 0);
+    std::multiset<float> seen;
+    for (int t = 0; t < 2; ++t) {
+        EXPECT_EQ(id[idx[3 * t]], id[idx[3 * t + 1]]);
+        EXPECT_EQ(id[idx[3 * t]], id[idx[3 * t + 2]]);
+        seen.insert(id[idx[3 * t]]);
+    }
+    EXPECT_EQ(seen, (std::multiset<float>{0, 7}));
 }
 
 TEST(District, MatrixToTranslationRotationScale) {

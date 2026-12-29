@@ -211,6 +211,8 @@ int runAssemble(const AssembleOptions& o) {
     // Physical material catalogue: every glTF material carries extras.surface_material = one of its ids.
     writeJson(out / "materials.json", materials::catalogueDocument(), 1);
     extras["digital_twin"]["materials"] = "materials.json";
+    // Lists of the buildings that can be named and switched (tiler district); the paths are relative to this file.
+    if (fs::exists(out / "district" / "buildings.json")) extras["digital_twin"]["buildings"] = json::array({"district/buildings.json"});
     if (fs::exists(out / "source_manifest.json")) extras["digital_twin"]["sources"] = readJsonFile(out / "source_manifest.json");
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", maxErr}, {"refine", "ADD"}, {"children", children}};
     json doc = tilesetDoc(root, maxErr * 2, extras);

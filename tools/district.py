@@ -9,7 +9,8 @@ usage (the Python of the fetcher): python tools/district.py --ws ws/madrid --dis
 A district file: name; center [E, N] in the CRS of the workspace, or [lon, lat]; radius in metres (the buildings whose centre is
 this near get the detail, and the ones around their streets), as large as you have time for; middle: so many metres around that
 are built the same way without the closest level of detail (default 150, 0 for none); style (a style name of the generator, or a file, relative to the
-district file; without it the styles drawn in --zones apply, regions/<country>/zones/zones.geojson); years [[from, to, weight], ...] for buildings without a year (optional).
+district file; without it the styles drawn in --zones apply, regions/<country>/zones/zones.geojson); years [[from, to, weight], ...] for buildings without a year (optional);
+states: false leaves out the damaged and collapsed versions of the buildings (optional).
 
 A stop does no harm: the same call again goes on with the blocks that are missing.
 
@@ -225,7 +226,7 @@ def make_request(ws, spec, folder, out, zones=None):
         sys.exit(f"no buildings within {reach} m of {x}, {y} in {ws}")
     near = [n for n in names if any(w["tags"].get("name") == n and any(math.dist(p, (x, y)) < spec["radius"] + 30 for p in w["pts"]) for w in ways)]
     r = {"contract": CONTRACT, "name": spec["name"], "crs": crs, "center": [x, y], "radius": spec["radius"], "ring": spec.get("ring", 25),
-         "middle": spec.get("middle", 150), "block": spec.get("block", 100),
+         "middle": spec.get("middle", 150), "block": spec.get("block", 100), "states": spec.get("states", True),
          "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style"), folder, near, out),
          "zones": None if spec.get("style") else style_zones(zones), "buildings": buildings, "ways": ways, "nodes": nodes}
     if spec.get("years"):

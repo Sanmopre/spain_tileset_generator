@@ -187,6 +187,12 @@ flowchart LR
   their real outline, not a copy of the real building. Stairs, bridges and roof shapes come from the same map data.
 - The geometry of a district is always packed (`EXT_meshopt_compression`, rounded to half a millimetre), and larger pieces that
   repeat (plants, air conditioners, cars) lie once in `district/assets/`, for all tiles that show them.
+- **Every building keeps its identity.** The tiles carry a feature id per building (`EXT_mesh_features`, `EXT_instance_features`) with its
+  properties (`EXT_structural_metadata`: `ref`, `state`, `name`, `use`, `height`, `levels`, `year_built`), and `district/buildings.json` lists all
+  of them with their outlines. `asset.extras.digital_twin.buildings` in the root `tileset.json` names the lists.
+- **Damaged and collapsed buildings**: `district/states/<ref>_<state>.json` is a small tileset with one building after an explosion. The main
+  tileset does not refer to them, so they cost nothing until a client such as Iris leaves the intact building out and loads one instead. They take disk
+  space (La Latina, 103 buildings: 600 MB, the rest of the district 210 MB). `"states": false` in the district file leaves them out.
 - `--ktx2` is recommended: a district has a few hundred pictures and they take four times less video memory compressed. The first run
   encodes them (minutes), later runs reuse them.
 - The generator is the submodule `external/blender_procedural_generation`. The step moves it to the newest version of its main
