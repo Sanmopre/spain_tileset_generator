@@ -33,7 +33,7 @@ PNOA_DEFAULT_RES_M = 0.5
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
 ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline", "catastro", "hydro", "gsw",
-               "bathymetry"]
+               "bathymetry", "lidar_grids"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
 # lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_bridges the decks;
@@ -88,6 +88,13 @@ GEOID_NAME = "EGM08-REDNAP (es_ign_egm08-rednap.tif)"
 # https://centrodedescargas.cnig.es/CentroDescargas/lidar-tercera-cobertura: LAZ, 1 x 1 km, 5 points / m2, classified, EPSG:25830,
 # heights above sea level. The site checks that a person asks for each file, so there is no fetcher: download the squares
 # of the area by hand into data/lidar (or SPAIN_LIDAR_DIR). The build step lidar reads what touches the workspace.
+# The same survey's first flight as grids, without that check (fetcher lidar_grids): layer -> service, coverage, cell, believable values.
+_MDS = "https://wcs-mds.idee.es/mds"
+LIDAR_GRIDS = {"ground": ("https://servicios.idee.es/wcs-inspire/mdt", "Elevacion25830_2", 2.0, (-100.0, 3800.0)),
+               "buildings": (_MDS, "mdsn_e025", 2.5, (0.0, 400.0)),
+               "plants": (_MDS, "mdsn_v025", 2.5, (0.0, 80.0))}
+LIDAR_GRID_VINTAGE = "PNOA-LiDAR 1st coverage (2008-2015): MDT02, MDSnE and MDSnV 2.5 m"
+LIDAR_GRID_YEAR = 2008           # the earliest flight: a building of that year or later may not be in them
 LIDAR_ATTRIBUTION = "Lidar (PNOA-LiDAR): © Instituto Geográfico Nacional de España, CC BY 4.0, scne.es"
 
 CANOPY_ATTRIBUTION = ("Canopy height: Meta and World Resources Institute (WRI), Global Canopy Height Map v2, CC BY 4.0")

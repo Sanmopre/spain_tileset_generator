@@ -168,3 +168,60 @@ def test_without_files_nothing_changes(tmp_path):
     ws.p("raw", "lidar", "invented.laz").unlink()
     assert "skipped" in lidar.run(ws, lambda *_: None)
     assert "height_source" not in table(ws, "osm_buildings")[1]
+
+
+# ---- without a cloud: grids of the ground, of buildings and of plants
+def grid(ws, layer, cell, f):
+    n = int(2500 / cell)
+    x, y = 440000 + (np.arange(n) + .5) * cell, 4472500 + 2500 - (np.arange(n) + .5) * cell
+    gx, gy = np.meshgrid(x, y)
+    p = ws.p("raw", "lidar_grids"); p.mkdir(parents=True, exist_ok=True)
+    with rasterio.open(p / f"{layer}_E440000_N4472500.tif", "w", driver="GTiff", width=n, height=n, count=1, dtype="float32", crs=CRS,
+                       transform=rasterio.transform.Affine(cell, 0, 440000, 0, -cell, 4475000), nodata=float("nan")) as ds:
+        ds.write(f(gx, gy).astype("float32"), 1)
+
+
+@pytest.fixture(scope="module")
+def coarse(tmp_path_factory):
+    ws = make(tmp_path_factory.mktemp("grids"))
+    ws.p("raw", "lidar", "invented.laz").unlink()
+    write_layer(ws.db_path, "osm_roads", [shapely.to_wkb(shapely.LineString([(X + 20, Y + 180), (X + 180, Y + 180)]))],
+                {"osm_id": np.array(["w1"], object), "bridge": np.array(["yes"], object)}, "LineString", CRS)
+    deck = lambda x, y: (x > X + 20) & (x < X + 180) & (abs(y - Y - 180) < 5)
+    grid(ws, "ground", 2.0, lambda x, y: np.where(deck(x, y), 612, 600 + .05 * (x - X) + .4))
+    a, b, c, d = HOUSES["gabled"][:4]
+    house = lambda x, y: (x > X + a) & (x < X + a + c) & (y > Y + b) & (y < Y + b + d)
+    grid(ws, "buildings", 2.5, lambda x, y: np.where(house(x, y), 9.0, 0))
+    grid(ws, "plants", 2.5, lambda x, y: np.where(np.hypot(x - X - 41, y - Y - 100) < 4, 11.0, 0) + np.where((x > X + 500) & (x < X + 900) & (y > Y + 500) & (y < Y + 900), 15.0, 0))
+    return ws, lidar.run(ws, lambda *_: None)
+
+
+def test_grids_give_heights_but_no_roof_shapes(coarse):
+    ws, rep = coarse
+    _, b = table(ws, "osm_buildings")
+    at = {k: i for i, k in enumerate(b["osm_id"])}
+    i = at["gabled"]
+    assert b["height"][i] == 9 and b["height_source"][i] == "lidar" and not b["roof_shape"][i] and np.isnan(b["roof_height"][i])
+    assert b["height"][at["flat"]] == 25 and b["height_source"][at["flat"]] == "map"       # a mapped height stays
+    assert rep["buildings_measured"] == 1 and rep["mapped_heights_kept"] == 1
+
+
+def test_grids_trees(coarse):
+    ws, rep = coarse
+    g, t = table(ws, "osm_trees")
+    assert rep["trees"] == {"map+lidar": 1, "map, no crown seen": 2}                # the wood stays with the canopy map
+    assert t["height"][list(t["source"]).index("map+lidar")] == pytest.approx(11, abs=.3)
+    with rasterio.open(ws.norm("lidar_cover.tif")) as c:
+        assert next(c.sample([(X + 700, Y + 700)]))[0] == 0 and next(c.sample([(X + 100, Y + 100)]))[0] == 1
+
+
+def test_grids_ground_goes_under_the_bridge_and_the_deck_over_it(coarse):
+    ws, _ = coarse
+    with rasterio.open(ws.norm("dem_orthometric.tif")) as o:
+        assert next(o.sample([(X + 100, Y + 180)]))[0] == pytest.approx(605, abs=.5)
+        assert next(o.sample([(X + 100, Y + 60)]))[0] == pytest.approx(605.4, abs=.1)
+    assert lidar.run_bridges(ws, lambda *_: None)["measured"] == 1
+    _, r = table(ws, "road_segments")
+    from fetch_core.build.roadnet import ground_of
+    z = ground_of(ws)(np.array([[X + 180, Y + 180]]))[0]
+    assert r["lift1"][0] + z == pytest.approx(612, abs=.6)

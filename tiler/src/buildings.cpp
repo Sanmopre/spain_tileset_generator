@@ -182,7 +182,8 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
         break;
     }
     // A measured roof decides between tiles and a flat roof: another set for the same type of building, or the first in the file, when the chosen one is the other kind.
-    if (b.heightSource == "lidar") {
+    // (Where only the height was measured, from a coarse grid, there is no rise and the map or the set decides.)
+    if (b.heightSource == "lidar" && std::isfinite(b.measuredRise)) {
         const bool sloped = parseShape(b.roofShapeTag) != RoofShape::Flat && b.measuredRise > 0.3;
         auto fits = [&](int k) { return (t.roofs[k].pitch > 0) == sloped; };
         if (!fits(b.roof)) {

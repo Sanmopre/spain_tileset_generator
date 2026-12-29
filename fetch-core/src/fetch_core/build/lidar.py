@@ -2,7 +2,9 @@
 
 Reads classified point clouds (LAS / LAZ, ASPRS classes 2 ground, 3-5 vegetation, 6 building, 17 bridge deck) in the CRS of the
 workspace, with heights above sea level, from <ws>/raw/lidar, from the folder FETCH_LIDAR_DIR, or from the provider's own folder
-(lidar_dir). Without files the steps do nothing, so everything stays as the map has it.
+(lidar_dir). Where there are no clouds it reads grids that were made from one: raw/lidar_grids/ground_*.tif (metres above sea level),
+buildings_*.tif and plants_*.tif (metres above that ground). They are too coarse for the shape of a roof: that stays as the map has it.
+Without either the steps do nothing.
 
 Step "lidar" (after the buildings, before anything that stands on the ground):
   norm/dem_*.tif     the ground at 1 m where there are points, the old model elsewhere and under a soft edge (norm/dem_*_map.tif keep it)
@@ -25,6 +27,7 @@ import pyogrio
 import pyogrio.raw as R
 import rasterio
 import shapely
+import shapely.ops
 from rasterio.features import rasterize
 from rasterio.fill import fillnodata
 from rasterio.transform import Affine
@@ -48,6 +51,7 @@ EDGE = 12.0                # width of the soft edge between the measured ground 
 MAX_OFFSET = 1.5           # metres between the two grounds (median) that are still the same height system
 FLOOR, GROUND_FLOOR = 3.0, 3.7
 MIN_ROOF_CELLS, MIN_ROOF_SHARE = 12, 0.35
+END, BRIDGE_REACH = 3.0, 14.0  # metres: how far from the ends of a mapped bridge, and to its sides, the ground under it is taken from the old model
 TREE_MIN, TREE_MAX = 3.0, 45.0
 MATCH = 4.0                # metres between a mapped trunk and the middle of its crown
 
@@ -61,11 +65,11 @@ def folders(ws) -> list[Path]:
 
 def sources(ws) -> list[tuple[Path, tuple]]:
     """(file, (x0, y0, x1, y1)) of the clouds that touch the workspace"""
-    import laspy
     _, _, _, (x0, y0, x1, y1) = workspace_grid(ws, 5.0)
     out, seen = [], set()
     for d in folders(ws):
         for f in sorted(p for p in d.rglob("*") if p.suffix.lower() in (".laz", ".las")) if d.is_dir() else ():
+            import laspy
             with laspy.open(f) as r:
                 a, b = r.header.mins, r.header.maxs
             if f.name.lower() not in seen and a[0] < x1 and b[0] > x0 and a[1] < y1 and b[1] > y0:
@@ -111,6 +115,63 @@ class Cloud:
                 k = (p[0] >= x0) & (p[0] < x1) & (p[1] >= y0) & (p[1] < y1)
                 parts.append(tuple(q[k] for q in p))
         return tuple(np.concatenate(q) for q in zip(*parts))
+
+
+class Grids:
+    """ground, buildings and plants as grids of 2 to 3 m, one file per chunk of the workspace"""
+    LAYERS = ("ground", "buildings", "plants")
+
+    def __init__(self, ws):
+        self.files = {k: [] for k in self.LAYERS}
+        for k in self.LAYERS:
+            for f in sorted(ws.p("raw", "lidar_grids").glob(f"{k}_*.tif")):
+                with rasterio.open(f) as ds:
+                    self.files[k].append((f, tuple(ds.bounds)))
+
+    def touches(self, box):
+        return all(any(b[0] < box[2] and b[2] > box[0] and b[1] < box[3] and b[3] > box[1] for _, b in self.files[k]) for k in self.LAYERS)
+
+    def read(self, layer, box, cell, how=Resampling.nearest):
+        w, h = int(round((box[2] - box[0]) / cell)), int(round((box[3] - box[1]) / cell))
+        out = np.full((h, w), np.nan, "float32")
+        for f, b in self.files[layer]:
+            if b[0] < box[2] and b[2] > box[0] and b[1] < box[3] and b[3] > box[1]:
+                with rasterio.open(f) as ds:
+                    part = np.full((h, w), np.nan, "float32")
+                    reproject(rasterio.band(ds, 1), part, dst_transform=Affine(cell, 0, box[0], 0, -cell, box[3]), dst_crs=ds.crs, src_nodata=np.nan, dst_nodata=np.nan, resampling=how)
+                    out = np.where(np.isfinite(part), part, out)
+        return out
+
+
+def off_bridges(ground, was, lines, transform):
+    """some grids of the ground run over the bridges: there, what is a step above the old model goes back to it. Only between the ends
+    of a bridge: beside them the finer grid is right, and the street has to meet it"""
+    from scipy import ndimage as nd
+    whole = shapely.line_merge(shapely.union_all(lines)) if lines else None
+    spans = [shapely.ops.substring(q, END, q.length - END) for q in shapely.get_parts(whole) if q.length > 3 * END] if lines else []
+    if not spans:
+        return ground
+    on = rasterize([(q.buffer(BRIDGE_REACH, cap_style="flat"), 1) for q in spans], out_shape=ground.shape, transform=transform, dtype="uint8").astype(bool)
+    return np.where(on & nd.binary_dilation(ground - was > 1.5), was, ground)
+
+
+def height_of(above, inside, core):
+    """the height of one building from a grid of heights above the ground: the level that 70 % of it stays under, so that neither a
+    lift house nor the light wells count. -> height, share of the footprint that is built; None: too little"""
+    k = core if core.sum() >= MIN_ROOF_CELLS else inside
+    v = above[k & (above > 2)]
+    share = v.size / max(k.sum(), 1)
+    return None if v.size < MIN_ROOF_CELLS or share < .5 else (float(np.percentile(v, 70)), round(float(share), 3))
+
+
+def lone_trees(plants, built, woods):
+    """the plants of a grid without what is not a tree of its own: edges of buildings, single cells, the inside of woods"""
+    from scipy import ndimage as nd
+    v = np.where(np.isfinite(plants) & ~built & ~woods, plants, 0)
+    lab, n = nd.label(v > 2)
+    size = np.bincount(lab.ravel(), minlength=n + 1) * CELL * CELL
+    v[(size < 9)[lab]] = 0
+    return np.where(v > 1.5, v, np.nan).astype("float32")
 
 
 # ---------------------------------------------------------------------------------------------------------------- grids
@@ -303,13 +364,24 @@ def original_buildings(cols):
     return cols
 
 
+def _against(height, levels, done):
+    """how far the measured heights are from what the tiler makes of the mapped floors (3 m each and 1 m)"""
+    if levels is None:
+        return None
+    lv = np.asarray(levels, float)
+    k = done & np.isfinite(lv) & (lv > 0)
+    d = (height - (3 * lv + 1))[k]
+    return {"buildings": int(k.sum()), "median": round(float(np.median(d)), 2), "off_by_more_than_3_m": round(float((np.abs(d) > 3).mean()), 2)} if k.any() else None
+
+
 # ------------------------------------------------------------------------------------------------------------------- step
 def run(ws, log) -> dict:
-    files = sources(ws)
-    if not files:
-        log(f"  no point clouds in {', '.join(map(str, folders(ws)))}: skipped")
-        return {"skipped": "no point clouds"}
-    log(f"  {len(files)} point clouds: {', '.join(f.name for f, _ in files[:6])}{' ...' if len(files) > 6 else ''}")
+    files, grids = sources(ws), Grids(ws)
+    if not files and not grids.files["ground"]:
+        log(f"  no height grids, and no point clouds in {', '.join(map(str, folders(ws)))}: skipped")
+        return {"skipped": "no measurements"}
+    if files:
+        log(f"  {len(files)} point clouds: {', '.join(f.name for f, _ in files[:6])}{' ...' if len(files) > 6 else ''}")
     db = ws.db_path
     crs = ws.crs
     names = {l[0] for l in pyogrio.list_layers(db)}
@@ -322,7 +394,7 @@ def run(ws, log) -> dict:
             ours = ds.tags().get("GROUND") == "lidar"
         if not ours or not p.exists():
             shutil.copyfile(now, p)
-    cell = DEM_CELL
+    cell = DEM_CELL if files else 2.0
     tr, w, h, bounds = workspace_grid(ws, cell)
     while w * h > MAX_DEM_CELLS and cell < 5:
         cell = {1.0: 2.0, 2.0: 5.0}[cell]
@@ -353,19 +425,44 @@ def run(ws, log) -> dict:
 
     ctr, cw, chh, _ = workspace_grid(ws, COVER_CELL)
     cover = np.zeros((chh, cw), "uint8")
+    wooded = np.zeros((chh, cw), "uint8")
     found, offsets, moved = [], [], []
-    stats = {"points": 0, "buildings_measured": 0, "buildings_without_roof_points": 0, "roof_points_taken_from_other_classes": 0}
+    stats = {"points": 0, "buildings_measured": 0, "buildings_without_roof_points": 0, "roof_points_taken_from_other_classes": 0,
+             "blocks_from_points": 0, "blocks_from_grids": 0, "buildings_newer_than_the_grids": 0, "mapped_heights_kept": 0}
+    since = getattr(current(), "lidar_grid_year", 0) or 0
+    year = np.array([float(v) if v not in (None, "") else np.nan for v in bc["cadastre_year"]], float) if "cadastre_year" in bc else np.full(n, np.nan)
+    crossings = []
+    for layer in ("osm_roads", "osm_rail", "osm_railways"):
+        if layer in names and "bridge" in pyogrio.read_info(db, layer=layer)["fields"]:
+            rg, rc = _table(db, layer)
+            crossings += [q for q, v in zip(rg, rc["bridge"]) if v and v == v and str(v).lower() not in ("no", "0", "false")]
+    ctree = shapely.STRtree(crossings) if crossings else None
 
     cloud = Cloud(files)
     blocks = [(X + i * BLOCK, Y + j * BLOCK) for X, Y, X2, Y2 in (c.bounds() for c in ws.chunks) for j in range(round((Y2 - Y) / BLOCK)) for i in range(round((X2 - X) / BLOCK))]
     for x0, y0 in blocks:
         x1, y1 = x0 + BLOCK, y0 + BLOCK
-        if not cloud.touches((x0, y0, x1, y1)):
-            continue
         box = (x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN)
-        x, y, z, c = cloud.read(box)
+        coarse = not cloud.touches((x0, y0, x1, y1))
+        if coarse:
+            if not grids.touches((x0, y0, x1, y1)):
+                continue
+            # the ground as one point per cell of the elevation model, the rest as grids of its own
+            gg = grids.read("ground", box, cell, Resampling.bilinear)
+            gt = Affine(cell, 0, box[0], 0, -cell, box[3])
+            old_here = np.full(gg.shape, np.nan, "float32")
+            reproject(base, old_here, src_transform=tr, src_crs=crs, dst_transform=gt, dst_crs=crs, src_nodata=np.nan, dst_nodata=np.nan, resampling=Resampling.nearest)
+            over = [crossings[q] for q in ctree.query(shapely.box(*box))] if ctree else []
+            gg = off_bridges(gg, old_here, over, gt)
+            q = np.isfinite(gg)
+            rows_, cols_ = np.nonzero(q)
+            x, y, z, c = box[0] + (cols_ + .5) * cell, box[3] - (rows_ + .5) * cell, gg[q].astype(float), np.full(len(rows_), 2, np.uint8)
+            tall, plants = grids.read("buildings", box, CELL), grids.read("plants", box, CELL, Resampling.bilinear)
+        else:
+            x, y, z, c = cloud.read(box)
         if not len(x):
             continue
+        stats["blocks_from_grids" if coarse else "blocks_from_points"] += 1
         stats["points"] += int(((x >= x0) & (x < x1) & (y >= y0) & (y < y1)).sum())
         X0, Y1 = box[0], box[3]
         nr = nc = int(round((box[2] - box[0]) / CELL))
@@ -395,7 +492,8 @@ def run(ws, log) -> dict:
         from scipy import ndimage as nd
         # a single low or high cell (a car, a cellar) goes, steps and banks stay
         med = nd.median_filter(whole, 3)
-        whole = np.where(np.abs(whole - med) > .35, med, whole)
+        if not coarse:
+            whole = np.where(np.abs(whole - med) > .35, med, whole)
         # how far from the edge of what was measured: 0 outside
         any_ = np.zeros(gshape, bool); any_.ravel()[grid_index(x, y, X0, Y1, cell, k, k)] = True
         area = nd.binary_closing(np.pad(any_, 8), iterations=5)[8:-8, 8:-8]
@@ -439,6 +537,33 @@ def run(ws, log) -> dict:
             inside = hit(gb.buffer(-.4))
             if inside.sum() < MIN_ROOF_CELLS:
                 inside = hit(gb)
+            round_ = hit(gb.buffer(5)) & ~hit(gb.buffer(.7))
+            gr = real[sub][round_ & np.isfinite(real[sub])]
+            if gr.size < 12:                                # walled in by its neighbours
+                gr = fine[sub][inside]
+            street, _ = street_level(gr)
+            on = fine[sub][inside]
+            if not np.isfinite(on).any() or not np.isfinite(street):    # beyond the elevation model
+                stats["buildings_without_roof_points"] += 1
+                continue
+            middle = float(np.nanmean(on))
+            if coarse:
+                if since and year[b] >= since:
+                    stats["buildings_newer_than_the_grids"] += 1
+                    continue
+                if np.isfinite(new["height"][b]) and new["height"][b] > 0:   # somebody measured it, and drew its parts finer than the grid
+                    stats["mapped_heights_kept"] += 1
+                    continue
+                r = height_of(np.nan_to_num(tall[sub]), inside, hit(gb.buffer(-1.3)))
+                if not r:
+                    stats["buildings_without_roof_points"] += 1
+                    continue
+                new["height"][b], new["lidar_share"][b] = round(r[0], 2), r[1]
+                new["roof_z"][b], new["street_z"][b] = round(middle + r[0], 2), round(street, 2)
+                new["levels"][b] = levels_for(max(middle + r[0] - street, 2) - 1, new["levels"][b])
+                new["height_source"][b] = "lidar"
+                stats["buildings_measured"] += 1
+                continue
             rim = inside & ~hit(gb.buffer(-1.9))
             v = roof[sub]
             if (inside & np.isfinite(v)).sum() < MIN_ROOF_SHARE * inside.sum() and (inside & np.isfinite(other[sub])).sum() > MIN_ROOF_SHARE * inside.sum():
@@ -449,12 +574,6 @@ def run(ws, log) -> dict:
             if not r:
                 stats["buildings_without_roof_points"] += 1
                 continue
-            round_ = hit(gb.buffer(5)) & ~hit(gb.buffer(.7))
-            gr = real[sub][round_ & np.isfinite(real[sub])]
-            if gr.size < 12:                                # walled in by its neighbours
-                gr = fine[sub][inside]
-            street, _ = street_level(gr)
-            middle = float(np.nanmean(fine[sub][inside]))
             total = r["top"] - middle
             wall = r["eave"] - street
             if not 1.8 < r["top"] - street < 400 or total < 1.8:
@@ -471,9 +590,19 @@ def run(ws, log) -> dict:
             stats["buildings_measured"] += 1
 
         # ---- crowns, not on roofs
-        v = np.isin(c, VEGETATION)
-        chm = grid_max(i[v], above[v], shape)
-        chm[built | ~(chm >= 1.5)] = np.nan
+        if coarse:
+            thick = np.nan_to_num(plants) > 2
+            woods = thick & (nd.uniform_filter(thick.astype("float32"), int(60 / CELL), mode="nearest") > .7)
+            chm = lone_trees(plants, nd.binary_dilation(built, iterations=2), woods)
+            # the trees of a wood stay with the canopy map (build step forest), which has them denser than one per crown seen from here
+            wy, wx = np.nonzero(woods[::8, ::8])
+            wx, wy = ((X0 + (wx * 8 + .5) * CELL - ctr.c) / COVER_CELL).astype(int), ((ctr.f - Y1 + (wy * 8 + .5) * CELL) / COVER_CELL).astype(int)
+            ok = (wx >= 0) & (wx < cw) & (wy >= 0) & (wy < chh)
+            wooded[wy[ok], wx[ok]] = 1
+        else:
+            v = np.isin(c, VEGETATION)
+            chm = grid_max(i[v], above[v], shape)
+            chm[built | ~(chm >= 1.5)] = np.nan
         rr_, cc_, hh, dd = crowns(chm)
         for a_, b_, hx, dx in zip(rr_, cc_, hh, dd):
             px, py = X0 + (b_ + .5) * CELL, Y1 - (a_ + .5) * CELL
@@ -493,6 +622,7 @@ def run(ws, log) -> dict:
             ds.update_tags(GROUND="lidar")
     from scipy import ndimage as nd
     cover = nd.binary_closing(np.pad(cover, 3), iterations=2)[3:-3, 3:-3].astype("uint8")
+    cover[wooded > 0] = 0
     write_array_cog(cover, ws.norm("lidar_cover.tif"), ctr, crs, compress="DEFLATE", overview_resampling="nearest")
 
     cols = {k: v for k, v in bc.items() if k not in new}
@@ -532,6 +662,7 @@ def run(ws, log) -> dict:
               "ground_change_m": {"median": round(float(np.median(np.abs(m))), 2), "p95": round(float(np.percentile(np.abs(m), 95)), 2), "max": round(float(np.abs(m).max()), 2)},
               "height_change_m": {"buildings": int(both.sum()), "median": round(float(np.median(np.abs(new["height"] - hm)[both])), 2),
                                   "p90": round(float(np.percentile(np.abs(new["height"] - hm)[both], 90)), 2)} if both.any() else None,
+              "against_mapped_floors_m": _against(new["height"], bc.get("levels"), done),
               "covered_km2": round(float(cover.sum()) * COVER_CELL ** 2 / 1e6, 3)}
     p = current()
     credit = (p.lidar_credit if p else "") or ""
@@ -542,11 +673,12 @@ def run(ws, log) -> dict:
 
 
 def run_bridges(ws, log) -> dict:
-    """the height of the decks of the curated road bridges, from the points on them (class 17)"""
-    files = sources(ws)
+    """the height of the decks of the curated road bridges, from the points on them (class 17), or from grids of the ground where those
+    run over the bridge"""
+    files, grids = sources(ws), Grids(ws)
     db = ws.db_path
-    if not files or "road_segments" not in {l[0] for l in pyogrio.list_layers(db)}:
-        log("  no point clouds or no curated streets: skipped")
+    if not (files or grids.files["ground"]) or "road_segments" not in {l[0] for l in pyogrio.list_layers(db)}:
+        log("  no measurements or no curated streets: skipped")
         return {"skipped": "nothing to do"}
     g, cols = _table(db, "road_segments")
     from .roadnet import ground_of
@@ -559,8 +691,16 @@ def run_bridges(ws, log) -> dict:
         L = g[i]
         half = float(cols["width"][i]) / 2
         near = L.buffer(half, cap_style="flat")
-        x, y, z, c = cloud.read(L.buffer(half + 2).bounds)
-        k = np.isin(c, BRIDGE)
+        box = L.buffer(half + 2).bounds
+        if cloud.touches(box):
+            x, y, z, c = cloud.read(box)
+            k = np.isin(c, BRIDGE)
+        else:
+            box = (math.floor(box[0]), math.floor(box[1]), math.ceil(box[2]), math.ceil(box[3]))
+            top = grids.read("ground", box, 1.0, Resampling.bilinear)
+            r_, c_ = np.nonzero(np.isfinite(top))
+            x, y, z = box[0] + c_ + .5, box[3] - r_ - .5, top[r_, c_].astype(float)
+            k = z - ground(np.c_[x, y]) > 1.5
         k[k] = shapely.contains_xy(near, x[k], y[k])
         if k.sum() < 25:
             continue

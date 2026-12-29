@@ -20,7 +20,7 @@ the water sources (journal decision 57) and the distant building boxes (decision
 
 | # | Feature | Source | Effort |
 |---|---|---|---|
-| 2.1 | Measured building heights and roof shapes | PNOA-LiDAR surface models (CNIG) | L |
+| 2.1 | Measured roof shapes without a manual download (heights are done: build step `lidar`) | PNOA-LiDAR 0.5 m surface models, if the IGN serves them | L |
 | 2.2 | Street trees with species and height | City open data (e.g. Madrid's tree inventory) | M |
 | 2.3 | Tree species from the forest map | Mapa Forestal de España (MFE) (improvements §2.2) | M |
 | 2.4 | Place names and labels | IGN Nomenclátor Geográfico (NGBE) | S |
@@ -37,7 +37,7 @@ dataset. Add every new source to the README's sources table and to the manifest 
 ## 3. Geometry and look
 
 * Straight-skeleton roofs for complex footprints, and roof overhangs (improvements §3.2).
-* Tree impostors for the far levels and per-instance tint (`_TINT`, improvements §2.3); tree positions from LiDAR.
+* Tree impostors for the far levels and per-instance tint (`_TINT`, improvements §2.3).
 * Water LOD: water has no levels while the terrain does, so far away the coarse terrain can poke through or leave
   steps at tile borders.
 * Sidewalks (`-Sidewalks`) are off by default: check them in more towns and turn them on.

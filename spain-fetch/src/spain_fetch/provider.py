@@ -110,6 +110,7 @@ PROVIDER = Provider(
     region_dir=Path(__file__).resolve().parents[3] / "regions" / "es",
     lidar_dir=Path(os.environ.get("SPAIN_LIDAR_DIR") or Path(__file__).resolve().parents[3] / "data" / "lidar"),
     lidar_credit=config.LIDAR_ATTRIBUTION,
+    lidar_grid_year=config.LIDAR_GRID_YEAR,
     chunked_sources=(("mdt", "tif"), ("pnoa", "tif"), ("siose", "gpkg")),
     upgrade=upgrade,
 )
