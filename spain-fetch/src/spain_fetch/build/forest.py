@@ -215,7 +215,9 @@ def run(ws, log) -> dict:
     og, oc, ofiles = landcover_overrides.load(to_w.transform, shapely.box(*bounds), classes)
     ogeoms = [g for g, c in zip(og, oc) if c in treeless]
     otree = shapely.STRtree(np.array(ogeoms, dtype=object)) if ogeoms else None
-    override_px = 0
+    override_px = lidar_px = 0
+    cover = ws.norm("lidar_cover.tif")
+    surveyed = rasterio.open(cover) if cover.exists() else None
 
     tmp = ws.norm("forest.tmp.tif")
     prof = dict(driver="GTiff", width=W, height=H, count=3, dtype="uint8", crs=crs, transform=transform, tiled=True,
@@ -259,6 +261,11 @@ def run(ws, log) -> dict:
                                       dtype="uint8").astype(bool) & (chm != NODATA) & (chm > 0)
                     override_px += int(clear.sum())
                     chm[clear] = 0
+            if surveyed is not None:                       # lidar: every crown is a tree of osm_trees there, none is scattered
+                known = np.zeros((size, size), dtype=np.uint8)
+                reproject(rasterio.band(surveyed, 1), known, dst_transform=ct, dst_crs=crs, resampling=Resampling.nearest)
+                lidar_px += int(known.sum())
+                chm[known > 0] = 0
             sg = np.zeros((size, size), dtype=np.uint8)
             cv = np.full((size, size), NODATA, dtype=np.uint8)
             if tree is not None:
@@ -277,6 +284,8 @@ def run(ws, log) -> dict:
             row = int(round((transform.f - y1) / RES))
             for b, a in ((1, chm), (2, sg), (3, cv)):
                 dst.write(a, b, window=Window(col, row, size, size))
+    if surveyed is not None:
+        surveyed.close()
     log("  forest raster -> COG")
     write_cog(tmp, ws.norm("forest.tif"), compress="DEFLATE", blocksize=512, overview_resampling="nearest",
               BIGTIFF="IF_SAFER")
@@ -292,6 +301,7 @@ def run(ws, log) -> dict:
         "canopy_km2": round(canopy_px * km2, 3),
         "canopy_over_3m_km2": round(covered_px * km2, 3),
         "canopy_on_buildings_removed_km2": round(roof_px * km2, 3),
+        "canopy_from_lidar_trees_km2": round(lidar_px * km2, 3),
         "canopy_on_overrides_removed_km2": round(override_px * km2, 3), "overrides": ofiles,
         "mfe25_files": srcs,
         "mfe25_stands": len(geoms),

@@ -456,6 +456,8 @@ def run(ws, log) -> dict:
     lanes = lane_areas(db)
     bars = [g.buffer(1.5) for g, _ in _rows(db, "osm_barriers", ["osm_id"])]
     wet = [g.buffer(0.5) for g, r in _rows(db, "osm_land", ["grp"]) if r["grp"] == "water"]
+    wet += [g.buffer(0.5) for g, _ in _rows(db, "water_bodies", ["id"])]          # rivers as wide as they are drawn
+    wet += [g.buffer((r["width"] if np.isfinite(r["width"]) else 1.0) / 2 + 0.5) for g, r in _rows(db, "water_courses", ["width", "draw"]) if r["draw"]]
     wet += [g.buffer(1.5) for n in ("osm_waterways", "osm_railways") for g, _ in _rows(db, n, ["osm_id"])]
     wet += [g.buffer(0.35) for g, part, _ in ground if part == "coping"] + [g.buffer(0.1) for g, part, _ in ground if part != "coping"]
     borders, uses = plot_borders(parcels, buildings, pools, streets, Near(ways), Near(bars), Near(wet), Near(lanes))
