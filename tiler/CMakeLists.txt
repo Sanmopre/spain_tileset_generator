@@ -20,7 +20,7 @@ add_library(tiler_core STATIC
   src/geo.cpp src/rtin.cpp src/gltf.cpp src/workspace.cpp
   src/terrain.cpp src/buildings.cpp src/building_profiles.cpp src/building_details.cpp src/trees.cpp src/water.cpp
     src/roads.cpp src/furniture.cpp src/power.cpp src/power_layout.cpp src/airport.cpp src/landmarks.cpp src/district.cpp src/query.cpp src/assemble.cpp src/mask.cpp src/world.cpp
-    src/materials.cpp src/objmesh.cpp src/structures.cpp src/rail.cpp src/barriers.cpp src/greenhouses.cpp src/energy.cpp src/ktx2.cpp)
+    src/materials.cpp src/objmesh.cpp src/lights.cpp src/masts.cpp src/structures.cpp src/rail.cpp src/barriers.cpp src/greenhouses.cpp src/energy.cpp src/ktx2.cpp)
 target_include_directories(tiler_core PUBLIC src ${EARCUT_HPP_INCLUDE_DIRS})
 target_link_libraries(tiler_core PUBLIC GDAL::GDAL nlohmann_json::nlohmann_json meshoptimizer::meshoptimizer KTX::ktx)
 
@@ -41,7 +41,7 @@ option(TILER_TESTS "Build unit tests" ON)
 if(TILER_TESTS)
   enable_testing()
   find_package(GTest CONFIG REQUIRED)
-  add_executable(tiler-tests tests/test_geo.cpp tests/test_rtin.cpp tests/test_gltf.cpp tests/test_mask.cpp tests/test_airport.cpp tests/test_landmarks.cpp tests/test_buildings.cpp tests/test_power.cpp tests/test_objects.cpp tests/test_workspace.cpp tests/test_district.cpp tests/test_query.cpp)
+  add_executable(tiler-tests tests/test_geo.cpp tests/test_rtin.cpp tests/test_gltf.cpp tests/test_mask.cpp tests/test_airport.cpp tests/test_lights.cpp tests/test_landmarks.cpp tests/test_buildings.cpp tests/test_power.cpp tests/test_objects.cpp tests/test_workspace.cpp tests/test_district.cpp tests/test_query.cpp)
   target_link_libraries(tiler-tests PRIVATE tiler_core GTest::gtest GTest::gtest_main)
   target_compile_definitions(tiler-tests PRIVATE ATLAS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tools/atlas/tests")
   include(GoogleTest)

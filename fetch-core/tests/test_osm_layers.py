@@ -1,6 +1,6 @@
 import math
 
-from fetch_core.build.osm import barrier_row, energy_row, railway_row
+from fetch_core.build.osm import barrier_row, energy_row, mast_row, railway_row
 
 
 def test_railways():
@@ -26,3 +26,12 @@ def test_energy():
     s = energy_row({"power": "substation", "substation": "transmission", "voltage": "220000;66000"})
     assert s["voltage"] == 220000 and math.isnan(s["height"])
     assert energy_row({"power": "tower"}) is None
+
+
+def test_masts():
+    m = mast_row({"man_made": "tower", "tower:type": "communication", "height": "85 m", "tower:construction": "lattice"})
+    assert (m["kind"], m["height"], m["construction"]) == ("tower", 85.0, "lattice")
+    assert mast_row({"man_made": "chimney"})["kind"] == "chimney"
+    assert mast_row({"man_made": "tower", "tower:type": "bell_tower"}) is None
+    assert mast_row({"man_made": "chimney", "building": "yes"}) is None
+    assert mast_row({"man_made": "crane"}) is None

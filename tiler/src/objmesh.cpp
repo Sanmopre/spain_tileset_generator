@@ -242,7 +242,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         if (!proj.toGeo(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
         byTile[tileAt(spec.contentLevel, lon, lat)].push_back(i);
     }
-    if (byTile.empty()) return res;
+    if (byTile.empty() && spec.lamps.empty()) return res;
     // geometry, one thread (layers may sample the DEM in emit)
     struct Job {
         TileId id;
@@ -262,7 +262,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         }
         if (!j.mesh.empty()) jobs.push_back(std::move(j));
     }
-    if (jobs.empty()) return res;
+    if (jobs.empty() && spec.lamps.empty()) return res;
 
     std::vector<TileOut> results(jobs.size());
     const unsigned threads = spec.threads ? spec.threads : defaultThreads();
@@ -342,13 +342,21 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         children.push_back({{"boundingVolume", r.region.toJson()}, {"geometricError", spec.viewError},
                             {"refine", "REPLACE"}, {"children", json::array({leaf})}});
     }
-    const double rootErr = std::max(100.0, total.diagonalM());
+    std::vector<lights::Lamp> lamps;
+    for (const lights::Lamp& l : spec.lamps) {
+        double lon = l.p[0], lat = l.p[1];
+        if (proj.toGeo(lon, lat) && ws.aoiBuffered.contains(lon, lat)) lamps.push_back(l);
+    }
+    for (json& node : lights::writeLampTiles(ws, out, lamps, total)) children.push_back(std::move(node));
+    if (children.empty()) return res;
+    const double rootErr = std::max(lamps.empty() ? 100.0 : 2 * lights::kLampError, total.diagonalM());
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
                  {"children", spatialTree(children, rootErr)}};
     json extras = spec.extras;
     extras["layer"] = spec.layer;
     extras["content_level"] = spec.contentLevel;
     extras["view_error"] = spec.viewError;
+    if (!lamps.empty()) extras["warning_lamps"] = lamps.size();
     writeLayerTileset(out, tilesetDoc(root, rootErr, extras));
     return res;
 }

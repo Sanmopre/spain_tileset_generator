@@ -1,12 +1,12 @@
 ﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water / roads / furniture / power / airport
-# / rail / structures / barriers / greenhouses / energy -> query layer -> assemble + validate.
+# / rail / structures / barriers / greenhouses / energy / masts -> query layer -> assemble + validate.
 # Usage: .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
 #                           [-LowRes [-Exclude manzanares,huelva]] [-BuildingProfile metropolis] [-Only terrain,buildings]
 #                           [-Compress] [-Trees ez] [-Resume]
 # -Country: the fetcher (<country>-fetch, e.g. es -> spain-fetch) and the regional inputs (regions\<country>\: example
 #           AOIs, building zones and profiles, landmarks, overrides). The tiler is the same for every country.
 # -Only: run just these steps (init, upgrade, fetch, status, build, blender, terrain, water, buildings, trees, roads, furniture, power,
-#           airport, rail, structures, barriers, greenhouses, energy, district, landmarks, query, assemble), e.g. to rebuild some layers
+#           airport, rail, structures, barriers, greenhouses, energy, masts, district, landmarks, query, assemble), e.g. to rebuild some layers
 #           of a workspace that is already fetched.
 # -Compress: every layer with EXT_meshopt_compression and the terrain imagery as KTX2 / Basis (KHR_texture_basisu).
 #           Smaller downloads and GPU memory; the client must support both extensions (CesiumJS and cesium-native do).
@@ -159,6 +159,7 @@ if (-not $LowRes) {
     Step "barriers"    { & $tiler @comp barriers --ws $ws --out $out }      # walls, fences, hedges, guard rails
     Step "greenhouses" { & $tiler @comp greenhouses --ws $ws --out $out }   # greenhouses and plastic-tunnel farmland
     Step "energy"      { & $tiler @comp energy --ws $ws --out $out }        # solar fields, wind turbines, substations
+    Step "masts"       { & $tiler @comp masts --ws $ws --out $out }         # communication masts, chimneys; warning lights of tall buildings
 }
 if ($Buildings -eq "blender") {
     # its few hundred pictures always stay compressed on the graphics card: four times less memory

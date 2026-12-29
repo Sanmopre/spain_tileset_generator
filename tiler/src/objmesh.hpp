@@ -11,6 +11,7 @@
 
 #include "common.hpp"
 #include "gltf.hpp"
+#include "lights.hpp"
 #include "workspace.hpp"
 
 namespace st::obj {
@@ -82,6 +83,7 @@ struct LayerSpec {
     std::function<int(size_t)> featureOf;             // item -> property table row key
     std::function<void(size_t, Mesh&)> emit;          // item -> geometry
     std::function<json(GltfBuilder&, const std::vector<int>& rows)> columns;  // row keys -> property table columns
+    std::vector<lights::Lamp> lamps;                  // warning lights, in coarse tiles of their own (inside the AOI)
     json extras;                                      // tileset asset extras (layer, credits, counts)
 };
 

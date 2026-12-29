@@ -229,6 +229,7 @@ int runRail(const ObjectLayerOptions& o);
 int runBarriers(const ObjectLayerOptions& o);
 int runGreenhouses(const ObjectLayerOptions& o);
 int runEnergy(const ObjectLayerOptions& o);
+int runMasts(const ObjectLayerOptions& o);       // communication masts, chimneys, water towers; lights of tall buildings
 int runStructures(const ObjectLayerOptions& o);  // road bridge piers and parapets, road tunnel portals
 
 struct LandmarksOptions {
