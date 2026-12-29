@@ -390,7 +390,8 @@ them are procedural meshes with one property-table row per OSM way or area, plus
 * Dams. Where the elevation model holds the dam, its faces follow the ground level by level, smoothed along the crest, so an arch
   dam keeps its curve and no terrain sticks out. Where it does not, they get the slope of their kind (`dam:type`, `material`).
   The crest is level, at the height of the IGN or of the ground, with parapets, lamps and joints between the blocks; the road on
-  it lies on the slab (`tiler roads` takes the crest from the same code). An embankment keeps its grown-over side and gets rock armour
+  it lies on the slab (`tiler roads` takes the crest from the same code). The reservoir is drawn up to its face, and
+  `tiler terrain` lowers the smeared ground there. An embankment keeps its grown-over side and gets rock armour
   towards the water. Spillways, gates and intake towers are not drawn.
 * Breakwaters, groynes, quays. Each stretch of the outline is land, a quay wall (kerb, slabs, bollards, fenders, ladders) or
   a slope of rock armour, chosen by the height behind it and how open the water in front is. Nearby, every stone is an

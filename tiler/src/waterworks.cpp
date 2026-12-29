@@ -335,6 +335,16 @@ bool shapeDam(const DamInput& in, Dam& o) {
     const size_t K = size_t(std::ceil(depth / kLevel)) + 1;
     for (size_t k = 0; k < K; ++k) o.z.push_back(o.crest - double(k) * kLevel);
 
+    // Where the reservoir begins; not where the hillside comes up between it and the dam.
+    o.shore.assign(N, NAN);
+    if (in.wet)
+        for (size_t i = 0; i < N; ++i)
+            for (double x = 0; x <= o.half + 30; x += 0.25) {
+                const Pt p = off(l[i], n[i], -x);
+                if (x > o.half + 8 && ground(p) > water + 2) break;
+                if (in.wet(p[0], p[1])) { o.shore[i] = x; break; }
+            }
+
     // One face: distance from the crest line at every level.
     auto face = [&](double side, double slope, std::vector<std::vector<double>>& d, std::vector<double>& bottom) {
         d.assign(N, std::vector<double>(K, o.half));
@@ -356,14 +366,17 @@ bool shapeDam(const DamInput& in, Dam& o) {
                     ++toe;
                 }
             }
+            // standing in the reservoir: the ground in front is lowered (groundInDam), the face does not have to hide it
+            const bool free = side < 0 && concrete && std::isfinite(o.shore[i]);
             for (size_t k = 0; k < K; ++k) {
                 double x = o.half + slope * double(k) * kLevel;
-                if (o.inGround) {
+                if (o.inGround && !free) {
                     x = o.half + 0.05 * double(k) * kLevel;
                     for (size_t a = toe + 1; a-- > 0;)
                         if (g[a] > o.z[k]) { x = std::max(x, double(a) + 1.6); break; }
                 }
                 d[i][k] = k > 0 ? std::max(x, d[i][k - 1]) : o.half;
+                if (free) continue;
                 const size_t a = std::min(g.size() - 1, size_t(d[i][k]));
                 if (!std::isfinite(foot[i]) && (o.inGround ? !(g[toe] < o.z[k]) : g[a] >= o.z[k])) foot[i] = d[i][k];
                 if (std::isfinite(foot[i])) d[i][k] = std::max(foot[i], d[i][k > 0 ? k - 1 : 0]);
@@ -397,10 +410,11 @@ bool shapeDam(const DamInput& in, Dam& o) {
     return true;
 }
 
-std::vector<Ring> waterAtDam(const Dam& d, const std::function<bool(const Pt&)>& wet) {
+namespace {
+// Runs of stations with the reservoir in front of them, as areas between two distances from the crest line.
+template <class From, class To>
+std::vector<Ring> strips(const Dam& d, From from, To to) {
     std::vector<Ring> out;
-    size_t k = 0;
-    while (k + 1 < d.z.size() && d.z[k] > d.water) ++k;
     Ring near, far;
     auto close = [&] {
         if (near.size() > 1) {
@@ -411,15 +425,23 @@ std::vector<Ring> waterAtDam(const Dam& d, const std::function<bool(const Pt&)>&
         far.clear();
     };
     for (size_t i = 0; i < d.c.size(); ++i) {
-        const double from = d.up[i][k] - 0.8;  // (a little inside the face)
-        double to = from;
-        while (to < from + 30 && !wet(off(d.c[i], d.n[i], -to))) to += 0.25;
-        if (to >= from + 30 || to == from) { close(); continue; }
-        near.push_back(off(d.c[i], d.n[i], -from));
-        far.push_back(off(d.c[i], d.n[i], -to));
+        if (!std::isfinite(d.shore[i]) || to(i) <= from(i)) { close(); continue; }
+        near.push_back(off(d.c[i], d.n[i], -from(i)));
+        far.push_back(off(d.c[i], d.n[i], -to(i)));
     }
     close();
     return out;
+}
+}  // namespace
+
+std::vector<Ring> waterAtDam(const Dam& d) {
+    size_t k = 0;
+    while (k + 1 < d.z.size() && d.z[k] > d.water) ++k;
+    return strips(d, [&](size_t i) { return d.up[i][k] - 0.8; }, [&](size_t i) { return d.shore[i]; });  // (a little inside the face)
+}
+
+std::vector<Ring> groundInDam(const Dam& d) {
+    return strips(d, [&](size_t) { return 0.5 - d.half; }, [&](size_t i) { return std::max(d.shore[i], d.half) + 3; });
 }
 
 // --- rubble -----------------------------------------------------------------------------------------------------------
@@ -751,6 +773,7 @@ bool damOf(const Workspace& ws, const Work& w, const Waters& waters, DemCache& d
     if (road > 0) in.crestWidth = road + 1.6;
     else if (std::isfinite(w.width) && w.rings.empty()) in.crestWidth = w.width;
     in.ground = [&dem](double x, double y) { return dem.ell(x, y); };
+    in.wet = [&waters](double x, double y) { return waters.wet({x, y}); };
     return shapeDam(in, out);
 }
 

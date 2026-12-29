@@ -31,6 +31,7 @@ struct DamInput {
     int upstream = 0;         // side of the axis with the reservoir: 1 left, -1 right, 0 unknown (the higher one)
     std::string type, material;
     std::function<double(double, double)> ground;
+    std::function<bool(double, double)> wet;  // is there mapped water at a place?
 };
 struct Dam {
     enum class Body { Concrete, Embankment };
@@ -38,6 +39,7 @@ struct Dam {
     bool inGround = false;         // the elevation model has the dam already: the faces follow it
     double crest = 0, half = 3;    // height of the crest, half its width
     double water = NAN;
+    std::vector<double> shore;     // per station: how far from the crest line the mapped reservoir begins; NaN: hillside
     std::vector<Pt> c, n;          // stations along the crest, unit vector downstream
     std::vector<double> s;         // metres along
     std::vector<double> z;         // levels from the crest down
@@ -50,9 +52,11 @@ struct Dam {
 // False when the axis is too short or has no ground under it.
 bool shapeDam(const DamInput& in, Dam& out);
 
-// Maps end a reservoir at the shore, a few metres short of the dam's face: the outlines of the water missing between
-// the face and the reservoir (`wet`), for the water layer.
-std::vector<Ring> waterAtDam(const Dam& d, const std::function<bool(const Pt&)>& wet);
+// Maps end a reservoir a few metres short of the dam's face: the outlines of the water missing between the two (for the
+// water layer), and of the ground that must not show there: the dam as the elevation model has it, smeared over the
+// water (for the terrain).
+std::vector<Ring> waterAtDam(const Dam& d);
+std::vector<Ring> groundInDam(const Dam& d);
 
 // The dams of a workspace, for layers that have to go over them (empty without any).
 std::vector<Dam> loadDams(const Workspace& ws, Sampler& sampler, DemCache& dem);

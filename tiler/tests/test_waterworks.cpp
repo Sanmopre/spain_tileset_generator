@@ -107,14 +107,18 @@ TEST(Waterworks, WaterReachesTheDam) {
     DamInput in = input();
     in.crest = 56;
     in.ground = [](double x, double y) { return x < 0 ? std::max(50.0, valley(x, y)) : valley(x, y); };
+    in.wet = [](double x, double y) { return x < -20 && std::abs(y) < 60; };  // mapped 20 m short
     Dam d;
     ASSERT_TRUE(shapeDam(in, d));
-    const auto fill = waterAtDam(d, [](const Pt& p) { return p[0] < -20 && std::abs(p[1]) < 60; });  // mapped 20 m short
+    const auto fill = waterAtDam(d);
     ASSERT_EQ(fill.size(), 1u);
     EXPECT_TRUE(inside(fill, {-10, 0}));
     EXPECT_FALSE(inside(fill, {-21, 0}));
     EXPECT_FALSE(inside(fill, {0, 0}));  // not through the dam
     EXPECT_FALSE(inside(fill, {-10, 80}));
+    EXPECT_TRUE(inside(groundInDam(d), {-10, 0}));
+    EXPECT_FALSE(inside(groundInDam(d), {5, 0}));  // the downstream side keeps its ground
+    EXPECT_FALSE(inside(groundInDam(d), {-10, 80}));
 }
 
 TEST(Waterworks, StonesAreClosedAndFaceOutward) {

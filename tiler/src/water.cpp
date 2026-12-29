@@ -624,9 +624,7 @@ int runWater(const WaterOptions& o) {
                 const Pt& m = d.c[d.c.size() / 2];
                 const double N = dem.undulation(m[0], m[1]);
                 if (!(std::abs(d.water - N - b.level) < 0.1) || m[0] < b.x0 - 60 || m[0] > b.x1 + 60 || m[1] < b.y0 - 60 || m[1] > b.y1 + 60) continue;
-                for (auto& r : waterworks::waterAtDam(d, [&](const Pt& p) {
-                         return std::any_of(b.polys.begin(), b.polys.end(), [&](auto& q) { return pointInRings(q, p[0], p[1]); });
-                     })) fill.push_back(r);
+                for (auto& r : waterworks::waterAtDam(d)) fill.push_back(r);
             }
             for (auto& r : fill) b.polys.push_back({r});
             buildStanding(mb, b, int(i), fallbackN);
