@@ -12,6 +12,7 @@
 
 #include "commands.hpp"
 #include "waterworks.hpp"
+#include "workspace.hpp"
 
 using namespace st;
 using namespace st::waterworks;
@@ -261,6 +262,83 @@ TEST(Waterworks, HarbourLayer) {
     EXPECT_EQ(all.find("way_5"), std::string::npos);
     for (const char* how : {"rubble", "floating", "timber"}) EXPECT_NE(all.find(how), std::string::npos) << how;
     EXPECT_NE(all.find("EXT_mesh_gpu_instancing"), std::string::npos);  // the stones
+    fs::remove_all(ws);
+    fs::remove_all(out);
+}
+
+// A river 60 m wide along x that falls 1 m per 100 m, with a bed 2 m under the elevation model (norm/water.tif): the
+// surface follows it, the ground goes down to the bed, and only that water tells how much of the bed it hides.
+TEST(Water, RiversRunDownhillOverABed) {
+    GDALAllRegister();
+    const fs::path ws = fs::temp_directory_path() / "tiler_test_river", out = fs::temp_directory_path() / "tiler_test_river_out";
+    fs::remove_all(ws);
+    fs::remove_all(out);
+    fs::create_directories(ws / "norm");
+    fs::create_directories(ws / "db");
+    std::ofstream(ws / "manifest.json") << json{{"schema_version", "2.0.0"}, {"workspace", {{"name", "river"}, {"crs", "EPSG:25832"}, {"region", {{"country", "DE"}}}}}}.dump();
+    std::ofstream(ws / "classes.json") << json{{"version", 1}, {"classes", json::array({{{"id", 0}, {"name", "unknown"}, {"color", {1, 2, 3}}}})}}.dump();
+    const json ring = json::array({json::array({{9.0, 50.0}, {9.014, 50.0}, {9.014, 50.009}, {9.0, 50.009}, {9.0, 50.0}})});
+    std::ofstream(ws / "aoi.geojson") << json{{"type", "FeatureCollection"}, {"features", json::array({{{"type", "Feature"}, {"properties", {{"role", "buffered"}}}, {"geometry", {{"type", "Polygon"}, {"coordinates", ring}}}}})}}.dump();
+    writeDem(ws / "norm" / "dem_ellipsoidal.tif");
+    writeDem(ws / "norm" / "dem_orthometric.tif");
+    {
+        const int n = 200;
+        GDALDataset* d = GetGDALDriverManager()->GetDriverByName("GTiff")->Create((ws / "norm" / "water.tif").string().c_str(), n, n, 4, GDT_Float32, nullptr);
+        double t[6] = {X0, 5, 0, Y0 + 1000, 0, -5};
+        d->SetGeoTransform(t);
+        OGRSpatialReference s;
+        s.importFromEPSG(25832);
+        d->SetSpatialRef(&s);
+        for (int band = 1; band <= 4; ++band) {
+            std::vector<float> v(size_t(n) * n, -9999.f);
+            for (int j = 0; j < n; ++j)
+                for (int i = 0; i < n; ++i) {
+                    const double x = i * 5 + 2.5, y = 1000 - j * 5 - 2.5;
+                    const bool wet = y > 200 && y < 260, near = y > 160 && y < 300;
+                    float& c = v[size_t(j) * n + i];
+                    if (band == 2) c = wet ? 2.f : 0.f;
+                    else if (near) c = band == 1 ? float(10 - 0.01 * x) : band == 3 ? 1.f : 0.f;
+                }
+            d->GetRasterBand(band)->SetNoDataValue(-9999);
+            ASSERT_EQ(d->GetRasterBand(band)->RasterIO(GF_Write, 0, 0, n, n, v.data(), n, n, GDT_Float32, 0, 0), CE_None);
+        }
+        GDALClose(d);
+    }
+    const Workspace w = Workspace::load(ws);
+    fs::create_directories(w.db().parent_path());
+    GDALDataset* db = GetGDALDriverManager()->GetDriverByName("GPKG")->Create(w.db().string().c_str(), 0, 0, 0, GDT_Unknown, nullptr);
+    addLayer(db, "water_bodies", {{{{"id", "way_river"}, {"draw", "1"}, {"river", "1"}, {"depth_max", "2"}, {"depth_source", "width"}}, "POLYGON" + box(20, 200, 980, 260)},
+                                  {{{"id", "way_lake"}, {"draw", "1"}, {"river", "0"}}, "POLYGON" + box(300, 700, 500, 800)}});
+    GDALClose(db);
+
+    {  // Windows cannot delete files that are still open
+        Sampler sampler(w);
+        DemCache dem(sampler);
+        EXPECT_NEAR(dem.waterLevel(X0 + 500, Y0 + 230), 5.0, 0.03);
+        EXPECT_NEAR(dem.ell(X0 + 500, Y0 + 230) - dem.bed(X0 + 500, Y0 + 230), 2.0, 1e-6);
+        EXPECT_NEAR(dem.drop(X0 + 500, Y0 + 600), 0.0, 1e-6);
+        EXPECT_NEAR(dem.flow(X0 + 500, Y0 + 230)[0], 1.0, 1e-6);
+        EXPECT_TRUE(std::isnan(dem.waterLevel(X0 + 500, Y0 + 600)));
+        std::vector<float> h;  // the ground of the terrain layer, one row across the river
+        double lon = X0 + 500, lat = Y0 + 230;
+        Projector(w).toGeo(lon, lat);
+        ASSERT_TRUE(sampler.heights({lon - 1e-4, lat - 1e-4, lon + 1e-4, lat + 1e-4}, 3, h));
+        EXPECT_NEAR(h[4], dem.ell(X0 + 500, Y0 + 230) - 2.0, 0.01);
+    }
+
+    WaterOptions o;
+    o.ws = ws;
+    o.out = out;
+    ASSERT_EQ(runWater(o), 0);
+    const json doc = json::parse(std::ifstream(out / "water" / "tileset.json"));
+    EXPECT_EQ(doc["asset"]["extras"]["flowing_bodies"], 1);
+    EXPECT_EQ(doc["asset"]["extras"]["standing_bodies"], 1);
+    const std::string all = glbText(out / "water");
+    EXPECT_NE(all.find("COLOR_0"), std::string::npos);
+    EXPECT_NE(all.find("course"), std::string::npos);
+    // the tiles' heights span the river's fall (8.6 m of its 9.6 m lie inside the area), not one level
+    const auto region = doc["root"]["boundingVolume"]["region"];
+    EXPECT_GT(region[5].get<double>() - region[4].get<double>(), 8.0);
     fs::remove_all(ws);
     fs::remove_all(out);
 }

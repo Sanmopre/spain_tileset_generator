@@ -562,7 +562,7 @@ GDALDataset* openVector(const fs::path& p) {
 // The water the structures stand in.
 class Waters {
 public:
-    Waters(const Workspace& ws, Sampler& s) {
+    Waters(const Workspace& ws, Sampler& s) : grid_(s) {
         auto add = [&](const OGRGeometry* g, double level) {
             Body b;
             parts(g, [&](std::vector<Ring>& r) { b.polys.push_back(r); }, [](const Ring&) {});
@@ -586,6 +586,7 @@ public:
                     add(f->GetGeometryRef(), NAN);
                     if (bodies_.size() == before) continue;
                     Body& b = bodies_.back();
+                    b.river = fused && number(f.get(), "river") == 1 && s.hasWater();
                     b.level = medianLevel(s, b.polys, b.x0, b.y0, b.x1, b.y1);
                     const double mapped = number(f.get(), "mapped_level");
                     if (useMappedLevel(b.level, mapped, number(f.get(), "dam_crest"), WaterOptions{}.maxLevelRaise)) b.level = mapped;
@@ -614,13 +615,20 @@ public:
                 for (auto& poly : b.polys)
                     for (auto& r : poly)
                         for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++) d = std::min(d, segmentDistance(p, r[j], r[i]));
-            if (d <= best && (d < best || !std::isfinite(z))) best = d, z = b.level;
+            if (d <= best && (d < best || !std::isfinite(z))) best = d, z = b.river ? riverLevel(p, b.level) : b.level;
         }
         return z;
     }
 
 private:
+    // The surface of a river there, to 0.1 m.
+    double riverLevel(const Pt& p, double mean) const {
+        const double z = grid_.waterLevel(p[0], p[1]);
+        return std::isfinite(z) ? std::round(z * 10) / 10 : mean;
+    }
+    mutable DemCache grid_;
     struct Body {
+        bool river = false;  // a piece of a river: its surface slopes
         std::vector<std::vector<Ring>> polys;
         double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300, level = NAN;
         bool near(const Pt& p, double r) const { return p[0] >= x0 - r && p[0] <= x1 + r && p[1] >= y0 - r && p[1] <= y1 + r; }
@@ -990,12 +998,17 @@ bool weirOf(const Work& w, DemCache& dem, Weir& o) {
     if (o.l.size() < 2) return false;
     const std::vector<Pt> t = tangents(o.l, 2);
     std::vector<double> a, b;
+    // the water there (rivers have their own level along the course), else the ground
+    auto surface = [&](const Pt& p) {
+        const double z = dem.waterLevel(p[0], p[1]) + dem.undulation(p[0], p[1]);
+        return std::isfinite(z) ? z : dem.ell(p[0], p[1]);
+    };
     for (size_t i = 0; i < o.l.size(); ++i) {
         const Pt n = {-t[i][1], t[i][0]};
         for (double d : {8.0, 12.0}) {
             const Pt p = off(o.l[i], n, d), q = off(o.l[i], n, -d);
-            a.push_back(dem.ell(p[0], p[1]));
-            b.push_back(dem.ell(q[0], q[1]));
+            a.push_back(surface(p));
+            b.push_back(surface(q));
         }
         o.n.push_back(n);
     }
@@ -1452,7 +1465,7 @@ bool solidOf(const Work& w, const Everything& all, DemCache& dem, double clearan
             for (e.room = 1; e.room < 60 && inside(o.rings, off(e.p, e.in, e.room)); e.room += 1) {}
             const Pt q = off(e.p, e.in, std::min(6.0, e.room / 2)), f = off(e.p, e.in, -6);
             if (const double g = dem.ell(q[0], q[1]); std::isfinite(g)) in.push_back(g);
-            if (const double g = dem.ell(f[0], f[1]); std::isfinite(g) && all.open(f)) bed = std::isfinite(bed) ? std::min(bed, g) : g;
+            if (const double g = dem.bed(f[0], f[1]); std::isfinite(g) && all.open(f)) bed = std::isfinite(bed) ? std::min(bed, g) : g;
         }
     o.bed = std::isfinite(bed) ? std::max(bed, o.water - 15) : o.water - 4;
     o.inGround = quantile(in, 0.4) > o.water + 0.3;
@@ -1569,8 +1582,8 @@ bool pierOf(const Work& w, const Everything& all, DemCache& dem, double clearanc
     if (!std::isfinite(level) || !std::isfinite(N) || double(over) < 0.25 * double(l.size())) return false;  // on land
     p.water = level + N + clearance;
     auto ground = [&](const Pt& q) { return dem.ell(q[0], q[1]); };
-    std::vector<double> bed;
-    for (auto& q : l) bed.push_back(ground(q));
+    std::vector<double> bed, shore;
+    for (auto& q : l) bed.push_back(dem.bed(q[0], q[1])), shore.push_back(ground(q));
     p.bed = std::isfinite(quantile(bed, 0.05)) ? std::clamp(quantile(bed, 0.05), p.water - 25, p.water - 1.5) : p.water - 4;
     if (w.rings.empty()) {
         // the end on land first: the higher ground just past it
@@ -1590,7 +1603,7 @@ bool pierOf(const Work& w, const Everything& all, DemCache& dem, double clearanc
         p.rails = !p.floating && (!w.highway.empty() || p.timber) && L > 12;
     } else {
         p.rings = w.rings;
-        p.land = quantile(bed, 0.95);
+        p.land = quantile(shore, 0.95);
     }
     p.deck = p.floating ? p.water + 0.55
                         : p.water + std::clamp(std::isfinite(w.height) ? w.height : std::isfinite(p.land) ? p.land + 0.1 - p.water : 1.4, 0.9, 7.0);

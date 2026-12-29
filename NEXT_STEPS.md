@@ -12,8 +12,8 @@ the water sources (journal decision 57) and the distant building boxes (decision
 | 1.2 | **Spillways, gates and intake towers of dams** | Dams, weirs, piers and breakwaters are drawn (layer `waterworks`), but a dam is a plain wall with a road on it | M |
 | 1.4 | **Terrain from EMODnet where the MDT has no data** (open sea) | Open-sea chunks outside MDT coverage still have no terrain at all; the sea floor only reaches where the MDT reaches | S |
 | 1.5 | **Check the water rules in other regions** (Doñana, Ebro delta, Tablas de Daimiel, a Pyrenean lake) | The GSW / WorldCover / IGN thresholds were measured only in Manzanares and Huelva | S |
-| 1.6 | **River surfaces as polygons** for wide rivers (Guadalquivir, Guadiana, Tajo), if IGN or OSM `natural=water` + `water=river` cover them | Wide rivers are still drawn as lines with a fixed width | M |
-| 1.7 | **Lake and reservoir depth** (river-basin authority surveys, where published) | Only the sea has a floor; depth-based water effects do not work inland | M |
+| 1.6 | **Width of small rivers** (under ~14 m) | Wide rivers have their real width, slope and weirs now; WorldCover's 10 m pixels cannot measure narrower ones, which stay ribbons with OSM's or a typical width. The 2 m lidar ground or the aerial photo could | M |
+| 1.7 | **Surveyed depth of reservoirs and lakes** | Beds are estimates (dam height, river width, slopes around); the build step hydro takes surveys from `raw/bathymetry/inland`, but no open download for Spanish reservoirs was found | M |
 | 1.8 | **PNOA near-infrared water and vegetation index** | Water edges that match the draped photo exactly, and a better grass / bare / shrub split. There is no WMS: it needs the CNIG downloads, so a new bulk fetcher | L |
 
 ## 2. Content not in the database yet

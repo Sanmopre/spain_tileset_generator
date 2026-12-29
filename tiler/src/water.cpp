@@ -17,6 +17,12 @@
 // Flowing water (waterways buffered to their width) becomes a ribbon that follows the channel downhill.
 // Each cross-section takes the lowest DEM height across the width, never higher than the one upstream.
 //
+// Rivers mapped as areas (water_bodies.river = 1) follow the levels along the course that the build step hydro found
+// (norm/water.tif): the surface slopes down with the river and falls at its weirs. They carry the direction of the flow.
+//
+// Depth: where norm/water.tif has a bed (rivers, lakes, reservoirs), each vertex carries how much of the bed the water over it
+// hides (COLOR_0 alpha), and the terrain layer has the bed.
+//
 // Surfaces are tessellated to short edges (so they follow the ellipsoid) and cut into content tiles by
 // triangle centroid: no polygon clipping is needed and tiles join without gaps.
 #include <cmath>
@@ -48,7 +54,10 @@ struct Body {
     std::string persistence;            // permanent, seasonal, sporadic, intermittent or "" (unknown)
     std::string levelSource;            // dem, <hydrography id> (mapped level), sea, channel
     double mappedLevel = NAN, damCrest = NAN, occurrence = NAN;
-    bool flowing = false;
+    bool flowing = false;  // a river: a ribbon along `line`, or an area (`polys`) whose level comes from norm/water.tif
+    double depthMax = NAN;
+    std::string depthSource;  // survey, dam, width, shore (estimates), "" unknown
+    bool ribbon() const { return !line.empty(); }
     bool sea = false;  // the sea from the OSM coastline (norm/sea.gpkg): level 0 m, large triangles
     double width = 0, area = 0;
     double level = NAN;  // orthometric water level (standing); mean channel level (flowing)
@@ -65,8 +74,9 @@ struct Vtx {
     double e, n;       // workspace CRS
     double lon, lat;   // degrees
     double h;          // ellipsoidal height of the surface
-    float fe, fn;      // unit flow direction (east, north); 0 for standing water
+    float fe, fn;      // flow direction (east, north), length 1 to 2: 1 + share of white water; 0 for standing water
     int body;
+    float cover = 1;   // 0..1: share of the bed the water hides there, seen from above; 1 where the depth is unknown
 };
 struct Tri {
     uint32_t a, b, c;
@@ -154,34 +164,45 @@ public:
         t.push_back({a, b, c});
     }
 
-    // Flat (level) triangle, split on its longest edge until every edge is at most maxEdge.
-    void flatTri(uint32_t a, uint32_t b, uint32_t c, double level, int body, double fallbackN, int depth = 0) {
-        auto len2 = [&](uint32_t p, uint32_t q) {
-            const double de = v[p].e - v[q].e, dn = v[p].n - v[q].n;
-            return de * de + dn * dn;
+    // The level (orthometric) at a point of a body: one level, or a river's along its course.
+    double levelAt(double e, double n, const Body& b) {
+        if (!b.flowing) return b.level;
+        const double z = dem_.waterLevel(e, n);
+        return std::isfinite(z) ? z : b.level;
+    }
+
+    // Triangle on a surface, split on its longest edge until every edge is at most maxEdge, and at most kFall where the
+    // surface falls along it.
+    void flatTri(uint32_t a, uint32_t b, uint32_t c, const Body& on, int body, double fallbackN, int depth = 0) {
+        auto len2 = [&](uint32_t p, uint32_t q) {  // 0: short enough (only the edge itself decides, so neighbours agree)
+            const double de = v[p].e - v[q].e, dn = v[p].n - v[q].n, d = de * de + dn * dn;
+            if (d > maxEdge_ * maxEdge_) return d;
+            return on.flowing && d > kFall * kFall && std::abs(v[p].h - v[q].h) > 0.12 ? d : 0.0;
         };
         const double ab = len2(a, b), bc = len2(b, c), ca = len2(c, a);
         const double longest = std::max({ab, bc, ca});
-        if (longest <= maxEdge_ * maxEdge_ || depth > 24) { tri(a, b, c); return; }
+        if (longest <= 0 || depth > 32) { tri(a, b, c); return; }
         // rotate so that (a, b) is the longest edge
         if (bc == longest) { std::tie(a, b, c) = std::tuple{b, c, a}; }
         else if (ca == longest) { std::tie(a, b, c) = std::tuple{c, a, b}; }
-        const uint32_t m = midpoint(a, b, level, body, fallbackN);
-        flatTri(a, m, c, level, body, fallbackN, depth + 1);
-        flatTri(m, b, c, level, body, fallbackN, depth + 1);
+        const uint32_t m = midpoint(a, b, on, body, fallbackN);
+        flatTri(a, m, c, on, body, fallbackN, depth + 1);
+        flatTri(m, b, c, on, body, fallbackN, depth + 1);
     }
 
 private:
+    static constexpr double kFall = 5.0;  // m
     const Projector& proj_;
     DemCache& dem_;
     const GeoidGrid& geoid_;
     double offset_, maxEdge_;
     std::map<std::pair<uint32_t, uint32_t>, uint32_t> mids_;  // shared midpoints: no T-junctions inside a body
-    uint32_t midpoint(uint32_t a, uint32_t b, double level, int body, double fallbackN) {
+    uint32_t midpoint(uint32_t a, uint32_t b, const Body& on, int body, double fallbackN) {
         const auto key = std::minmax(a, b);
         auto it = mids_.find(key);
         if (it != mids_.end()) return it->second;
-        const uint32_t m = add(0.5 * (v[a].e + v[b].e), 0.5 * (v[a].n + v[b].n), level, 0.f, 0.f, body, fallbackN);
+        const double e = 0.5 * (v[a].e + v[b].e), n = 0.5 * (v[a].n + v[b].n);
+        const uint32_t m = add(e, n, levelAt(e, n, on), 0.f, 0.f, body, fallbackN);
         mids_[key] = m;
         return m;
     }
@@ -197,13 +218,13 @@ void buildStanding(MeshBuilder& mb, const Body& b, int bodyIdx, double fallbackN
             std::vector<Pt> lr;
             for (auto& p : r) {
                 lr.push_back({p[0] - o[0], p[1] - o[1]});
-                ids.push_back(mb.add(p[0], p[1], b.level, 0.f, 0.f, bodyIdx, fallbackN));
+                ids.push_back(mb.add(p[0], p[1], mb.levelAt(p[0], p[1], b), 0.f, 0.f, bodyIdx, fallbackN));
             }
             local.push_back(lr);
         }
         const std::vector<uint32_t> tri = mapbox::earcut<uint32_t>(local);
         for (size_t i = 0; i + 2 < tri.size(); i += 3)
-            mb.flatTri(ids[tri[i]], ids[tri[i + 1]], ids[tri[i + 2]], b.level, bodyIdx, fallbackN);
+            mb.flatTri(ids[tri[i]], ids[tri[i + 1]], ids[tri[i + 2]], b, bodyIdx, fallbackN);
     }
 }
 
@@ -291,7 +312,8 @@ json waterMaterial(bool flowing, double offset, const std::string& crs) {
               {"water_type", flowing ? "flowing" : "standing"},
               {"surface_offset_m", offset},
               {"texcoord_0", "metres east, north of the layer's uv_origin (" + crs + ")"},
-              {"texcoord_1", "unit flow direction (east, north); 0 for standing water"}}}};
+              {"texcoord_1", "flow direction (east, north), length 1 + share of white water; 0 for standing water"},
+              {"color_0", "alpha: share of the bed the water hides, seen from above; 1: depth unknown (no bed in the terrain)"}}}};
 }
 
 std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<Tri>& tris,
@@ -320,7 +342,8 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
     GltfBuilder g;
     json prims = json::array();
     for (bool flowing : {false, true}) {
-        std::vector<float> pos, nrm, uv0, uv1, fid;
+        std::vector<float> pos, nrm, uv0, uv1, fid, col;
+        bool bed = false;
         std::vector<uint32_t> idx;
         std::map<uint32_t, uint32_t> local;
         for (uint32_t ti : triIds) {
@@ -335,6 +358,8 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
                     nrm.insert(nrm.end(), {float(nn[0]), float(nn[1]), float(nn[2])});
                     uv0.insert(uv0.end(), {float(x.e - uvOrigin[0]), float(x.n - uvOrigin[1])});
                     uv1.insert(uv1.end(), {x.fe, x.fn});
+                    col.insert(col.end(), {1.f, 1.f, 1.f, x.cover});
+                    bed = bed || x.cover < 1.f;
                     fid.push_back(float(featureOf[x.body]));
                     it = local.emplace(vi, uint32_t(pos.size() / 3 - 1)).first;
                 }
@@ -349,8 +374,9 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
         const int fa = g.addScalarF(fid);
         const int ia = g.addIndices(idx, uint32_t(pos.size() / 3));
         const int mat = g.addMaterial(waterMaterial(flowing, offset, ws.crs));  // only materials that are used
-        prims.push_back({{"attributes", {{"POSITION", pa}, {"NORMAL", na}, {"TEXCOORD_0", t0}, {"TEXCOORD_1", t1},
-                                         {"_FEATURE_ID_0", fa}}},
+        json attributes = {{"POSITION", pa}, {"NORMAL", na}, {"TEXCOORD_0", t0}, {"TEXCOORD_1", t1}, {"_FEATURE_ID_0", fa}};
+        if (bed) attributes["COLOR_0"] = g.addVec4(col);
+        prims.push_back({{"attributes", attributes},
                          {"indices", ia},
                          {"material", mat},
                          {"mode", 4},
@@ -361,7 +387,8 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
     }
 
     std::vector<std::string> ids, names, types, waterways, sources, persistences, levelSources;
-    std::vector<float> levels, widths, areas, occurrences;
+    std::vector<float> levels, widths, areas, occurrences, depths;
+    std::vector<std::string> depthSources;
     for (int bi : features) {
         const Body& b = bodies[bi];
         sources.push_back(b.source);
@@ -373,8 +400,10 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
         types.push_back(b.flowing ? "flowing" : "standing");
         waterways.push_back(b.waterway);
         levels.push_back(float(b.level));
-        widths.push_back(b.flowing ? float(b.width) : -1.f);
-        areas.push_back(b.flowing ? -1.f : float(b.area));
+        widths.push_back(b.ribbon() ? float(b.width) : -1.f);
+        areas.push_back(b.ribbon() ? -1.f : float(b.area));
+        depths.push_back(std::isfinite(b.depthMax) ? float(b.depthMax) : -1.f);
+        depthSources.push_back(b.depthSource);
     }
     json schema = {{"id", "water"},
                    {"classes",
@@ -390,7 +419,7 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
                                           {"description", "permanent, seasonal, sporadic, intermittent; empty if unknown"}}},
                          {"level_source", {{"type", "STRING"},
                                            {"description", "dem (median DEM in the body), " + hydId + " (" + hydName + " mapped level), "
-                                                           "sea (0 m), channel (lowest DEM across the channel)"}}},
+                                                           "sea (0 m), course (levels along the river, falling at its weirs), channel (lowest DEM across the channel)"}}},
                          {"occurrence_pct", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0},
                                              {"description", "share of 1984-2021 satellite observations that saw "
                                                              "water (JRC GSW); -1: not measured (small or no data)"}}},
@@ -400,7 +429,13 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
                          {"level_orthometric",
                           {{"type", "SCALAR"}, {"componentType", "FLOAT32"},
                            {"description", "water level, m above " + rg.verticalDatum + " (mean along the channel for flowing water)"}}},
-                         {"width", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}},
+                         {"depth_max", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0},
+                                        {"description", "greatest depth of the bed in the terrain layer, m; -1: no bed"}}},
+                         {"depth_source", {{"type", "STRING"},
+                                           {"description", "survey, or an estimate from: dam (its height), width (of the river), "
+                                                           "shore (size and slopes around); empty: no bed"}}},
+                         {"width", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0},
+                                    {"description", "rivers mapped as a line, m; -1 for areas"}}},
                          {"area_m2", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}}}}}}}}};
     json props = {{"osm_id", g.stringColumn(ids)},
                   {"source", g.stringColumn(sources)},
@@ -408,6 +443,8 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
                   {"occurrence_pct", g.floatColumn(occurrences)},
                   {"water_type", g.stringColumn(types)},
                   {"level_orthometric", g.floatColumn(levels)},
+                  {"depth_max", g.floatColumn(depths)},
+                  {"depth_source", g.stringColumn(depthSources)},
                   {"width", g.floatColumn(widths)},
                   {"area_m2", g.floatColumn(areas)}};
     auto anyText = [](const std::vector<std::string>& v) {
@@ -426,6 +463,10 @@ std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<T
     g.addNode({{"mesh", mesh}, {"translation", {c[0], c[1], c[2]}}});
     return g.toGlb();
 }
+
+// COLOR_0 alpha of water with a bed: 1 - exp(-kCover * depth), below 1 however deep, so a client can tell it from
+// water of unknown depth.
+constexpr double kCover = 0.45, kCoverMost = 0.98;
 
 double defaultWidth(const std::string& waterway) {
     if (waterway == "river") return 15.0;
@@ -461,6 +502,7 @@ int runWater(const WaterOptions& o) {
     OGRLayer* fusedBodies = db ? db->GetLayerByName("water_bodies") : nullptr;
     OGRLayer* fusedCourses = db ? db->GetLayerByName("water_courses") : nullptr;
     const bool fused = fusedBodies != nullptr;
+    const bool riverLevels = fs::exists(ws.water());
     size_t hidden = 0;  // draw = 0 (mostly not there) and left out
     auto text = [](OGRFeature* f, const char* name) {
         const int i = f->GetFieldIndex(name);
@@ -479,6 +521,9 @@ int runWater(const WaterOptions& o) {
                 b.mappedLevel = field(f.get(), "mapped_level", NAN);
                 b.damCrest = field(f.get(), "dam_crest", NAN);
                 b.occurrence = field(f.get(), "occurrence_pct", NAN);
+                b.flowing = field(f.get(), "river", 0) == 1 && riverLevels;
+                b.depthMax = field(f.get(), "depth_max", NAN);
+                b.depthSource = text(f.get(), "depth_source");
             } else {
                 if (std::string(f->GetFieldAsString("grp")) != "water") continue;
                 const int cls = int(field(f.get(), "class_id", -1));
@@ -602,6 +647,13 @@ int runWater(const WaterOptions& o) {
         mb.setMaxEdge(b.sea ? o.seaMaxEdge : o.maxEdge);
         if (b.sea) {
             buildStanding(mb, b, int(i), fallbackN);
+        } else if (b.flowing && !b.ribbon()) {
+            b.levelSource = "course";
+            b.waterway = "river";
+            b.level = medianLevel(sampler, b.polys, b.x0, b.y0, b.x1, b.y1);
+            if (!std::isfinite(b.level)) { ++skipped; continue; }
+            mb.setMaxEdge(std::min(o.maxEdge, 25.0));  // (it bends with the river's levels)
+            buildStanding(mb, b, int(i), fallbackN);
         } else if (!b.flowing) {
             b.level = medianLevel(sampler, b.polys, b.x0, b.y0, b.x1, b.y1);
             if (!std::isfinite(b.level)) {
@@ -652,7 +704,7 @@ int runWater(const WaterOptions& o) {
         std::map<int, std::vector<uint32_t>> byBody;
         for (uint32_t i = 0; i < mb.t.size(); ++i) byBody[mb.v[mb.t[i].a].body].push_back(i);
         for (auto& [bi, tis] : byBody) {
-            if (bodies[bi].flowing) {
+            if (bodies[bi].ribbon()) {
                 for (uint32_t ti : tis) {
                     const Tri& t = mb.t[ti];
                     const double lon = (mb.v[t.a].lon + mb.v[t.b].lon + mb.v[t.c].lon) / 3;
@@ -706,6 +758,22 @@ int runWater(const WaterOptions& o) {
         mb.v = std::move(nv);
         mb.t = std::move(nt);
     }
+    // The flow of rivers mapped as areas, and how much of the bed shows.
+    if (sampler.hasWater())
+        for (Vtx& x : mb.v) {
+            const Body& b = bodies[size_t(x.body)];
+            if (b.sea || b.ribbon()) continue;
+            if (b.flowing) {
+                const auto f = dem.flow(x.e, x.n);
+                const double l = std::hypot(f[0], f[1]);
+                if (l > 1e-6) x.fe = float(f[0] * std::max(1.0, 1 / l)), x.fn = float(f[1] * std::max(1.0, 1 / l));
+            }
+            if (b.depthSource.empty()) continue;
+            const double floor = dem.bed(x.e, x.n), N = dem.undulation(x.e, x.n);
+            if (!std::isfinite(floor) || !std::isfinite(N)) continue;
+            const double depth = std::max(0.0, mb.levelAt(x.e, x.n, b) + N - floor);
+            x.cover = float(std::min(kCoverMost, 1.0 - std::exp(-kCover * depth)));
+        }
     // Count what is left inside the area (bodies in the chunk margin outside it are gone), by source.
     std::map<std::string, size_t> bySource;
     size_t nStanding = 0, nFlowing = 0, raised = 0;
