@@ -15,6 +15,7 @@
 #include "mask.hpp"
 #include "rtin.hpp"
 #include "tile_journal.hpp"
+#include "industry.hpp"
 #include "waterworks.hpp"
 #include "workspace.hpp"
 
@@ -157,6 +158,15 @@ struct Sunk {
     std::vector<waterworks::Ring> rings;
     double west = 1e300, south = 1e300, east = -1e300, north = -1e300;
     float level = 0;  // ellipsoidal
+
+    void add(waterworks::Ring r) {
+        for (auto& p : r) {
+            west = std::min(west, p[0]); east = std::max(east, p[0]);
+            south = std::min(south, p[1]); north = std::max(north, p[1]);
+        }
+        rings.push_back(std::move(r));
+    }
+    bool misses(const GeoRect& r) const { return west > r.east || east < r.west || south > r.north || north < r.south; }
 };
 std::vector<Sunk> sunkGround(const Workspace& ws) {
     std::vector<Sunk> out;
@@ -166,20 +176,47 @@ std::vector<Sunk> sunkGround(const Workspace& ws) {
     for (auto& d : waterworks::loadDams(ws, sampler, dem)) {
         Sunk s;
         s.level = float(d.water - 2.0);
-        s.rings = waterworks::groundInDam(d);
-        for (auto& r : s.rings)
-            for (auto& p : r) {
-                proj.toGeo(p[0], p[1]);
-                s.west = std::min(s.west, p[0]); s.east = std::max(s.east, p[0]);
-                s.south = std::min(s.south, p[1]); s.north = std::max(s.north, p[1]);
-            }
+        for (auto& r : waterworks::groundInDam(d)) {
+            for (auto& p : r) proj.toGeo(p[0], p[1]);
+            s.add(std::move(r));
+        }
         if (!s.rings.empty()) out.push_back(std::move(s));
     }
     return out;
 }
 
+// Paved yards (tiler industry): the paving lies on the DEM, the ground under it kYardDepth lower, or the simplified mesh would
+// show through. `level` is not used.
+constexpr float kYardDepth = 0.5f;
+std::vector<Sunk> yardGround(const Workspace& ws) {
+    std::vector<Sunk> out;
+    Projector proj(ws);
+    for (auto& rings : industry::pavedYards(ws)) {
+        Sunk s;
+        for (auto& r : rings) {
+            for (auto& p : r) proj.toGeo(p[0], p[1]);
+            s.add(std::move(r));
+        }
+        if (!s.rings.empty()) out.push_back(std::move(s));
+    }
+    return out;
+}
+// Per grid sample: whether it lies in a yard. Empty when the tile has none.
+std::vector<uint8_t> inYard(const std::vector<Sunk>& yards, const GeoRect& r, int n) {
+    std::vector<uint8_t> in;
+    for (const Sunk& s : yards) {
+        if (s.misses(r)) continue;
+        in.resize(size_t(n) * n, 0);
+        for (int j = 0; j < n; ++j)
+            for (int i = 0; i < n; ++i)
+                if (uint8_t& v = in[size_t(j) * n + i]; !v) v = waterworks::inside(s.rings, {r.west + r.width() * i / (n - 1), r.north - r.height() * j / (n - 1)});
+    }
+    return in;
+}
+
 TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler,
-                     std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const std::vector<Sunk>& sunk, const fs::path& outDir, int roadClass) {
+                     std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const std::vector<Sunk>& sunk, const std::vector<Sunk>& yards,
+                     const fs::path& outDir, int roadClass) {
     TileResult res;
     const GeoRect r = tileRect(t);
     // Area mask: a tile no mask edge comes near is either all kept or all dropped.
@@ -192,23 +229,38 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     std::vector<float> h;
     if (!sampler.heights(r, n, h)) return res;
     for (auto& s : sunk) {
-        if (s.west > r.east || s.east < r.west || s.south > r.north || s.north < r.south) continue;
+        if (s.misses(r)) continue;
         for (int j = 0; j < n; ++j)
             for (int i = 0; i < n; ++i) {
                 const obj::Pt p = {r.west + r.width() * i / (n - 1), r.north - r.height() * j / (n - 1)};
                 if (float& z = h[size_t(j) * n + i]; z > s.level && waterworks::inside(s.rings, p)) z = s.level;
             }
     }
+    const std::vector<uint8_t> yard = inYard(yards, r, n);
+    if (!yard.empty())
+        for (int j = 0; j < n; ++j)
+            for (int i = 0; i < n; ++i) {  // but for its rim, where the paving ends
+                bool all = true;
+                for (int y = std::max(0, j - 1); y <= std::min(n - 1, j + 1) && all; ++y)
+                    for (int x = std::max(0, i - 1); x <= std::min(n - 1, i + 1); ++x) all = all && yard[size_t(y) * n + x];
+                if (all) h[size_t(j) * n + i] -= kYardDepth;
+            }
     std::vector<uint8_t> valid;
     markHoles(h, valid);
     auto it = rtins.find(n);
     if (it == rtins.end()) it = rtins.emplace(n, Rtin(n)).first;
     const double maxErr = meshError(t.z, o.geomLevel, o.meshError);
     std::vector<float> upScale;
-    if (roadClass >= 0 && o.roadClearance > 0 && maxErr > o.roadClearance &&
+    if (o.roadClearance > 0 && maxErr > o.roadClearance &&
         (t.z == o.leafLevel ||
-         geometricError(t.z, o.geomLevel, o.meshError, o.tex, (r.south + r.north) / 2, o.texelError) <= o.roadMaxError))
-        upScale = roadUpScale(sampler, r, n, roadClass, float(maxErr / o.roadClearance));
+         geometricError(t.z, o.geomLevel, o.meshError, o.tex, (r.south + r.north) / 2, o.texelError) <= o.roadMaxError)) {
+        const float scale = float(maxErr / o.roadClearance);
+        if (roadClass >= 0) upScale = roadUpScale(sampler, r, n, roadClass, scale);
+        if (!yard.empty()) {
+            upScale.resize(yard.size(), 1.f);
+            for (size_t i = 0; i < yard.size(); ++i) if (yard[i]) upScale[i] = scale;
+        }
+    }
     const Rtin::Mesh mesh = it->second.build(h, float(maxErr), upScale.empty() ? nullptr : &upScale);
 
     // Keep triangles whose three vertices are valid samples.
@@ -441,6 +493,8 @@ int runTerrain(const TerrainOptions& o) {
     const std::vector<Sunk> sunk = sunkGround(ws);
     if (!sunk.empty()) std::printf("terrain: lowered under the water in front of %zu dam%s\n", sunk.size(), sunk.size() == 1 ? "" : "s");
 
+    const std::vector<Sunk> yards = yardGround(ws);
+
     // Root level: the deepest level at which the AOI is covered by at most 4 tiles.
     int rootLevel = o.minLevel;
     if (rootLevel < 0) {
@@ -496,7 +550,7 @@ int runTerrain(const TerrainOptions& o) {
             if (const auto* e = journal.find(path, tdir / (path + ".glb"))) {
                 results[i] = {e->bytes > 0, e->region, e->vertices, e->triangles, e->bytes};
             } else {
-                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, sunk, tdir, roadClass);
+                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, sunk, yards, tdir, roadClass);
                 journal.add(path, {r.region, r.vertices, r.triangles, r.bytes});
             }
         } catch (const std::exception& e) {

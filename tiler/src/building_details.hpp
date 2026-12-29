@@ -4,6 +4,7 @@
 // z absolute height); buildings.cpp places it on the globe.
 #pragma once
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -15,6 +16,23 @@ namespace st::bdetail {
 
 using Pt = std::array<double, 2>;
 using Ring = std::vector<Pt>;
+
+// Area-weighted middle of some rings. Reckoned from the first corner: with whole map coordinates (millions of metres)
+// the products lose so many digits that the middle of a small footprint lands metres beside it.
+inline Pt centroidOf(const std::vector<const Ring*>& rings) {
+    if (rings.empty() || rings[0]->empty()) return {0, 0};
+    const Pt o = (*rings[0])[0];
+    double cx = 0, cy = 0, aw = 0;
+    for (const Ring* r : rings)
+        for (size_t i = 0, j = r->size() - 1; i < r->size(); j = i++) {
+            const double ax = (*r)[j][0] - o[0], ay = (*r)[j][1] - o[1], bx = (*r)[i][0] - o[0], by = (*r)[i][1] - o[1];
+            const double c = ax * by - bx * ay;
+            cx += (ax + bx) * c;
+            cy += (ay + by) * c;
+            aw += c;
+        }
+    return std::abs(aw) > 1e-9 ? Pt{o[0] + cx / (3 * aw), o[1] + cy / (3 * aw)} : o;
+}
 using Rgb = std::array<float, 3>;
 
 double signedArea(const Ring& r);  // > 0 for counter-clockwise

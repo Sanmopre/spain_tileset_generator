@@ -301,14 +301,7 @@ RoofPlan planRoof(const Ctx& x) {
         plan.u0 = std::min(plan.u0, pu); plan.u1 = std::max(plan.u1, pu);
         plan.v0 = std::min(plan.v0, pv); plan.v1 = std::max(plan.v1, pv);
     }
-    double cx = 0, cy = 0, aw = 0;
-    for (size_t i = 0, j = ext.size() - 1; i < ext.size(); j = i++) {
-        const double c = ext[j][0] * ext[i][1] - ext[i][0] * ext[j][1];
-        cx += (ext[j][0] + ext[i][0]) * c;
-        cy += (ext[j][1] + ext[i][1]) * c;
-        aw += c;
-    }
-    plan.centroid = std::abs(aw) > 1e-9 ? Pt{cx / (3 * aw), cy / (3 * aw)} : ext[0];
+    plan.centroid = centroidOf({&ext});
 
     // Stair and lift housing ("casetón"): near the middle of the roof, along the building.
     if (plan.area >= 100 && x.u(51) < x.p.housingShare) {
