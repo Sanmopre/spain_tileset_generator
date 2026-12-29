@@ -256,7 +256,7 @@ Individual commands:
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
 spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid,coastline,catastro,hydro,gsw,bathymetry,lidar_grids]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_bridges,hydro,landcover,heights,forest] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
@@ -565,9 +565,10 @@ which have to be downloaded by hand:
 | ground (`norm/dem_*.tif`, the old one stays as `norm/dem_*_map.tif`) | 2 m instead of 5 m; under mapped bridges the old model, because the grid runs over some of them | 1 m, with a soft edge (12 m) to the old one; under buildings it goes on from the ground beside them |
 | buildings (`osm_buildings`: `height`, `levels`, `height_source` = `lidar`; the values of the map stay in `map_*`) | the height that 70 % of the roof stays under. The shape of the roof stays a guess, 2.5 m are too coarse for it. A mapped height stays, and so does a building from 2008 or later (Catastro) | height of the ridge, height and shape of the roof (flat, one slope, gabled, hipped) |
 | trees (`osm_trees`: `height`, `crown_diameter`, `source`; the mapped ones stay in `osm_trees_map`) | one per crown outside woods; in a dense row two crowns can become one | one per crown |
-| bridges (step `lidar_bridges`; `road_segments`: `lift0`, `lift1`) | the decks that the grid of the ground runs over | the points on the deck |
+| bridges (step `lidar_streets`; `road_segments`: `lift0`, `lift1`) | the decks that the grid of the ground runs over | the points on the deck |
 
-A mapped tree gives its species to the crown above it, and no tree is scattered at random where the trees were measured. The mapped floors
+A mapped tree gives its species to the crown above it. A trunk that would stand on a roadway, because its crown hangs over it, goes to the
+edge (`lidar_streets`), and no tree is scattered at random where the trees were measured. The mapped floors
 only stay where they fit the measured walls. The Blender districts take the same measurements. The grids are 10 years old and more: what was
 built, felled or planted since is not in them.
 
@@ -593,7 +594,7 @@ and the tiler's layers again. Any other cloud works that is LAS or LAZ in the CR
 classes; one with ellipsoidal heights is refused. To go back to the map: take the files (and `raw/lidar_grids`) away and run `--steps dem,osm`.
 
 Not measured: kerbs, thin fences, lamps, facades, species. Buildings newer than the flight keep the values of the map. The exported
-`roads.xml` and SUMO network keep the bridge heights they had before `lidar_bridges`.
+`roads.xml` and SUMO network keep the bridge heights they had before `lidar_streets`.
 
 ### Building profiles: rural, town, metropolis
 

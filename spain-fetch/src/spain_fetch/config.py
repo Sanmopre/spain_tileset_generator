@@ -36,11 +36,11 @@ ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline"
                "bathymetry", "lidar_grids"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
-# lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_bridges the decks;
+# lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_streets the decks;
 # airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover);
 # roadnet makes the curated streets (needs the final ground and buildings), which landcover paints;
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints
-ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "airport", "landmarks", "roadnet", "lidar_bridges",
+ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "airport", "landmarks", "roadnet", "lidar_streets",
                    "hydro", "landcover", "heights", "forest"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,

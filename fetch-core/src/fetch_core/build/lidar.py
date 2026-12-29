@@ -11,7 +11,8 @@ Step "lidar" (after the buildings, before anything that stands on the ground):
   osm_buildings      height, roof_height, roof_shape, and levels where the mapped ones do not fit; the values of the map stay in map_*
   osm_trees          one point per crown, with height and crown_diameter; mapped trees lend their species (osm_trees_map keeps them)
   norm/lidar_cover.tif   1 where the points saw the ground or what stands on it (8 m cells): there the tree list is complete
-Step "lidar_bridges" (after the streets): the decks of the curated road bridges (lift0, lift1 of road_segments).
+Step "lidar_streets" (after the streets): the decks of the curated road bridges (lift0, lift1 of road_segments), and trunks off the road:
+the middle of a crown often hangs over it.
 
 Everything is done on grids, one block at a time, so the size of the area only costs time.
 """
@@ -672,9 +673,58 @@ def run(ws, log) -> dict:
     return report
 
 
-def run_bridges(ws, log) -> dict:
+def off_the_road(points, road, solid, gap=0.6):
+    """trunks that stand on a roadway go to its nearest edge, unless a building or another trunk is there
+    -> the points, None for a tree that found no room; how many moved"""
+    shapely.prepare(road)
+    out, moved = list(points), 0
+    on = np.nonzero(shapely.contains_xy(road, shapely.get_x(points), shapely.get_y(points)))[0]
+    if not len(on):
+        return out, 0
+    taken = shapely.STRtree(points)
+    stays = np.ones(len(points), bool)
+    stays[on] = False
+    walls = shapely.STRtree(solid)
+    fresh = []
+    edges = shapely.STRtree(shapely.get_parts(shapely.segmentize(shapely.boundary(road), 50)))
+    for i in on:
+        p = points[i]
+        e = edges.geometries[edges.nearest(p)]
+        q = e.interpolate(e.project(p))
+        far = p.distance(q)
+        q = shapely.Point(q.x + (q.x - p.x) / max(far, .01) * gap, q.y + (q.y - p.y) / max(far, .01) * gap)
+        near = taken.query(q, predicate="dwithin", distance=1.5)
+        if far > 6 or shapely.contains_xy(road, q.x, q.y) or len(walls.query(q, predicate="dwithin", distance=.3)) or stays[near].any() or any(q.distance(f) < 1.5 for f in fresh):
+            out[i] = None
+            continue
+        out[i] = q
+        fresh.append(q)
+        moved += 1
+    return out, moved
+
+
+def _trees_beside(ws, g, cols, log):
+    db = ws.db_path
+    names = {l[0] for l in pyogrio.list_layers(db)}
+    if "osm_trees" not in names or not len(g):
+        return {}
+    tg, tc = _table(db, "osm_trees")
+    if "crown_diameter" not in tc or not len(tg):
+        return {}
+    flat = np.array([not (b and b == b) and not (t and t == t) for b, t in zip(cols["bridge"], cols.get("tunnel", [None] * len(g)))], bool)
+    road = shapely.union_all(shapely.buffer(g[flat], np.asarray(cols["width"], float)[flat] / 2))
+    solid = _table(db, "osm_buildings")[0] if "osm_buildings" in names else np.empty(0, object)
+    new, moved = off_the_road(tg, road, solid)
+    keep = np.array([p is not None for p in new], bool)
+    if moved or not keep.all():
+        write_layer(db, "osm_trees", [shapely.to_wkb(p) for p in new if p is not None], {k: v[keep] for k, v in tc.items()}, "Point", ws.crs)
+    log(f"  {moved} trunks moved from the roadway to its edge, {int((~keep).sum())} trees without room left out")
+    return {"trunks_moved_off_the_road": moved, "trees_without_room": int((~keep).sum())}
+
+
+def run_streets(ws, log) -> dict:
     """the height of the decks of the curated road bridges, from the points on them (class 17), or from grids of the ground where those
-    run over the bridge"""
+    run over the bridge; and no trunk on a roadway"""
     files, grids = sources(ws), Grids(ws)
     db = ws.db_path
     if not (files or grids.files["ground"]) or "road_segments" not in {l[0] for l in pyogrio.list_layers(db)}:
@@ -725,4 +775,5 @@ def run_bridges(ws, log) -> dict:
         cols["lift0"], cols["lift1"] = lift0, lift1
         write_layer(db, "road_segments", [shapely.to_wkb(p) for p in g], cols, "LineString", ws.crs)
     log(f"  {out['measured']} of {out['bridges']} bridges measured")
+    out.update(_trees_beside(ws, g, cols, log))
     return out

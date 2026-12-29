@@ -140,7 +140,7 @@ def test_trees(built):
 
 def test_bridge(built):
     ws, _ = built
-    assert lidar.run_bridges(ws, lambda *_: None)["measured"] == 1
+    assert lidar.run_streets(ws, lambda *_: None)["measured"] == 1
     _, r = table(ws, "road_segments")
     for k, x in (("lift0", 20), ("lift1", 180)):
         assert r[k][0] + ground(X + x, Y + 180) == pytest.approx(DECK + .01 * (x - 20), abs=.25)
@@ -220,8 +220,17 @@ def test_grids_ground_goes_under_the_bridge_and_the_deck_over_it(coarse):
     with rasterio.open(ws.norm("dem_orthometric.tif")) as o:
         assert next(o.sample([(X + 100, Y + 180)]))[0] == pytest.approx(605, abs=.5)
         assert next(o.sample([(X + 100, Y + 60)]))[0] == pytest.approx(605.4, abs=.1)
-    assert lidar.run_bridges(ws, lambda *_: None)["measured"] == 1
+    assert lidar.run_streets(ws, lambda *_: None)["measured"] == 1
     _, r = table(ws, "road_segments")
     from fetch_core.build.roadnet import ground_of
     z = ground_of(ws)(np.array([[X + 180, Y + 180]]))[0]
     assert r["lift1"][0] + z == pytest.approx(612, abs=.6)
+
+
+def test_no_trunk_on_the_road():
+    road = shapely.LineString([(0, 0), (100, 0)]).buffer(4, cap_style="flat")
+    at = np.array([shapely.Point(*p) for p in ((10, 3), (30, 2), (50, 3), (50, 4.6), (70, 9))], object)
+    new, moved = lidar.off_the_road(at, road, np.array([shapely.box(20, 4, 40, 12)], object))
+    assert moved == 1 and new[0].distance(road) == pytest.approx(.6, abs=.01)
+    assert new[1] is None and new[2] is None            # a house there, another tree there
+    assert new[3] is at[3] and new[4] is at[4]

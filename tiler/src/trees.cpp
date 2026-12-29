@@ -723,6 +723,7 @@ int runTrees(const TreesOptions& o) {
                     double x = p->toPoint()->getX(), y = p->toPoint()->getY();
                     if (replaced.covers({x, y})) continue;
                     proj.toGeo(x, y);
+                    if (!ws.aoiBuffered.contains(x, y)) continue;  // (measured trees fill the chunks, the terrain ends before)
                     const std::string leaf = f->GetFieldAsString("leaf_type");
                     const double ht = f->GetFieldAsDouble("height");
                     const int cd = f->GetFieldIndex("crown_diameter");
