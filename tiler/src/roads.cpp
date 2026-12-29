@@ -30,6 +30,7 @@
 #include "gltf.hpp"
 #include "ktx2.hpp"
 #include "landmarks.hpp"
+#include "structures.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -167,6 +168,7 @@ struct Road {
     Line line;
     int surface = 0, rank = 0;
     bool edges = false, centre = false;
+    structures::Span span;          // bridges: the way it is a piece of
     std::vector<double> crossings;  // zebra crossings: distance along the way
 };
 
@@ -377,8 +379,9 @@ private:
         if (pts.size() < 2) return false;
         bridge_ = r.bridge;
         if (bridge_) {
-            h0_ = dem(pts.front());
-            h1_ = dem(pts.back());
+            const auto h = r.span.heights(dem(r.span.first), dem(r.span.last));
+            h0_ = h[0];
+            h1_ = h[1];
             if (!std::isfinite(h0_) || !std::isfinite(h1_)) return false;
         }
         double s = 0;
@@ -923,9 +926,11 @@ int runRoads(const RoadsOptions& o) {
                 r.edges = it->second.count("edges") > 0;
                 r.centre = it->second.count("centre") > 0;
             }
+            r.span = structures::Span::of(r.line, r.line);
             if (replaced.empty()) { roads.push_back(std::move(r)); continue; }
             for (auto& piece : replaced.outside(r.line)) {  // the parts outside placed landmark models
                 Road part = r;
+                part.span = structures::Span::of(r.line, piece);
                 part.line = std::move(piece);
                 roads.push_back(std::move(part));
             }

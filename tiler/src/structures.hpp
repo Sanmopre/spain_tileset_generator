@@ -1,5 +1,6 @@
 // Civil structures shared by the road and rail layers: tunnel portals and bridge piers.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <map>
 #include <vector>
@@ -31,6 +32,15 @@ std::vector<Portal> portalsAt(const std::vector<obj::Pt>& line, double halfWidth
                               const TunnelEnds* ends = nullptr);
 // Concrete headwall with wing walls and a dark arched opening, its outer face on the portal point.
 void portal(obj::Mesh& m, const Portal& p);
+// The height of a bridge deck comes from the ground at the two ends of its way. A bridge cut at a footprint (a detailed
+// district) keeps them: where a piece of the way starts and ends along the whole of it, 0 to 1.
+struct Span {
+    obj::Pt first{}, last{};  // the ends of the whole way
+    double from = 0, to = 1;
+    static Span of(const std::vector<obj::Pt>& whole, const std::vector<obj::Pt>& piece);
+    // The deck at the ends of the piece, from the ground at the ends of the whole way.
+    std::array<double, 2> heights(double h0, double h1) const { return {h0 + (h1 - h0) * from, h0 + (h1 - h0) * to}; }
+};
 // Bridge pier: a concrete wall-column across the deck at c (along: unit direction of the deck), from z0 to z1.
 void pier(obj::Mesh& m, const obj::Pt& c, const obj::Pt& along, double halfAcross, double z0, double z1);
 
