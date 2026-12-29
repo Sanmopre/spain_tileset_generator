@@ -149,3 +149,18 @@ TEST(District, MatrixToTranslationRotationScale) {
     EXPECT_NEAR(r[1], std::sqrt(0.5), 1e-5); EXPECT_NEAR(r[3], std::sqrt(0.5), 1e-5);
     EXPECT_FALSE(st::decomposeTrs({-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, t, r, s));  // mirrored
 }
+
+TEST(District, MaterialOfAPieceForShadowsOnly) {
+    const json leaves = {{"name", "Foliage"}, {"alphaMode", "MASK"}, {"doubleSided", true}, {"normalTexture", {{"index", 1}}},
+                         {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", 0}}}, {"baseColorFactor", {1, 0.5, 1, 1}}}}};
+    json m = st::shadowMaterial(leaves);
+    EXPECT_EQ(m["extras"]["shadow_only"], true);
+    EXPECT_EQ(m["alphaMode"], "BLEND");
+    EXPECT_EQ(m["pbrMetallicRoughness"]["baseColorFactor"], json({1, 1, 1, 0}));  // nothing to see in other viewers
+    EXPECT_EQ(m["pbrMetallicRoughness"]["baseColorTexture"]["index"], 0);
+    EXPECT_EQ(m["doubleSided"], true);
+    EXPECT_FALSE(m.contains("normalTexture"));
+    json bark = leaves;
+    bark["alphaMode"] = "OPAQUE";
+    EXPECT_FALSE(st::shadowMaterial(bark)["pbrMetallicRoughness"].contains("baseColorTexture"));  // a solid shadow needs no picture
+}
