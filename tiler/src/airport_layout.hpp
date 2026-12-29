@@ -104,7 +104,7 @@ inline TouchdownLayout touchdownLayout(double lda, double width) {
     return t;
 }
 
-// Runway designation characters on a 1 x 1 cell (x right, y up as the pilot reads them): polylines.
+// Characters of the runway designations and the signs on a 1 x 1 cell (x right, y up as the pilot reads them): polylines.
 inline const std::vector<std::vector<std::array<double, 2>>>& glyph(char c) {
     using G = std::vector<std::vector<std::array<double, 2>>>;
     static const G k0{{{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0, 0}}};
@@ -122,11 +122,40 @@ inline const std::vector<std::vector<std::array<double, 2>>>& glyph(char c) {
     static const G kC{{{1, 1}, {0, 1}, {0, 0}, {1, 0}}};
     static const G kH{{{0, 0}, {0, 1}}, {{1, 0}, {1, 1}}, {{0, 0.5}, {1, 0.5}}};
     static const G kDash{{{0.1, 0.5}, {0.9, 0.5}}};
+    static const G kA{{{0, 0}, {0.5, 1}, {1, 0}}, {{0.22, 0.4}, {0.78, 0.4}}};
+    static const G kB{{{0, 0}, {0, 1}, {0.85, 1}, {0.85, 0.5}, {0, 0.5}}, {{0.85, 0.5}, {1, 0.5}, {1, 0}, {0, 0}}};
+    static const G kD{{{0, 0}, {0, 1}, {0.7, 1}, {1, 0.7}, {1, 0.3}, {0.7, 0}, {0, 0}}};
+    static const G kE{{{1, 1}, {0, 1}, {0, 0}, {1, 0}}, {{0, 0.5}, {0.8, 0.5}}};
+    static const G kF{{{1, 1}, {0, 1}, {0, 0}}, {{0, 0.5}, {0.8, 0.5}}};
+    static const G kGg{{{1, 1}, {0, 1}, {0, 0}, {1, 0}, {1, 0.45}, {0.55, 0.45}}};
+    static const G kI{{{0.5, 0}, {0.5, 1}}};
+    static const G kJ{{{1, 1}, {1, 0}, {0, 0}, {0, 0.3}}};
+    static const G kK{{{0, 0}, {0, 1}}, {{1, 1}, {0, 0.45}, {1, 0}}};
+    static const G kM{{{0, 0}, {0, 1}, {0.5, 0.4}, {1, 1}, {1, 0}}};
+    static const G kN{{{0, 0}, {0, 1}, {1, 0}, {1, 1}}};
+    static const G kP{{{0, 0}, {0, 1}, {1, 1}, {1, 0.5}, {0, 0.5}}};
+    static const G kQ{{{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0, 0}}, {{0.55, 0.35}, {1.1, -0.1}}};
+    static const G kS{{{1, 1}, {0, 1}, {0, 0.5}, {1, 0.5}, {1, 0}, {0, 0}}};
+    static const G kT{{{0, 1}, {1, 1}}, {{0.5, 1}, {0.5, 0}}};
+    static const G kU{{{0, 1}, {0, 0}, {1, 0}, {1, 1}}};
+    static const G kV{{{0, 1}, {0.5, 0}, {1, 1}}};
+    static const G kW{{{0, 1}, {0.25, 0}, {0.5, 0.7}, {0.75, 0}, {1, 1}}};
+    static const G kX{{{0, 0}, {1, 1}}, {{0, 1}, {1, 0}}};
+    static const G kY{{{0, 1}, {0.5, 0.5}, {1, 1}}, {{0.5, 0.5}, {0.5, 0}}};
+    static const G kZ{{{0, 1}, {1, 1}, {0, 0}, {1, 0}}};
+    static const G kLeft{{{1.1, 0.5}, {-0.1, 0.5}}, {{0.35, 0.9}, {-0.1, 0.5}, {0.35, 0.1}}};
+    static const G kRight{{{-0.1, 0.5}, {1.1, 0.5}}, {{0.65, 0.9}, {1.1, 0.5}, {0.65, 0.1}}};
+    static const G kUp{{{0.5, 0}, {0.5, 1}}, {{0.05, 0.6}, {0.5, 1}, {0.95, 0.6}}};
     static const G kNone{};
     switch (c) {
         case '0': return k0; case '1': return k1; case '2': return k2; case '3': return k3; case '4': return k4;
         case '5': return k5; case '6': return k6; case '7': return k7; case '8': return k8; case '9': return k9;
         case 'L': return kL; case 'R': return kR; case 'C': return kC; case 'H': return kH; case '-': return kDash;
+        case 'A': return kA; case 'B': return kB; case 'D': return kD; case 'E': return kE; case 'F': return kF;
+        case 'G': return kGg; case 'I': return kI; case 'J': return kJ; case 'K': return kK; case 'M': return kM;
+        case 'N': return kN; case 'O': return k0; case 'P': return kP; case 'Q': return kQ; case 'S': return kS;
+        case 'T': return kT; case 'U': return kU; case 'V': return kV; case 'W': return kW; case 'X': return kX;
+        case 'Y': return kY; case 'Z': return kZ; case '<': return kLeft; case '>': return kRight; case '^': return kUp;
         default: return kNone;
     }
 }

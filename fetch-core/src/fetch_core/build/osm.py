@@ -82,10 +82,10 @@ def furniture_kind(tags: dict):
 
 
 # Airports (OSM aeroway=*): lines (runways, stopways, taxiways, stand lead-in lines), areas (aprons, helipads, the
-# aerodrome) and points (thresholds, holding positions, lights, windsocks). Full widths in metres when not tagged.
+# aerodrome) and points (thresholds, holding positions, lights, windsocks, gates). Full widths in metres when not tagged.
 AEROWAY_LINES = {"runway": 45.0, "stopway": 45.0, "taxiway": 23.0, "taxilane": 15.0, "parking_position": 0.0}
 AEROWAY_AREAS = {"apron", "helipad", "aerodrome", "runway", "taxiway"}
-AEROWAY_POINTS = {"threshold", "holding_position", "navigationaid", "windsock", "parking_position", "papi"}
+AEROWAY_POINTS = {"threshold", "holding_position", "navigationaid", "windsock", "parking_position", "papi", "gate"}
 
 
 # Power lines (OSM power=line / minor_line, and overhead power=cable) and the supports they hang from. Towers and poles

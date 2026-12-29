@@ -117,3 +117,13 @@ def test_a_failed_step_can_be_tried_again(jobs):
     go("fetch"), go("build"), go("terrain")
     jobs.resume(j["id"])
     until(lambda: j["status"] == "done")
+
+
+def test_airport_district_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(atlas, "ROOT", tmp_path)
+    monkeypatch.setattr(atlas, "REGION", tmp_path / "regions" / "es")
+    (tmp_path / "regions" / "es").mkdir(parents=True)
+    f = tmp_path / atlas.district_file("lepe", {"airport": True, "aircraft": 0}, {})
+    assert json.loads(f.read_text()) == {"kind": "airport", "name": "lepe_airport", "aircraft": 0.0}
+    with pytest.raises(ValueError):
+        atlas.district_file("lepe", {"airport": True, "aircraft": 2}, {})

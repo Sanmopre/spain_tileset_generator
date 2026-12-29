@@ -235,6 +235,15 @@ def detail_radius() -> int:
 
 def district_file(name: str, d: dict, aoi: dict) -> str:
     """Writes the district of detailed buildings of a workspace, for run_pipeline.ps1 -District."""
+    p = REGION / "districts" / f"{name}.json"
+    p.parent.mkdir(exist_ok=True)
+    if d.get("airport"):                    # the whole airport in the area (tools/airport.py)
+        share = float(d.get("aircraft", 0.5))
+        if not 0 <= share <= 1:
+            raise ValueError("airport: the share of the stands with an aircraft must be between 0 and 1")
+        p = p.with_name(f"{name}_airport.json")
+        p.write_text(json.dumps({"kind": "airport", "name": f"{name}_airport", "aircraft": share}, indent=1) + "\n", encoding="utf-8")
+        return str(p.relative_to(ROOT))
     try:
         shape = read_aoi(aoi)
         c = shape.centroid if shape.contains(shape.centroid) else shape.representative_point()     # no spot marked: the middle
@@ -247,8 +256,6 @@ def district_file(name: str, d: dict, aoi: dict) -> str:
         raise ValueError(f"district: the ring around it must be between 0 and {MAX_MIDDLE_M} m wide")
     if not shape.contains(shapely.Point(lon, lat)):
         raise ValueError("the spot of the detailed buildings is outside the area")
-    p = REGION / "districts" / f"{name}.json"
-    p.parent.mkdir(exist_ok=True)
     p.write_text(json.dumps({"name": name, "center": [round(lon, 7), round(lat, 7)], "radius": radius, "middle": middle}, indent=1) + "\n", encoding="utf-8")
     return str(p.relative_to(ROOT))
 

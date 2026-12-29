@@ -30,6 +30,7 @@
 #           layers inside it; the rest of the area stays as it is. Default "simple": no Blender, every building by the tiler.
 #           Needs Blender 5.3; the first run downloads the textures.
 # -District: files regions\<country>\districts\*.json (name, center, radius, middle, style; several: separated by commas).
+#           A file with "kind": "airport" makes a whole airport (tools/airport.py; example: sevilla_airport.json).
 #           A step that was stopped goes on with the blocks that are missing.
 #           Default: the middle of the area. -Blender: the Blender executable (default: on the PATH, or the newest one in
 #           Program Files). -PinnedGenerator: the version of the generator recorded in this repository instead of its

@@ -561,9 +561,31 @@ Where OSM maps an airport (`aeroway=*`), a full run adds an `airport` layer: run
 textured pavement with ICAO Annex 14 markings, yellow taxiway centrelines, holding positions, mandatory signs,
 stand lead-in lines, lights and windsocks. The geometry is OSM's; the markings are drawn from the ICAO rules
 (threshold stripes by runway width, designators from `ref`, touchdown zone by landing distance), so any airport
-OSM maps with runway `ref`s and `width`s gets them. Before that, `spain-fetch build` grades the DEM under the
+OSM maps with runway `ref`s and `width`s gets them. Runways and wide taxiways have paved shoulders, taxiways a double
+yellow edge line, and the pavement is worn: rubber where wheels touch down, tyre tracks, sealed cracks
+(`assets/textures/airport`, drawn by the generator's `scripts/airport_textures.py`). Before that, `spain-fetch build` grades the DEM under the
 pavement (the `airport` step), so runways are smooth along and level across, and the terrain, the pavement and
 building ground heights agree.
+
+Most airports have no lights, holding positions or signs in OSM. What the map lacks is worked out from the ICAO layout,
+each kind on its own ([airport_lights.hpp](tiler/src/airport_lights.hpp)): edge, threshold and runway end lights; centreline, touchdown zone and
+900 m of approach lights for runways 45 m wide and 1,800 m long or more, 420 m of simple ones for smaller ones; a PAPI at each end; blue
+taxiway edge lights; holding positions with their red signs where a taxiway comes near a runway; direction signs before the junctions of
+taxiways with a `ref`; windsocks. Posts and signs keep clear of roads, railways and buildings.
+
+**Airports in full detail (optional).** The buildings and aprons can be made with Blender, like the detailed districts:
+
+```powershell
+.\run_pipeline.ps1 -Aoi regions\es\examples\sevilla_airport_aoi.geojson -Name sevilla -Buildings blender -District regions\es\districts\sevilla_airport.json
+```
+
+A district file with `"kind": "airport"` makes the whole airport of the workspace ([tools/airport.py](tools/airport.py)): terminals with their halls behind
+glass, passenger bridges, control tower, hangars, cargo sheds, car parks, stands with markings and equipment, floodlights, fences. What
+each building is follows from its type, name and place on the map; stands are worked out from the gates, the terminal's
+walls and the taxi lines. `aircraft` is the share of the stands with a parked aircraft (default 0.5; 0 leaves all of them empty for your own
+traffic); nothing ever stands on a runway, a taxiway or a road. `center` and `radius` limit it to a part of a large airport, `lettering` is
+the name on the terminal, `look` its roof and colours. In the atlas it is the choice "detailed airport". The airport layer
+ends exactly where the detailed ground begins.
 
 Airports OSM lacks or maps wrongly can be drawn by hand: a GeoJSON per airport in
 [regions/es/overrides/aeroways/](regions/es/overrides/aeroways/) with the same OSM tags as properties (`aeroway=runway` with `ref`,
@@ -607,14 +629,14 @@ Groups are paths, and switching one switches everything under it:
 
 | group | lamps |
 |---|---|
-| `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
+| `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline`, `touchdown` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
 | `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
 | `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
 | `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |
 
 **Runway lights.** Each lens points the way the real one does. Edge lights are white, and yellow over the last 600 m
 or third of the runway. Threshold lights are green towards the approach and red from the runway. Centreline lights turn
-red and white over the last 900 m, and red over the last 300 m. Lights are drawn where OSM maps them.
+red and white over the last 900 m, and red over the last 300 m. Lights are drawn where OSM maps them, and worked out where it does not (see Airports).
 
 **PAPI.** A bar of four units 9 m apart, the nearest one 15 m from the runway's edge. They are set to 3.5°, 3.17°,
 2.83° and 2.5°, the nearest to the runway the steepest, so on a 3° slope the pilot sees two white and two red,
