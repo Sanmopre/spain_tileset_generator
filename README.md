@@ -78,7 +78,7 @@ flowchart TB
     RAW --> BUILD
     subgraph BUILD["build"]
         direction LR
-        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied, sea floor<br/>from EMODnet)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B7["hydro<br/>OSM + IGN + satellite<br/>water fused"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"]
+        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied, sea floor<br/>from EMODnet)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B8["roadnet<br/>curated streets: lanes,<br/>junctions, roundabouts;<br/>XML and SUMO network"] ~~~ B7["hydro<br/>OSM + IGN + satellite<br/>water fused"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"]
     end
     BUILD --> NORM[("norm/*.tif<br/>db/ws_*.gpkg<br/>manifest.json")]
 ```
@@ -104,6 +104,21 @@ sequenceDiagram
         end
     end
 ```
+
+### Curated streets, and the network for traffic simulations
+
+The build step `roadnet` turns the streets of the map into one network with real junctions, round roundabouts, lanes and
+permitted turns, medians and islands between them. The `roads`, `structures` and `furniture` layers and the Blender districts are drawn from it, and it is
+exported to `<ws>/roads/`:
+
+* `roads.xml`: streets, lanes, junctions, turns, right of way, crossings and roundabouts, with heights. The format is described in
+  [contract/roads.md](contract/roads.md), its schema is [contract/roads.xsd](contract/roads.xsd).
+* `sumo/network.net.xml`: the same network for [SUMO](https://eclipse.dev/sumo/), with the same lane ids and the same lines.
+
+The vehicles of a simulation therefore drive on the lanes that are drawn. Coordinates are metres from the origin given in both
+files, heights above sea level; the road surface is drawn about 0.35 m above the terrain model. For an existing workspace:
+`spain-fetch build --ws <ws> --steps osm,roadnet,landcover`, then the tiler's layers again. Workspaces without the step are drawn
+from the lines of the map, as before.
 
 ### tiler: one command per layer
 
@@ -819,7 +834,7 @@ to its fetcher table. Nothing in `tiler/` changes. A forest step, if there is on
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 53 tests (one with a non-Spanish provider in EPSG:25832)
+.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 70 tests (one with a non-Spanish provider in EPSG:25832)
 tiler\build.cmd test                                                # 66 GoogleTest tests (one with a German workspace)
 ```
 

@@ -208,13 +208,16 @@ int runStructures(const ObjectLayerOptions& o) {
         GDALDataset* db = GDALDataset::FromHandle(
             GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        OGRLayer* l = db->GetLayerByName("osm_roads");
-        if (l && l->GetLayerDefn()->GetFieldIndex("bridge") >= 0)
+        // bridges of the curated streets (build step roadnet) when the workspace has them: that is what the roads layer draws
+        OGRLayer* curated = db->GetLayerByName("road_segments");
+        for (OGRLayer* l : {db->GetLayerByName("osm_roads"), curated}) {
+            if (!l || l->GetLayerDefn()->GetFieldIndex("bridge") < 0) continue;
             for (auto& f : *l) {
                 OGRGeometry* g = f->GetGeometryRef();
                 if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString) continue;
                 const std::string br = field(f.get(), "bridge"), tu = field(f.get(), "tunnel");
                 if (br.empty() && tu.empty()) {
+                    if (l == curated) continue;
                     const std::string layer = field(f.get(), "layer");
                     if (layer.empty() || std::atoi(layer.c_str()) >= 0) {
                         const OGRLineString* ls = g->toLineString();
@@ -224,6 +227,7 @@ int runStructures(const ObjectLayerOptions& o) {
                     }
                     continue;
                 }
+                if (curated && (l == curated) != !br.empty()) continue;
                 // building passages and culverts are not tunnels through the ground
                 if (!tu.empty() && (tu == "building_passage" || tu == "culvert" || tu == "avalanche_protector")) continue;
                 RoadPiece r;
@@ -247,10 +251,15 @@ int runStructures(const ObjectLayerOptions& o) {
                 for (auto& piece : replaced.outside(r.line)) {
                     RoadPiece part = r;
                     part.span = structures::Span::of(r.line, piece);
+                    if (l == curated) {
+                        part.span.lift0 = f->GetFieldAsDouble(f->GetFieldIndex("lift0"));
+                        part.span.lift1 = f->GetFieldAsDouble(f->GetFieldIndex("lift1"));
+                    }
                     part.line = std::move(piece);
                     roads.push_back(std::move(part));
                 }
             }
+        }
         GDALClose(db);
     }
     for (int ri = 0; ri < int(roads.size()); ++ri) {

@@ -57,6 +57,19 @@ def test_streets_meet_at_shared_points(gpkg):
     assert [district.sign(n) for n in names] == ["C/ CAVA BAJA", "PL. MAYOR"]
 
 
+def test_curated_streets_go_along(gpkg):
+    assert district.read_network(gpkg, BOX) is None      # a workspace from before the build step roadnet
+    write(gpkg, "road_segments", [shapely.LineString([(0, -5), (20, -5)])], road=["w1"], highway=["residential"], oneway=["yes"], lanes=[2.0], lane_width=[3.0], width=[8.6],
+          park_left=[0.0], park_right=[2.2], bridge=[""], tunnel=[""])
+    write(gpkg, "road_junctions", [shapely.MultiPolygon([shapely.box(20, -10, 40, 0)])], junction=["j1"], kind=["priority"], highway=["residential"], x=[30.0], y=[-5.0], bridge=[""], tunnel=[""])
+    write(gpkg, "road_marks", [shapely.LineString([(0, -5), (20, -5)])] * 2, road=["w1"] * 2, kind=["lane", "arrow"], width=[0.1, 1.2], dash=[2.0, 0.0])
+    n = district.read_network(gpkg, BOX)
+    assert n["streets"] == [{"id": "w1", "pts": [[0, -5], [20, -5]], "highway": "residential", "oneway": True, "lanes": 2, "lane_width": 3.0, "width": 8.6, "park": [0, 2.2],
+                             "bridge": False, "tunnel": False}]
+    assert n["junctions"][0]["xy"] == [30, -5] and len(n["junctions"][0]["rings"]) == 1 and not n["junctions"][0]["bridge"]
+    assert [m["kind"] for m in n["marks"]] == ["lane"] and n["islands"] == []
+
+
 def test_zones_count_only_with_styles(tmp_path):
     p = tmp_path / "z.geojson"
     p.write_text(json.dumps({"features": [{"properties": {"profile": "town"}}]}))
