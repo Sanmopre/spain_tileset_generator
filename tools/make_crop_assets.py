@@ -291,7 +291,10 @@ def card(Q, foot, along, up, w, h, uv, no, mat=0, parts=1):
     """an upright picture; no: its normal (mostly up: a field is lit as one surface)"""
     u0, v0, u1, v1 = uv
     P = np.array([foot - along * w / 2, foot + along * w / 2, foot + along * w / 2 + up * h, foot - along * w / 2 + up * h])
-    Q.add(P, np.array([[0, 1, 2, 3]]), np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]), np.repeat(np.asarray(no, float)[None], 4, 0), mat)
+    no = np.asarray(no, float); out = MT.unit(np.cross(along, up)); out = out if no @ out >= 0 else -out
+    # two faces, one for each side: a two-sided one turns its normal round for its back, so that one that looks up looks down there (black)
+    for q, n in (([0, 1, 2, 3], no), ([3, 2, 1, 0], no - 2 * (no @ out) * out)) if no @ np.cross(along, up) >= 0 else (([3, 2, 1, 0], no), ([0, 1, 2, 3], no - 2 * (no @ out) * out)):
+        Q.add(P, np.array([q]), np.array([[u0, v0], [u1, v0], [u1, v1], [u0, v1]]), np.repeat(n[None], 4, 0), mat)
 
 
 def sown(name: str, seed: int):
@@ -473,11 +476,11 @@ def main():
     models["vine_post"] = ([*post(), None], [["post"]] * 3); models["vine_wires"] = ([*wires(), None], [["steel"]] * 3)
     for n in ("wheat", "barley", "stubble", "alfalfa", "maize", "sunflower"):
         i = ARABLE.index(n); c = field[i // 4 * 512:i // 4 * 512 + 512, i % 4 * 512:i % 4 * 512 + 512]; on = c[..., 3] > .5
-        mats[f"field_{n}"] = {"texture": "arable.png", "cutoff": .4, "tint": n != "sunflower", "mean": np.round(TP.linear(c[..., :3])[on].mean(0), 4).tolist(), "surface": "grass" if n in ("wheat", "barley", "stubble", "alfalfa") else "vegetation"}
+        mats[f"field_{n}"] = {"texture": "arable.png", "cutoff": .4, "one_sided": True, "tint": n != "sunflower", "mean": np.round(TP.linear(c[..., :3])[on].mean(0), 4).tolist(), "surface": "grass" if n in ("wheat", "barley", "stubble", "alfalfa") else "vegetation"}
         for s in "ab": models[f"{n}_{s}"] = ([*sown(n, 70 + ord(s)), None], [[f"field_{n}"]] * 3)
     for s in "ab": models[f"ploughed_{s}"] = ([*furrows(80 + ord(s)), None], [["soil"]] * 3)
-    mats["dry_grass"] = {"texture": "arable.png", "cutoff": .4, "factor": [.80, .76, .70], "surface": "grass"}
-    mats["weed"] = {"texture": "arable.png", "cutoff": .4, "factor": [.85, .85, .75], "surface": "vegetation"}
+    mats["dry_grass"] = {"texture": "arable.png", "cutoff": .4, "one_sided": True, "factor": [.80, .76, .70], "surface": "grass"}
+    mats["weed"] = {"texture": "arable.png", "cutoff": .4, "one_sided": True, "factor": [.85, .85, .75], "surface": "vegetation"}
     mats["clod"] = {"texture": "soil.jpg", "tint": True, "surface": "soil", "mean": mats["soil"]["mean"]}
     for s in "abc": models[f"litter_{s}"] = ([*litter(90 + ord(s)), None], [["clod", "dry_grass", "weed"]] * 3)
     doc = {"source": {"name": "made by tools/make_crop_assets.py; leaf and bark scans: Poly Haven", "license": "CC0 1.0", "url": "https://polyhaven.com"}, "materials": mats,

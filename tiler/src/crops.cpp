@@ -284,11 +284,14 @@ public:
             if (!fresh) return it->second;
             std::array<double, 4> c{1, 1, 1, 1};
             if (m.contains("factor")) for (int k = 0; k < 3; ++k) c[k] = m["factor"][k];
-            if (tint)  // the field keeps the colour it has from the air
-                for (int k = 0; k < 3; ++k) c[k] = std::round(std::clamp(fields_[field].color[k] / m["mean"][k].get<double>(), 0.15, 1.0) * 200) / 200;
+            if (tint) {  // the field keeps the colour it has from the air; its hue at least, where the picture is too dark for it
+                double top = 1.0;
+                for (int k = 0; k < 3; ++k) top = std::max(top, c[k] = fields_[field].color[k] / m["mean"][k].get<double>());
+                for (int k = 0; k < 3; ++k) c[k] = std::round(std::clamp(c[k] / top, 0.15, 1.0) * 200) / 200;
+            }
             json pbr = {{"baseColorFactor", c}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.9}};
             if (m.contains("texture")) pbr["baseColorTexture"] = {{"index", texture(m["texture"])}};
-            json o = {{"name", "crop_" + name}, {"pbrMetallicRoughness", pbr}, {"doubleSided", m.contains("cutoff")}, {"extras", {{"surface_material", m.at("surface")}}}};
+            json o = {{"name", "crop_" + name}, {"pbrMetallicRoughness", pbr}, {"doubleSided", m.contains("cutoff") && !m.value("one_sided", false)}, {"extras", {{"surface_material", m.at("surface")}}}};
             if (m.contains("cutoff")) { o["alphaMode"] = "MASK"; o["alphaCutoff"] = m["cutoff"]; }
             if (m.contains("normal")) o["normalTexture"] = {{"index", texture(m["normal"])}};
             if (shadows == kNone) o["extras"]["cast_shadows"] = false;

@@ -502,6 +502,7 @@ The build step `crops` finds out what grows on every field and where each plant 
 4. **Arable land** gets its state from the photo's mean colour (green, ripe or bare), rows along its longest side, and one of
    the likely crops of that state: maize, sunflowers or alfalfa; wheat, barley or stubble; ploughed ground. The plants are
    tinted with the colour the field has in the photo.
+   The ground of groves and vineyards gets clods, stones and dry grass close to the camera, in the colour of that ground.
 
 The database gets the layers `crop_fields`, `crop_trees` and `crop_rows`. `tiler trees` leaves the ground of these plants alone
 and puts no tree lower than 6 m of the canopy map on a grove.
@@ -518,7 +519,7 @@ Limits:
 The models in `assets/crops` are made by `tools/make_crop_assets.py`: the trees with the tree maker of the Blender generator, in
 the shapes trees have on farms, the vines and field crops there. Leaf and bark scans are from Poly Haven (CC0).
 A 5 km2 area near Montilla (Córdoba, `regions/es/examples/montilla_aoi.geojson`) has 112,000 olive trees, 52,000 bush vines, 480 km
-of vine rows and hedges, and 590 arable fields: 112 MB, 3 seconds of tiling after 4 minutes of reading the photo.
+of vine rows and hedges, and 590 arable fields: 189 MB, 9 seconds of tiling after 4 minutes of reading the photo.
 
 ### Realistic trees from EZ-Tree (test)
 

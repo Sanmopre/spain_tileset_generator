@@ -124,6 +124,7 @@
   "field_wheat": {
    "texture": "arable.png",
    "cutoff": 0.4,
+   "one_sided": true,
    "tint": true,
    "mean": [
     0.385699987411499,
@@ -135,6 +136,7 @@
   "field_barley": {
    "texture": "arable.png",
    "cutoff": 0.4,
+   "one_sided": true,
    "tint": true,
    "mean": [
     0.4819999933242798,
@@ -146,6 +148,7 @@
   "field_stubble": {
    "texture": "arable.png",
    "cutoff": 0.4,
+   "one_sided": true,
    "tint": true,
    "mean": [
     0.4652999937534332,
@@ -157,6 +160,7 @@
   "field_alfalfa": {
    "texture": "arable.png",
    "cutoff": 0.4,
+   "one_sided": true,
    "tint": true,
    "mean": [
     0.05000000074505806,
@@ -168,6 +172,7 @@
   "field_maize": {
    "texture": "arable.png",
    "cutoff": 0.4,
+   "one_sided": true,
    "tint": true,
    "mean": [
     0.06859999895095825,
@@ -179,6 +184,7 @@
   "field_sunflower": {
    "texture": "arable.png",
    "cutoff": 0.4,
+   "one_sided": true,
    "tint": false,
    "mean": [
     0.06909999996423721,
@@ -190,6 +196,7 @@
   "dry_grass": {
    "texture": "arable.png",
    "cutoff": 0.4,
+   "one_sided": true,
    "factor": [
     0.8,
     0.76,
@@ -200,6 +207,7 @@
   "weed": {
    "texture": "arable.png",
    "cutoff": 0.4,
+   "one_sided": true,
    "factor": [
     0.85,
     0.85,
@@ -2983,17 +2991,17 @@
   },
   "wheat_a": {
    "height_m": 0.992,
-   "radius_m": 1.35,
-   "half_width_m": 1.142,
+   "radius_m": 1.356,
+   "half_width_m": 1.145,
    "levels": [
     {
      "file": "models/wheat_a_0.bin",
-     "byte_length": 11704,
+     "byte_length": 23408,
      "primitives": [
       {
        "material": "field_wheat",
-       "vertex_count": 308,
-       "index_count": 462,
+       "vertex_count": 616,
+       "index_count": 924,
        "min": [
         -1.1863348484039307,
         -0.029999999329447746,
@@ -3006,21 +3014,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3696,
-        "TEXCOORD_0": 7392,
-        "indices": 9856
+        "NORMAL": 7392,
+        "TEXCOORD_0": 14784,
+        "indices": 19712
        }
       }
      ]
     },
     {
      "file": "models/wheat_a_1.bin",
-     "byte_length": 3648,
+     "byte_length": 7296,
      "primitives": [
       {
        "material": "field_wheat",
-       "vertex_count": 96,
-       "index_count": 144,
+       "vertex_count": 192,
+       "index_count": 288,
        "min": [
         -2.19309139251709,
         -0.029999999329447746,
@@ -3033,9 +3041,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 1152,
-        "TEXCOORD_0": 2304,
-        "indices": 3072
+        "NORMAL": 2304,
+        "TEXCOORD_0": 4608,
+        "indices": 6144
        }
       }
      ]
@@ -3045,17 +3053,17 @@
   },
   "wheat_b": {
    "height_m": 0.986,
-   "radius_m": 1.35,
+   "radius_m": 1.355,
    "half_width_m": 1.128,
    "levels": [
     {
      "file": "models/wheat_b_0.bin",
-     "byte_length": 11704,
+     "byte_length": 23280,
      "primitives": [
       {
        "material": "field_wheat",
-       "vertex_count": 308,
-       "index_count": 462,
+       "vertex_count": 612,
+       "index_count": 924,
        "min": [
         -1.1655099391937256,
         -0.029999999329447746,
@@ -3068,21 +3076,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3696,
-        "TEXCOORD_0": 7392,
-        "indices": 9856
+        "NORMAL": 7344,
+        "TEXCOORD_0": 14688,
+        "indices": 19584
        }
       }
      ]
     },
     {
      "file": "models/wheat_b_1.bin",
-     "byte_length": 3648,
+     "byte_length": 7168,
      "primitives": [
       {
        "material": "field_wheat",
-       "vertex_count": 96,
-       "index_count": 144,
+       "vertex_count": 188,
+       "index_count": 288,
        "min": [
         -2.1822385787963867,
         -0.029999999329447746,
@@ -3095,9 +3103,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 1152,
-        "TEXCOORD_0": 2304,
-        "indices": 3072
+        "NORMAL": 2256,
+        "TEXCOORD_0": 4512,
+        "indices": 6016
        }
       }
      ]
@@ -3107,17 +3115,17 @@
   },
   "barley_a": {
    "height_m": 0.831,
-   "radius_m": 1.35,
-   "half_width_m": 1.135,
+   "radius_m": 1.356,
+   "half_width_m": 1.145,
    "levels": [
     {
      "file": "models/barley_a_0.bin",
-     "byte_length": 11704,
+     "byte_length": 23408,
      "primitives": [
       {
        "material": "field_barley",
-       "vertex_count": 308,
-       "index_count": 462,
+       "vertex_count": 616,
+       "index_count": 924,
        "min": [
         -1.1722878217697144,
         -0.029999999329447746,
@@ -3130,21 +3138,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3696,
-        "TEXCOORD_0": 7392,
-        "indices": 9856
+        "NORMAL": 7392,
+        "TEXCOORD_0": 14784,
+        "indices": 19712
        }
       }
      ]
     },
     {
      "file": "models/barley_a_1.bin",
-     "byte_length": 3648,
+     "byte_length": 7296,
      "primitives": [
       {
        "material": "field_barley",
-       "vertex_count": 96,
-       "index_count": 144,
+       "vertex_count": 192,
+       "index_count": 288,
        "min": [
         -2.1903955936431885,
         -0.029999999329447746,
@@ -3157,9 +3165,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 1152,
-        "TEXCOORD_0": 2304,
-        "indices": 3072
+        "NORMAL": 2304,
+        "TEXCOORD_0": 4608,
+        "indices": 6144
        }
       }
      ]
@@ -3169,17 +3177,17 @@
   },
   "barley_b": {
    "height_m": 0.826,
-   "radius_m": 1.347,
+   "radius_m": 1.35,
    "half_width_m": 1.128,
    "levels": [
     {
      "file": "models/barley_b_0.bin",
-     "byte_length": 11704,
+     "byte_length": 23280,
      "primitives": [
       {
        "material": "field_barley",
-       "vertex_count": 308,
-       "index_count": 462,
+       "vertex_count": 612,
+       "index_count": 924,
        "min": [
         -1.1626273393630981,
         -0.029999999329447746,
@@ -3192,21 +3200,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3696,
-        "TEXCOORD_0": 7392,
-        "indices": 9856
+        "NORMAL": 7344,
+        "TEXCOORD_0": 14688,
+        "indices": 19584
        }
       }
      ]
     },
     {
      "file": "models/barley_b_1.bin",
-     "byte_length": 3648,
+     "byte_length": 7168,
      "primitives": [
       {
        "material": "field_barley",
-       "vertex_count": 96,
-       "index_count": 144,
+       "vertex_count": 188,
+       "index_count": 288,
        "min": [
         -2.1822385787963867,
         -0.029999999329447746,
@@ -3219,9 +3227,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 1152,
-        "TEXCOORD_0": 2304,
-        "indices": 3072
+        "NORMAL": 2256,
+        "TEXCOORD_0": 4512,
+        "indices": 6016
        }
       }
      ]
@@ -3231,17 +3239,17 @@
   },
   "stubble_a": {
    "height_m": 0.207,
-   "radius_m": 1.338,
-   "half_width_m": 1.096,
+   "radius_m": 1.341,
+   "half_width_m": 1.097,
    "levels": [
     {
      "file": "models/stubble_a_0.bin",
-     "byte_length": 11704,
+     "byte_length": 23408,
      "primitives": [
       {
        "material": "field_stubble",
-       "vertex_count": 308,
-       "index_count": 462,
+       "vertex_count": 616,
+       "index_count": 924,
        "min": [
         -1.1390243768692017,
         -0.029999999329447746,
@@ -3254,21 +3262,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3696,
-        "TEXCOORD_0": 7392,
-        "indices": 9856
+        "NORMAL": 7392,
+        "TEXCOORD_0": 14784,
+        "indices": 19712
        }
       }
      ]
     },
     {
      "file": "models/stubble_a_1.bin",
-     "byte_length": 3648,
+     "byte_length": 7296,
      "primitives": [
       {
        "material": "field_stubble",
-       "vertex_count": 96,
-       "index_count": 144,
+       "vertex_count": 192,
+       "index_count": 288,
        "min": [
         -2.1799721717834473,
         -0.029999999329447746,
@@ -3281,9 +3289,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 1152,
-        "TEXCOORD_0": 2304,
-        "indices": 3072
+        "NORMAL": 2304,
+        "TEXCOORD_0": 4608,
+        "indices": 6144
        }
       }
      ]
@@ -3293,17 +3301,17 @@
   },
   "stubble_b": {
    "height_m": 0.205,
-   "radius_m": 1.355,
-   "half_width_m": 1.095,
+   "radius_m": 1.362,
+   "half_width_m": 1.099,
    "levels": [
     {
      "file": "models/stubble_b_0.bin",
-     "byte_length": 11704,
+     "byte_length": 23280,
      "primitives": [
       {
        "material": "field_stubble",
-       "vertex_count": 308,
-       "index_count": 462,
+       "vertex_count": 612,
+       "index_count": 924,
        "min": [
         -1.1514812707901,
         -0.029999999329447746,
@@ -3316,21 +3324,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3696,
-        "TEXCOORD_0": 7392,
-        "indices": 9856
+        "NORMAL": 7344,
+        "TEXCOORD_0": 14688,
+        "indices": 19584
        }
       }
      ]
     },
     {
      "file": "models/stubble_b_1.bin",
-     "byte_length": 3648,
+     "byte_length": 7168,
      "primitives": [
       {
        "material": "field_stubble",
-       "vertex_count": 96,
-       "index_count": 144,
+       "vertex_count": 188,
+       "index_count": 288,
        "min": [
         -2.1822385787963867,
         -0.029999999329447746,
@@ -3343,9 +3351,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 1152,
-        "TEXCOORD_0": 2304,
-        "indices": 3072
+        "NORMAL": 2256,
+        "TEXCOORD_0": 4512,
+        "indices": 6016
        }
       }
      ]
@@ -3356,16 +3364,16 @@
   "alfalfa_a": {
    "height_m": 0.615,
    "radius_m": 1.326,
-   "half_width_m": 1.119,
+   "half_width_m": 1.125,
    "levels": [
     {
      "file": "models/alfalfa_a_0.bin",
-     "byte_length": 11704,
+     "byte_length": 23408,
      "primitives": [
       {
        "material": "field_alfalfa",
-       "vertex_count": 308,
-       "index_count": 462,
+       "vertex_count": 616,
+       "index_count": 924,
        "min": [
         -1.153558373451233,
         -0.029999999329447746,
@@ -3378,21 +3386,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3696,
-        "TEXCOORD_0": 7392,
-        "indices": 9856
+        "NORMAL": 7392,
+        "TEXCOORD_0": 14784,
+        "indices": 19712
        }
       }
      ]
     },
     {
      "file": "models/alfalfa_a_1.bin",
-     "byte_length": 3648,
+     "byte_length": 7296,
      "primitives": [
       {
        "material": "field_alfalfa",
-       "vertex_count": 96,
-       "index_count": 144,
+       "vertex_count": 192,
+       "index_count": 288,
        "min": [
         -2.1868014335632324,
         -0.029999999329447746,
@@ -3405,9 +3413,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 1152,
-        "TEXCOORD_0": 2304,
-        "indices": 3072
+        "NORMAL": 2304,
+        "TEXCOORD_0": 4608,
+        "indices": 6144
        }
       }
      ]
@@ -3417,17 +3425,17 @@
   },
   "alfalfa_b": {
    "height_m": 0.612,
-   "radius_m": 1.344,
+   "radius_m": 1.345,
    "half_width_m": 1.128,
    "levels": [
     {
      "file": "models/alfalfa_b_0.bin",
-     "byte_length": 11704,
+     "byte_length": 23280,
      "primitives": [
       {
        "material": "field_alfalfa",
-       "vertex_count": 308,
-       "index_count": 462,
+       "vertex_count": 612,
+       "index_count": 924,
        "min": [
         -1.1587839126586914,
         -0.029999999329447746,
@@ -3440,21 +3448,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3696,
-        "TEXCOORD_0": 7392,
-        "indices": 9856
+        "NORMAL": 7344,
+        "TEXCOORD_0": 14688,
+        "indices": 19584
        }
       }
      ]
     },
     {
      "file": "models/alfalfa_b_1.bin",
-     "byte_length": 3648,
+     "byte_length": 7168,
      "primitives": [
       {
        "material": "field_alfalfa",
-       "vertex_count": 96,
-       "index_count": 144,
+       "vertex_count": 188,
+       "index_count": 288,
        "min": [
         -2.1822385787963867,
         -0.029999999329447746,
@@ -3467,9 +3475,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 1152,
-        "TEXCOORD_0": 2304,
-        "indices": 3072
+        "NORMAL": 2256,
+        "TEXCOORD_0": 4512,
+        "indices": 6016
        }
       }
      ]
@@ -3484,12 +3492,12 @@
    "levels": [
     {
      "file": "models/maize_a_0.bin",
-     "byte_length": 8208,
+     "byte_length": 16416,
      "primitives": [
       {
        "material": "field_maize",
-       "vertex_count": 216,
-       "index_count": 324,
+       "vertex_count": 432,
+       "index_count": 648,
        "min": [
         -1.4340876340866089,
         -0.029999999329447746,
@@ -3502,21 +3510,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 2592,
-        "TEXCOORD_0": 5184,
-        "indices": 6912
+        "NORMAL": 5184,
+        "TEXCOORD_0": 10368,
+        "indices": 13824
        }
       }
      ]
     },
     {
      "file": "models/maize_a_1.bin",
-     "byte_length": 8208,
+     "byte_length": 16416,
      "primitives": [
       {
        "material": "field_maize",
-       "vertex_count": 216,
-       "index_count": 324,
+       "vertex_count": 432,
+       "index_count": 648,
        "min": [
         -2.452909469604492,
         -0.029999999329447746,
@@ -3529,9 +3537,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 2592,
-        "TEXCOORD_0": 5184,
-        "indices": 6912
+        "NORMAL": 5184,
+        "TEXCOORD_0": 10368,
+        "indices": 13824
        }
       }
      ]
@@ -3546,12 +3554,12 @@
    "levels": [
     {
      "file": "models/maize_b_0.bin",
-     "byte_length": 8208,
+     "byte_length": 16416,
      "primitives": [
       {
        "material": "field_maize",
-       "vertex_count": 216,
-       "index_count": 324,
+       "vertex_count": 432,
+       "index_count": 648,
        "min": [
         -1.4607329368591309,
         -0.029999999329447746,
@@ -3564,21 +3572,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 2592,
-        "TEXCOORD_0": 5184,
-        "indices": 6912
+        "NORMAL": 5184,
+        "TEXCOORD_0": 10368,
+        "indices": 13824
        }
       }
      ]
     },
     {
      "file": "models/maize_b_1.bin",
-     "byte_length": 8208,
+     "byte_length": 16416,
      "primitives": [
       {
        "material": "field_maize",
-       "vertex_count": 216,
-       "index_count": 324,
+       "vertex_count": 432,
+       "index_count": 648,
        "min": [
         -2.4774506092071533,
         -0.029999999329447746,
@@ -3591,9 +3599,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 2592,
-        "TEXCOORD_0": 5184,
-        "indices": 6912
+        "NORMAL": 5184,
+        "TEXCOORD_0": 10368,
+        "indices": 13824
        }
       }
      ]
@@ -3608,12 +3616,12 @@
    "levels": [
     {
      "file": "models/sunflower_a_0.bin",
-     "byte_length": 8208,
+     "byte_length": 16416,
      "primitives": [
       {
        "material": "field_sunflower",
-       "vertex_count": 216,
-       "index_count": 324,
+       "vertex_count": 432,
+       "index_count": 648,
        "min": [
         -1.2465144395828247,
         -0.029999999329447746,
@@ -3626,21 +3634,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 2592,
-        "TEXCOORD_0": 5184,
-        "indices": 6912
+        "NORMAL": 5184,
+        "TEXCOORD_0": 10368,
+        "indices": 13824
        }
       }
      ]
     },
     {
      "file": "models/sunflower_a_1.bin",
-     "byte_length": 10944,
+     "byte_length": 21888,
      "primitives": [
       {
        "material": "field_sunflower",
-       "vertex_count": 288,
-       "index_count": 432,
+       "vertex_count": 576,
+       "index_count": 864,
        "min": [
         -2.188711643218994,
         -0.029999999329447746,
@@ -3653,9 +3661,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3456,
-        "TEXCOORD_0": 6912,
-        "indices": 9216
+        "NORMAL": 6912,
+        "TEXCOORD_0": 13824,
+        "indices": 18432
        }
       }
      ]
@@ -3670,12 +3678,12 @@
    "levels": [
     {
      "file": "models/sunflower_b_0.bin",
-     "byte_length": 8208,
+     "byte_length": 16416,
      "primitives": [
       {
        "material": "field_sunflower",
-       "vertex_count": 216,
-       "index_count": 324,
+       "vertex_count": 432,
+       "index_count": 648,
        "min": [
         -1.2400249242782593,
         -0.029999999329447746,
@@ -3688,21 +3696,21 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 2592,
-        "TEXCOORD_0": 5184,
-        "indices": 6912
+        "NORMAL": 5184,
+        "TEXCOORD_0": 10368,
+        "indices": 13824
        }
       }
      ]
     },
     {
      "file": "models/sunflower_b_1.bin",
-     "byte_length": 10944,
+     "byte_length": 21888,
      "primitives": [
       {
        "material": "field_sunflower",
-       "vertex_count": 288,
-       "index_count": 432,
+       "vertex_count": 576,
+       "index_count": 864,
        "min": [
         -2.166309356689453,
         -0.029999999329447746,
@@ -3715,9 +3723,9 @@
        ],
        "offsets": {
         "POSITION": 0,
-        "NORMAL": 3456,
-        "TEXCOORD_0": 6912,
-        "indices": 9216
+        "NORMAL": 6912,
+        "TEXCOORD_0": 13824,
+        "indices": 18432
        }
       }
      ]
@@ -3852,11 +3860,11 @@
   "litter_a": {
    "height_m": 0.18,
    "radius_m": 2.447,
-   "half_width_m": 1.902,
+   "half_width_m": 1.903,
    "levels": [
     {
      "file": "models/litter_a_0.bin",
-     "byte_length": 153264,
+     "byte_length": 161168,
      "primitives": [
       {
        "material": "clod",
@@ -3881,8 +3889,8 @@
       },
       {
        "material": "dry_grass",
-       "vertex_count": 152,
-       "index_count": 228,
+       "vertex_count": 304,
+       "index_count": 456,
        "min": [
         -1.929963231086731,
         -0.014999999664723873,
@@ -3895,15 +3903,15 @@
        ],
        "offsets": {
         "POSITION": 145360,
-        "NORMAL": 147184,
-        "TEXCOORD_0": 149008,
-        "indices": 150224
+        "NORMAL": 149008,
+        "TEXCOORD_0": 152656,
+        "indices": 155088
        }
       },
       {
        "material": "weed",
-       "vertex_count": 56,
-       "index_count": 84,
+       "vertex_count": 112,
+       "index_count": 168,
        "min": [
         -0.870861828327179,
         -0.014999999664723873,
@@ -3915,10 +3923,10 @@
         1.9101389646530151
        ],
        "offsets": {
-        "POSITION": 151136,
-        "NORMAL": 151808,
-        "TEXCOORD_0": 152480,
-        "indices": 152928
+        "POSITION": 156912,
+        "NORMAL": 158256,
+        "TEXCOORD_0": 159600,
+        "indices": 160496
        }
       }
      ]
@@ -3930,11 +3938,11 @@
   "litter_b": {
    "height_m": 0.159,
    "radius_m": 2.213,
-   "half_width_m": 1.967,
+   "half_width_m": 1.969,
    "levels": [
     {
      "file": "models/litter_b_0.bin",
-     "byte_length": 153264,
+     "byte_length": 161168,
      "primitives": [
       {
        "material": "clod",
@@ -3959,8 +3967,8 @@
       },
       {
        "material": "dry_grass",
-       "vertex_count": 152,
-       "index_count": 228,
+       "vertex_count": 304,
+       "index_count": 456,
        "min": [
         -1.093137502670288,
         -0.014999999664723873,
@@ -3973,15 +3981,15 @@
        ],
        "offsets": {
         "POSITION": 145360,
-        "NORMAL": 147184,
-        "TEXCOORD_0": 149008,
-        "indices": 150224
+        "NORMAL": 149008,
+        "TEXCOORD_0": 152656,
+        "indices": 155088
        }
       },
       {
        "material": "weed",
-       "vertex_count": 56,
-       "index_count": 84,
+       "vertex_count": 112,
+       "index_count": 168,
        "min": [
         -1.9982640743255615,
         -0.014999999664723873,
@@ -3993,10 +4001,10 @@
         2.0002963542938232
        ],
        "offsets": {
-        "POSITION": 151136,
-        "NORMAL": 151808,
-        "TEXCOORD_0": 152480,
-        "indices": 152928
+        "POSITION": 156912,
+        "NORMAL": 158256,
+        "TEXCOORD_0": 159600,
+        "indices": 160496
        }
       }
      ]
@@ -4008,11 +4016,11 @@
   "litter_c": {
    "height_m": 0.184,
    "radius_m": 2.474,
-   "half_width_m": 1.936,
+   "half_width_m": 1.942,
    "levels": [
     {
      "file": "models/litter_c_0.bin",
-     "byte_length": 153264,
+     "byte_length": 161168,
      "primitives": [
       {
        "material": "clod",
@@ -4037,8 +4045,8 @@
       },
       {
        "material": "dry_grass",
-       "vertex_count": 152,
-       "index_count": 228,
+       "vertex_count": 304,
+       "index_count": 456,
        "min": [
         -1.9787869453430176,
         -0.014999999664723873,
@@ -4051,15 +4059,15 @@
        ],
        "offsets": {
         "POSITION": 145360,
-        "NORMAL": 147184,
-        "TEXCOORD_0": 149008,
-        "indices": 150224
+        "NORMAL": 149008,
+        "TEXCOORD_0": 152656,
+        "indices": 155088
        }
       },
       {
        "material": "weed",
-       "vertex_count": 56,
-       "index_count": 84,
+       "vertex_count": 112,
+       "index_count": 168,
        "min": [
         -1.723004698753357,
         -0.014999999664723873,
@@ -4071,10 +4079,10 @@
         2.0162739753723145
        ],
        "offsets": {
-        "POSITION": 151136,
-        "NORMAL": 151808,
-        "TEXCOORD_0": 152480,
-        "indices": 152928
+        "POSITION": 156912,
+        "NORMAL": 158256,
+        "TEXCOORD_0": 159600,
+        "indices": 160496
        }
       }
      ]
