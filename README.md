@@ -363,14 +363,30 @@ The build step `hydro` (after `osm`, before `landcover`) fuses them with OSM int
   (`--seasonal` draws it anyway).
 * **Watercourses.** IGN permanent natural watercourses with no OSM water within 40 m (150 m for the same river
   name) are added as rivers, 5 m wide (IGN's class for permanent axes is 5-20 m), turned to run downhill.
+* **Rivers with their real width.** A river that is only a line, and that no water area covers, becomes an area where
+  WorldCover sees its water (about 14 m and wider); narrower ones stay ribbons. Checked on the Tajo at Toledo, which OSM
+  maps as an area: 71 m measured, 76 m mapped.
+* **Rivers that run downhill.** Pieces of rivers mapped as areas (`water_bodies.river = 1`) have a surface that follows the
+  course: every cross-section takes a level from the DEM, never rising downstream, smoothed except at weirs and dams, where
+  the water falls. They were flat like lakes before: up to 9 m wrong on the 10 km of the Tajo around Toledo.
+* **Beds.** Rivers, lakes and reservoirs have a bed in the terrain, `norm/water.tif` (level, depth under the DEM, flow; see
+  `fetch_core/build/waterbed.py`). The DEM keeps the water surface, and only the drawn ground goes down to the bed. The
+  depths are **estimates** (`depth_source` in the metadata): of rivers from their width; of reservoirs from the height of the
+  water over the valley floor behind the dam, rising to nothing at the end of every arm; of lakes from their size and the slopes
+  around them. A survey replaces them: put GeoTIFFs with the height of the bed (metres above sea level, any CRS) in
+  `<ws>/raw/bathymetry/inland/` and run `spain-fetch build --steps hydro` again.
 * **Wetlands.** IGN wetlands are painted as wetland where SIOSE says bare ground or sand (tidal mud flats).
 
 In the tiler, a standing body whose IGN level is above the DEM's median, by at most `--max-level-raise` (10 m)
 and not above its dam's crest, is drawn at the IGN level: the water reaches the mapped shore instead of the
 drought-time one in the photo. Each water feature's metadata says `source` (osm, ign, osm+ign, gsw, coastline),
-`persistence`, `level_source` (dem, ign, sea, channel) and `occurrence_pct`. Under the sea the DEM is EMODnet's
+`persistence`, `level_source` (dem, ign, sea, course, channel), `occurrence_pct`, `depth_max` and `depth_source`
+(survey, dam, width, shore). Vertices of water with a bed carry in `COLOR_0` alpha how much of the bed the water hides; the
+flow direction in `TEXCOORD_1` is longer than 1 where the river falls (white water). Under the sea the DEM is EMODnet's
 sea floor (never above -1 m) instead of a flat -5 m, so depth-based water shading has real depths there.
-Workspaces built before this step still work: the tiler and the land cover fall back to the OSM layers.
+Workspaces built before this step still work: the tiler and the land cover fall back to the OSM layers, and without
+`norm/water.tif` water is flat and has no bed (run the build steps `hydro` and `landcover` again, then the tiler's `terrain`, `water`,
+`waterworks`, `structures`, `rail` and `query`).
 
 Results (December 2026), inside each buffered AOI (what the tiles hold):
 

@@ -19,6 +19,10 @@ Writes four layers to the workspace database, read by the landcover step and the
   IGN_COURSE_MIN_M), as waterway=river (the tiler's default kinds are river and canal) IGN_COURSE_WIDTH_M wide,
   turned to run downhill. `draw` = 0 for intermittent and
   seasonal courses.
+  A river that is only a line, with no water area along it, gets its real width where it is wide enough to see: the
+  WorldCover water along it (measured_river) becomes a water body of kind river. Narrower ones stay a line.
+* norm/water.tif: how high the surface of every river stands along its course, and the beds of rivers, lakes and reservoirs
+  (fetch_core/build/waterbed.py). water_bodies.river = 1 marks the pieces of rivers, whose surface follows it.
 * hydro_wetlands: IGN wetlands (marshes). The landcover step paints them as wetland where the other sources say
   bare ground, sand or nothing.
 * hydro_dams: IGN dams and weirs with their crest height.
@@ -42,7 +46,8 @@ from rasterio.warp import Resampling, reproject
 from rasterio.windows import from_bounds
 
 from .. import config
-from fetch_core.build.rasters import workspace_grid
+from fetch_core.build import waterbed
+from fetch_core.build.rasters import workspace_grid, write_array_cog
 
 PERSISTENCE = {"permanente": "permanent", "estacional": "seasonal", "esporádico": "sporadic",
                "esporadico": "sporadic", "intermitente": "intermittent"}
@@ -170,6 +175,42 @@ def gap_water(ws, known, extent, to_w, log):
     return out
 
 
+def worldcover_water(ws, transform, shape):
+    """WorldCover's water on a grid of the workspace (boolean), or None without WorldCover."""
+    files = sorted(ws.p("raw", "worldcover").glob("*.tif"))
+    out = np.zeros(shape, dtype=np.uint8)
+    for f in files:
+        with rasterio.open(f) as s:
+            tmp = np.zeros(shape, dtype=np.uint8)
+            reproject(rasterio.band(s, 1), tmp, dst_transform=transform, dst_crs=config.WORK_CRS, resampling=Resampling.nearest)
+        out[tmp > 0] = tmp[tmp > 0]
+    return out == WC_WATER if files else None
+
+
+def wide_rivers(lines, fields, covered, water, transform, extent, log):
+    """Bodies for the rivers among `lines` (OSM waterways) that no mapped water area covers but the satellites see."""
+    out = []
+    for i, g in enumerate(lines):
+        if str(fields["waterway"][i]) != "river" or str(fields.get("intermittent", [""] * len(lines))[i] or "") == "yes":
+            continue
+        rest = g.intersection(extent)
+        if covered is not None:
+            rest = rest.difference(covered)
+        for part in shapely.get_parts(shapely.line_merge(rest) if rest.geom_type == "MultiLineString" else rest):
+            if part.geom_type != "LineString" or part.length < 100:
+                continue
+            area = waterbed.measured_river(part, water, transform)
+            area = None if area is None else _polys(area.difference(covered) if covered is not None else area)
+            if area is None or area.area < 1000:
+                continue
+            covered = area if covered is None else covered.union(area)
+            out.append({"geom": area, "id": f"{fields['osm_id'][i]}:wide{len(out)}", "source": "osm+worldcover",
+                        "name": str(fields["name"][i] or ""), "kind": "river", "persistence": "", "mapped_level": float("nan"),
+                        "ign_id": "", "river": True})
+    log(f"  rivers mapped as a line and measured from WorldCover: {len(out)} pieces, {sum(r['geom'].area for r in out) / 1e6:.3f} km2")
+    return out
+
+
 def name_key(name) -> str:
     """A name for comparing OSM and IGN: lower case, no accents, single spaces."""
     import unicodedata
@@ -244,11 +285,15 @@ def run(ws, log) -> dict:
     ign_tree = shapely.STRtree([g for g, _ in ign_sw]) if ign_sw else None
     ign_used = np.zeros(len(ign_sw), dtype=bool)
     osm_ints = osm_f.get("intermittent", [""] * len(osm_g))
+    osm_tags = osm_f.get("tags", ["{}"] * len(osm_g))
+    wg_osm, wf_osm = _read(db, "osm_waterways")
+    river_lines = [g for g, w in zip(wg_osm, wf_osm.get("waterway", [])) if w in ("river", "canal")]
     for i, g in enumerate(osm_g):
         osm_int = str(osm_ints[i] or "") == "yes"
         row = {"geom": g, "id": str(osm_f["osm_id"][i]), "source": "osm", "name": str(osm_f["name"][i] or ""),
                "kind": str(osm_f["tag"][i] or ""), "persistence": "intermittent" if osm_int else "",
-               "mapped_level": float("nan"), "ign_id": ""}
+               "mapped_level": float("nan"), "ign_id": "",
+               "river": waterbed.is_river(json.loads(osm_tags[i] or "{}"), g, river_lines)}
         if ign_tree is not None:
             best, best_a = None, 0.0
             for j in ign_tree.query(g, predicate="intersects"):
@@ -261,10 +306,14 @@ def run(ws, log) -> dict:
                 row["source"] = "osm+ign"
                 row["ign_id"] = str(p.get("hydroid_localid") or "")
                 row["name"] = row["name"] or str(p.get("nombre") or "")
-                row["kind"] = KIND.get(str(p.get("tipo_aestd") or "").lower(), row["kind"])
+                if not row["river"]:
+                    row["kind"] = KIND.get(str(p.get("tipo_aestd") or "").lower(), row["kind"])
                 if not osm_int:
                     row["persistence"] = persistence(p.get("persistd"))
-                row["mapped_level"] = _num(p.get("elevacion"))
+                if not row["river"]:
+                    row["mapped_level"] = _num(p.get("elevacion"))
+        if row["river"]:
+            row["kind"] = "river"
         rows.append(row)
     osm_union = shapely.union_all(osm_g) if osm_g else None
     added_ign = 0
@@ -285,9 +334,14 @@ def run(ws, log) -> dict:
                      "persistence": persistence(p.get("persistd")), "mapped_level": _num(p.get("elevacion")),
                      "ign_id": str(p.get("hydroid_localid") or "")})
         added_ign += 1
+    # rivers with their real width, where only the line is mapped
+    grid, gw, gh, _ = workspace_grid(ws, res)
+    seen_water = worldcover_water(ws, grid, (gh, gw)) if len(wg_osm) else None
+    if seen_water is not None:
+        covered = [r["geom"] for r in rows] + ([sea] if sea is not None else [])
+        rows.extend(wide_rivers(wg_osm, wf_osm, shapely.union_all(covered) if covered else None, seen_water, grid, extent, log))
     # satellite water nobody mapped
     known = [r["geom"] for r in rows]
-    wg_osm, wf_osm = _read(db, "osm_waterways")
     if len(wg_osm):
         known.extend(shapely.buffer(wg_osm, np.asarray(wf_osm["width"], dtype=float) / 2))
     if sea is not None:
@@ -372,6 +426,29 @@ def run(ws, log) -> dict:
                             "width": config.IGN_COURSE_WIDTH_M, "persistence": "permanent", "draw": 1})
             added_courses += 1
 
+    # ---- surfaces and beds -------------------------------------------------------------------------------------------
+    for r in rows:
+        r["river"] = bool(r.get("river"))
+    bed_report = {}
+    water_path = ws.norm(waterbed.FILE)
+    water_path.unlink(missing_ok=True)       # never one that belongs to other water
+    if dem is not None and rows:
+        ground = np.where(dem > -9000, dem, np.nan).astype(float)
+        if sea_parts:        # the DEM there is the sea floor already, not the water's surface
+            ground[geometry_mask(sea_parts, ground.shape, dtr, invert=True)] = np.nan
+        works = {"dam": [d["geom"] for d in dam_rows], "weir": []}
+        for layer in ("osm_waterworks", "osm_waterworks_areas"):
+            for g, k in zip(*(lambda gs, f: (gs, f.get("kind", [])))(*_read(db, layer))):
+                if k in works:
+                    works[k].append(g)
+        bands, bed_report = waterbed.build(rows, works["dam"], works["weir"], ground, dtr, config.WORK_CRS,
+                                           ws.p("raw", "bathymetry", "inland"), log)
+        write_array_cog(bands, water_path, dtr, config.WORK_CRS, nodata=waterbed.NODATA, compress="DEFLATE", predictor=3,
+                        overview_resampling="average")
+    for r in rows:
+        r.setdefault("depth_max", float("nan"))
+        r.setdefault("depth_source", "")
+
     # ---- write ----------------------------------------------------------------------------------------------------
     def write(layer, items, fields, gtype):
         if not items:  # an empty layer, so readers find it (and a stale one is replaced)
@@ -388,7 +465,8 @@ def run(ws, log) -> dict:
 
     write("water_bodies", rows, {"id": object, "source": object, "name": object, "kind": object, "persistence": object,
                                  "mapped_level": float, "dam_crest": float, "occurrence_pct": float, "gsw_px": np.int32,
-                                 "draw": np.int32, "area_m2": float, "ign_id": object}, "MultiPolygon")
+                                 "draw": np.int32, "area_m2": float, "ign_id": object, "river": np.int32,
+                                 "depth_max": float, "depth_source": object}, "MultiPolygon")
     write("water_courses", courses, {"id": object, "source": object, "waterway": object, "name": object,
                                      "width": float, "persistence": object, "draw": np.int32}, "LineString")
     wet_rows = []
@@ -429,7 +507,9 @@ def run(ws, log) -> dict:
         "ign_courses_added_km": round(sum(c["geom"].length for c in courses if c["source"] == "ign") / 1e3, 2),
         "wetlands": len(wet_rows), "wetland_km2": round(sum(w["area_m2"] for w in wet_rows) / 1e6, 3),
         "dams": len(dam_rows),
-        "outputs": [f"{ws.rel(db)}#{l}" for l in ("water_bodies", "water_courses", "hydro_wetlands", "hydro_dams")],
+        "surfaces": bed_report,
+        "outputs": [f"{ws.rel(db)}#{l}" for l in ("water_bodies", "water_courses", "hydro_wetlands", "hydro_dams")]
+                   + ([ws.rel(water_path)] if water_path.exists() else []),
     }
     log(f"  bodies {len(rows)} ({report['bodies_by_source']}), drawn {len(drawn)}; "
         f"courses {len(courses)} ({report['courses_by_persistence']}), drawn {report['courses_drawn']}; "

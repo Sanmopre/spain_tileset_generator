@@ -27,6 +27,7 @@ FOLLOWUPS = [
     (("osm",), ("catastro", "landmarks", "roadnet", "hydro", "landcover", "heights", "forest"), "osm rebuilds the database"),
     (("catastro",), ("roadnet", "landcover", "heights", "forest"), "catastro changed the buildings"),
     (("roadnet",), ("landcover",), "the streets changed"),
+    (("dem",), ("hydro",), "the water's surfaces and beds are measured from the dem"),
     (("airport",), ("heights",), "airport grading changes the ground"),
     (("landmarks",), ("landcover", "heights"), "landmarks changed"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
