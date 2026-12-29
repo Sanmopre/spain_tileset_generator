@@ -92,7 +92,14 @@ def collect(ws, cm: ClassMap, log):
         groups.append((4, g, np.full(len(g), 7)))
     # Roads: lines buffered to width + parking/pedestrian areas
     rg, rc = [], []
-    g, f = _load(db, "osm_roads")
+    curated, f = _load(db, "road_segments")   # build step roadnet; older workspaces only have the lines of the map
+    g, f = (curated, f) if len(curated) else _load(db, "osm_roads")
+    if len(curated):
+        jg, jf = _load(db, "road_junctions")
+        if len(jg):
+            jg = jg[np.asarray(jf["tunnel"], dtype=object) == ""]
+            rg.extend(jg)
+            rc.extend([8] * len(jg))
     if len(g):
         if "tunnel" in f:  # tunnels are not on the ground
             keep = np.asarray(f["tunnel"], dtype=object) == ""

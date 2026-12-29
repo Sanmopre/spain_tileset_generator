@@ -3,7 +3,8 @@
 
 Overture keeps the original tags of land, land use, water and infrastructure (source_tags). Buildings and streets are
 rewritten in its own schema and are turned back into the tags the pipeline reads. What Overture drops stays unknown:
-lane counts, parking along the kerb, crossings' markings on the way itself."""
+lane counts, parking along the kerb, crossings' markings on the way itself, and that a street is a roundabout (the build step
+roadnet recognises those by their shape)."""
 from __future__ import annotations
 
 import re
@@ -132,6 +133,23 @@ def segment_tags(s: dict) -> dict | None:
         width = _whole(s.get("width_rules"))
         if width:
             t["width"] = str(width)
+        if "is_under_construction" in flags:
+            t["highway"], t["construction"] = "construction", t["highway"]
+        speed = _whole([{**r, "value": (r.get("max_speed") or {}).get("value")} for r in s.get("speed_limits") or [] if not r.get("when")])
+        if speed:
+            mph = any((r.get("max_speed") or {}).get("unit") == "mph" for r in s["speed_limits"])
+            t["maxspeed"] = f"{speed}{' mph' if mph else ''}"
+        for r in s.get("access_restrictions") or []:
+            w = r.get("when") or {}
+            mode, known, use = (set(w.get(k) or ()) for k in ("mode", "recognized", "using"))
+            if w.get("during") or w.get("heading") or w.get("vehicle") or not mode <= {"motor_vehicle", "vehicle", "car"}:
+                continue
+            if r.get("access_type") == "denied" and not known and not use:
+                t.setdefault("motor_vehicle", "no")
+            elif r.get("access_type") == "allowed" and "as_private" in known:
+                t["motor_vehicle"] = "private"
+            elif r.get("access_type") == "allowed" and "at_destination" in use and t.get("motor_vehicle") != "private":
+                t["motor_vehicle"] = "destination"
         for r in s.get("access_restrictions") or []:
             w = r.get("when") or {}
             if r.get("access_type") == "denied" and w.get("heading") == "backward" and not any(
@@ -170,8 +188,13 @@ def _pieces(s: dict) -> list[tuple]:
     return out
 
 
+# what Overture's own schema for streets has no place for; the file "infrastructure" repeats bridges and the like with all their tags
+MORE = re.compile(r"(lanes|turn:lanes|bus:lanes|psv:lanes|parking|junction|maxspeed|width|cycleway|lane_markings)(:|$)")
+
+
 def read_layer(folder: Path, layer: str) -> list[tuple]:
     out = []
+    streets: dict[str, list] = {}              # id -> tags of its pieces
     want = {"multipolygons": ("Polygon", "MultiPolygon"), "lines": ("LineString",), "points": ("Point",)}[layer]
     if layer == "multipolygons":
         out += _buildings(folder)
@@ -181,6 +204,8 @@ def read_layer(folder: Path, layer: str) -> list[tuple]:
                 t = segment_tags(s)
                 if t:
                     out.append((g, t))
+                    if "highway" in t or "railway" in t:
+                        streets.setdefault(t["osm_id"], []).append(t)
     for name in ("land_use", "land", "water", "infrastructure"):
         for r in _rows(folder, name):
             if shapely.from_wkb(r["geometry"]).geom_type not in want:
@@ -190,5 +215,38 @@ def read_layer(folder: Path, layer: str) -> list[tuple]:
             if layer != "multipolygons":
                 oid = osm_id(r)
                 ids = {"osm_id": oid[1:] if oid else ids.get("osm_id", "0")}
+            if layer == "lines" and ids["osm_id"] in streets and ("highway" in tags or "railway" in tags):
+                for t in streets[ids["osm_id"]]:            # the same street a second time
+                    t.update({k: v for k, v in tags.items() if MORE.match(k) and k not in t})
+                continue
             out.append((r["geometry"], {**tags, **ids}))
+    return out
+
+
+def restrictions(folder: Path) -> list[tuple]:
+    """Forbidden turns: [((x, y) just before, (x, y) of the junction, (x, y) just after, "no")], WGS84"""
+    rows = {r["id"]: r for r in _rows(folder, "segment") if r.get("subtype") == "road"}
+    out = []
+
+    def beside(row, connector, back):
+        """the junction and the point of the street next to it, before (back) or after it in the direction of the line"""
+        at = next((c["at"] for c in row.get("connectors") or [] if c["connector_id"] == connector), None)
+        if at is None:
+            return None
+        line = shapely.from_wkb(row["geometry"])
+        xy = shapely.get_coordinates(line)
+        p = shapely.get_coordinates(line.interpolate(at, normalized=True))[0]
+        k = int(((xy - p) ** 2).sum(axis=1).argmin())
+        n = k - 1 if back else k + 1
+        return (tuple(xy[k]), tuple(xy[n])) if 0 <= n < len(xy) else None
+    for r in rows.values():
+        for ban in r.get("prohibited_transitions") or []:
+            seq = ban.get("sequence") or []
+            w = ban.get("when") or {}
+            if len(seq) != 1 or seq[0]["segment_id"] not in rows or any(w.get(k) for k in ("during", "using", "recognized", "vehicle")):
+                continue
+            a = beside(r, seq[0]["connector_id"], w.get("heading") != "backward")
+            b = beside(rows[seq[0]["segment_id"]], seq[0]["connector_id"], ban.get("final_heading") == "backward")
+            if a and b:
+                out.append((a[1], a[0], b[1], "no"))
     return out

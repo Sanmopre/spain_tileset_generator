@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Format of <workspace>/roads/roads.xml, explained in contract/roads.md -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" version="1.0">
+  <xs:element name="roadNetwork" type="roadNetwork"/>
+  <xs:simpleType name="points"><!-- x,y,z x,y,z ... in metres --><xs:restriction base="xs:string"><xs:pattern value="(-?[0-9]+\.[0-9]+,-?[0-9]+\.[0-9]+,-?[0-9]+\.[0-9]+ )*(-?[0-9]+\.[0-9]+,-?[0-9]+\.[0-9]+,-?[0-9]+\.[0-9]+)"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="sign"><xs:restriction base="xs:string"><xs:enumeration value="none"/><xs:enumeration value="priority"/><xs:enumeration value="yield"/><xs:enumeration value="stop"/><xs:enumeration value="signal"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="junctionType"><xs:restriction base="xs:string"><xs:enumeration value="joint"/><xs:enumeration value="dead_end"/><xs:enumeration value="priority"/><xs:enumeration value="right_before_left"/><xs:enumeration value="traffic_light"/><xs:enumeration value="roundabout"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="laneType"><xs:restriction base="xs:string"><xs:enumeration value="driving"/><xs:enumeration value="bus"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="turn"><xs:restriction base="xs:string"><xs:enumeration value="through"/><xs:enumeration value="left"/><xs:enumeration value="right"/><xs:enumeration value="uturn"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="turns"><xs:list itemType="turn"/></xs:simpleType>
+  <xs:simpleType name="from"><xs:restriction base="xs:string"><xs:enumeration value="map"/><xs:enumeration value="default"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="heading"><xs:restriction base="xs:string"><xs:enumeration value="forward"/><xs:enumeration value="backward"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="side"><xs:restriction base="xs:string"><xs:enumeration value="left"/><xs:enumeration value="right"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="layout"><xs:restriction base="xs:string"><xs:enumeration value="parallel"/><xs:enumeration value="diagonal"/><xs:enumeration value="perpendicular"/></xs:restriction></xs:simpleType>
+  <xs:simpleType name="shape"><xs:restriction base="xs:string"><xs:enumeration value="circle"/><xs:enumeration value="oval"/></xs:restriction></xs:simpleType>
+  <xs:complexType name="roadNetwork">
+    <xs:sequence>
+      <xs:element name="header" type="header"/>
+      <xs:element name="curation" type="curation"/>
+      <xs:element name="roads" type="roads"/>
+      <xs:element name="junctions" type="junctions"/>
+      <xs:element name="roundabouts" type="roundabouts"/>
+    </xs:sequence>
+      <xs:attribute name="format" type="xs:string" use="required"/>
+      <xs:attribute name="version" type="xs:string" use="required"/>
+      <xs:attribute name="name" type="xs:string" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="header">
+      <xs:attribute name="crs" type="xs:string" use="required"/>
+      <xs:attribute name="originEast" type="xs:decimal" use="required"/>
+      <xs:attribute name="originNorth" type="xs:decimal" use="required"/>
+      <xs:attribute name="verticalDatum" type="xs:string"/>
+      <xs:attribute name="drivingSide" type="side" use="required"/>
+      <xs:attribute name="created" type="xs:dateTime" use="required"/>
+      <xs:attribute name="source" type="xs:string" use="required"/>
+      <xs:attribute name="license" type="xs:string" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="curation">
+    <xs:sequence>
+      <xs:element name="fix" type="fix" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+
+  </xs:complexType>
+  <xs:complexType name="fix">
+      <xs:attribute name="kind" type="xs:string" use="required"/>
+      <xs:attribute name="count" type="xs:nonNegativeInteger" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="roads">
+    <xs:sequence>
+      <xs:element name="road" type="road" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+
+  </xs:complexType>
+  <xs:complexType name="road">
+    <xs:sequence>
+      <xs:element name="axis" type="points"/>
+      <xs:element name="direction" type="direction" maxOccurs="2"/>
+      <xs:element name="parking" type="parking" minOccurs="0" maxOccurs="2"/>
+      <xs:element name="crossing" type="crossing" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+      <xs:attribute name="id" type="xs:string" use="required"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="class" type="xs:string" use="required"/>
+      <xs:attribute name="osm" type="xs:string" use="required"/>
+      <xs:attribute name="from" type="xs:string" use="required"/>
+      <xs:attribute name="to" type="xs:string" use="required"/>
+      <xs:attribute name="length" type="xs:decimal" use="required"/>
+      <xs:attribute name="width" type="xs:decimal" use="required"/>
+      <xs:attribute name="speedLimit" type="xs:decimal" use="required"/>
+      <xs:attribute name="speedLimitFrom" type="from" use="required"/>
+      <xs:attribute name="lanesFrom" type="from" use="required"/>
+      <xs:attribute name="sharedLane" type="xs:boolean"/>
+      <xs:attribute name="surface" type="xs:string"/>
+      <xs:attribute name="bridge" type="xs:string"/>
+      <xs:attribute name="tunnel" type="xs:string"/>
+      <xs:attribute name="level" type="xs:integer"/>
+      <xs:attribute name="access" type="xs:string"/>
+      <xs:attribute name="service" type="xs:string"/>
+      <xs:attribute name="roundabout" type="xs:string"/>
+      <xs:attribute name="urban" type="xs:boolean" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="direction">
+    <xs:sequence>
+      <xs:element name="lane" type="lane" maxOccurs="unbounded"/>
+    </xs:sequence>
+      <xs:attribute name="id" type="xs:string" use="required"/>
+      <xs:attribute name="heading" type="heading" use="required"/>
+      <xs:attribute name="end" type="sign"/>
+      <xs:attribute name="group" type="xs:nonNegativeInteger"/>
+  </xs:complexType>
+  <xs:complexType name="lane"><xs:simpleContent><xs:extension base="points">
+      <xs:attribute name="id" type="xs:string" use="required"/>
+      <xs:attribute name="index" type="xs:nonNegativeInteger" use="required"/>
+      <xs:attribute name="width" type="xs:decimal" use="required"/>
+      <xs:attribute name="type" type="laneType" use="required"/>
+      <xs:attribute name="turns" type="turns"/>
+  </xs:extension></xs:simpleContent></xs:complexType>
+  <xs:complexType name="parking">
+      <xs:attribute name="side" type="side" use="required"/>
+      <xs:attribute name="width" type="xs:decimal" use="required"/>
+      <xs:attribute name="layout" type="layout" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="crossing">
+      <xs:attribute name="position" type="xs:decimal" use="required"/>
+      <xs:attribute name="signals" type="xs:boolean" use="required"/>
+  </xs:complexType>
+  <xs:complexType name="junctions">
+    <xs:sequence>
+      <xs:element name="junction" type="junction" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+
+  </xs:complexType>
+  <xs:complexType name="junction">
+    <xs:sequence>
+      <xs:element name="outline" type="points" minOccurs="0"/>
+      <xs:element name="connection" type="connection" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+      <xs:attribute name="id" type="xs:string" use="required"/>
+      <xs:attribute name="type" type="junctionType" use="required"/>
+      <xs:attribute name="x" type="xs:decimal" use="required"/>
+      <xs:attribute name="y" type="xs:decimal" use="required"/>
+      <xs:attribute name="z" type="xs:decimal" use="required"/>
+      <xs:attribute name="roundabout" type="xs:string"/>
+  </xs:complexType>
+  <xs:complexType name="connection"><xs:simpleContent><xs:extension base="points">
+      <xs:attribute name="from" type="xs:string" use="required"/>
+      <xs:attribute name="to" type="xs:string" use="required"/>
+      <xs:attribute name="turn" type="turn" use="required"/>
+      <xs:attribute name="waits" type="sign" use="required"/>
+  </xs:extension></xs:simpleContent></xs:complexType>
+  <xs:complexType name="roundabouts">
+    <xs:sequence>
+      <xs:element name="roundabout" type="roundabout" minOccurs="0" maxOccurs="unbounded"/>
+    </xs:sequence>
+
+  </xs:complexType>
+  <xs:complexType name="roundabout">
+      <xs:attribute name="id" type="xs:string" use="required"/>
+      <xs:attribute name="name" type="xs:string"/>
+      <xs:attribute name="x" type="xs:decimal" use="required"/>
+      <xs:attribute name="y" type="xs:decimal" use="required"/>
+      <xs:attribute name="radius" type="xs:decimal" use="required"/>
+      <xs:attribute name="shape" type="shape" use="required"/>
+      <xs:attribute name="lanes" type="xs:nonNegativeInteger" use="required"/>
+      <xs:attribute name="roads" type="xs:string" use="required"/>
+      <xs:attribute name="junctions" type="xs:string" use="required"/>
+  </xs:complexType>
+</xs:schema>

@@ -193,6 +193,46 @@ def intermittent(tags: dict) -> str:
     return "yes" if seasonal and seasonal != "no" else ""
 
 
+def turn_restrictions(pbf, log) -> list:
+    """Forbidden and only allowed turns (relations type=restriction) as [((x, y) just before the junction, (x, y) of it, (x, y) just
+    after, "no" or "only")], WGS84. GDAL gives relations without the roles of their members, so this reads the file with osmium."""
+    try:
+        import osmium
+    except ImportError:
+        log("  turn restrictions left out: pip install osmium")
+        return []
+    rules = []
+    for r in osmium.FileProcessor(str(pbf), osmium.osm.RELATION).with_filter(osmium.filter.KeyFilter("restriction", "restriction:motorcar", "restriction:motor_vehicle")):
+        t = dict(r.tags)
+        kind = t.get("restriction") or t.get("restriction:motorcar") or t.get("restriction:motor_vehicle") or ""
+        part = {}
+        for m in r.members:
+            part.setdefault(m.role, []).append((m.type, m.ref))
+        via = part.get("via", [])
+        if kind.partition("_")[0] in ("no", "only") and len(via) == 1 and via[0][0] == "n" and "motorcar" not in t.get("except", ""):
+            rules += [(a[1], via[0][1], b[1], kind.partition("_")[0]) for a in part.get("from", []) for b in part.get("to", []) if a[0] == b[0] == "w"]
+    if not rules:
+        return []
+    want = {w for a, _, b, _ in rules for w in (a, b)}
+    ways = {}
+    for w in osmium.FileProcessor(str(pbf), osmium.osm.NODE | osmium.osm.WAY).with_locations().with_filter(osmium.filter.EntityFilter(osmium.osm.WAY)) \
+            .with_filter(osmium.filter.IdFilter(want)):
+        ways[w.id] = [(n.ref, n.lon, n.lat) for n in w.nodes if n.location.valid()]
+
+    def beside(way, node):
+        w = ways.get(way, [])
+        k = next((i for i, n in enumerate(w) if n[0] == node), None)
+        if k is None or len(w) < 2 or 0 < k < len(w) - 1:
+            return None                          # (a way that goes on past the junction does not say from which side)
+        return w[k][1:], w[1 if k == 0 else k - 1][1:]
+    out = []
+    for a, via, b, kind in rules:
+        p, q = beside(a, via), beside(b, via)
+        if p and q:
+            out.append((p[1], p[0], q[1], kind))
+    return out
+
+
 # highway=* values kept in osm_paths
 PATHS = {"footway", "path", "steps", "cycleway", "bridleway", "corridor"}
 
@@ -224,8 +264,10 @@ def run(ws, log) -> dict:
     if pbfs:
         pbf = pbfs[-1]
         source, read = pbf.name, lambda layer: read_layer(pbf, layer, bbox)
+        turns = lambda: turn_restrictions(pbf, log)
     elif overture.available(folder):
         source, read = "Overture Maps", lambda layer: overture.read_layer(folder, layer)
+        turns = lambda: overture.restrictions(folder)
         credits = ws.manifest.setdefault("attribution", [])
         if config.OVERTURE_ATTRIBUTION not in credits:
             credits.append(config.OVERTURE_ATTRIBUTION)
@@ -451,6 +493,11 @@ def run(ws, log) -> dict:
     write_layer(db, "osm_waterways", w_geom, {k: np.array(v, dtype=object if k != "width" else float)
                                               for k, v in wv.items()}, "LineString", ws.crs)
 
+    log("  reading turn restrictions")
+    tr = [(g, kind) for *p, kind in turns() if (g := project(shapely.to_wkb(shapely.LineString(p)))) is not None]
+    write_layer(db, "osm_turn_restrictions", [shapely.to_wkb(g) for g, _ in tr], {"kind": np.array([k for _, k in tr], dtype=object)},
+                "LineString", ws.crs)
+
     # ---- points: trees -------------------------------------------------------------------------------
     log("  reading points")
     t_geom, t = [], {k: [] for k in ("osm_id", "leaf_type", "species", "height")}
@@ -546,7 +593,7 @@ def run(ws, log) -> dict:
               "waterways": len(w_geom), "trees": len(t_geom),
               "street_furniture": len(f_geom), "aeroway_lines": len(ae_geom), "aeroway_areas": len(a_geom),
               "aeroway_points": len(ap_geom), "power_lines": len(pw_geom), "power_supports": len(ps_geom),
-              "railways": len(rl_geom), "barriers": len(ba_geom), "greenhouses": len(gh_geom),
+              "turn_restrictions": len(tr), "railways": len(rl_geom), "barriers": len(ba_geom), "greenhouses": len(gh_geom),
               "energy_areas": len(en_geom), "energy_points": len(ep_geom)}
     log(f"  OSM -> {db.name}: {counts}")
     return {"pbf": source, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}
