@@ -150,7 +150,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | street furniture | ~600 m | contentless parent with error 20 |
 | power lines | ~2.3 km | contentless parent with error 80 |
 | airport | pavement and runway markings ~9 km; lines, signs and lights ~1 km | contentless parent with error 300, then ADD |
-| district | whole city blocks made with Blender, with four levels of detail that change at about 70, 180 and 500 m: 32 m tiles near the camera, up to 100 m further out | quadtree, REPLACE, one origin for the whole district |
+| district | whole city blocks made with Blender, with four levels of detail that change at about 70, 180 and 500 m: 32 m tiles near the camera, up to 100 m further out; the closest trees cast the shadows of simpler ones | quadtree, REPLACE, one origin for the whole district |
 
 Shared resources (tree and furniture models, facade, roof and road textures) are stored once per layer under
 `<layer>/assets/` and referenced by relative URI from every tile, not copied into each `.glb`.
