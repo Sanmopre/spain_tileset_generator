@@ -17,13 +17,15 @@ dependencies = [
     "shapely>=2.0",
     "pyogrio>=0.9",
     "pyyaml>=6",
+    "scipy>=1.13",          # lidar grids: crowns, soft edges (build step lidar)
     "osmium>=4",            # turn restrictions of the OSM extract
     "eclipse-sumo>=1.20",   # netconvert: the network for traffic simulations (build step roadnet)
 ]
 
 [project.optional-dependencies]
+lidar = ["laspy[lazrs]>=2.5"]   # point clouds (build step lidar)
 overture = ["pyarrow>=15"]
-test = ["pytest>=8", "jsonschema>=4", "lxml>=5"]
+test = ["pytest>=8", "jsonschema>=4", "lxml>=5", "laspy[lazrs]>=2.5"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
