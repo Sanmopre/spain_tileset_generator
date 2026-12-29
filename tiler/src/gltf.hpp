@@ -44,13 +44,14 @@ struct PackedView {
     json min = nullptr, max = nullptr;
 };
 struct PackedMesh {
-    PackedView pos, nrm, uv, idx;  // uv: count 0 without texture coordinates
-    size_t bytes() const { return pos.bytes.size() + nrm.bytes.size() + uv.bytes.size() + idx.bytes.size(); }
+    PackedView pos, nrm, uv, idx, fid;  // uv, fid: count 0 without texture coordinates or feature ids
+    size_t bytes() const { return pos.bytes.size() + nrm.bytes.size() + uv.bytes.size() + idx.bytes.size() + fid.bytes.size(); }
 };
 // Rounds positions to 2^positionExp metres (normals to 1/128, texture coordinates to 1/4096), joins the vertices that
 // have become equal and orders them for the GPU. The accessors stay plain floats for whoever reads them.
+// fid: a feature id per vertex (EXT_mesh_features), kept as it is; vertices of two features are never joined.
 PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm, const std::vector<float>& uv,
-                    const std::vector<uint32_t>& idx, int positionExp);
+                    const std::vector<uint32_t>& idx, int positionExp, const std::vector<float>& fid = {});
 
 class GltfBuilder {
 public:
