@@ -38,9 +38,10 @@ ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline"
 EXTRA_SOURCES = ["overture"]
 # airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover);
 # roadnet makes the curated streets (needs the final ground and buildings), which landcover paints;
-# hydro fuses the water sources into water_bodies / water_courses, which landcover paints
+# hydro fuses the water sources into water_bodies / water_courses, which landcover paints;
+# industry places tanks, cranes and container stacks between all of that, so it comes last
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "airport", "landmarks", "roadnet", "hydro", "landcover",
-                   "heights", "forest"]
+                   "heights", "forest", "industry"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},

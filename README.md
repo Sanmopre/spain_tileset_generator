@@ -270,6 +270,7 @@ tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/tex
 tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
 tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
+tiler industry --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
 tiler masts     --ws ws/huelva --out tiles/huelva [--view-error 200]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
@@ -406,6 +407,7 @@ them are procedural meshes with one property-table row per OSM way or area, plus
 | `rail` | ballast bed, concrete sleepers every 0.6 m and steel rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
 | `structures` | road bridges: concrete parapets on both edges and piers every ~30 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Road tunnels: a concrete headwall with splayed wing walls and a dark arched mouth. |
 | `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
+| `industry` | ports and industry: storage tanks, silos, cooling towers, cranes, container yards, conveyors and pipes above the ground, see below |
 | `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges, fences (posts every 2.5 m and wire mesh, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
@@ -427,6 +429,30 @@ them are procedural meshes with one property-table row per OSM way or area, plus
   to the sea floor.
 * Tagged `height`, `width` and `material` win over the defaults. Workspaces built before this layer need `spain-fetch build` again.
 * Pictures: `assets/textures/waterworks`, written by `tools/import_waterworks_textures.py`.
+
+**Ports and industry** (`tiler industry`, build step `industry`, tables `industry_objects`, `industry_lines` and `industry_areas`):
+
+* The build step reads what OSM has (`man_made=storage_tank / silo / gasometer / crane / goods_conveyor`, `man_made=pipeline` with
+  `location=overground` or `overhead`, cooling towers, light masts, and round buildings on industrial ground, which are tanks too),
+  and decides what each one looks like from its size, `content=*`, `height=*` and `colour=*`. The tiler only draws what the
+  tables say, so a table can be corrected by hand.
+* It adds what belongs there and the map leaves out, marked `estimated = 1` (also in the tiles): dykes and walkways between tanks,
+  the conveyor over a row of silos, and in container terminals (`industrial=container_terminal` and the like) the cranes along the
+  quay, the stacks with their yard cranes, high masts and paving. The direction of the stacks comes from the aerial photo. Nothing
+  stands on a street, a railway, a building, or on another of its kind.
+* Tanks: cone, dome or floating roof, gas spheres, lying gas tanks, LNG, stainless steel, concrete, open basins, gas holders,
+  digesters. Silos: corrugated steel (flat or on a hopper) and batteries of concrete cells with their head house. Cranes:
+  ship-to-shore (some with the boom up), yard gantries on tyres, portal jib cranes, mobile harbour cranes, shipyard gantries,
+  travel lifts, tower and pillar cranes. Containers are instances of 18 boxes, without the marks of real companies.
+* Close up a second mesh adds stairs, ladders, railings, wheels, valves and the frames and doors of the containers.
+* Floodlights of cranes and high masts are lit at night (light group `port/apron`: clients light the ground under groups that
+  end in `apron`). What is over 100 m, or near a runway, gets red warning lights.
+* `buildings`, `trees` and `furniture` leave the places of `industry_areas` empty (their `drop` column). In container yards that
+  includes small buildings that Overture found in satellite pictures: those are stacks of containers.
+* Not drawn: ships, refinery units, flares. Overture, the source used without a Geofabrik extract, has no `man_made=crane`:
+  there all the cranes are estimated ones.
+* Pictures: `assets/textures/industry`, drawn by `tools/make_industry_textures.py`. Examples: `tarragona_port_aoi.geojson`,
+  `algeciras_port_aoi.geojson`. Workspaces built before this layer need `spain-fetch build` again.
 
 A tunnel way only gets a portal at an end where it leaves the ground. That means a surface way (not a tunnel, layer
 0 or above) continues it there, and no other tunnel way does: OSM splits long tunnels into several ways, and
@@ -664,6 +690,7 @@ Groups are paths, and switching one switches everything under it:
 |---|---|
 | `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline`, `touchdown` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
 | `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
+| `port/apron` | floodlights of cranes and high masts in ports (at night) |
 | `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
 | `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |
 

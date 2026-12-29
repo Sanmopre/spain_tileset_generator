@@ -1,0 +1,29 @@
+{
+ "source": "drawn by tools/make_industry_textures.py",
+ "materials": {
+  "container": {
+   "file": "container.jpg",
+   "normal_file": "container_n.jpg",
+   "size_m": 1.12,
+   "roughness": 0.6
+  },
+  "silo": {
+   "file": "silo.jpg",
+   "normal_file": "silo_n.jpg",
+   "size_m": 0.84,
+   "roughness": 0.45
+  },
+  "tank": {
+   "file": "tank.jpg",
+   "normal_file": "tank_n.jpg",
+   "size_m": 8.0,
+   "roughness": 0.55
+  },
+  "paint": {
+   "file": "paint.jpg",
+   "normal_file": "paint_n.jpg",
+   "size_m": 4.0,
+   "roughness": 0.55
+  }
+ }
+}

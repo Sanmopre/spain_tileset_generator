@@ -1,12 +1,12 @@
 ﻿# End-to-end run for one AOI: fetch -> build -> terrain / buildings / trees / water / roads / furniture / power / airport
-# / rail / structures / waterworks / barriers / greenhouses / energy / masts -> query layer -> assemble + validate.
+# / rail / structures / waterworks / industry / barriers / greenhouses / energy / masts -> query layer -> assemble + validate.
 # Usage: .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
 #                           [-LowRes [-Exclude manzanares,huelva]] [-BuildingProfile metropolis] [-Only terrain,buildings]
 #                           [-Compress] [-Trees ez] [-Resume]
 # -Country: the fetcher (<country>-fetch, e.g. es -> spain-fetch) and the regional inputs (regions\<country>\: example
 #           AOIs, building zones and profiles, landmarks, overrides). The tiler is the same for every country.
 # -Only: run just these steps (init, upgrade, fetch, status, build, blender, terrain, water, buildings, trees, roads, furniture, power,
-#           airport, rail, structures, waterworks, barriers, greenhouses, energy, masts, district, landmarks, query, assemble), e.g. to rebuild some layers
+#           airport, rail, structures, waterworks, industry, barriers, greenhouses, energy, masts, district, landmarks, query, assemble), e.g. to rebuild some layers
 #           of a workspace that is already fetched.
 # -Compress: every layer with EXT_meshopt_compression and the terrain imagery as KTX2 / Basis (KHR_texture_basisu).
 #           Smaller downloads and GPU memory; the client must support both extensions (CesiumJS and cesium-native do).
@@ -158,6 +158,7 @@ if (-not $LowRes) {
     Step "rail"        { & $tiler @comp rail --ws $ws --out $out }          # OSM railways: track, overhead line, bridges, portals
     Step "structures"  { & $tiler @comp structures --ws $ws --out $out }    # road bridge piers / parapets, tunnel portals
     Step "waterworks"  { & $tiler @comp waterworks --ws $ws --out $out --textures (Join-Path $root "assets\textures") }   # dams, weirs, piers, breakwaters
+    Step "industry"    { & $tiler @comp industry --ws $ws --out $out --textures (Join-Path $root "assets\textures") }   # tanks, silos, cranes, container yards
     Step "barriers"    { & $tiler @comp barriers --ws $ws --out $out }      # walls, fences, hedges, guard rails
     Step "greenhouses" { & $tiler @comp greenhouses --ws $ws --out $out }   # greenhouses and plastic-tunnel farmland
     Step "energy"      { & $tiler @comp energy --ws $ws --out $out }        # solar fields, wind turbines, substations

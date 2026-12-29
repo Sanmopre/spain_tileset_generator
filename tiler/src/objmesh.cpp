@@ -193,9 +193,10 @@ void Mesh::wall(const std::string& mat, const std::vector<Pt>& line, const std::
     }
 }
 
-json gltfMaterial(const std::string& id) {
+json gltfMaterial(const std::string& name) {
+    const std::string id = name.substr(0, name.find('#'));
     json pbr = {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.85}};
-    json m = {{"name", id}};
+    json m = {{"name", name}};
     if (id == "steel" || id == "aluminium" || id == "metal_sheet") {
         pbr["metallicFactor"] = 0.5;
         pbr["roughnessFactor"] = 0.5;
@@ -274,6 +275,11 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
     int sampler = -1;
     auto materialFor = [&](const std::string& id) {
         if (auto it = materials.find(id); it != materials.end()) return it->second;
+        if (auto own = spec.materials.find(id); own != spec.materials.end()) {
+            if (own->second.contains("extensions"))
+                for (const auto& [name, value] : own->second["extensions"].items()) g.useExtension(name);
+            return materials[id] = g.addMaterial(own->second);
+        }
         json m = gltfMaterial(id);
         if (auto t = spec.textures.find(id); t != spec.textures.end()) {
             if (sampler < 0) sampler = g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497);

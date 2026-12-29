@@ -24,9 +24,10 @@ REGION = {
 # A rebuilt step makes these stale (they run again after it if the workspace had them), in this order.
 FOLLOWUPS = [
     (("dem",), ("airport", "landmarks"), "dem is rebuilt"),
-    (("osm",), ("catastro", "landmarks", "roadnet", "hydro", "landcover", "heights", "forest"), "osm rebuilds the database"),
-    (("catastro",), ("roadnet", "landcover", "heights", "forest"), "catastro changed the buildings"),
+    (("osm",), ("catastro", "landmarks", "roadnet", "hydro", "landcover", "heights", "forest", "industry"), "osm rebuilds the database"),
+    (("catastro",), ("roadnet", "landcover", "heights", "forest", "industry"), "catastro changed the buildings"),
     (("roadnet",), ("landcover",), "the streets changed"),
+    (("sea", "hydro", "ortho"), ("industry",), "the water or the photo changed"),
     (("airport",), ("heights",), "airport grading changes the ground"),
     (("landmarks",), ("landcover", "heights"), "landmarks changed"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
