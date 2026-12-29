@@ -17,7 +17,10 @@
 //   - textures are written once (district/assets/) and shared by all tiles; nothing is scaled or recompressed unless
 //     --ktx2 asks for GPU formats, and then in the best one (UASTC);
 //   - buildings also hold their plain volumes, a little inside the walls, as a primitive for rays only (material
-//     extras.ray_only, fully transparent): windows and other instanced pieces have no ray data in the Godot client.
+//     extras.ray_only, fully transparent): windows and other instanced pieces have no ray data in the Godot client;
+//   - the closest trees are too detailed for the shadow maps, which draw them up to four times more: next to them lie the
+//     same trees of the next level (material extras.shadow_only, fully transparent), and only those cast shadows in the
+//     Godot client (the detailed ones have extras.shadow_stand_in).
 #include "district.hpp"
 
 #include <algorithm>
@@ -306,6 +309,20 @@ constexpr size_t kInstanceSaves = 3000;
 // Repeated pieces of at least this many bytes lie once in assets/; smaller ones are not worth a file of their own.
 constexpr size_t kShareBytes = 4096;
 
+// The simpler pieces (level 1) that stand where these do: they cast the shadows. None if one of these has no such piece.
+std::vector<const Item*> standInsOf(const std::vector<const Item*>& items, const std::vector<Item>& simpler) {
+    std::vector<const Item*> out;
+    auto place = [](const Item& i) {
+        return std::array<long, 3>{std::lround(i.m[12] * 100), std::lround(i.m[13] * 100), std::lround(i.m[14] * 100)};
+    };
+    std::set<std::array<long, 3>> at, found;
+    for (const Item* i : items) at.insert(place(*i));
+    for (const Item& i : simpler)
+        if (at.count(place(i))) { out.push_back(&i); found.insert(place(i)); }
+    if (found.size() != at.size()) out.clear();
+    return out;
+}
+
 struct TileWriter {
     const Block& b;
     Assets& assets;
@@ -313,14 +330,19 @@ struct TileWriter {
     std::map<int, std::vector<const Item*>> repeated;
     std::vector<Soup> rays;
     Box box;
+    std::set<int> shadowMeshes{};  // those in `repeated` that are only there for their shadow
+    bool standIns = false;         // the shadows of this tile come from simpler pieces
 
-    void bake(const Item& it, const std::function<bool(const Vec3&)>& keep = nullptr) {
+    // Pieces for the shadow only: materials of their own, counted on after those of the block.
+    int shadowed(int material) const { return material + 1 + int(b.doc.value("materials", json::array()).size()); }
+
+    void bake(const Item& it, const std::function<bool(const Vec3&)>& keep = nullptr, bool shadow = false) {
         const Mesh& mesh = b.meshes[it.mesh];
         const Vec3 cx = column(it.m, 0), cy = column(it.m, 1), cz = column(it.m, 2);
         const Vec3 nx = cross(cy, cz), ny = cross(cz, cx), nz = cross(cx, cy);  // cofactors: normals of a scaled piece
         const double det = dot(cx, nx), sign = det < 0 ? -1.0 : 1.0;
         for (const Prim& p : mesh.prims) {
-            Soup& s = soups[p.material];
+            Soup& s = soups[shadow ? shadowed(p.material) : p.material];
             std::vector<int64_t> to(p.pos.size() / 3, -1);
             auto vertex = [&](uint32_t i) {
                 if (to[i] >= 0) return uint32_t(to[i]);
@@ -345,7 +367,8 @@ struct TileWriter {
         }
     }
 
-    void add(const std::vector<const Item*>& items) {
+    void add(const std::vector<const Item*>& items, bool shadow = false) {
+        standIns |= shadow && !items.empty();
         std::map<int, std::vector<const Item*>> byMesh;
         for (const Item* i : items) byMesh[i->mesh].push_back(i);
         for (auto& [mesh, list] : byMesh) {
@@ -355,8 +378,9 @@ struct TileWriter {
             if (plain && (list.size() - 1) * b.meshes[mesh].tris >= kInstanceSaves) {
                 for (const Item* i : list) box.add(b.meshes[mesh].box.moved(i->m));
                 repeated[mesh] = list;
+                if (shadow) shadowMeshes.insert(mesh);
             } else {
-                for (const Item* i : list) bake(*i);
+                for (const Item* i : list) bake(*i, nullptr, shadow);
             }
         }
     }
@@ -384,7 +408,12 @@ struct TileWriter {
             if (src < 0) src = -1;
             auto [it, fresh] = materialOf.try_emplace(src, 0);
             if (!fresh) return it->second;
-            json m = src < 0 ? json{{"name", "generic"}} : doc["materials"][src];
+            const int count = shadowed(-1);  // (no material at all is number -1)
+            const bool shadow = src >= count;
+            const int of = shadow ? src - count - 1 : src;
+            json m = of < 0 ? json{{"name", "generic"}} : doc["materials"][of];
+            if (shadow) m = shadowMaterial(m);
+            else if (standIns) m["extras"]["shadow_stand_in"] = true;
             eachTexture(m, [&](const std::string& use, json& t) {
                 const json& tex = doc["textures"][t["index"].get<int>()];
                 const json& img = doc["images"][tex.at("source").get<int>()];
@@ -435,6 +464,7 @@ struct TileWriter {
             g.addNode({{"name", name}, {"mesh", g.addMesh({{"name", name}, {"primitives", prims}})}, {"translation", {mid[0], mid[1], mid[2]}}});
         for (auto& [mi, list] : repeated) {
             const Mesh& mesh = b.meshes[mi];
+            const bool shadow = shadowMeshes.count(mi);
             json mp = json::array();
             const std::vector<PackedMesh>& packed = b.pack(mi);
             size_t size = 0;
@@ -459,9 +489,9 @@ struct TileWriter {
                 at["POSITION"] = view(m.pos);  // (in the order of the file)
                 at["NORMAL"] = view(m.nrm);
                 if (m.uv.count) at["TEXCOORD_0"] = view(m.uv);
-                mp.push_back({{"attributes", at}, {"indices", view(m.idx)}, {"material", material(mesh.prims[i].material)}, {"mode", 4}});
+                mp.push_back({{"attributes", at}, {"indices", view(m.idx)}, {"material", material(shadow ? shadowed(mesh.prims[i].material) : mesh.prims[i].material)}, {"mode", 4}});
             }
-            const int mo = g.addMesh({{"primitives", mp}, {"extras", {{"prototype", mesh.key}}}});
+            const int mo = g.addMesh({{"primitives", mp}, {"extras", {{"prototype", mesh.key + (shadow ? ":shadow" : standIns ? ":drawn" : "")}}}});
             std::vector<float> t, r, s;
             for (const Item* i : list) {
                 std::array<float, 3> ti, si;
@@ -688,6 +718,14 @@ std::vector<District> loadDistricts(const Workspace& ws) {
     return out;
 }
 
+json shadowMaterial(const json& m) {
+    json pbr = {{"baseColorFactor", {1, 1, 1, 0}}, {"metallicFactor", 0.0}};
+    if (m.value("alphaMode", "OPAQUE") != "OPAQUE" && m.contains("pbrMetallicRoughness") && m["pbrMetallicRoughness"].contains("baseColorTexture"))
+        pbr["baseColorTexture"] = m["pbrMetallicRoughness"]["baseColorTexture"];
+    return {{"name", m.value("name", "generic") + "_shadow"}, {"alphaMode", "BLEND"}, {"doubleSided", m.value("doubleSided", false)},
+            {"pbrMetallicRoughness", pbr}, {"extras", {{"shadow_only", true}}}};
+}
+
 MultiPolygon districtAreas(const Workspace& ws) {
     MultiPolygon out;
     const std::vector<District> ds = loadDistricts(ws);
@@ -859,7 +897,10 @@ int runDistrict(const DistrictOptions& o) {
                             if (auto n = node(cc, lod - 1)) { r.add(n->region); kids.push_back(std::move(n->tile)); }
                         }
                     TileWriter w{b, assets, {}, {}, {}, {}};
-                    if (auto it = cells[lod].find(c); it != cells[lod].end()) w.add(it->second);
+                    if (auto it = cells[lod].find(c); it != cells[lod].end()) {
+                        w.add(it->second);
+                        if (fam == kTrees && lod == 0) w.add(standInsOf(it->second, b.items[fam][1]), true);
+                    }
                     json t = {{"refine", "REPLACE"}, {"geometricError", lod ? range[fam][lod - 1] / o.distancePerError : 0.0}};
                     if (!w.empty()) {
                         if (fam == kBuildings) {
