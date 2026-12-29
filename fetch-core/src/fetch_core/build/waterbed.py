@@ -25,6 +25,7 @@ from __future__ import annotations
 import numpy as np
 import rasterio
 import shapely
+import shapely.ops
 from rasterio.features import rasterize
 from rasterio.warp import Resampling, reproject
 
@@ -339,9 +340,10 @@ def lake_bed(mask, slope, res: float):
 
 
 # ---- width of rivers that are only a line --------------------------------------------------------------------------------
-def measured_river(line, water, transform, *, reach: float = 250.0, min_width: float = 14.0, step: float = 10.0):
+def measured_river(line, water, transform, *, reach: float = 250.0, min_width: float = 14.0, gap: float = 400.0):
     """The area of a river along `line` in a raster of water seen from above (`water`: boolean, `transform`), or None where it is
-    narrower than `min_width` (the raster cannot tell). Only water that touches the line's surroundings belongs to it."""
+    narrower than `min_width` (the raster cannot tell). Only water that touches the line's surroundings belongs to it.
+    Stretches up to `gap` metres that hide between two measured ones (bridges, shade, trees) get the smaller width of the two."""
     from scipy import ndimage
     from rasterio.features import shapes
     res = transform.a
@@ -369,7 +371,21 @@ def measured_river(line, water, transform, *, reach: float = 250.0, min_width: f
     area = shapely.simplify(area, res / 6)
     parts = [p for p in shapely.get_parts(area) if p.geom_type == "Polygon" and p.area >= 6 * min_width ** 2 
              and line.intersection(p.buffer(2 * res)).length >= 6 * min_width]
-    return shapely.MultiPolygon(parts) if parts else None
+    if not parts:
+        return None
+    found = shapely.union_all(parts)
+    on = [p.intersection(line).length for p in parts]
+    wide = [p.area / d if d > 0 else 0.0 for p, d in zip(parts, on)]
+    for hole in shapely.get_parts(line.difference(found)):
+        ends = [[k for k, p in enumerate(parts) if p.distance(shapely.Point(hole.coords[e])) < 1e-6] for e in (0, -1)]
+        if hole.length > gap or not all(ends):
+            continue
+        w = max(min_width, min(max(wide[k] for k in e) for e in ends))
+        a, b = (max(0.0, line.project(shapely.Point(hole.coords[0])) - w / 2),
+                min(line.length, line.project(shapely.Point(hole.coords[-1])) + w / 2))
+        found = found.union(shapely.ops.substring(line, a, b).buffer(w / 2, cap_style="flat"))
+    parts = [p for p in shapely.get_parts(found) if p.geom_type == "Polygon"]
+    return shapely.MultiPolygon(parts)
 
 
 # ---- all of it -------------------------------------------------------------------------------------------------------------

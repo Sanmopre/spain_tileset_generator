@@ -364,8 +364,9 @@ The build step `hydro` (after `osm`, before `landcover`) fuses them with OSM int
 * **Watercourses.** IGN permanent natural watercourses with no OSM water within 40 m (150 m for the same river
   name) are added as rivers, 5 m wide (IGN's class for permanent axes is 5-20 m), turned to run downhill.
 * **Rivers with their real width.** A river that is only a line, and that no water area covers, becomes an area where
-  WorldCover sees its water (about 14 m and wider); narrower ones stay ribbons. Checked on the Tajo at Toledo, which OSM
-  maps as an area: 71 m measured, 76 m mapped.
+  WorldCover sees its water (about 14 m and wider); narrower ones stay ribbons. Stretches up to 400 m that
+  bridges or trees hide keep the width beside them. Checked on 10 km of the Tajo at Toledo, which OSM also maps as an area:
+  the measured river has 95 % of the mapped one's area.
 * **Rivers that run downhill.** Pieces of rivers mapped as areas (`water_bodies.river = 1`) have a surface that follows the
   course: every cross-section takes a level from the DEM, never rising downstream, smoothed except at weirs and dams, where
   the water falls. They were flat like lakes before: up to 9 m wrong on the 10 km of the Tajo around Toledo.

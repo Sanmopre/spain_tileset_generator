@@ -83,6 +83,12 @@ def test_width_of_a_river_mapped_as_a_line():
     line = shapely.LineString([(0, 520), (2000, 520)])
     area = W.measured_river(line, water, tr)
     assert abs(area.area / 2000 - 60) < 6 and area.bounds[3] < 600
+    bridge = water.copy()
+    bridge[:, 200:220] = False                               # hidden for 100 m: it goes on with the width beside it
+    whole = W.measured_river(line, bridge, tr)
+    assert len(whole.geoms) == 1 and abs(whole.area / area.area - 1) < 0.03
+    bridge[:, 150:270] = False                               # 600 m: nobody knows
+    assert len(W.measured_river(line, bridge, tr).geoms) == 2
     water[90:102] = False
     water[95:97] = True                                      # 10 m: too narrow to measure
     assert W.measured_river(line, water, tr) is None
