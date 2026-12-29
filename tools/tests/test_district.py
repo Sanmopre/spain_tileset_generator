@@ -38,9 +38,17 @@ def test_buildings_do_not_overlap_and_the_tallest_part_names_them(gpkg):
     assert set(bs) == {"w2", "w3"}                       # the parts of r9 are one building; a roof is none
     assert sorted(bs["w2"]["osm_ids"]) == ["w1", "w2"]
     assert [p["floors_above"] for p in bs["w2"]["parts"]] == [6, 3]
-    assert bs["w3"]["parts"][0]["floors_above"] == 7 and bs["w3"]["style"] == {"family": "civic"}     # a church tower is no block of 13 floors
+    assert bs["w3"]["parts"][0]["floors_above"] == 7 and bs["w3"]["kind"] == "church"     # a church tower is no block of 13 floors
     polys = [shapely.Polygon(q["exterior"], q["holes"]) for b in bs.values() for p in b["parts"] for q in p["polys"]]
     assert sum(p.area for p in polys) == pytest.approx(shapely.union_all(polys).area, abs=0.1) == pytest.approx(300, abs=0.5)
+
+
+def test_what_a_building_is_comes_from_its_name_or_type():
+    k = lambda name, building="yes": district.kind_of({"name": name, "building": building})
+    assert k("Real Iglesia de San Andrés") == k("Parroquia de San León Magno") == k("", "cathedral") == "church"
+    assert k("Mercado de la Cebada", "retail") == "market" and k("Casa de la Villa", "public") == "townhall" and k("Palacio de Anglona", "civic") == "palace"
+    assert k("Teatro La Latina", "commercial") == "theatre" and k("Petit Palace Plaza Mayor", "hotel") is None and k("Museo de San Isidro") == "museum"
+    assert k("Iglesias e Hijos", "retail") is None and k("", "apartments") is None
 
 
 def test_streets_meet_at_shared_points(gpkg):

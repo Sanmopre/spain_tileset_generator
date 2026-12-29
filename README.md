@@ -182,6 +182,9 @@ flowchart LR
   around it that is built the same way but without the closest level of detail, so that the change to the simple buildings lies
   farther away (default 150, 0 for none). Also optional is `style`: a style of the generator
   or a file such as `regions/es/styles/madrid_centro.json`. Without a style the area types drawn in atlas are used.
+- What the map says about a building goes along: height, roof height, shape, material and colour, courtyards, its name, and what
+  it is (church, market, town hall, palace, theatre...), from its type or its name. The generator gives those a fitting design on
+  their real outline, not a copy of the real building. Stairs, bridges and roof shapes come from the same map data.
 - The geometry of a district is always packed (`EXT_meshopt_compression`, rounded to half a millimetre), and larger pieces that
   repeat (plants, air conditioners, cars) lie once in `district/assets/`, for all tiles that show them.
 - `--ktx2` is recommended: a district has a few hundred pictures and they take four times less video memory compressed. The first run

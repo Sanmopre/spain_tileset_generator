@@ -39,7 +39,8 @@ COVER = 0.5
 GENERIC_OSM = {"", "yes", "residential", "building"}
 USE_TYPE = {"1_residential": "residential", "2_agriculture": "farm_auxiliary", "3_industrial": "industrial",
             "4_1_office": "office", "4_2_retail": "retail", "4_3_publicServices": "public"}
-OUT_TEXT = ("osm_id", "building", "name", "roof_shape", "source", "osm_ref", "cadastre_ref", "cadastre_use", "cadastre_condition")
+LOOKS = ("roof_material", "roof_colour", "material", "colour")      # what the map says about the looks of the whole building
+OUT_TEXT = ("osm_id", "building", "name", "roof_shape", *LOOKS, "source", "osm_ref", "cadastre_ref", "cadastre_use", "cadastre_condition")
 
 
 def cat_type(use: str, dwellings) -> str:
@@ -160,7 +161,7 @@ def merge(osm: dict, blds: dict, parts: dict, log=print) -> tuple[list, dict, di
 
     cols = {k: [] for k in ("osm_id", "building", "name", "height", "levels", "min_height", "roof_shape", "area_m2",
                             "source", "osm_ref", "cadastre_ref", "cadastre_use", "cadastre_year", "cadastre_dwellings", "cadastre_units",
-                            "cadastre_condition", "floors_below")}
+                            "cadastre_condition", "floors_below", "roof_height", *LOOKS)}
     geoms = []
     stats = {"catastro_parts": 0, "underground_parts_skipped": 0, "floor_errors": 0, "catastro_buildings_added": 0,
              "osm_merged": int(replaced.sum()), "osm_kept": int((~replaced).sum())}
@@ -184,7 +185,7 @@ def merge(osm: dict, blds: dict, parts: dict, log=print) -> tuple[list, dict, di
         btype = otype if otype not in GENERIC_OSM else cat_type(b["use"], b["dwellings"])
         common = dict(building=btype, name=str(oget("name") or ""), source="catastro+osm" if o >= 0 else "catastro",
                       osm_ref=str(oget("osm_id") or ""), cadastre_ref=r, cadastre_use=b["use"], cadastre_year=b["year"],
-                      cadastre_dwellings=b["dwellings"], cadastre_units=b["units"], cadastre_condition=b["condition"])
+                      cadastre_dwellings=b["dwellings"], cadastre_units=b["units"], cadastre_condition=b["condition"], **{k: str(oget(k) or "") for k in LOOKS})
         if o < 0:
             stats["catastro_buildings_added"] += 1
         ps = above_parts.get(r)
@@ -198,7 +199,7 @@ def merge(osm: dict, blds: dict, parts: dict, log=print) -> tuple[list, dict, di
                 continue
             lv = b["floors"] if np.isfinite(b["floors"]) and 0 < b["floors"] <= MAX_FLOORS else osm_lv
             add_row(g, osm_id=f"cat:{r}", levels=lv, height=osm_h, roof_shape=str(oget("roof_shape") or ""),
-                    area_m2=g.area, floors_below=np.nan, **common)
+                    roof_height=_num(oget("roof_height")), area_m2=g.area, floors_below=np.nan, **common)
             stats["catastro_parts"] += 1
             continue
         stats["underground_parts_skipped"] += len(by_ref[r]) - len(ps)
@@ -220,7 +221,8 @@ def merge(osm: dict, blds: dict, parts: dict, log=print) -> tuple[list, dict, di
                 lv = osm_lv
             below = np.nanmax([parts["below"][i] for i in ix]) if any(np.isfinite(parts["below"][i]) for i in ix) else np.nan
             add_row(g, osm_id=f"cat:{parts['id'][ix[0]]}", levels=lv, height=osm_h if single else np.nan,
-                    roof_shape=str(oget("roof_shape") or "") if single else "", area_m2=g.area,
+                    roof_shape=str(oget("roof_shape") or "") if single else "",
+                    roof_height=_num(oget("roof_height")) if single else np.nan, area_m2=g.area,
                     floors_below=below, **common)
             stats["catastro_parts"] += len(ix)
             stats["catastro_volumes"] = stats.get("catastro_volumes", 0) + 1
@@ -229,7 +231,7 @@ def merge(osm: dict, blds: dict, parts: dict, log=print) -> tuple[list, dict, di
         if ogeom[o] is None:
             continue
         add_row(ogeom[o], **{k: osm[k][o] for k in ("osm_id", "building", "name", "height", "levels", "min_height",
-                                                     "roof_shape", "area_m2") if k in osm}, source="osm")
+                                                     "roof_shape", "area_m2", "roof_height", *LOOKS) if k in osm}, source="osm")
     return geoms, cols, stats
 
 

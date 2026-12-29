@@ -29,8 +29,33 @@ FLOOR = 3.1                      # metres per floor, for buildings that only hav
 FLOORS = {"house": 2, "detached": 2, "garage": 1, "shed": 1, "kiosk": 1, "service": 1, "church": 4, "cathedral": 6}
 CIVIC = {"church", "cathedral", "religious", "monastery", "public", "civic", "government", "school", "college", "university", "library", "museum"}
 SHOPS = {"retail", "commercial", "office", "hotel"}
+# what a building is, from its type on the map or from its name (the generator has models for these kinds: scripts/landmarks.py)
+KINDS = {"church": "church", "cathedral": "church", "chapel": "church", "religious": "church", "monastery": "monastery", "convent": "monastery", "townhall": "townhall",
+         "government": "government", "public": "public", "civic": "public", "school": "school", "college": "university", "university": "university",
+         "library": "library", "museum": "museum", "train_station": "station", "hospital": "hospital"}
+NAMED = [(r"(real |antigu[oa] |santa )*(iglesia|parroquia|bas[ií]lica|catedral|ermita|colegiata|capilla|oratorio|santuario|igreja|s[ée] de)\b", "church"),
+         (r"(convento|monasterio|mosteiro)\b", "monastery"), (r"(mercado|mercat|merkatua)\b", "market"), (r"(ayuntamiento|casa consistorial|casa de la villa|ajuntament|c[âa]mara municipal)\b", "townhall"),
+         (r"(gran )?(teatro|teatre|cine|auditorio)\b", "theatre"), (r"museo?\b|museu\b", "museum"), (r"(palacio|palau|pal[áa]cio)\b", "palace"), (r"estaci[óo]n de\b", "station"), (r"biblioteca\b", "library")]
 NO_BUILDING = {"roof", "ruins", "construction", "carport"}
 POINTS = {"amenity", "highway", "barrier", "natural", "emergency", "man_made"}
+
+
+def kind_of(row):
+    """church, market, townhall... or None. The name decides before the type; a shop or a hotel in an old palace stays one"""
+    name, kind = (row.get("name") or "").strip().lower(), row.get("building") or "yes"
+    if kind in SHOPS - {"retail", "commercial"} or kind in ("house", "roof", "service", "kiosk"):
+        return None
+    for pattern, k in NAMED:
+        if re.match(pattern, name) and not (k == "church" and kind in ("school", "college", "university")):
+            return k
+    return KINDS.get(kind)
+
+
+def looks_of(row):
+    """what the map knows about one part, in the words of the request"""
+    out = {k: round(float(row[k]), 2) for k in ("height", "roof_height") if row.get(k)}
+    out.update({k: str(row[k]).lower() for k in ("roof_shape", "roof_colour", "roof_material", "colour", "material") if row.get(k)})
+    return out
 
 
 def rows(gpkg, layer, box):
@@ -92,12 +117,16 @@ def read_buildings(gpkg, box):
         done.append(g)
         b = groups.setdefault(ref, {"ref": str(r.get("osm_id") or r.get("cadastre_ref")), "use": "1_residential", "year": r.get("cadastre_year"), "dwellings": r.get("cadastre_dwellings"), "units": r.get("cadastre_units"), "parts": [], "osm_ids": []})
         kind = r.get("building") or "yes"
+        if kind_of(r):
+            b["kind"] = kind_of(r)
+        if r.get("name"):
+            b["name"] = r["name"]
         if kind in CIVIC:
-            b["use"] = "4_3_publicServices"; b["style"] = {"family": "civic"}
+            b["use"] = "4_3_publicServices"
         elif kind in SHOPS and "public" not in b["use"]:
             b["use"] = "4_2_retail"
         b["osm_ids"].append(str(r.get("osm_id") or r.get("cadastre_ref")))
-        b["parts"].append({"floors_above": min(floors, 7) if kind in CIVIC else floors,
+        b["parts"].append({"floors_above": min(floors, 7) if kind in CIVIC and not r.get("levels") else floors, **looks_of(r),
                            "polys": [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for p in polys]})
     return list(groups.values())
 
@@ -112,7 +141,7 @@ def read_streets(gpkg, box):
 
     for layer in ("osm_roads", "osm_paths"):
         for r, g in rows(gpkg, layer, box):
-            t = tags_of(r, "highway", "name", "lanes", "surface", "tunnel", "layer")
+            t = tags_of(r, "highway", "name", "lanes", "surface", "bridge", "tunnel", "layer")
             if r.get("oneway") in (1, True, "1", "yes", "-1", -1):
                 t["oneway"] = "yes"
             for line in getattr(g, "geoms", [g]):
