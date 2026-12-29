@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <map>
+
 #include "airport_layout.hpp"
+#include "airport_lights.hpp"
 
 using namespace st::airport;
 
@@ -70,7 +73,42 @@ TEST(Airport, JunctionFillet) {
 
 TEST(Airport, Glyphs) {
     for (char c : std::string("0123456789LRC-H")) EXPECT_FALSE(glyph(c).empty()) << c;
-    EXPECT_TRUE(glyph('Z').empty());
+    EXPECT_TRUE(glyph('?').empty());
     EXPECT_NEAR(headingDiff(355, 5), 10, 1e-9);
     EXPECT_NEAR(headingDiff(180, 0), 180, 1e-9);
+}
+
+TEST(Airport, WorkedOutLights) {
+    RunwayFrame f{100, 3400, {160, 3400}, 45};
+    ASSERT_TRUE(f.instrument());
+    std::map<std::string, int> n;
+    for (const Lamp& q : runwayLights(f)) {
+        ++n[q.kind];
+        if (std::string(q.kind) == "rwe") EXPECT_NEAR(std::fabs(q.t), 24, 1e-9);  // off the pavement
+        if (std::string(q.kind) != "als") { EXPECT_GE(q.s, 100 - 2); EXPECT_LE(q.s, 3400 + 2); }
+        else EXPECT_TRUE(q.s <= 130 || q.s >= 3430);  // before the thresholds, the displaced one too
+    }
+    EXPECT_EQ(n["rwe"], 2 * 54);
+    EXPECT_EQ(n["rwt"], 2 * 16);
+    EXPECT_EQ(n["als"], 2 * (30 * 5 + 16));
+    EXPECT_EQ(n["tdz"], 2 * 21 * 6);
+    // a small runway: edges and thresholds only
+    n.clear();
+    for (const Lamp& q : runwayLights({0, 900, {0, 900}, 18})) ++n[q.kind];
+    EXPECT_EQ(n.size(), 2u);
+    EXPECT_DOUBLE_EQ(holdDistance(f), 90);
+    EXPECT_DOUBLE_EQ(holdDistance({0, 900, {0, 900}, 18}), 40);
+}
+
+TEST(Airport, DirectionSigns) {
+    // left turns, then the taxiway one is on, then right turns; the same way is named once
+    const auto s = directionSign("A", {{"B", -1.5}, {"C", 1.5}, {"C", 1.2}, {"D", 0.1}});
+    ASSERT_EQ(s.size(), 4u);
+    EXPECT_EQ(s[0].text, "<C");
+    EXPECT_EQ(s[1].text, "^D");
+    EXPECT_EQ(s[2].text, "A");
+    EXPECT_EQ(s[2].look, 'L');
+    EXPECT_EQ(s[3].text, "B>");
+    for (const auto& p : s) for (char c : p.text) EXPECT_FALSE(glyph(c).empty()) << c;
+    for (char c = 'A'; c <= 'Z'; ++c) EXPECT_FALSE(glyph(c).empty()) << c;
 }

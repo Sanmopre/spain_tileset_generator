@@ -1,0 +1,6 @@
+Made by tools/import_waterworks_textures.py from Poly Haven textures (https://polyhaven.com), CC0 1.0 Universal
+(public domain dedication).
+
+  concrete_layers_02: https://polyhaven.com/a/concrete_layers_02
+  rock_boulder_dry: https://polyhaven.com/a/rock_boulder_dry
+  wood_planks_grey: https://polyhaven.com/a/wood_planks_grey

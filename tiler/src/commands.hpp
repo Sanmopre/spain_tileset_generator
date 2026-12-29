@@ -161,6 +161,13 @@ struct DistrictOptions {
     unsigned threads = 0;
 };
 
+// The query layer: heights and lines of sight without a view (query.hpp).
+struct QueryOptions {
+    std::filesystem::path out;  // the tileset; its layers are read, query/ is written
+    unsigned threads = 0;
+};
+int runQuery(const QueryOptions& o);
+
 struct AssembleOptions {
     std::filesystem::path style;  // web/ of talos-style, copied next to the viewer
     std::filesystem::path out;
@@ -222,7 +229,20 @@ int runRail(const ObjectLayerOptions& o);
 int runBarriers(const ObjectLayerOptions& o);
 int runGreenhouses(const ObjectLayerOptions& o);
 int runEnergy(const ObjectLayerOptions& o);
+int runMasts(const ObjectLayerOptions& o);       // communication masts, chimneys, water towers; lights of tall buildings
 int runStructures(const ObjectLayerOptions& o);  // road bridge piers and parapets, road tunnel portals
+
+// Dams, weirs, piers, breakwaters, groynes and quays.
+struct WaterworksOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path textures = "assets/textures";  // waterworks/ and roads/; "" = plain colours
+    int contentLevel = 16;
+    double viewError = 300.0;    // per-tile parents: the layer loads within ~29x this (m): dams are seen from far away
+    double detailError = 18.0;   // stones, joints, railings and bollards within ~29x this
+    double surfaceOffset = 0.3;  // how far above its level the water is drawn (WaterOptions)
+    unsigned threads = 0;
+};
+int runWaterworks(const WaterworksOptions& o);
 
 struct LandmarksOptions {
     std::filesystem::path ws, out;

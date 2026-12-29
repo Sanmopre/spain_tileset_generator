@@ -78,7 +78,7 @@ flowchart TB
     RAW --> BUILD
     subgraph BUILD["build"]
         direction LR
-        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied, sea floor<br/>from EMODnet)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B7["hydro<br/>OSM + IGN + satellite<br/>water fused"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"]
+        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied, sea floor<br/>from EMODnet)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B8["roadnet<br/>curated streets: lanes,<br/>junctions, roundabouts;<br/>XML and SUMO network"] ~~~ B7["hydro<br/>OSM + IGN + satellite<br/>water fused"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"]
     end
     BUILD --> NORM[("norm/*.tif<br/>db/ws_*.gpkg<br/>manifest.json")]
 ```
@@ -105,6 +105,21 @@ sequenceDiagram
     end
 ```
 
+### Curated streets, and the network for traffic simulations
+
+The build step `roadnet` turns the streets of the map into one network with real junctions, round roundabouts, lanes and
+permitted turns, medians and islands between them. The `roads`, `structures` and `furniture` layers and the Blender districts are drawn from it, and it is
+exported to `<ws>/roads/`:
+
+* `roads.xml`: streets, lanes, junctions, turns, right of way, crossings and roundabouts, with heights. The format is described in
+  [contract/roads.md](contract/roads.md), its schema is [contract/roads.xsd](contract/roads.xsd).
+* `sumo/network.net.xml`: the same network for [SUMO](https://eclipse.dev/sumo/), with the same lane ids and the same lines.
+
+The vehicles of a simulation therefore drive on the lanes that are drawn. Coordinates are metres from the origin given in both
+files, heights above sea level; the road surface is drawn about 0.35 m above the terrain model. For an existing workspace:
+`spain-fetch build --ws <ws> --steps osm,roadnet,landcover`, then the tiler's layers again. Workspaces without the step are drawn
+from the lines of the map, as before.
+
 ### tiler: one command per layer
 
 ```mermaid
@@ -117,6 +132,7 @@ flowchart LR
     R --> LRO["roads/tileset.json<br/>draped ribbons, markings,<br/>zebras, bridges"]
     F --> LF["furniture/tileset.json<br/>instanced signs, lamps,<br/>bins, shelters, gates"]
     LT & LB & LTR & LW & LRO & LF --> A["assemble"]
+    LT & LB & LTR & LW & LRO & LF --> Q["query/<br/>ground, buildings and trees<br/>for height and sight questions"]
     A --> ROOT["tileset.json (root)<br/>+ ATTRIBUTION.txt<br/>+ viewer/ + validation"]
 ```
 
@@ -150,6 +166,7 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |
 | street furniture | ~600 m | contentless parent with error 20 |
 | power lines | ~2.3 km | contentless parent with error 80 |
+| warning lights of tall structures | ~20 km | coarse tiles of their own (`<layer>/lamps`), error 700 |
 | airport | pavement and runway markings ~9 km; lines, signs and lights ~1 km | contentless parent with error 300, then ADD |
 | district | whole city blocks made with Blender, with four levels of detail that change at about 70, 180 and 500 m: 32 m tiles near the camera, up to 100 m further out; the closest trees cast the shadows of simpler ones | quadtree, REPLACE, one origin for the whole district |
 
@@ -188,6 +205,12 @@ flowchart LR
   their real outline, not a copy of the real building. Stairs, bridges and roof shapes come from the same map data.
 - The geometry of a district is always packed (`EXT_meshopt_compression`, rounded to half a millimetre), and larger pieces that
   repeat (plants, air conditioners, cars) lie once in `district/assets/`, for all tiles that show them.
+- **Every building keeps its identity.** The tiles carry a feature id per building (`EXT_mesh_features`, `EXT_instance_features`) with its
+  properties (`EXT_structural_metadata`: `ref`, `state`, `name`, `use`, `height`, `levels`, `year_built`), and `district/buildings.json` lists all
+  of them with their outlines. `asset.extras.digital_twin.buildings` in the root `tileset.json` names the lists.
+- **Damaged and collapsed buildings**: `district/states/<ref>_<state>.json` is a small tileset with one building after an explosion. The main
+  tileset does not refer to them, so they cost nothing until a client such as Iris leaves the intact building out and loads one instead. They take disk
+  space (La Latina, 103 buildings: 600 MB, the rest of the district 210 MB). `"states": false` in the district file leaves them out.
 - `--ktx2` is recommended: a district has a few hundred pictures and they take four times less video memory compressed. The first run
   encodes them (minutes), later runs reuse them.
 - The generator is the submodule `external/blender_procedural_generation`. The step moves it to the newest version of its main
@@ -246,9 +269,12 @@ tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river can
 tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
 tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
+tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
+tiler masts     --ws ws/huelva --out tiles/huelva [--view-error 200]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
 tiler district  --ws ws/madrid --out tiles/madrid --detail all [--ktx2] [--meshopt]
+tiler query     --out tiles/manzanares
 tiler assemble  --out tiles/manzanares [--validator <cmd>] [--no-validate]
 tiler world     --out tiles/world --tileset tiles/madrid_lowres --tileset tiles/manzanares [...]
 ```
@@ -379,9 +405,28 @@ them are procedural meshes with one property-table row per OSM way or area, plus
 |---|---|
 | `rail` | ballast bed, concrete sleepers every 0.6 m and steel rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
 | `structures` | road bridges: concrete parapets on both edges and piers every ~30 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Road tunnels: a concrete headwall with splayed wing walls and a dark arched mouth. |
+| `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
 | `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges, fences (posts every 2.5 m and wire mesh, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
+
+| `masts` | communication towers and masts, chimneys and water towers (`man_made=*`, table `osm_masts`), and the warning lights of tall buildings. Lattice towers with four braced legs, guyed masts, poles, all with panel antennas and dishes; tapered chimneys. Masts mapped on a building are left out. |
+
+**Dams, piers and breakwaters** (`tiler waterworks`, build tables `osm_waterworks` and `osm_waterworks_areas`):
+
+* Dams. Where the elevation model holds the dam, its faces follow the ground level by level, smoothed along the crest, so an arch
+  dam keeps its curve and no terrain sticks out. Where it does not, they get the slope of their kind (`dam:type`, `material`).
+  The crest is level, at the height of the IGN or of the ground, with parapets, lamps and joints between the blocks; the road on
+  it lies on the slab (`tiler roads` takes the crest from the same code). The reservoir is drawn up to its face, and
+  `tiler terrain` lowers the smeared ground there. An embankment keeps its grown-over side and gets rock armour
+  towards the water. Spillways, gates and intake towers are not drawn.
+* Breakwaters, groynes, quays. Each stretch of the outline is land, a quay wall (kerb, slabs, bollards, fenders, ladders) or
+  a slope of rock armour, chosen by the height behind it and how open the water in front is. Nearby, every stone is an
+  instance of 16 broken blocks.
+* Piers. `floating=yes`: pontoons with guide piles, cleats, posts and a gangway; otherwise a timber or concrete deck on piles down
+  to the sea floor.
+* Tagged `height`, `width` and `material` win over the defaults. Workspaces built before this layer need `spain-fetch build` again.
+* Pictures: `assets/textures/waterworks`, written by `tools/import_waterworks_textures.py`.
 
 A tunnel way only gets a portal at an end where it leaves the ground. That means a surface way (not a tunnel, layer
 0 or above) continues it there, and no other tunnel way does: OSM splits long tunnels into several ways, and
@@ -480,8 +525,9 @@ lower than their surroundings, and the imagery then covers the road.
 - friction and roughness
 
 The ids are asphalt, concrete, road_paint, stone_paving, gravel, soil, sand, rock, vegetation, grass, wetland, water,
-snow, brick, stone, plaster, roof_tile, metal_sheet, steel, wire_mesh, aluminium, glass, porcelain, wood,
-plastic_film, plastic, solar_panel, rubber, light, terrain and generic. The values are typical figures from the
+snow, brick, stone, plaster, roof_tile, metal_sheet, painted_metal, steel, wire_mesh, aluminium, glass, porcelain, wood,
+plastic_film, plastic, solar_panel, rubber, light, skin, clothing, terrain and generic. In detailed districts they come from the
+generator (`blender/surfaces.py`, by the name of each Blender material), through `materials` of `district.json`. The values are typical figures from the
 literature, for simulation, not measurements. Terrain pixels reach a material through their land-cover class:
 `landcover_classes.json` and the terrain property table have a `material` column.
 
@@ -548,9 +594,31 @@ Where OSM maps an airport (`aeroway=*`), a full run adds an `airport` layer: run
 textured pavement with ICAO Annex 14 markings, yellow taxiway centrelines, holding positions, mandatory signs,
 stand lead-in lines, lights and windsocks. The geometry is OSM's; the markings are drawn from the ICAO rules
 (threshold stripes by runway width, designators from `ref`, touchdown zone by landing distance), so any airport
-OSM maps with runway `ref`s and `width`s gets them. Before that, `spain-fetch build` grades the DEM under the
+OSM maps with runway `ref`s and `width`s gets them. Runways and wide taxiways have paved shoulders, taxiways a double
+yellow edge line, and the pavement is worn: rubber where wheels touch down, tyre tracks, sealed cracks
+(`assets/textures/airport`, drawn by the generator's `scripts/airport_textures.py`). Before that, `spain-fetch build` grades the DEM under the
 pavement (the `airport` step), so runways are smooth along and level across, and the terrain, the pavement and
 building ground heights agree.
+
+Most airports have no lights, holding positions or signs in OSM. What the map lacks is worked out from the ICAO layout,
+each kind on its own ([airport_lights.hpp](tiler/src/airport_lights.hpp)): edge, threshold and runway end lights; centreline, touchdown zone and
+900 m of approach lights for runways 45 m wide and 1,800 m long or more, 420 m of simple ones for smaller ones; a PAPI at each end; blue
+taxiway edge lights; holding positions with their red signs where a taxiway comes near a runway; direction signs before the junctions of
+taxiways with a `ref`; windsocks. Posts and signs keep clear of roads, railways and buildings.
+
+**Airports in full detail (optional).** The buildings and aprons can be made with Blender, like the detailed districts:
+
+```powershell
+.\run_pipeline.ps1 -Aoi regions\es\examples\sevilla_airport_aoi.geojson -Name sevilla -Buildings blender -District regions\es\districts\sevilla_airport.json
+```
+
+A district file with `"kind": "airport"` makes the whole airport of the workspace ([tools/airport.py](tools/airport.py)): terminals with their halls behind
+glass, passenger bridges, control tower, hangars, cargo sheds, car parks, stands with markings and equipment, floodlights, fences. What
+each building is follows from its type, name and place on the map; stands are worked out from the gates, the terminal's
+walls and the taxi lines. `aircraft` is the share of the stands with a parked aircraft (default 0.5; 0 leaves all of them empty for your own
+traffic); nothing ever stands on a runway, a taxiway or a road. `center` and `radius` limit it to a part of a large airport, `lettering` is
+the name on the terminal, `look` its roof and colours. In the atlas it is the choice "detailed airport". The airport layer
+ends exactly where the detailed ground begins.
 
 Airports OSM lacks or maps wrongly can be drawn by hand: a GeoJSON per airport in
 [regions/es/overrides/aeroways/](regions/es/overrides/aeroways/) with the same OSM tags as properties (`aeroway=runway` with `ref`,
@@ -574,6 +642,46 @@ roads, aeroways and water. The class decides the generated trees, so a `sand` or
 along the CEUS runway, which SIOSE maps as forest (decision 45).
 
 ![Barajas, runway 36L threshold: a top-down render of the generated airport geometry (approach from the right)](docs/images/barajas_threshold.png)
+
+### Lights: directional, flashing, switchable
+
+A lamp is a small mesh whose material has `extras.light: true` and an emissive strength. Any glTF viewer shows it as
+a glowing surface. More extras say how it behaves, for a client that reads them
+([Godot Digital Twin](https://github.com/Sanmopre/godot_twin) does):
+
+| extra | meaning |
+|---|---|
+| `light_group` | the path the lamp is switched by, see below |
+| `light_beam` | [horizontal, vertical] half angles in degrees. The lamp is a flat lens that shines along its normal; without a beam it shines to all sides |
+| `light_below` | [r, g, b], the colour seen from below the axis of the beam: a PAPI unit is white above and red below |
+| `light_flash` | [period, on, phase] in seconds of UTC, so lamps with the same numbers flash together |
+| `light_hours` | `"night"` or `"day"`: lit only then |
+| `light_intensity` | its light compared with an ordinary runway lamp: how far it is seen |
+
+Groups are paths, and switching one switches everything under it:
+
+| group | lamps |
+|---|---|
+| `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline`, `touchdown` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
+| `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
+| `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
+| `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |
+
+**Runway lights.** Each lens points the way the real one does. Edge lights are white, and yellow over the last 600 m
+or third of the runway. Threshold lights are green towards the approach and red from the runway. Centreline lights turn
+red and white over the last 900 m, and red over the last 300 m. Lights are drawn where OSM maps them, and worked out where it does not (see Airports).
+
+**PAPI.** A bar of four units 9 m apart, the nearest one 15 m from the runway's edge. They are set to 3.5°, 3.17°,
+2.83° and 2.5°, the nearest to the runway the steepest, so on a 3° slope the pilot sees two white and two red,
+and four red or four white when too low or too high.
+
+**Warning lights.** Up to 45 m a structure has a steady red lamp on top. Above that the lamp on top flashes red 40
+times a minute, all of them together, with steady red lamps every 50 m or less below it. Wind turbines carry theirs on
+the nacelle, and a white flash by day. Lit is what stands 100 m or more above the ground, and what comes near the
+surfaces kept free around a runway: from 30 m high within 4 km, rising 5 % beyond, lower in line with the runway and beside
+it (at least 10 m). The rule for the 4 km around a runway is stricter than ICAO Annex 14 (45 m), to allow for ground
+higher than the runway, and there every line of 110 kV or more is lit on all its towers. It is meant to look right, not
+to be a survey of which obstacles are lit in reality.
 
 ### Landmarks: your own 3D models
 
@@ -610,6 +718,21 @@ metadata (shown on click in the viewer) and its credit in `ATTRIBUTION.txt`; bui
 roads leave out what lies in the footprint. After editing the file: `spain-fetch build --ws <ws> --steps
 landmarks` (land cover and building heights follow), then the tiler layers. Low-resolution areas leave out
 landmarks inside the full areas they exclude.
+
+### Heights and lines of sight anywhere: the query layer
+
+A client can only ask the tiles it has loaded, and it loads what its cameras look at. `tiler query` makes a small extra
+layer, `query/`, that answers "how high is the ground here?" and "does A see B?" anywhere in the area with no camera
+there: the ground, water, buildings and other built things as plain triangles, trees and bushes as crowns with a trunk,
+and the land-cover classes. [Iris](https://github.com/Sanmopre/Iris) reads it through `TerrainQueryLayer` of its tile
+loader. The format is in [contract/query.md](contract/query.md).
+
+It is made from the finished layers, so it answers with the surfaces a client draws up close (points move by a few
+centimetres at most), and it is quick: the La Latina district and the ground around it, 906 MB of tiles, give 9 MB in
+a few seconds. The pipeline does it before `assemble`; run it again when a layer was rebuilt on its own
+(`-Only roads,query`). `tiler world` joins the query layers of its areas.
+
+Not in it: street furniture (lamps, signs, benches, parked cars), balconies and other small parts of buildings.
 
 ### Low-resolution background areas
 
@@ -711,8 +834,8 @@ to its fetcher table. Nothing in `tiler/` changes. A forest step, if there is on
 ## Tests
 
 ```
-.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 53 tests (one with a non-Spanish provider in EPSG:25832)
-tiler\build.cmd test                                                # 58 GoogleTest tests (one with a German workspace)
+.venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 70 tests (one with a non-Spanish provider in EPSG:25832)
+tiler\build.cmd test                                                # 66 GoogleTest tests (one with a German workspace)
 ```
 
 ## Sources, licences and attribution
@@ -736,6 +859,7 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | Global Canopy Height Map v2 | tree positions and heights | Meta and World Resources Institute, public S3 bucket `dataforgood-fb-data` | CC BY 4.0 | Meta and World Resources Institute (WRI), Global Canopy Height Map v2 | yes, with attribution |
 | Mapa Forestal de España 1:25.000 (MFE25) | tree species and cover (when files are in `data/mfe25/`) | MITECO, manual download | CC BY 4.0 | © MITECO, Mapa Forestal de España 1:25.000 | yes, with attribution |
 | ambientCG materials | facade, roof, road, sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
+| Poly Haven materials | concrete, rock and timber of dams, breakwaters and piers (`assets/textures/waterworks`) | polyhaven.com | CC0 1.0 | none required | yes |
 | Poly Haven models | street lamp, picnic table, utility box (`assets/furniture`) | polyhaven.com | CC0 1.0 | none required | yes |
 | Stylized Nature MegaKit (Quaternius) | tree models (`assets/trees`) | quaternius.com | CC0 1.0 | none required | yes |
 | EZ-Tree (Daniel Greenheck) | realistic tree models with `-Trees ez` (`assets/trees_ez`), generated by `tools/import_ez_trees.py`; bark textures from TextureCan and Poly Haven, leaf cards from the package | npm `@dgreenheck/ez-tree` | MIT (bark textures CC0) | keep the MIT notice (copied to `assets/trees_ez/LICENSE.txt`) | yes |

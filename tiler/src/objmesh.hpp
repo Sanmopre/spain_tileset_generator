@@ -11,6 +11,7 @@
 
 #include "common.hpp"
 #include "gltf.hpp"
+#include "lights.hpp"
 #include "workspace.hpp"
 
 namespace st::obj {
@@ -33,18 +34,30 @@ struct Part {
     std::vector<Rgb> col;
     std::vector<float> fid;
     std::vector<uint32_t> idx;
+    std::vector<Pt> uv;  // metres along the picture (v runs down it); written for materials with a texture
+};
+
+// A copy of one of LayerSpec::models: its place, rotation (quaternion x, y, z, w; axes east, north, up) and scale.
+struct Placed {
+    V3 p;
+    std::array<double, 4> q;
+    V3 scale;
+    float fid;
 };
 
 class Mesh {
 public:
     float feature = 0;  // feature id given to the vertices added from now on
+    std::map<int, std::vector<Placed>> placed;  // model index (LayerSpec::models) -> copies
 
     Part& part(const std::string& material) { return parts_[material]; }
     const std::map<std::string, Part>& parts() const { return parts_; }
     bool empty() const;
     size_t triangles() const;
 
+    // (texture coordinates: the position seen along the main axis of the normal)
     uint32_t vert(Part& p, const V3& x, const V3& n, const Rgb& c);
+    uint32_t vert(Part& p, const V3& x, const V3& n, const Rgb& c, const Pt& uv);
     void tri(const std::string& mat, const V3& a, const V3& b, const V3& c, const Rgb& col);  // flat, CCW from outside
     void quad(const std::string& mat, const V3& a, const V3& b, const V3& c, const V3& d, const Rgb& col);  // flat
     // Square-section bar from a to b, half thickness ta at a and tb at b (sides only).
@@ -69,6 +82,17 @@ private:
 // glTF material for a catalogue id: vertex-coloured PBR (white base), with the id in extras.surface_material.
 json gltfMaterial(const std::string& id);
 
+// Tiling pictures of a material: files relative to LayerSpec::textureDir, metres covered by one copy.
+struct Texture {
+    std::string file, normalFile;
+    double size = 2, roughness = 0.9;
+};
+// A small mesh that is repeated many times (EXT_mesh_gpu_instancing), around its own origin.
+struct Model {
+    std::string name, material;
+    Part part;
+};
+
 // A layer: items (pieces of geometry, each in one tile by its anchor) grouped into property-table rows (features).
 struct LayerSpec {
     std::string layer;   // folder and tileset extras.layer
@@ -81,7 +105,14 @@ struct LayerSpec {
     std::function<Pt(size_t)> anchor;                 // item -> workspace CRS point that picks its tile
     std::function<int(size_t)> featureOf;             // item -> property table row key
     std::function<void(size_t, Mesh&)> emit;          // item -> geometry
+    // Close up: a second mesh per tile, added to the first one when that one's error (detailError) becomes visible.
+    std::function<void(size_t, Mesh&)> emitDetail;    // item -> geometry seen from nearby only (none: no such tiles)
+    double detailError = 0;
+    fs::path textureDir;
+    std::map<std::string, Texture> textures;          // material -> pictures (copied to <layer>/assets)
+    std::vector<Model> models;                        // what Mesh::placed refers to
     std::function<json(GltfBuilder&, const std::vector<int>& rows)> columns;  // row keys -> property table columns
+    std::vector<lights::Lamp> lamps;                  // warning lights, in coarse tiles of their own (inside the AOI)
     json extras;                                      // tileset asset extras (layer, credits, counts)
 };
 

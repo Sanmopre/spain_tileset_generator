@@ -9,7 +9,8 @@ usage (the Python of the fetcher): python tools/district.py --ws ws/madrid --dis
 A district file: name; center [E, N] in the CRS of the workspace, or [lon, lat]; radius in metres (the buildings whose centre is
 this near get the detail, and the ones around their streets), as large as you have time for; middle: so many metres around that
 are built the same way without the closest level of detail (default 150, 0 for none); style (a style name of the generator, or a file, relative to the
-district file; without it the styles drawn in --zones apply, regions/<country>/zones/zones.geojson); years [[from, to, weight], ...] for buildings without a year (optional).
+district file; without it the styles drawn in --zones apply, regions/<country>/zones/zones.geojson); years [[from, to, weight], ...] for buildings without a year (optional);
+states: false leaves out the damaged and collapsed versions of the buildings (optional).
 
 A stop does no harm: the same call again goes on with the blocks that are missing.
 
@@ -172,6 +173,22 @@ def read_streets(gpkg, box):
     return ways, nodes, sorted(set(names))
 
 
+def read_network(gpkg, box):
+    """the curated streets (build step roadnet), so that the district has the same lanes as the tiles around it and as the traffic
+    simulation; None for a workspace without them"""
+    if "road_segments" not in pyogrio.list_layers(gpkg)[:, 0]:
+        return None
+    yes = lambda v: bool(v) and v == v
+    rings = lambda p: [points(r) for r in (p.exterior, *p.interiors)]
+    return {"streets": [{"id": r["road"], "pts": points(g), "highway": r["highway"], "oneway": yes(r["oneway"]), "lanes": int(r["lanes"]), "lane_width": round(r["lane_width"], 2),
+                         "width": round(r["width"], 2), "park": [r["park_left"], r["park_right"]], "bridge": yes(r["bridge"]), "tunnel": yes(r["tunnel"])}
+                        for r, g in rows(gpkg, "road_segments", box)],
+            "junctions": [{"id": r["junction"], "kind": r["kind"], "highway": r["highway"], "xy": [round(r["x"], 3), round(r["y"], 3)], "rings": rings(p), "bridge": yes(r["bridge"])}
+                          for r, g in rows(gpkg, "road_junctions", box) if not yes(r["tunnel"]) for p in polygons(g)],
+            "marks": [{"kind": r["kind"], "pts": points(g), "width": round(r["width"], 2), "dash": round(r["dash"], 2)} for r, g in rows(gpkg, "road_marks", box) if r["kind"] != "arrow"],
+            "islands": [{"id": r["roundabout"], "kind": r["kind"], "rings": rings(g)} for r, g in rows(gpkg, "road_islands", box)]}
+
+
 SHORT = {"Calle": "C/", "Plaza": "PL.", "Avenida": "AV.", "Paseo": "P.º", "Costanilla": "COST.", "Travesía": "TRAV.", "Carrera": "CRA."}
 
 
@@ -225,9 +242,12 @@ def make_request(ws, spec, folder, out, zones=None):
         sys.exit(f"no buildings within {reach} m of {x}, {y} in {ws}")
     near = [n for n in names if any(w["tags"].get("name") == n and any(math.dist(p, (x, y)) < spec["radius"] + 30 for p in w["pts"]) for w in ways)]
     r = {"contract": CONTRACT, "name": spec["name"], "crs": crs, "center": [x, y], "radius": spec["radius"], "ring": spec.get("ring", 25),
-         "middle": spec.get("middle", 150), "block": spec.get("block", 100),
+         "middle": spec.get("middle", 150), "block": spec.get("block", 100), "states": spec.get("states", True),
          "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style"), folder, near, out),
          "zones": None if spec.get("style") else style_zones(zones), "buildings": buildings, "ways": ways, "nodes": nodes}
+    network = read_network(gpkg, box)
+    if network:
+        r["roads"] = network          # (a generator from before 2026-12-30 leaves it aside and draws the ways)
     if spec.get("years"):
         r["years"] = spec["years"]
     with open(out / "request.json", "w", encoding="utf-8") as f:
@@ -316,6 +336,11 @@ def main():
             spec = json.load(f)
     else:
         spec = middle_of(ws)
+    if spec.get("kind") == "airport":       # a whole airport has its own way in, with the same arguments
+        import airport
+        return airport.main(["--ws", str(a.ws), "--airport", str(a.district), "--generator", str(a.generator), "--python", a.python]
+                            + (["--blender", a.blender] if a.blender else []) + (["--jobs", a.jobs] if a.jobs else [])
+                            + (["--update"] if a.update else []) + (["--request-only"] if a.request_only else []))
     if a.update and a.generator == GENERATOR:
         update(a.python)
     script = None if a.request_only else check(a.generator.resolve(), a.python)

@@ -221,7 +221,7 @@ json GltfBuilder::boolColumn(const std::vector<bool>& values) {
 }
 
 PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm, const std::vector<float>& uv,
-                    const std::vector<uint32_t>& idx, int positionExp) {
+                    const std::vector<uint32_t>& idx, int positionExp, const std::vector<float>& fid) {
     // EXPONENTIAL filter: 8 bits of exponent, 24 of mantissa. With one exponent for all, neighbours differ in few bits.
     auto rounded = [](const std::vector<float>& v, int exp) {
         std::vector<int32_t> o(v.size());
@@ -232,9 +232,10 @@ PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm
         return o;
     };
     const size_t n = pos.size() / 3;
-    std::vector<int32_t> p = rounded(pos, positionExp), q = rounded(nrm, -7), t = rounded(uv, -12);
+    std::vector<int32_t> p = rounded(pos, positionExp), q = rounded(nrm, -7), t = rounded(uv, -12), f = rounded(fid, 0);
     std::vector<meshopt_Stream> streams{{p.data(), 12, 12}, {q.data(), 12, 12}};
     if (!t.empty()) streams.push_back({t.data(), 8, 8});
+    if (!f.empty()) streams.push_back({f.data(), 4, 4});
     std::vector<unsigned> remap(n);
     size_t unique = meshopt_generateVertexRemapMulti(remap.data(), idx.data(), idx.size(), n, streams.data(), streams.size());
     std::vector<uint32_t> order(idx.size());
@@ -245,12 +246,12 @@ PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm
         meshopt_remapVertexBuffer(o.data(), v.data(), from, stride, remap.data());
         v = std::move(o);
     };
-    moved(p, 12, n, unique); moved(q, 12, n, unique); moved(t, 8, n, unique);
+    moved(p, 12, n, unique); moved(q, 12, n, unique); moved(t, 8, n, unique); moved(f, 4, n, unique);
     meshopt_optimizeVertexCacheStrip(order.data(), order.data(), order.size(), unique);  // (strips pack best)
     remap.resize(unique);
     meshopt_optimizeVertexFetchRemap(remap.data(), order.data(), order.size(), unique);
     meshopt_remapIndexBuffer(order.data(), order.data(), order.size(), remap.data());
-    moved(p, 12, unique, unique); moved(q, 12, unique, unique); moved(t, 8, unique, unique);
+    moved(p, 12, unique, unique); moved(q, 12, unique, unique); moved(t, 8, unique, unique); moved(f, 4, unique, unique);
 
     meshopt_encodeVertexVersion(0);
     meshopt_encodeIndexVersion(1);
@@ -261,13 +262,14 @@ PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm
         v.stride = 4 * components;
         v.count = data.size() / components;
         v.componentType = gl::FLOAT;
-        v.type = components == 3 ? "VEC3" : "VEC2";
+        v.type = components == 3 ? "VEC3" : components == 2 ? "VEC2" : "SCALAR";
         v.bytes.resize(meshopt_encodeVertexBufferBound(v.count, v.stride));
         v.bytes.resize(meshopt_encodeVertexBuffer(v.bytes.data(), v.bytes.size(), data.data(), v.count, v.stride));
     };
     attribute(out.pos, p, 3);
     attribute(out.nrm, q, 3);
     if (!t.empty()) attribute(out.uv, t, 2);
+    if (!f.empty()) attribute(out.fid, f, 1);
     std::array<int32_t, 3> lo{8388607, 8388607, 8388607}, hi{-8388608, -8388608, -8388608};
     for (size_t i = 0; i < p.size(); ++i) {
         const int32_t m = int32_t(uint32_t(p[i]) << 8) >> 8;

@@ -9,9 +9,10 @@
   "tiled": {"eclectic": 0.92, "regional": 1, "block": 0.45, "modern": 0.1, "civic": 0.95}
  },
  "street": {
+  "clutter": {"mopeds": 1.5, "cables": 0.5, "columns": 1, "graffiti": 1.1, "bills": 1.2},
   "cars": 0.7,
   "lights": true,
   "life": ["shop_fronts", "wall_side", "ground"],
-  "skip": [7, 8]
+  "skip": [7]
  }
 }

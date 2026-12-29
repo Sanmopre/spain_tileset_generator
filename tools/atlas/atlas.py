@@ -54,11 +54,11 @@ TO_GEO = Transformer.from_crs(config.WORK_CRS, config.GEO_CRS, always_xy=True)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]{1,40}$")
 CHUNK_SOURCES = {"mdt": "tif", "pnoa": "tif", "siose": "gpkg"}
 STEPS_FULL = ["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture",
-              "power", "airport", "rail", "structures", "barriers", "greenhouses", "energy", "district", "landmarks", "assemble"]
+              "power", "airport", "rail", "structures", "waterworks", "barriers", "greenhouses", "energy", "masts", "district", "landmarks", "query", "assemble"]
 STEPS_BLENDER = {"blender", "district"}  # only with detailed buildings (-Buildings blender)
-STEPS_LOWRES = ["init", "fetch", "status", "build", "terrain", "water", "landmarks", "assemble"]
-TILER_LAYERS = {"terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "barriers",
-                "greenhouses", "energy", "district", "landmarks"}
+STEPS_LOWRES = ["init", "fetch", "status", "build", "terrain", "water", "landmarks", "query", "assemble"]
+TILER_LAYERS = {"terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "waterworks", "barriers",
+                "greenhouses", "energy", "masts", "district", "landmarks", "query"}
 
 
 PIPELINE = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
@@ -235,6 +235,15 @@ def detail_radius() -> int:
 
 def district_file(name: str, d: dict, aoi: dict) -> str:
     """Writes the district of detailed buildings of a workspace, for run_pipeline.ps1 -District."""
+    p = REGION / "districts" / f"{name}.json"
+    p.parent.mkdir(exist_ok=True)
+    if d.get("airport"):                    # the whole airport in the area (tools/airport.py)
+        share = float(d.get("aircraft", 0.5))
+        if not 0 <= share <= 1:
+            raise ValueError("airport: the share of the stands with an aircraft must be between 0 and 1")
+        p = p.with_name(f"{name}_airport.json")
+        p.write_text(json.dumps({"kind": "airport", "name": f"{name}_airport", "aircraft": share}, indent=1) + "\n", encoding="utf-8")
+        return str(p.relative_to(ROOT))
     try:
         shape = read_aoi(aoi)
         c = shape.centroid if shape.contains(shape.centroid) else shape.representative_point()     # no spot marked: the middle
@@ -247,8 +256,6 @@ def district_file(name: str, d: dict, aoi: dict) -> str:
         raise ValueError(f"district: the ring around it must be between 0 and {MAX_MIDDLE_M} m wide")
     if not shape.contains(shapely.Point(lon, lat)):
         raise ValueError("the spot of the detailed buildings is outside the area")
-    p = REGION / "districts" / f"{name}.json"
-    p.parent.mkdir(exist_ok=True)
     p.write_text(json.dumps({"name": name, "center": [round(lon, 7), round(lat, 7)], "radius": radius, "middle": middle}, indent=1) + "\n", encoding="utf-8")
     return str(p.relative_to(ROOT))
 

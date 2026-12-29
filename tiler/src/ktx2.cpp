@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <string>
 
+#include <gdal_priv.h>
 #include <ktx.h>
 
 namespace st {
@@ -84,6 +85,22 @@ std::vector<uint8_t> encodeKtx2(const std::vector<uint8_t>& pixels, int w, int h
     std::vector<uint8_t> out(bytes, bytes + len);
     free(bytes);
     return out;
+}
+
+// A JPEG of the texture set as KTX2 (GDAL decodes it).
+std::vector<uint8_t> jpegToKtx2(const std::filesystem::path& jpg, bool normalMap) {
+    GDALDataset* d = GDALDataset::FromHandle(GDALOpen(jpg.string().c_str(), GA_ReadOnly));
+    if (!d || d->GetRasterCount() < 3) {
+        if (d) GDALClose(d);
+        throw std::runtime_error("cannot read RGB image " + jpg.string());
+    }
+    const int w = d->GetRasterXSize(), h = d->GetRasterYSize();
+    std::vector<uint8_t> px(size_t(w) * h * 3);
+    int bands[3] = {1, 2, 3};
+    const CPLErr err = d->RasterIO(GF_Read, 0, 0, w, h, px.data(), w, h, GDT_Byte, 3, bands, 3, 3 * w, 1, nullptr);
+    GDALClose(d);
+    if (err != CE_None) throw std::runtime_error("cannot read " + jpg.string());
+    return encodeKtx2(px, w, h, 3, !normalMap, normalMap);
 }
 
 }  // namespace st

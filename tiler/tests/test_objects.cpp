@@ -226,4 +226,21 @@ TEST(Structures, ACutBridgeKeepsTheHeightsOfItsEnds) {
     const auto h = end.heights(10, 20);
     EXPECT_NEAR(h[0], 18, 1e-9);
     EXPECT_NEAR(h[1], 20, 1e-9);
+    auto raised = end;  // a curated bridge of several pieces: its ends hang above the ground
+    raised.lift0 = 5;
+    raised.lift1 = 1;
+    EXPECT_NEAR(raised.heights(10, 20)[0], 15 + 0.8 * 6, 1e-9);
+    EXPECT_NEAR(raised.heights(10, 20)[1], 21, 1e-9);
+}
+
+TEST(Materials, DistrictsNameTheirOwn) {
+    json g = {{"materials", {{{"name", "Awning_Red"}}, {{"name", "Iron_Black"}, {"extras", {{"lit_share", 0.1}}}}, {{"name", "Brick_Old"}}}}};
+    materials::nameSurfaces(g, {{"Awning_Red", "plastic"}, {"Iron_Black", "painted_metal"}});
+    materials::annotate(g);
+    EXPECT_EQ(g["materials"][0]["extras"]["surface_material"], "plastic");
+    EXPECT_EQ(g["materials"][1]["extras"]["surface_material"], "painted_metal");
+    EXPECT_EQ(g["materials"][1]["extras"]["lit_share"], 0.1);
+    EXPECT_EQ(g["materials"][1]["extras"]["thermal_emissivity"], 0.90);
+    EXPECT_EQ(g["materials"][2]["extras"]["surface_material"], "brick");
+    for (const auto& [id, p] : materials::catalogue().items()) EXPECT_TRUE(p.contains("thermal_backing")) << id;
 }

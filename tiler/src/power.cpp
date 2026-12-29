@@ -27,6 +27,7 @@
 #include "commands.hpp"
 #include "common.hpp"
 #include "gltf.hpp"
+#include "lights.hpp"
 #include "power_layout.hpp"
 #include "workspace.hpp"
 
@@ -497,7 +498,33 @@ int runPower(const PowerOptions& o) {
         children.push_back({{"boundingVolume", r.region.toJson()}, {"geometricError", o.viewError},
                             {"refine", "REPLACE"}, {"children", json::array({leaf})}});
     }
-    const double rootErr = std::max(100.0, total.diagonalM());
+    // warning lights on the tall towers, and on every transmission tower within 4 km of a runway (its wires are hard to
+    // see): on the peak, and on the legs half-way up
+    std::vector<lights::Lamp> lamps;
+    const lights::Obstacles obstacles(ws);
+    size_t lit = 0;
+    for (const Support& s : supports) {
+        const Class c = lines[s.line].cls;
+        if (!power::lattice(c) || !(obstacles.lit(s.p, s.H) || (c == Class::HV && obstacles.nearRunway(s.p, 4000)))) continue;
+        ++lit;
+        const double half = std::max(0.6, 0.032 * s.H);  // of the body above the waist (latticeTower)
+        lights::warningLamps(lamps, "power_line", s.H, false, [&](double z) {
+            const Pt al{s.across[1], -s.across[0]};
+            std::vector<V3> at;
+            if (z >= s.H) at.push_back({s.p[0], s.p[1], s.ground + s.H + 0.2});
+            else {
+                const auto L = power::layout(lines[s.line].cls, lines[s.line].circuits, s.H);
+                const double base = std::max(1.2, (lines[s.line].cls == Class::HV ? 0.11 : 0.10) * s.H),
+                             waist = std::max(2.0, L.arms.front().z - 2.0),
+                             w = (z < waist ? base + (half - base) * z / waist : half) + 0.15;
+                for (double k : {1.0, -1.0})
+                    at.push_back({s.p[0] + k * w * (s.across[0] + al[0]), s.p[1] + k * w * (s.across[1] + al[1]), s.ground + z});
+            }
+            return at;
+        });
+    }
+    for (json& node : lights::writeLampTiles(ws, out, lamps, total)) children.push_back(std::move(node));
+    const double rootErr = std::max(lamps.empty() ? 100.0 : 2 * lights::kLampError, total.diagonalM());
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
                  {"children", spatialTree(children, rootErr)}};
     json extras = {{"layer", "power"},
@@ -505,6 +532,7 @@ int runPower(const PowerOptions& o) {
                    {"lines", lines.size()},
                    {"supports", supports.size()},
                    {"spans", spans.size()},
+                   {"warning_lit", lit},
                    {"content_level", o.contentLevel},
                    {"view_error", o.viewError},
                    {"credits", json::array({"Power lines: OpenStreetMap contributors, ODbL; models procedural"})}};

@@ -171,6 +171,7 @@ int main(int argc, char** argv) {
         {"barriers", "OSM walls, fences, hedges and guard rails", 40.0, runBarriers},
         {"greenhouses", "OSM greenhouses and greenhouse farmland (plastic tunnels)", 120.0, runGreenhouses},
         {"energy", "OSM solar fields, wind turbines and substations", 200.0, runEnergy},
+        {"masts", "OSM communication masts and towers, chimneys and water towers; warning lights of tall buildings", 200.0, runMasts},
         {"structures", "road bridge piers and parapets, road tunnel portals (OSM bridge=* / tunnel=*)", 120.0, runStructures}};
     std::vector<std::pair<CLI::App*, ObjectLayerOptions>> objCmds;
     objCmds.reserve(std::size(kObj));
@@ -184,6 +185,15 @@ int main(int argc, char** argv) {
             ->capture_default_str();
         cmd->add_option("--threads", opt.threads);
     }
+
+    WaterworksOptions wwo;
+    auto* waterworks = app.add_subcommand("waterworks", "dams, weirs, piers, breakwaters, groynes and quays");
+    waterworks->add_option("--ws", wwo.ws, "workspace directory")->required();
+    waterworks->add_option("--out", wwo.out, "output tileset directory")->required();
+    waterworks->add_option("--textures", wwo.textures, "texture folder with waterworks/ and roads/ (\"\" for plain colours)")->capture_default_str();
+    waterworks->add_option("--view-error", wwo.viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")->capture_default_str();
+    waterworks->add_option("--detail-error", wwo.detailError, "single stones, joints, railings and bollards within ~29x this (m)")->capture_default_str();
+    waterworks->add_option("--threads", wwo.threads);
 
     LandmarksOptions lmo;
     auto* landmarks = app.add_subcommand("landmarks", "placed 3D models (landmarks/landmarks.yaml, via the build step landmarks)");
@@ -202,6 +212,11 @@ int main(int argc, char** argv) {
     district->add_option("--view-distance", dio.viewDistance, "how far away buildings and ground are drawn, m")->capture_default_str();
     district->add_option("--skirt", dio.skirt, "depth of the walls down the edge of the district's ground, m")->capture_default_str();
     district->add_option("--threads", dio.threads);
+
+    QueryOptions qo;
+    auto* queryCmd = app.add_subcommand("query", "query/: ground, buildings and trees for height and line of sight questions anywhere, made from the finished layers");
+    queryCmd->add_option("--out", qo.out, "tileset directory")->required();
+    queryCmd->add_option("--threads", qo.threads);
 
     AssembleOptions ao;
     auto* assemble = app.add_subcommand("assemble", "root tileset.json + attribution + viewer + validation");
@@ -246,9 +261,11 @@ int main(int argc, char** argv) {
         if (*airport) return runAirport(apo);
         if (*power) return runPower(pwo);
         if (*district) return runDistrict(dio);
+        if (*waterworks) return runWaterworks(wwo);
         if (*landmarks) return runLandmarks(lmo);
         for (size_t i = 0; i < objCmds.size(); ++i)
             if (*objCmds[i].first) return kObj[i].run(objCmds[i].second);
+        if (*queryCmd) return runQuery(qo);
         if (*assemble) return runAssemble(ao);
         if (*world) return runWorld(wdo);
         if (*regroup) return runRegroup(rgo);

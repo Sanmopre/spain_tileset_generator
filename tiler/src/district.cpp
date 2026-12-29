@@ -18,6 +18,12 @@
 //     --ktx2 asks for GPU formats, and then in the best one (UASTC);
 //   - buildings also hold their plain volumes, a little inside the walls, as a primitive for rays only (material
 //     extras.ray_only, fully transparent): windows and other instanced pieces have no ray data in the Godot client;
+//   - every vertex and repeated piece of a building carries its number in the tile's table of buildings
+//     (EXT_mesh_features, EXT_instance_features, EXT_structural_metadata; class "building", its key is `ref`), so a client can
+//     name a building, or leave it out;
+//   - damaged and collapsed versions of the buildings (packages made with "states") are small tilesets of their own in
+//     district/states/, which a client loads when it leaves the building out. district/buildings.json lists all buildings
+//     with what is known about them and where their versions are.
 //   - the closest trees are too detailed for the shadow maps, which draw them up to four times more: next to them lie the
 //     same trees of the next level (material extras.shadow_only, fully transparent), and only those cast shadows in the
 //     Godot client (the detailed ones have extras.shadow_stand_in).
@@ -39,6 +45,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "ktx2.hpp"
+#include "materials.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -206,7 +213,7 @@ private:
 
 // Geometry of one tile under construction: triangles by material.
 struct Soup {
-    std::vector<float> pos, nrm, uv;
+    std::vector<float> pos, nrm, uv, fid;  // fid: the building of each vertex, only in tiles of buildings
     std::vector<uint32_t> idx;
 };
 
@@ -221,6 +228,7 @@ struct Block {
     std::vector<Item> ground;
     std::vector<Box> buildings;            // by the index in Item::building
     std::vector<std::string> buildingRef;
+    std::vector<std::string> buildingState;  // empty: as it stands
     mutable std::map<int, std::vector<PackedMesh>> packed;  // the pieces that repeat, made when a tile needs them
 
     const std::vector<PackedMesh>& pack(int mesh) const {
@@ -233,8 +241,9 @@ struct Block {
 
 int familyOf(const std::string& group) { return group == "Buildings" ? kBuildings : group == "Trees" ? kTrees : kStreet; }
 
-Block readBlock(const fs::path& p) {
-    const GlbFile f = GlbFile::read(p);
+Block readBlock(const fs::path& p, const json& surfaces) {
+    GlbFile f = GlbFile::read(p);
+    materials::nameSurfaces(f.doc, surfaces);
     Block b;
     b.dir = p.parent_path();
     for (const json& m : f.doc.at("meshes")) {
@@ -298,6 +307,9 @@ Block readBlock(const fs::path& p) {
             building = int(b.buildings.size());
             b.buildings.push_back({});
             b.buildingRef.push_back(name.substr(2));
+            const json& n = b.doc["nodes"][r.get<int>()];
+            b.buildingState.push_back(n.contains("extras") ? n["extras"].value("state", "") : "");
+            if (const std::string& s = b.buildingState.back(); !s.empty()) b.buildingRef.back().resize(b.buildingRef.back().size() - s.size() - 1);  // B_<ref>_<state>
         }
         visit(r.get<int>(), kIdentity, "", 0, building);
     }
@@ -330,6 +342,15 @@ struct TileWriter {
     std::map<int, std::vector<const Item*>> repeated;
     std::vector<Soup> rays;
     Box box;
+    const std::map<std::string, const json*>* about = nullptr;  // what is known about the buildings, by ref; null: no table
+    std::vector<int> features;                                   // the buildings in the tile, by number
+
+    // The number of a building in the table of this tile.
+    float feature(int building) {
+        const auto it = std::find(features.begin(), features.end(), building);
+        if (it == features.end()) features.push_back(building);
+        return float(it - features.begin());
+    }
     std::set<int> shadowMeshes{};  // those in `repeated` that are only there for their shadow
     bool standIns = false;         // the shadows of this tile come from simpler pieces
 
@@ -341,6 +362,7 @@ struct TileWriter {
         const Vec3 cx = column(it.m, 0), cy = column(it.m, 1), cz = column(it.m, 2);
         const Vec3 nx = cross(cy, cz), ny = cross(cz, cx), nz = cross(cx, cy);  // cofactors: normals of a scaled piece
         const double det = dot(cx, nx), sign = det < 0 ? -1.0 : 1.0;
+        const float id = about ? feature(it.building) : 0;
         for (const Prim& p : mesh.prims) {
             Soup& s = soups[shadow ? shadowed(p.material) : p.material];
             std::vector<int64_t> to(p.pos.size() / 3, -1);
@@ -352,6 +374,7 @@ struct TileWriter {
                 box.add(q);
                 for (int k = 0; k < 3; ++k) { s.pos.push_back(float(q[k])); s.nrm.push_back(float(n[k])); }
                 s.uv.insert(s.uv.end(), {p.uv[2 * i], p.uv[2 * i + 1]});
+                if (about) s.fid.push_back(id);
                 return uint32_t(to[i]);
             };
             for (size_t i = 0; i + 2 < p.idx.size(); i += 3) {
@@ -387,8 +410,12 @@ struct TileWriter {
 
     bool empty() const { return soups.empty() && repeated.empty(); }
 
+    json featureIds() const {
+        return json::array({{{"featureCount", features.size()}, {"attribute", 0}, {"propertyTable", 0}, {"label", "building"}}});
+    }
+
     // The GLB; its vertices are relative to the middle of the tile.
-    std::vector<uint8_t> write(const std::string& name, int level) {
+    std::vector<uint8_t> write(const std::string& name, int level, const std::string& district) {
         const int exp = std::min(-11 + std::max(level - 1, 0), -9);  // positions: 0.5 mm, 2 mm in the far levels
         GltfBuilder g;
         std::map<int, int> materialOf, samplerOf;
@@ -431,21 +458,33 @@ struct TileWriter {
             });
             if (m.contains("extensions"))
                 for (auto& [e, _] : m["extensions"].items()) g.useExtension(e);
+            // Street lamps, lit signs, shop windows and the rooms behind the windows: the client can switch them, district by district
+            const json x = m.value("extras", json::object());
+            const auto glow = m.value("emissiveFactor", std::vector<double>{});
+            const bool lamp = x.value("surface_material", materials::idForMaterialName(m.value("name", ""))) == "light";
+            if (!x.contains("light_group") && (lamp || x.contains("lit_share") || std::any_of(glow.begin(), glow.end(), [](double c) { return c > 0; })))
+                m["extras"]["light_group"] = "district/" + district;
             return it->second = g.addMaterial(m);
         };
         const Vec3 mid{(box.lo[0] + box.hi[0]) / 2, box.lo[1], (box.lo[2] + box.hi[2]) / 2};
         auto primitive = [&](const std::vector<float>& pos, const std::vector<float>& nrm, const std::vector<float>& uv,
-                             const std::vector<uint32_t>& idx, int mat) {
-            const PackedMesh m = packMesh(pos, nrm, uv, idx, exp);
+                             const std::vector<uint32_t>& idx, const std::vector<float>& fid, int mat) {
+            const PackedMesh m = packMesh(pos, nrm, uv, idx, exp, fid);
             json at = {{"POSITION", g.addPacked(m.pos)}, {"NORMAL", g.addPacked(m.nrm)}};
             if (m.uv.count) at["TEXCOORD_0"] = g.addPacked(m.uv);
-            return json{{"attributes", at}, {"indices", g.addPacked(m.idx)}, {"material", mat}, {"mode", 4}};
+            json p = {{"attributes", at}, {"indices", g.addPacked(m.idx)}, {"material", mat}, {"mode", 4}};
+            if (m.fid.count) {
+                p["attributes"]["_FEATURE_ID_0"] = g.addPacked(m.fid);
+                p["extensions"]["EXT_mesh_features"]["featureIds"] = featureIds();
+                g.useExtension("EXT_mesh_features");
+            }
+            return p;
         };
         json prims = json::array();
         for (auto& [src, s] : soups) {
             if (s.idx.empty()) continue;
             for (size_t i = 0; i < s.pos.size(); ++i) s.pos[i] = float(s.pos[i] - mid[i % 3]);
-            prims.push_back(primitive(s.pos, s.nrm, s.uv, s.idx, material(src)));
+            prims.push_back(primitive(s.pos, s.nrm, s.uv, s.idx, s.fid, material(src)));
         }
         if (!rays.empty()) {
             Soup all;
@@ -453,12 +492,13 @@ struct TileWriter {
                 const uint32_t base = uint32_t(all.pos.size() / 3);
                 for (size_t i = 0; i < s.pos.size(); ++i) all.pos.push_back(float(s.pos[i] - mid[i % 3]));
                 all.nrm.insert(all.nrm.end(), s.nrm.begin(), s.nrm.end());
+                all.fid.insert(all.fid.end(), s.fid.begin(), s.fid.end());
                 for (uint32_t i : s.idx) all.idx.push_back(base + i);
             }
             const int m = g.addMaterial({{"name", "ray_proxy"}, {"alphaMode", "MASK"}, {"alphaCutoff", 0.5},
                                          {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 0}}, {"metallicFactor", 0.0}}},
-                                         {"extras", {{"ray_only", true}, {"cast_shadows", false}, {"surface_material", "plaster"}}}});
-            prims.push_back(primitive(all.pos, all.nrm, {}, all.idx, m));
+                                         {"extras", {{"ray_only", true}, {"cast_shadows", false}, {"surface_material", "glass"}}}});
+            prims.push_back(primitive(all.pos, all.nrm, {}, all.idx, all.fid, m));
         }
         if (!prims.empty())
             g.addNode({{"name", name}, {"mesh", g.addMesh({{"name", name}, {"primitives", prims}})}, {"translation", {mid[0], mid[1], mid[2]}}});
@@ -492,8 +532,9 @@ struct TileWriter {
                 mp.push_back({{"attributes", at}, {"indices", view(m.idx)}, {"material", material(shadow ? shadowed(mesh.prims[i].material) : mesh.prims[i].material)}, {"mode", 4}});
             }
             const int mo = g.addMesh({{"primitives", mp}, {"extras", {{"prototype", mesh.key + (shadow ? ":shadow" : standIns ? ":drawn" : "")}}}});
-            std::vector<float> t, r, s;
+            std::vector<float> t, r, s, fid;
             for (const Item* i : list) {
+                if (about) fid.push_back(feature(i->building));
                 std::array<float, 3> ti, si;
                 std::array<float, 4> ri;
                 Mat m = i->m;
@@ -503,14 +544,54 @@ struct TileWriter {
                 r.insert(r.end(), ri.begin(), ri.end());
                 s.insert(s.end(), si.begin(), si.end());
             }
-            const json at = {{"TRANSLATION", g.addAccessor(g.addBufferView(t), gl::FLOAT, list.size(), "VEC3")},
+            json at = {{"TRANSLATION", g.addAccessor(g.addBufferView(t), gl::FLOAT, list.size(), "VEC3")},
                              {"ROTATION", g.addAccessor(g.addBufferView(r), gl::FLOAT, list.size(), "VEC4")},
                              {"SCALE", g.addAccessor(g.addBufferView(s), gl::FLOAT, list.size(), "VEC3")}};
-            g.addNode({{"mesh", mo}, {"translation", {mid[0], mid[1], mid[2]}},
-                       {"extensions", {{"EXT_mesh_gpu_instancing", {{"attributes", at}}}}}});
+            json ext = json::object();
+            if (about) {
+                at["_FEATURE_ID_0"] = g.addAccessor(g.addBufferView(fid), gl::FLOAT, list.size(), "SCALAR");
+                ext["EXT_instance_features"]["featureIds"] = featureIds();
+                g.useExtension("EXT_instance_features");
+            }
+            ext["EXT_mesh_gpu_instancing"] = {{"attributes", at}};
+            g.addNode({{"mesh", mo}, {"translation", {mid[0], mid[1], mid[2]}}, {"extensions", ext}});
             g.useExtension("EXT_mesh_gpu_instancing", true);
         }
+        if (about && !features.empty()) table(g);
         return g.toGlb();
+    }
+
+    // The table of the buildings in the tile, one row for each number.
+    void table(GltfBuilder& g) const {
+        std::vector<std::string> ref, name, use, state;
+        std::vector<float> height, levels, year;
+        static const json none = json::object();
+        for (int i : features) {
+            const bool is = i >= 0;
+            const auto it = is ? about->find(b.buildingRef[i]) : about->end();
+            const json& a = it == about->end() ? none : *it->second;
+            ref.push_back(is ? b.buildingRef[i] : "");
+            state.push_back(is && !b.buildingState[i].empty() ? b.buildingState[i] : "intact");
+            name.push_back(a.value("name", ""));
+            use.push_back(a.value("use", ""));
+            height.push_back(a.value("height", -1.f));
+            levels.push_back(a.value("levels", -1.f));
+            year.push_back(a.value("year_built", -1.f));
+        }
+        const json text = {{"type", "STRING"}}, number = {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}};
+        json props = {{"ref", text}, {"state", text}, {"height", number}, {"levels", number}, {"year_built", number}};
+        json columns = {{"ref", g.stringColumn(ref)}, {"state", g.stringColumn(state)}, {"height", g.floatColumn(height)},
+                        {"levels", g.floatColumn(levels)}, {"year_built", g.floatColumn(year)}};
+        // (a column of empty strings only cannot be written, and a property without a column confuses the validator)
+        for (auto& [key, v] : {std::pair<const char*, const std::vector<std::string>&>{"name", name}, {"use", use}})
+            if (std::any_of(v.begin(), v.end(), [](const std::string& x) { return !x.empty(); })) {
+                props[key] = text;
+                columns[key] = g.stringColumn(v);
+            }
+        g.doc()["extensions"]["EXT_structural_metadata"] = {
+            {"schema", {{"id", "district"}, {"classes", {{"building", {{"properties", props}}}}}}},
+            {"propertyTables", json::array({{{"class", "building"}, {"count", features.size()}, {"properties", columns}}})}};
+        g.useExtension("EXT_structural_metadata");
     }
 };
 
@@ -762,9 +843,9 @@ int runDistrict(const DistrictOptions& o) {
     Sampler sampler(ws);
     DemCache dem(sampler);
     Assets assets(out / "assets");
-    json roots = json::array(), credits = json::array(), about = json::array();
+    json roots = json::array(), credits = json::array(), about = json::array(), index = json::array();
     Region total;
-    size_t tiles = 0, bytes = 0, triangles = 0, drawn = 0;
+    size_t tiles = 0, bytes = 0, triangles = 0, drawn = 0, stateFiles = 0, stateBytes = 0;
     const double top = std::max(o.viewDistance / o.distancePerError, 1.0);
 
     for (const District& d : districts) {
@@ -815,11 +896,47 @@ int runDistrict(const DistrictOptions& o) {
         std::map<std::string, const json*> plain;
         for (const json& b : d.doc.at("buildings")) plain[b.at("ref")] = &b;
 
+        // damaged and collapsed versions: a tileset for each, its levels one in the other
+        std::map<std::string, json> versions;  // by ref: state -> uri
+        auto writeStates = [&](const Block& b) {
+            const int last = std::max(levels[kBuildings], 1) - 1;
+            for (int i = 0; i < int(b.buildings.size()); ++i) {
+                const std::string& state = b.buildingState[i];
+                if (state.empty()) continue;
+                std::string stem = b.buildingRef[i] + "_" + state;
+                for (char& c : stem) if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_' && c != '-') c = '_';
+                json tile;
+                Region of;
+                for (int lod = 0; lod <= last; ++lod) {
+                    TileWriter w{b, assets, {}, {}, {}, {}, &plain, {}};
+                    std::vector<const Item*> mine;
+                    for (const Item& it : b.items[kBuildings][lod]) if (it.building == i) mine.push_back(&it);
+                    if (mine.empty()) continue;
+                    w.add(mine);
+                    if (w.empty()) continue;
+                    of.add(region(w.box));
+                    const std::string file = stem + "_" + std::to_string(lod) + ".glb";
+                    const auto glb = w.write(stem, lod, d.name);
+                    writeFile(out / "states" / file, glb);
+                    ++stateFiles;
+                    stateBytes += glb.size();
+                    json t = {{"boundingVolume", of.toJson()}, {"refine", "REPLACE"}, {"content", {{"uri", file}}},
+                              {"geometricError", tile.is_null() ? 0.0 : range[kBuildings][lod - 1] / o.distancePerError}};
+                    if (!tile.is_null()) t["children"] = json::array({tile});
+                    tile = std::move(t);
+                }
+                if (tile.is_null()) continue;
+                tile["transform"] = transform;
+                writeJson(out / "states" / (stem + ".json"), tilesetDoc(tile, top));
+                versions[b.buildingRef[i]][state] = "states/" + stem + ".json";
+            }
+        };
+
         json blocks = json::array();
         Region whole;
         Progress prog("district " + d.name, d.doc.at("blocks").size());
         for (const json& bl : d.doc.at("blocks")) {
-            const Block b = readBlock(d.dir / bl.at("uri").get<std::string>());
+            const Block b = readBlock(d.dir / bl.at("uri").get<std::string>(), d.doc.value("materials", json::object()));
             const std::string stem = d.name + "/" + bl.at("id").get<std::string>() + "_";
             json families = json::array();
             Region of;
@@ -835,7 +952,7 @@ int runDistrict(const DistrictOptions& o) {
                 return c;
             };
             auto put = [&](TileWriter& w, const std::string& name, int level) {
-                const auto glb = w.write(name, level);
+                const auto glb = w.write(name, level, d.name);
                 writeFile(out / (stem + name + ".glb"), glb);
                 ++tiles;
                 bytes += glb.size();
@@ -858,7 +975,7 @@ int runDistrict(const DistrictOptions& o) {
                 json kids = json::array();
                 Region r;
                 for (const Cell& c : cells) {
-                    TileWriter w{b, assets, {}, {}, {}, {}};
+                    TileWriter w{b, assets, {}, {}, {}, {}, nullptr, {}};
                     for (const Item& i : b.ground) w.bake(i, [&](const Vec3& p) { return cellAt(p, 1) == c; });
                     std::erase_if(w.soups, [](const auto& s) { return s.second.idx.empty(); });
                     if (w.empty()) continue;
@@ -896,7 +1013,7 @@ int runDistrict(const DistrictOptions& o) {
                             if (!used[lod - 1].count(cc)) continue;
                             if (auto n = node(cc, lod - 1)) { r.add(n->region); kids.push_back(std::move(n->tile)); }
                         }
-                    TileWriter w{b, assets, {}, {}, {}, {}};
+                    TileWriter w{b, assets, {}, {}, {}, {}, fam == kBuildings ? &plain : nullptr, {}};
                     if (auto it = cells[lod].find(c); it != cells[lod].end()) {
                         w.add(it->second);
                         if (fam == kTrees && lod == 0) w.add(standInsOf(it->second, b.items[fam][1]), true);
@@ -907,7 +1024,10 @@ int runDistrict(const DistrictOptions& o) {
                             std::set<int> in;
                             for (const Item* i : cells[lod][c]) in.insert(i->building);
                             for (int i : in)
-                                if (i >= 0 && plain.count(b.buildingRef[i])) w.rays.push_back(rayVolumes(*plain[b.buildingRef[i]], origin, 0.45));
+                                if (i >= 0 && plain.count(b.buildingRef[i])) {
+                                    w.rays.push_back(rayVolumes(*plain[b.buildingRef[i]], origin, 0.45));
+                                    w.rays.back().fid.assign(w.rays.back().pos.size() / 3, w.feature(i));
+                                }
                         }
                         r.add(region(w.box));
                         t["content"] = put(w, std::string(kFamilyName[fam]) + std::to_string(lod) + "_" + std::to_string(c[0]) + "_" + std::to_string(c[1]), lod);
@@ -927,6 +1047,7 @@ int runDistrict(const DistrictOptions& o) {
                 families.push_back({{"boundingVolume", r.toJson()}, {"geometricError", err}, {"refine", "REPLACE"}, {"children", spatialTree(kids, err)}});
                 of.add(r);
             }
+            if (bl.contains("states")) writeStates(readBlock(d.dir / bl.at("states").get<std::string>(), d.doc.value("materials", json::object())));
             prog.tick();
             if (families.empty()) continue;
             blocks.push_back({{"boundingVolume", of.toJson()}, {"geometricError", top}, {"refine", "REPLACE"}, {"children", families}});
@@ -934,6 +1055,28 @@ int runDistrict(const DistrictOptions& o) {
         }
         total.add(whole);
         roots.push_back({{"boundingVolume", whole.toJson()}, {"geometricError", top}, {"refine", "REPLACE"}, {"transform", transform}, {"children", spatialTree(blocks, top)}});
+        for (const json& b : d.doc["buildings"]) {
+            Box box;
+            const Soup v = rayVolumes(b, origin, 0.0);
+            for (size_t i = 0; i + 2 < v.pos.size(); i += 3) box.add(Vec3{v.pos[i], v.pos[i + 1], v.pos[i + 2]});
+            if (!box.valid()) continue;
+            const Region r = region(box);
+            json e = {{"ref", b.at("ref")}, {"district", d.name}, {"box", {r.w, r.s, r.e, r.n}}, {"ground", r.lo}, {"top", r.hi}};
+            for (const char* k : {"name", "use", "height", "levels", "year_built"}) if (b.contains(k)) e[k] = b[k];
+            json outlines = json::array();
+            for (const json& part : b.at("parts")) {
+                json ring = json::array();
+                for (const json& p : part.at("poly")) {
+                    double x = p[0], y = p[1];
+                    proj.toGeo(x, y);
+                    ring.push_back({std::round(x * 1e8) / 1e8, std::round(y * 1e8) / 1e8});
+                }
+                outlines.push_back(ring);
+            }
+            e["outlines"] = outlines;
+            if (const auto it = versions.find(b.at("ref").get<std::string>()); it != versions.end()) e["states"] = it->second;
+            index.push_back(e);
+        }
         for (const json& c : d.doc.value("credits", json::array()))
             if (std::find(credits.begin(), credits.end(), c) == credits.end()) credits.push_back(c);
         about.push_back({{"name", d.name}, {"buildings", d.doc["buildings"].size()}, {"generator", d.doc.value("generator", json())}});
@@ -942,9 +1085,11 @@ int runDistrict(const DistrictOptions& o) {
     const size_t assetBytes = assets.write(threads);
     const double rootErr = std::max(2 * top, total.diagonalM());
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"}, {"children", roots}};
+    writeJson(out / "buildings.json", {{"buildings", index}});
     writeJson(out / "tileset.json", tilesetDoc(root, rootErr, {{"digital_twin", {{"layer", "district"}, {"districts", about}, {"attribution", credits}}}}), 1);
     std::printf("district: %zu tiles (%.1f MB, %.2f M triangles and %zu draw calls over all levels), %zu shared textures (%.1f MB) and pieces (%zu, %.1f MB), %.1fs\n",
                 tiles, bytes / 1e6, triangles / 1e6, drawn, assets.size(), assetBytes / 1e6, assets.shared(), assets.sharedBytes() / 1e6, timer.seconds());
+    if (stateFiles) std::printf("district: damaged and collapsed versions of the buildings: %zu files (%.1f MB)\n", stateFiles, stateBytes / 1e6);
     return 0;
 }
 

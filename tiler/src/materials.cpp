@@ -37,6 +37,8 @@ const std::vector<Row> kRows = {
     {"plaster", "rendered / painted masonry facades", 0.91, 0.55, 0.50, 0.45, 4.0, 0.65, 0.002},
     {"roof_tile", "clay roof tiles", 0.91, 0.30, 0.32, 0.30, 5.0, 0.60, 0.01},
     {"metal_sheet", "painted or galvanised metal sheet (roofs, cladding)", 0.30, 0.45, 0.40, 0.35, -1, 0.40, 0.002},
+    {"painted_metal", "painted, lacquered or powder-coated metal: cars, railings, window frames, signs, shutters", 0.90, 0.35, 0.40, 0.35,
+     -1, 0.40, 0.0005},
     {"steel", "structural steel: towers, masts, gantries, rails", 0.40, 0.40, 0.35, 0.30, -1, 0.40, 0.001},
     {"wire_mesh", "chain-link or welded wire fence mesh (mostly open: low effective reflectance)", 0.40, 0.15, 0.10, 0.08,
      -1, 0.40, 0.05},
@@ -51,6 +53,8 @@ const std::vector<Row> kRows = {
      0.0005},
     {"rubber", "rubber and composites (wind turbine blades: glass fibre)", 0.90, 0.20, 0.10, 0.08, 4.0, 0.80, 0.001},
     {"light", "emissive lamp or beacon lens", 0.92, 0.10, 0.10, 0.08, 6.0, 0.40, 0.0001},
+    {"skin", "skin of people and animals", 0.98, 0.35, 0.50, 0.15, 40.0, 0.60, 0.001},
+    {"clothing", "clothes and hair of people", 0.95, 0.35, 0.45, 0.35, 2.0, 0.60, 0.002},
     {"terrain", "terrain surface: the per-pixel land-cover class (landcover_classes.json) decides", 0.94, 0.20, 0.30,
      0.25, 6.0, 0.55, 0.02},
     {"generic", "unspecified", 0.90, 0.30, 0.30, 0.28, 5.0, 0.60, 0.005},
@@ -61,7 +65,8 @@ const std::vector<Row> kRows = {
 //   conductivity W/(m K), density kg/m3, specific heat J/(kg K) of the outer layer;
 //   thickness_m: the layer's thickness; 0 = a half-space (the ground, to a depth where the annual mean holds);
 //   backing: what is behind the layer: "ground" (half-space), "indoor" (a heated or cooled room), "air" (the outside
-//            air on both faces: sheets, poles, leaves, panels), "water" (a well-mixed water body);
+//            air on both faces: sheets, poles, leaves, panels), "water" (a well-mixed water body), "body" (a body
+//            at 37 C under clothes), "skin" (the same, bare: the blood keeps it warm);
 //   evaporation: the fraction of potential evaporation the surface sustains (0 dry .. 1 open water).
 // Typical handbook values (ASHRAE, Incropera, remote-sensing literature), not measurements of these objects.
 struct Thermal {
@@ -90,6 +95,7 @@ const std::vector<Thermal> kThermal = {
     {"plaster", 0.88, 0.80, 1700, 900, 0.25, "indoor", 0.0},
     {"roof_tile", 0.88, 1.00, 1900, 800, 0.02, "air", 0.0},
     {"metal_sheet", 0.25, 50.0, 7850, 470, 0.001, "air", 0.0},
+    {"painted_metal", 0.85, 50.0, 7850, 470, 0.002, "air", 0.0},
     {"steel", 0.35, 50.0, 7850, 470, 0.010, "air", 0.0},
     {"wire_mesh", 0.35, 50.0, 7850, 470, 0.003, "air", 0.0},
     {"aluminium", 0.09, 200.0, 2700, 900, 0.002, "air", 0.0},
@@ -101,6 +107,8 @@ const std::vector<Thermal> kThermal = {
     {"solar_panel", 0.85, 1.00, 2400, 800, 0.040, "air", 0.0},
     {"rubber", 0.88, 0.20, 1200, 1500, 0.020, "air", 0.0},
     {"light", 0.90, 1.00, 2500, 840, 0.005, "air", 0.0},
+    {"skin", 0.97, 0.37, 1100, 3400, 0.002, "skin", 0.0},
+    {"clothing", 0.90, 0.05, 300, 1400, 0.004, "body", 0.0},
     {"terrain", 0.90, 1.00, 1600, 1100, 0, "ground", 0.15},
     {"generic", 0.88, 1.00, 1800, 900, 0, "ground", 0.05},
 };
@@ -160,7 +168,7 @@ json catalogueDocument() {
               {"density_kg_m3", "kg/m3, outer layer"},
               {"specific_heat_j_kgk", "J/(kg K), outer layer"},
               {"thermal_thickness_m", "m; 0 = a half-space (ground)"},
-              {"thermal_backing", "ground | indoor | air | water: what is behind the layer"},
+              {"thermal_backing", "ground | indoor | air | water | body | skin: what is behind the layer"},
               {"evaporation_factor", "fraction of potential evaporation (0 dry .. 1 open water)"},
               {"solar_transmittance", "broadband solar transmittance (glass, film)"}}},
             {"materials", catalogue()}};
@@ -206,6 +214,12 @@ std::string idForLandcoverClass(const std::string& cls) {
                            {"cropland", "soil"},     {"built_up", "concrete"}, {"road", "asphalt"},
                            {"bare_rock", "rock"},    {"sand", "sand"},         {"snow_ice", "snow"}};
     return m.value(cls, std::string("terrain"));
+}
+
+void nameSurfaces(json& gltf, const json& table) {
+    if (!gltf.contains("materials")) return;
+    for (json& m : gltf["materials"])
+        if (const auto it = table.find(m.value("name", std::string())); it != table.end() && it->is_string()) m["extras"]["surface_material"] = *it;
 }
 
 void annotate(json& gltf) {
