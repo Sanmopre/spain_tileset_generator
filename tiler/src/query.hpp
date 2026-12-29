@@ -59,6 +59,10 @@ std::vector<Node> buildTree(const std::vector<std::array<uint16_t, 6>>& bounds, 
 // Fewer triangles for the same surface: nothing moves more than `error` metres, edges stay where they are.
 void simplify(std::vector<Triangle>& triangles, float error);
 
+// Takes away the slabs that stand out of walls: balconies, cornices, sills. They would be "the ground" for whoever stands
+// under them, and hide next to nothing.
+void dropLedges(std::vector<Triangle>& triangles);
+
 // The crown of a tree model: vertices (x east, y up, z south), standing at the origin.
 Foliage crownOf(const std::vector<float>& pos);
 

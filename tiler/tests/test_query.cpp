@@ -101,6 +101,22 @@ TEST(Query, CrownOfAModel) {
     EXPECT_FLOAT_EQ(f.bottom, 3.f);
 }
 
+TEST(Query, LedgesGo) {
+    // a wall 10 m long and high, a balcony of 3 x 1.1 m standing out of it, and a flat roof; turned by 30 degrees
+    std::vector<Triangle> t;
+    auto quad = [&](std::array<std::array<float, 3>, 4> q) {
+        for (auto& p : q) p = {p[0] * 0.866f - p[1] * 0.5f, p[0] * 0.5f + p[1] * 0.866f, p[2]};
+        for (auto c : {std::array{0, 1, 2}, std::array{0, 2, 3}}) t.push_back({{q[c[0]], q[c[1]], q[c[2]]}, 0, 0});
+    };
+    quad({{{0, 0, 0}, {10, 0, 0}, {10, 0, 10}, {0, 0, 10}}});
+    quad({{{0, 0.1f, 10.1f}, {10, 0.1f, 10.1f}, {10, 8, 10.1f}, {0, 8, 10.1f}}});
+    for (float z : {4.f, 4.16f}) quad({{{3, -1.1f, z}, {6, -1.1f, z}, {6, -0.01f, z}, {3, -0.01f, z}}});
+    dropLedges(t);
+    ASSERT_EQ(t.size(), 4u);
+    for (const Triangle& k : t)
+        for (const auto& p : k.p) EXPECT_TRUE(p[2] < 0.1f || p[2] > 9.9f);
+}
+
 TEST(Query, FileHoldsWhatWasPacked) {
     TileData t;
     t.triangles = flat(3, 10.f, 1.f);

@@ -2,8 +2,8 @@
 // with the very surfaces a client draws up close:
 //   - terrain, roads, water, buildings and every other layer of merged meshes: the triangles of the finest level,
 //     without the small parts of buildings (balconies, signs), simplified by a few centimetres;
-//   - detailed districts: the ground as it is, buildings from their farthest level (still the real outline and roof)
-//     with the plain volumes inside; trees as columns of leaves. Street furniture is left out, as in every layer;
+//   - detailed districts: the ground as it is, buildings from the level before the finest, without balconies and
+//     cornices, with the plain volumes inside; trees as columns of leaves. Street furniture is left out, as in every layer;
 //   - trees: the crown and trunk of each, as an ellipsoid or a cone;
 //   - the land-cover classes of the terrain, on a coarser grid.
 #include "query.hpp"
@@ -113,6 +113,50 @@ void simplify(std::vector<Triangle>& tris, float error) {
         }
     }
     tris = std::move(out);
+}
+
+void dropLedges(std::vector<Triangle>& tris) {
+    // pieces: triangles that share a corner
+    std::map<std::array<int32_t, 3>, uint32_t> at;
+    std::vector<uint32_t> up;
+    auto root = [&](uint32_t i) {
+        while (up[i] != i) i = up[i] = up[up[i]];
+        return i;
+    };
+    std::vector<uint32_t> corner;
+    for (const Triangle& t : tris) {
+        for (const auto& v : t.p) {
+            const auto [it, fresh] = at.try_emplace({int32_t(std::lround(v[0] * 200)), int32_t(std::lround(v[1] * 200)), int32_t(std::lround(v[2] * 200))}, uint32_t(up.size()));
+            if (fresh) up.push_back(it->second);
+            corner.push_back(it->second);
+        }
+        const size_t n = corner.size();
+        up[root(corner[n - 2])] = root(corner[n - 3]);
+        up[root(corner[n - 1])] = root(corner[n - 3]);
+    }
+    // the size of each: height, and width across the narrowest of 16 directions
+    constexpr int kDirections = 16;
+    struct Size { std::array<float, kDirections + 1> lo, hi; };
+    std::unordered_map<uint32_t, Size> size;
+    for (size_t i = 0; i < corner.size(); ++i) {
+        const auto [it, fresh] = size.try_emplace(root(corner[i]));
+        if (fresh) { it->second.lo.fill(1e9f); it->second.hi.fill(-1e9f); }
+        const auto& v = tris[i / 3].p[i % 3];
+        for (int k = 0; k <= kDirections; ++k) {
+            const float a = 3.14159265f * float(k) / kDirections, d = k == kDirections ? v[2] : v[0] * std::cos(a) + v[1] * std::sin(a);
+            it->second.lo[k] = std::min(it->second.lo[k], d);
+            it->second.hi[k] = std::max(it->second.hi[k], d);
+        }
+    }
+    size_t kept = 0;
+    for (size_t i = 0; i < tris.size(); ++i) {
+        const Size& s = size.at(root(corner[3 * i]));
+        float width = 1e9f;
+        for (int k = 0; k < kDirections; ++k) width = std::min(width, s.hi[k] - s.lo[k]);
+        if (s.hi[kDirections] - s.lo[kDirections] < 0.5f && width < 2.f) continue;
+        tris[kept++] = tris[i];
+    }
+    tris.resize(kept);
 }
 
 Foliage crownOf(const std::vector<float>& pos) {
@@ -386,6 +430,7 @@ struct Source {
     float error = 0.02f;
     std::string ref;  // the property that names a building
     bool terrain = false;
+    bool ledges = false; // has balconies and the like
 };
 
 Region regionOf(const json& bv, const Mat& m) {
@@ -464,7 +509,13 @@ private:
             Source s{dir / uri, mul(m, kUpZ), regionOf(n.at("boundingVolume"), m), kMesh, layer_.cls, layer_.error, "", is("terrain")};
             bool take = refine == "ADD" || !drawsBelow(n);
             if (is("district")) {
-                if (name.starts_with("buildings")) { take = true; below = false; s.cls = kBuilding; s.error = 0.08f; s.ref = "ref"; }  // (the farthest level comes first)
+                if (name.starts_with("buildings")) {
+                    // the level before the finest: it has all that stands on a roof, but not every moulding
+                    below = false;
+                    for (const json& c : n.value("children", json::array())) below = below || !c.value("children", json::array()).empty();
+                    take = !below;
+                    s.cls = kBuilding; s.error = 0.08f; s.ref = "ref"; s.ledges = true;
+                }
                 else if (name.starts_with("trees")) { take = true; below = false; s.cls = kTree; s.role = kDistrictTrees; }
                 else if (name.starts_with("street")) { take = below = false; }
             } else if (is("trees")) {
@@ -661,6 +712,7 @@ void read(const Source& s, const TileFrame& f, Surfaces& surfaces, TileData& out
         }
     };
     for (const json& r : doc["scenes"][doc.value("scene", 0)]["nodes"]) visit(r.get<int>(), toLocal);
+    if (s.ledges) dropLedges(tris);
     if (s.role != kCrowns) simplify(tris, s.error);
     out.triangles.insert(out.triangles.end(), tris.begin(), tris.end());
     for (const auto& [c, z] : columns) {

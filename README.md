@@ -622,8 +622,8 @@ and the land-cover classes. [Iris](https://github.com/Sanmopre/Iris) reads it th
 loader. The format is in [contract/query.md](contract/query.md).
 
 It is made from the finished layers, so it answers with the surfaces a client draws up close (points move by a few
-centimetres at most), and it is quick: the La Latina district and the ground around it, 906 MB of tiles, give 8 MB in
-about a second. The pipeline does it before `assemble`; run it again when a layer was rebuilt on its own
+centimetres at most), and it is quick: the La Latina district and the ground around it, 906 MB of tiles, give 9 MB in
+a few seconds. The pipeline does it before `assemble`; run it again when a layer was rebuilt on its own
 (`-Only roads,query`). `tiler world` joins the query layers of its areas.
 
 Not in it: street furniture (lamps, signs, benches, parked cars), balconies and other small parts of buildings.
@@ -729,7 +729,7 @@ to its fetcher table. Nothing in `tiler/` changes. A forest step, if there is on
 
 ```
 .venv\Scripts\python -m pytest fetch-core/tests spain-fetch/tests tools/tests   # 53 tests (one with a non-Spanish provider in EPSG:25832)
-tiler\build.cmd test                                                # 65 GoogleTest tests (one with a German workspace)
+tiler\build.cmd test                                                # 66 GoogleTest tests (one with a German workspace)
 ```
 
 ## Sources, licences and attribution
