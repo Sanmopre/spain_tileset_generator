@@ -670,6 +670,20 @@ int runTrees(const TreesOptions& o) {
         return {m, float(h / cat.height[m])};
     };
 
+    // A surveyed tree (lidar) has a height and a crown: the model of its group whose proportions come closest.
+    auto chooseMeasured = [&](int group, double height, double crown, std::mt19937& rng) -> std::pair<int, float> {
+        if (!assets || !(crown > 0) || !(height > 0)) return choose(group, height, rng);
+        int best = -1;
+        double off = 1e9;
+        std::uniform_real_distribution<float> U(0, 1);
+        for (int m : assets->byGroup[group]) {
+            // a little chance, so that a row of equal trees is not one model
+            const double d = std::abs(std::log(2.0 * cat.radius[m] / cat.height[m] * height / crown)) + 0.25 * U(rng);
+            if (d < off) { off = d; best = m; }
+        }
+        return best < 0 ? choose(group, height, rng) : std::pair<int, float>{best, float(height / cat.height[best])};
+    };
+
     // Density per class (trees per hectare) from classes.yaml.
     std::array<float, 256> density{};
     float maxD = 0;
@@ -715,10 +729,13 @@ int runTrees(const TreesOptions& o) {
                     double x = p->toPoint()->getX(), y = p->toPoint()->getY();
                     if (replaced.covers({x, y}) || crops.covers(x, y)) continue;
                     proj.toGeo(x, y);
+                    if (!ws.aoiBuffered.contains(x, y)) continue;  // (measured trees fill the chunks, the terrain ends before)
                     const std::string leaf = f->GetFieldAsString("leaf_type");
                     const double ht = f->GetFieldAsDouble("height");
-                    const auto [m, s] = choose(leaf == "needleleaved" ? Conifer : Broadleaf,
-                                               (std::isfinite(ht) && ht > 0) ? ht : NAN, rng);
+                    const int cd = f->GetFieldIndex("crown_diameter");
+                    const double crown = cd >= 0 && f->IsFieldSetAndNotNull(cd) ? f->GetFieldAsDouble(cd) : NAN;
+                    const auto [m, s] = chooseMeasured(leaf == "needleleaved" ? Conifer : Broadleaf,
+                                                       (std::isfinite(ht) && ht > 0) ? ht : NAN, crown, rng);
                     osmTrees[tileAt(o.contentLevel, x, y)].push_back({x, y, 0, U(rng) * 6.2832f, s, m, U(rng)});
                 }
             }

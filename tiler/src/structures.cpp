@@ -188,7 +188,7 @@ void bridge(obj::Mesh& m, DemCache& dem, const RoadPiece& r) {
         if (std::floor(s[i] / 30.0) == std::floor(s[i - 1] / 30.0) || s[i] < 8 || len - s[i] < 8) continue;
         const double g = dem.ell(pts[i][0], pts[i][1]);
         if (!std::isfinite(g) || deck(i) - 1.2 - g < 2.5) continue;
-        structures::pier(m, pts[i], {nrm[i][1], -nrm[i][0]}, half * 0.6, g - 0.5, deck(i) - 1.2);
+        structures::pier(m, pts[i], {nrm[i][1], -nrm[i][0]}, half * 0.6, dem.bed(pts[i][0], pts[i][1]) - 0.5, deck(i) - 1.2);
     }
 }
 

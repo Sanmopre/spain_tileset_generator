@@ -76,6 +76,9 @@ struct Workspace {
     fs::path forest() const { return root / "norm" / "forest.tif"; }
     // geoid undulation N (m) on a lon/lat grid, the one the DEM build used: h_ellipsoidal = H_orthometric + N
     fs::path geoid() const { return root / "norm" / "geoid.tif"; }
+    // inland water (build step hydro), 4 bands on the DEM's grid: level of the surface (orthometric), how far the bed lies
+    // under the DEM (m), flow direction east, north (length 1 to 2: 1 + share of white water); -9999 where there is none
+    fs::path water() const { return root / "norm" / "water.tif"; }
     // id of a land-cover class by name (classes.json); -1 when the workspace has no such class
     int classId(const std::string& name) const;
     fs::path db() const;
@@ -107,7 +110,7 @@ public:
     Sampler& operator=(const Sampler&) = delete;
 
     // Heights at n x n points spanning the rect edge to edge (pixel-is-point), row 0 = north.
-    // Invalid samples are NaN. Returns false if nothing is valid.
+    // The ground as it is drawn: under rivers and lakes, their bed. Invalid samples are NaN. Returns false if nothing is valid.
     bool heights(const GeoRect& r, int n, std::vector<float>& out);
     // RGB texture (px x px, interleaved), pixel-is-area over the rect. Returns false if no ortho.
     bool ortho(const GeoRect& r, int px, std::vector<uint8_t>& rgb);
@@ -128,6 +131,9 @@ public:
     bool readDemOrthometric(double x0, double y0, double x1, double y1, Window& out);
     // Forest raster band (1 canopy height, 2 species group, 3 stand cover); false if the workspace has none.
     bool readForest(int band, double x0, double y0, double x1, double y1, Window& out);
+    // Inland water band (Workspace::water, from 1); false if the workspace has none.
+    bool readWater(int band, double x0, double y0, double x1, double y1, Window& out);
+    bool hasWater() const { return water_ != nullptr; }
     bool hasForest() const { return forest_ != nullptr; }
 
 private:
@@ -137,18 +143,31 @@ private:
     GDALDataset* lc_ = nullptr;
     GDALDataset* demOrtho_ = nullptr;
     GDALDataset* forest_ = nullptr;
+    GDALDataset* water_ = nullptr;
     bool warp(GDALDataset* src, const GeoRect& te, int w, int h, const char* resampling, const char* dstNodata,
-              int bands, int gdalType, void* out);
+              int bands, int gdalType, void* out, int firstBand = 1);
     bool readNative(GDALDataset* src, double x0, double y0, double x1, double y1, Window& out, int band = 1);
 };
 
-// Ellipsoidal and orthometric DEM in 1 km blocks, loaded on demand (only where needed).
+// Ellipsoidal and orthometric DEM and the inland water in 1 km blocks, loaded on demand (only where needed).
 class DemCache {
 public:
     explicit DemCache(Sampler& s) : s_(s) {}
     // Bilinear sample; NaN where there is no data.
-    double ortho(double x, double y) { return sample(x, y, true); }
-    double ell(double x, double y) { return sample(x, y, false); }
+    double ortho(double x, double y) { return sample(x, y, 1); }
+    double ell(double x, double y) { return sample(x, y, 0); }
+    // The ground with the beds of rivers and lakes, ellipsoidal (ell is the surface the survey saw: the water).
+    double bed(double x, double y) { return ell(x, y) - drop(x, y); }
+    double drop(double x, double y) {
+        const double d = sample(x, y, 3);
+        return std::isfinite(d) ? d : 0.0;
+    }
+    // Inland water: orthometric level of the surface, NaN away from it; flow direction (Workspace::water).
+    double waterLevel(double x, double y) { return sample(x, y, 2); }
+    std::array<double, 2> flow(double x, double y) {
+        const double e = sample(x, y, 4), n = sample(x, y, 5);
+        return std::isfinite(e) && std::isfinite(n) ? std::array<double, 2>{e, n} : std::array<double, 2>{0, 0};
+    }
     // Geoid undulation N = h_ellipsoidal - H_orthometric.
     double undulation(double x, double y) {
         const double e = ell(x, y), o = ortho(x, y);
@@ -159,15 +178,16 @@ private:
     static constexpr double kBlock = 1000.0;
     Sampler& s_;
     std::map<std::array<long long, 3>, Sampler::Window> blocks_;
-    double sample(double x, double y, bool orth) {
+    double sample(double x, double y, int what) {  // 0 ellipsoidal, 1 orthometric, 2.. water band what - 1
         const long long bx = (long long)std::floor(x / kBlock), by = (long long)std::floor(y / kBlock);
-        auto key = std::array<long long, 3>{bx, by, orth ? 1 : 0};
+        auto key = std::array<long long, 3>{bx, by, what};
         auto it = blocks_.find(key);
         if (it == blocks_.end()) {
             Sampler::Window w;
             const double m = 20.0;  // margin so bilinear works at block edges
             const double x0 = bx * kBlock - m, y0 = by * kBlock - m, x1 = (bx + 1) * kBlock + m, y1 = (by + 1) * kBlock + m;
-            if (orth) s_.readDemOrthometric(x0, y0, x1, y1, w);
+            if (what >= 2) s_.readWater(what - 1, x0, y0, x1, y1, w);
+            else if (what == 1) s_.readDemOrthometric(x0, y0, x1, y1, w);
             else s_.readDem(x0, y0, x1, y1, w);
             it = blocks_.emplace(key, std::move(w)).first;
         }
