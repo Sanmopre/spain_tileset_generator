@@ -253,7 +253,8 @@ def run(ws, log) -> dict:
     # ---- polygons: buildings, land polygons, water polygons ----------------------------------
     log(f"  reading multipolygons from {source} (bbox {', '.join(f'{v:.3f}' for v in bbox)})")
     b_geom, b = [], {k: [] for k in ("osm_id", "building", "name", "height", "levels", "min_height",
-                                     "roof_shape", "area_m2", "part_of")}
+                                     "roof_shape", "area_m2", "part_of", "roof_height", "roof_material", "roof_colour",
+                                     "material", "colour")}
     l_geom, l = [], {k: [] for k in ("osm_id", "class_id", "grp", "tag", "name", "area_m2", "intermittent", "tags")}
     a_geom, a = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface")}
     gh_geom, gh = [], {k: [] for k in ("osm_id", "kind", "name", "height", "area_m2")}
@@ -319,6 +320,11 @@ def run(ws, log) -> dict:
             b["levels"].append(_f(levels))
             b["min_height"].append(_f(parse_length(tags.get("min_height"))))
             b["roof_shape"].append(tags.get("roof:shape") or "")
+            b["roof_height"].append(_f(parse_length(tags.get("roof:height"))))
+            b["roof_material"].append(tags.get("roof:material") or "")
+            b["roof_colour"].append(tags.get("roof:colour") or "")
+            b["material"].append(tags.get("building:material") or "")
+            b["colour"].append(tags.get("building:colour") or "")
             b["area_m2"].append(g.area)
             b["part_of"].append(tags.get("overture:building") or "")  # rows with the same value are parts of one building
             continue
@@ -337,7 +343,8 @@ def run(ws, log) -> dict:
             l["intermittent"].append(intermittent(tags))
             l["tags"].append(tags_json(tags))
     write_layer(db, "osm_buildings", b_geom,
-                {k: np.array(v, dtype=object if k in ("osm_id", "building", "name", "roof_shape", "part_of") else float)
+                {k: np.array(v, dtype=object if k in ("osm_id", "building", "name", "roof_shape", "part_of", "roof_material",
+                                                       "roof_colour", "material", "colour") else float)
                  for k, v in b.items()}, "MultiPolygon", ws.crs)
     write_layer(db, "osm_land", l_geom,
                 {k: np.array(v, dtype=object if k in ("osm_id", "grp", "tag", "name", "intermittent", "tags") else

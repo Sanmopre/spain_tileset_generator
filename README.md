@@ -179,6 +179,9 @@ flowchart LR
   terrain below it. Without the option the packages are ignored, so both kinds can be made from one workspace.
 - A district file has `name`, `center` (CRS metres or `[lon, lat]`), `radius` and optionally `style`: a style of the generator
   or a file such as `regions/es/styles/madrid_centro.json`. Without a style the area types drawn in atlas are used.
+- What the map says about a building goes along: height, roof height, shape, material and colour, courtyards, its name, and what
+  it is (church, market, town hall, palace, theatre...), from its type or its name. The generator gives those a fitting design on
+  their real outline, not a copy of the real building. Stairs, bridges and roof shapes come from the same map data.
 - `--ktx2` is recommended: a district has a few hundred pictures and they take four times less video memory compressed. The first run
   encodes them (minutes), later runs reuse them.
 - The generator is the submodule `external/blender_procedural_generation`. The step moves it to the newest version of its main

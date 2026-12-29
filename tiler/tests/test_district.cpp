@@ -29,7 +29,7 @@ st::Workspace workspaceWith(const json& district) {
     return ws;
 }
 
-const json kLatina = {{"contract", 1}, {"name", "latina"}, {"crs", "EPSG:25830"}, {"replaces", {"w1", "w2"}},
+const json kLatina = {{"contract", 2}, {"name", "latina"}, {"crs", "EPSG:25830"}, {"replaces", {"w1", "w2"}},
                       {"footprint", {{439758, 4473700}, {439950, 4473700}, {439950, 4473898}, {439758, 4473898}}}};
 
 }  // namespace
@@ -58,7 +58,7 @@ TEST(District, RefusesWhatItCannotRead) {
     }
     const Names all({"all"});
     json newer = kLatina;
-    newer["contract"] = 2;
+    newer["contract"] = 3;
     EXPECT_THROW(st::loadDistricts(workspaceWith(newer)), std::runtime_error);
     json elsewhere = kLatina;
     elsewhere["crs"] = "EPSG:25829";

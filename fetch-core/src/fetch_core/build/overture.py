@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 import shapely
+import shapely.ops
 
 RAIL = {"standard_gauge": "rail", "narrow_gauge": "narrow_gauge", "subway": "subway", "light_rail": "light_rail",
         "tram": "tram", "monorail": "monorail", "funicular": "funicular"}
@@ -62,7 +63,8 @@ def _source_tags(row: dict) -> dict:
 def _building_tags(row: dict, cls: str) -> dict:
     t = {"building": cls}
     for k, tag in (("height", "height"), ("num_floors", "building:levels"), ("min_height", "min_height"),
-                   ("roof_shape", "roof:shape"), ("roof_height", "roof:height"), ("facade_material", "building:material")):
+                   ("roof_shape", "roof:shape"), ("roof_height", "roof:height"), ("facade_material", "building:material"),
+                   ("roof_material", "roof:material"), ("roof_color", "roof:colour"), ("facade_color", "building:colour")):
         if row.get(k) is not None:
             t[tag] = str(row[k])
     if row.get("min_floor"):
@@ -149,16 +151,36 @@ def segment_tags(s: dict) -> dict | None:
     return {**t, **_name(s)}
 
 
+def _pieces(s: dict) -> list[tuple]:
+    """A segment that is a bridge or a tunnel only for some of its length, cut there: [(geometry, segment)]"""
+    key = "road_flags" if s.get("subtype") == "road" else "rail_flags"
+    rules = [r for r in s.get(key) or [] if {"is_bridge", "is_tunnel"} & set(r.get("values") or [])]
+    levels = [r for r in s.get("level_rules") or [] if r.get("value")]
+    cuts = sorted({round(c, 6) for r in rules + levels for c in r.get("between") or []} - {0.0, 1.0})
+    if not cuts:
+        return [(s["geometry"], s)]
+    line = shapely.from_wkb(s["geometry"])
+    out = []
+    for i, (a, b) in enumerate(zip([0.0, *cuts], [*cuts, 1.0])):
+        g = shapely.ops.substring(line, a, b, normalized=True)
+        if g.geom_type != "LineString" or g.length == 0:
+            continue
+        here = lambda rs: [{**r, "between": None} for r in rs or [] if not r.get("between") or r["between"][0] <= (a + b) / 2 <= r["between"][1]]
+        out.append((shapely.to_wkb(g), {**s, key: here(s.get(key)), "level_rules": here(s.get("level_rules")), "piece": i}))
+    return out
+
+
 def read_layer(folder: Path, layer: str) -> list[tuple]:
     out = []
     want = {"multipolygons": ("Polygon", "MultiPolygon"), "lines": ("LineString",), "points": ("Point",)}[layer]
     if layer == "multipolygons":
         out += _buildings(folder)
     if layer == "lines":
-        for s in _rows(folder, "segment"):
-            t = segment_tags(s)
-            if t:
-                out.append((s["geometry"], t))
+        for row in _rows(folder, "segment"):
+            for g, s in _pieces(row):
+                t = segment_tags(s)
+                if t:
+                    out.append((g, t))
     for name in ("land_use", "land", "water", "infrastructure"):
         for r in _rows(folder, name):
             if shapely.from_wkb(r["geometry"]).geom_type not in want:

@@ -5,7 +5,8 @@
  "buildings": {
   "lang": "es",
   "families": {"eclectic": 0.7, "regional": 0.06, "block": 0.16, "modern": 0.08},
-  "walls": {"eclectic": [1, 2, 3, 8, 0, 6], "regional": [10], "block": [4, 5, 1], "modern": [0, 1, 5], "civic": [2, 10]}
+  "walls": {"eclectic": [1, 2, 3, 8, 0, 6], "regional": [10], "block": [4, 5, 1], "modern": [0, 1, 5], "civic": [2, 10]},
+  "tiled": {"eclectic": 0.92, "regional": 1, "block": 0.45, "modern": 0.1, "civic": 0.95}
  },
  "street": {
   "cars": 0.7,
