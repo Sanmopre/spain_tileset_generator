@@ -7,10 +7,9 @@
 #include <cstdio>
 #include <numbers>
 
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "landmarks.hpp"
+#include "vectors.hpp"
 
 namespace st {
 
@@ -35,26 +34,20 @@ int runShips(const IndustryOptions& o) {
         std::printf("ships: none in the workspace, layer not written\n");
         return 0;
     };
-    GDALDataset* db = nullptr;
-    if (fs::exists(ws.db())) db = GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+    const VectorFile db(ws.db());
     if (!db) return nothing();
     std::vector<Ship> all;
     std::vector<bool> sea;
-    if (OGRLayer* l = db->GetLayerByName("ships"))
-        for (auto& f : *l) {
-            const OGRGeometry* g = f->GetGeometryRef();
-            if (!g || wkbFlatten(g->getGeometryType()) != wkbPoint) continue;
-            auto text = [&](const char* n) { const int i = f->GetFieldIndex(n); return i >= 0 && f->IsFieldSetAndNotNull(i) ? std::string(f->GetFieldAsString(i)) : std::string(); };
-            auto num = [&](const char* n, double none) { const int i = f->GetFieldIndex(n); return i >= 0 && f->IsFieldSetAndNotNull(i) && std::isfinite(f->GetFieldAsDouble(i)) ? f->GetFieldAsDouble(i) : none; };
-            Ship s;
-            s.design = text("design"); s.name = text("name"); s.group = text("grp");
-            s.p = {g->toPoint()->getX(), g->toPoint()->getY()};
-            s.length = num("length", 100); s.beam = num("beam", s.length / 6.5); s.heading = num("heading", 0); s.side = num("side", 0); s.gap = num("gap", 1);
-            s.tiers = num("tiers", 0); s.estimated = num("estimated", 0) > 0;
-            all.push_back(std::move(s));
-            sea.push_back(num("sea", 0) > 0);
-        }
-    GDALClose(db);
+    db.each("ships", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
+        Ship s;
+        s.design = text(f, "design"); s.name = text(f, "name"); s.group = text(f, "grp");
+        s.p = {g->toPoint()->getX(), g->toPoint()->getY()};
+        s.length = number(f, "length", 100); s.beam = number(f, "beam", s.length / 6.5); s.heading = number(f, "heading", 0); s.side = number(f, "side", 0); s.gap = number(f, "gap", 1);
+        s.tiers = number(f, "tiers", 0); s.estimated = number(f, "estimated", 0) > 0;
+        all.push_back(std::move(s));
+        sea.push_back(number(f, "sea", 0) > 0);
+    });
     Sampler sampler(ws);
     DemCache dem(sampler);
     const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "ships");

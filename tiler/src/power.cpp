@@ -24,13 +24,12 @@
 #include <memory>
 #include <unordered_map>
 
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "common.hpp"
 #include "lights.hpp"
 #include "objmesh.hpp"
 #include "power_layout.hpp"
+#include "vectors.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -73,14 +72,6 @@ struct Hang {
     int before, after;  // spans joined by loops of wire, or -1
 };
 
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
-double number(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsDouble(i) : NAN;
-}
 uint64_t key(double x, double y) {
     return (uint64_t(int64_t(std::llround(x * 100))) << 32) ^ uint64_t(uint32_t(int64_t(std::llround(y * 100))));
 }
@@ -113,12 +104,10 @@ int runPower(const PowerOptions& o) {
     std::vector<Line> lines;
     std::unordered_map<uint64_t, double> supportHeight;  // mapped supports: tagged height or NaN
     {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        const VectorFile db(ws.db());
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        OGRLayer* ll = db->GetLayerByName("osm_power_lines");
+        OGRLayer* ll = db.table("osm_power_lines");
         if (!ll) {
-            GDALClose(db);
             std::printf("power: no osm_power_lines layer (re-run the fetcher's build step osm), layer not written\n");
             return 0;
         }
@@ -140,14 +129,13 @@ int runPower(const PowerOptions& o) {
             }
             if (l.pts.size() >= 2) lines.push_back(std::move(l));
         }
-        if (OGRLayer* sl = db->GetLayerByName("osm_power_supports"))
+        if (OGRLayer* sl = db.table("osm_power_supports"))
             for (auto& f : *sl) {
                 OGRGeometry* g = f->GetGeometryRef();
                 if (!g || wkbFlatten(g->getGeometryType()) != wkbPoint) continue;
                 const double h = number(f.get(), "height");
                 supportHeight[key(g->toPoint()->getX(), g->toPoint()->getY())] = h >= 4 && h <= 150 ? h : NAN;
             }
-        GDALClose(db);
     }
     if (lines.empty()) {
         std::printf("power: no overhead power lines in the workspace, layer not written\n");

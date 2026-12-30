@@ -21,14 +21,13 @@
 #include <optional>
 #include <unordered_map>
 
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "common.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
 #include "models.hpp"
 #include "plots.hpp"
+#include "vectors.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -191,11 +190,6 @@ void addTable(GltfBuilder& g, const std::vector<Item>& items, const std::vector<
         {"propertyTables", json::array({{{"class", "furniture"}, {"count", rows.size()}, {"properties", props}}})}};
 }
 
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? std::string(f->GetFieldAsString(i)) : std::string();
-}
-
 }  // namespace
 
 int runFurniture(const FurnitureOptions& o) {
@@ -210,12 +204,10 @@ int runFurniture(const FurnitureOptions& o) {
     std::vector<Pt> points;
     std::vector<Way> ways;
     {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        const VectorFile db(ws.db());
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        OGRLayer* layer = db->GetLayerByName("osm_street_furniture");
+        OGRLayer* layer = db.table("osm_street_furniture");
         if (!layer) {
-            GDALClose(db);
             std::printf("furniture: no osm_street_furniture layer (re-run the fetcher's build step osm), layer not written\n");
             return 0;
         }
@@ -234,8 +226,7 @@ int runFurniture(const FurnitureOptions& o) {
             items.push_back(std::move(it));
             points.push_back({geom->toPoint()->getX(), geom->toPoint()->getY()});
         }
-        OGRLayer* rl = db->GetLayerByName("road_segments");  // the curated streets, as the roads layer draws them
-        if (!rl) rl = db->GetLayerByName("osm_roads");
+        OGRLayer* rl = db.table("road_segments", "osm_roads");  // the curated streets, as the roads layer draws them
         if (rl)
             for (auto& f : *rl) {
                 OGRGeometry* geom = f->GetGeometryRef();
@@ -243,8 +234,7 @@ int runFurniture(const FurnitureOptions& o) {
                 if (!text(f.get(), "tunnel").empty()) continue;
                 Way w;
                 w.osmId = text(f.get(), "osm_id");
-                const int wi = f->GetFieldIndex("width");
-                w.width = wi >= 0 && f->IsFieldSetAndNotNull(wi) ? std::clamp(f->GetFieldAsDouble(wi), 1.5, 40.0) : 4.0;
+                w.width = std::clamp(number(f.get(), "width", 4), 1.5, 40.0);
                 w.bridge = !text(f.get(), "bridge").empty();
                 const std::string ow = text(f.get(), "oneway");
                 w.oneway = ow == "yes" || ow == "1" || ow == "true";
@@ -258,7 +248,6 @@ int runFurniture(const FurnitureOptions& o) {
                 }
                 if (w.line.size() >= 2) ways.push_back(std::move(w));
             }
-        GDALClose(db);
     }
 
     // Place every node that has a model.

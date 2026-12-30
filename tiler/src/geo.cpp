@@ -1,4 +1,5 @@
 #include "geo.hpp"
+#include "shapes.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -53,21 +54,11 @@ GeoRect MultiPolygon::bounds() const {
     return b;
 }
 
-static bool ringContains(const std::vector<std::array<double, 2>>& ring, double x, double y) {
-    bool in = false;
-    for (size_t i = 0, j = ring.size() - 1; i < ring.size(); j = i++) {
-        const auto& a = ring[i];
-        const auto& b = ring[j];
-        if ((a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) in = !in;
-    }
-    return in;
-}
-
 bool MultiPolygon::contains(double lon, double lat) const {
     for (auto& p : polys) {
-        if (!ringContains(p.rings[0], lon, lat)) continue;
+        if (!inRing(p.rings[0], lon, lat)) continue;
         bool hole = false;
-        for (size_t i = 1; i < p.rings.size() && !hole; ++i) hole = ringContains(p.rings[i], lon, lat);
+        for (size_t i = 1; i < p.rings.size() && !hole; ++i) hole = inRing(p.rings[i], lon, lat);
         if (!hole) return true;
     }
     return false;

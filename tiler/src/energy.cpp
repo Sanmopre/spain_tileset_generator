@@ -14,13 +14,13 @@
 #include <cstdio>
 
 #include <mapbox/earcut.hpp>
-#include <ogrsf_frmts.h>
 
 #include "commands.hpp"
 #include "fences.hpp"
 #include "lights.hpp"
 #include "objmesh.hpp"
 #include "plots.hpp"
+#include "vectors.hpp"
 
 namespace st {
 
@@ -46,23 +46,10 @@ struct Turbine {
     double hub = 80, rotor = 90;
 };
 
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
-double number(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsDouble(i) : NAN;
-}
 uint32_t hash(const std::string& s) {
     uint32_t h = 2166136261u;
     for (unsigned char ch : s) h = (h ^ ch) * 16777619u;
     return h;
-}
-Ring ringOf(const OGRLinearRing* r) {
-    Ring out;
-    for (int i = 0; i + 1 < r->getNumPoints(); ++i) out.push_back({r->getX(i), r->getY(i)});
-    return out;
 }
 
 // Intervals of the horizontal line y = c inside the rings (even-odd).
@@ -257,18 +244,16 @@ int runEnergy(const ObjectLayerOptions& o) {
     std::vector<Turbine> turbines;
     size_t rooftop = 0;
     {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        const VectorFile db(ws.db());
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        OGRLayer* l = db->GetLayerByName("osm_energy");
-        OGRLayer* lp = db->GetLayerByName("osm_energy_points");
+        OGRLayer* l = db.table("osm_energy");
+        OGRLayer* lp = db.table("osm_energy_points");
         if (!l && !lp) {
-            GDALClose(db);
             fs::remove_all(fs::absolute(o.out) / "energy");
             std::printf("energy: no osm_energy layers (re-run the fetcher's build step osm), layer not written\n");
             return 0;
         }
-        OGRLayer* bl = db->GetLayerByName("osm_buildings");
+        OGRLayer* bl = db.table("osm_buildings");
         if (l)
             for (auto& f : *l) {
                 OGRGeometry* g = f->GetGeometryRef();
@@ -320,7 +305,6 @@ int runEnergy(const ObjectLayerOptions& o) {
                 else t.rotor = std::min(90.0, t.hub * 1.1);
                 turbines.push_back(t);
             }
-        GDALClose(db);
     }
     // a solar plant with generator areas inside draws only those, and gets the perimeter fence
     for (auto& p : areas) {

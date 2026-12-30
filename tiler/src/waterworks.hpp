@@ -6,15 +6,14 @@
 #include <vector>
 
 #include "objmesh.hpp"
+#include "shapes.hpp"
 
 namespace st::waterworks {
 
 using obj::Pt;
-using Ring = std::vector<Pt>;  // open: the last point is not the first one again
+using Ring = Ring2;
 
 // --- plain geometry ---------------------------------------------------------------------------------------------------
-double area(const Ring& r);                                    // signed, counter-clockwise positive
-bool inside(const std::vector<Ring>& rings, const Pt& p);      // even-odd
 std::vector<Pt> resample(const std::vector<Pt>& line, double step, bool closed);
 Ring ribbon(const std::vector<Pt>& line, double half);         // a line widened to an area with round ends
 std::vector<Pt> centreLine(const Ring& ring, double step);     // of a long, thin, possibly curved area, end to end

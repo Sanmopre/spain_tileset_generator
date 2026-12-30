@@ -8,12 +8,11 @@
 #include <cmath>
 #include <cstdio>
 
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "fences.hpp"
 #include "landmarks.hpp"
 #include "plots.hpp"
+#include "vectors.hpp"
 
 namespace st {
 
@@ -35,15 +34,6 @@ struct Border : fences::Line {         // (points at most kStep apart)
 };
 constexpr double kStep = 2.0;
 constexpr double kPillar = 0.17;     // half width
-
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
-double number(OGRFeature* f, const char* name, double fallback) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsDouble(i) : fallback;
-}
 
 struct Look { std::string mat; Rgb wall, cap, metal; };
 Look lookOf(const Border& b) {
@@ -196,11 +186,10 @@ int runPlots(const PlotsOptions& o) {
     std::map<std::string, size_t> perStyle;
     double metres = 0;
     {
-        GDALDataset* db = GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        const VectorFile db(ws.db());
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        OGRLayer* l = db->GetLayerByName("plot_borders");
+        OGRLayer* l = db.table("plot_borders");
         if (!l) {
-            GDALClose(db);
             fs::remove_all(fs::absolute(o.out) / "plots");
             std::printf("plots: no plot_borders (build step plots, needs the plots of the cadastre), layer not written\n");
             return 0;
@@ -209,9 +198,7 @@ int runPlots(const PlotsOptions& o) {
         for (auto& f : *l) {
             const OGRGeometry* g = f->GetGeometryRef();
             if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString) continue;
-            const OGRLineString* whole = g->toLineString();
-            std::vector<Pt> line;
-            for (int i = 0; i < whole->getNumPoints(); ++i) line.push_back({whole->getX(i), whole->getY(i)});
+            const std::vector<Pt> line = pointsOf(g->toLineString());
             Border b;
             b.id = text(f.get(), "id"); b.ref = text(f.get(), "ref"); b.side = text(f.get(), "side"); b.use = text(f.get(), "use");
             b.kind = text(f.get(), "barrier"); b.style = text(f.get(), "style"); b.piece = text(f.get(), "piece");
@@ -245,7 +232,6 @@ int runPlots(const PlotsOptions& o) {
                 all.push_back(std::move(q));
             }
         }
-        GDALClose(db);
     }
     struct Item { int border; double s0, s1; };
     std::vector<Item> items;

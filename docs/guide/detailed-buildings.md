@@ -42,5 +42,5 @@ flowchart LR
   encodes them (minutes), later runs reuse them.
 - The generator is the submodule `external/blender_procedural_generation`, used at the version recorded here: the same versions
   make the same district again. `-UpdateGenerator` (`--generator newest`) takes the newest one of its main branch instead. Both
-  sides carry a **contract number** (`scripts/district.py --contract`): a version that speaks another one is not taken. To
+  sides carry a **contract number** (here `contract/generator.json`, there `scripts/district.py --contract`): a version that speaks another one is not taken. To
   record a newer version: `git submodule update --remote`, run `pytest tools/tests`, commit.
