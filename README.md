@@ -41,6 +41,7 @@ flowchart LR
         PNOA["IGN PNOA<br/>0.5 m orthophoto"]
         OSM["OpenStreetMap<br/>(Geofabrik extract)"]
         SIOSE["SIOSE AR<br/>land cover"]
+        SIGPAC["SIGPAC<br/>declared crops"]
         WC["ESA WorldCover"]
         HY["IGN hydrography<br/>lakes, rivers, dams"]
         GSW["JRC Global<br/>Surface Water"]
@@ -72,7 +73,7 @@ flowchart TB
     INIT --> FETCH
     subgraph FETCH["fetch (per source, per chunk, cached)"]
         direction LR
-        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro,<br/>parcels"] ~~~ F8["hydro, gsw,<br/>bathymetry,<br/>lidar_grids"]
+        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose,<br/>sigpac"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro,<br/>parcels"] ~~~ F8["hydro, gsw,<br/>bathymetry,<br/>lidar_grids"]
     end
     FETCH --> RAW[("raw/<br/>one file per chunk")]
     RAW --> BUILD
@@ -260,7 +261,7 @@ Individual commands:
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry,lidar_grids]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry,lidar_grids]
 spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest,industry,plots] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
@@ -521,8 +522,9 @@ In Bernabéu, 115,800 of the 128,554 trees came from the canopy map.
 
 The build step `crops` finds out what grows on every field and where each plant stands, and `tiler crops` draws it:
 
-1. **Which crop.** SIOSE AR names the crop of every plot (codes 210 and 231 to 260), OpenStreetMap those where SIOSE maps no
-   farmland. In the land cover, olive groves, vineyards and orchards have classes of their own (12, 13 and 14).
+1. **Which crop.** Farmers declare what they grow for the EU farm payments; SIGPAC publishes it field by field (source `sigpac`),
+   and it counts most. SIOSE AR names the crop of the other plots (codes 210 and 231 to 260), OpenStreetMap those where SIOSE maps
+   no farmland. In the land cover, olive groves, vineyards and orchards have classes of their own (12, 13 and 14).
 2. **Which plants.** The orthophoto is searched field by field (`fetch_core/build/planting.py`). Dark round spots are crowns:
    every olive, almond or fruit tree and every bush vine becomes a point with its own crown radius. Where a 32 m piece of the
    photo is one strong wave, the plants form rows (vines on wires, olive hedges); the rows are followed as lines, also where
@@ -538,8 +540,8 @@ and puts no tree lower than 6 m of the canopy map on a grove.
 
 Limits:
 
-- The photo tells a green field from a ripe one, not wheat from barley: the species of arable land is a guess (always the same
-  one for the same field). It shows the crop of the day of the flight.
+- The photo tells a green field from a ripe one, not wheat from barley: where nobody declared a crop, or the declared one does not
+  fit the photo (they can be of different years), the species of arable land is a guess (always the same one for the same field). It shows the crop of the day of the flight.
 - No plants are invented: a field of the map whose plants have been pulled out, or are too young to be seen, stays empty.
   Arable land of the map with trees or vines at even distances in the photo becomes a grove or a vineyard.
 - When the WFS of SIOSE does not answer (its GetFeature has given error 503 for days), the fetcher reads the same polygons from
@@ -972,7 +974,7 @@ The tiler and `fetch-core` are shared; a country is one more Python package (say
 |---|---|---|
 | `crs` | `EPSG:25830` | a projected CRS in metres covering the country (Germany: EPSG:25832) |
 | `region` | ES, right, REDNAP, 1.668 m, plaster, Catastro, IGN | `country`, `driving_side`, `vertical_datum`, `rail_gauge_m`, `wall_material`, `cadastre {id, name, use_codes}`, `hydrography {id, name}`: written to `manifest.workspace.region` |
-| `fetchers` | mdt, pnoa, siose, catastro, parcels, hydro, geoid, heights (lidar_grids) + the core's | one module per national source (`async def fetch(ws, http, log) -> dict`); the core adds osm, coastline, worldcover, gsw, bathymetry |
+| `fetchers` | mdt, pnoa, siose, sigpac, catastro, parcels, hydro, geoid, heights (lidar_grids) + the core's | one module per national source (`async def fetch(ws, http, log) -> dict`); the core adds osm, coastline, worldcover, gsw, bathymetry |
 | `build_steps` / `build_funcs` | dem, ortho, catastro, hydro, landcover, forest + the core's | at least `dem` (writes `norm/dem_orthometric.tif`, `dem_ellipsoidal.tif` and `geoid.tif`), `ortho` and `landcover`; the rest are optional (the tiler reads what is there) |
 | `profiles`, `attribution`, `classes_extra` | full / lowres, IGN credits, SIOSE code table | workspace profiles (sources and steps), the credit lines, extra class mappings for national land cover |
 | `region_dir` | `regions/es/` | building zones, landmarks, aeroway and land-cover overrides, example AOIs |
@@ -1000,6 +1002,7 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | MDT05 / MDT25 / MDT200 | terrain elevation | IGN / CNIG, API-Coverages (`api-coverages.idee.es`) | CC BY 4.0 | © Instituto Geográfico Nacional de España (scne.es) | yes, with attribution |
 | PNOA orthophotos (0.5 m; 4 m in low-res areas) | terrain imagery | IGN, WMS `www.ign.es/wms-inspire/pnoa-ma` | CC BY 4.0 | PNOA © Instituto Geográfico Nacional de España (scne.es) | yes, with attribution |
 | SIOSE AR (CODIIGE land cover) | land-cover classes, tree density | IGN, WFS `servicios.idee.es/wfs-inspire/ocupacion-suelo` | CC BY 4.0 | SIOSE © Instituto Geográfico Nacional de España | yes, with attribution |
+| SIGPAC declared crops | crop of each field (build step crops) | FEGA, OGC API Features `sigpac-hubcloud.es/ogcapi` | CC BY 4.0 | SIGPAC © Fondo Español de Garantía Agraria (FEGA) | yes, with attribution |
 | EGM08-REDNAP geoid | ellipsoidal ↔ orthometric heights | IGN, via PROJ-data (`cdn.proj.org`) | CC BY 4.0 | © Instituto Geográfico Nacional de España | yes, with attribution |
 | ESA WorldCover 2021 v200 | land cover where SIOSE has none; low-res areas | ESA, public S3 bucket | CC BY 4.0 | © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium | yes, with attribution |
 | OpenStreetMap | buildings, roads, water, rail, power, aeroways, barriers, furniture, coastline | Geofabrik extracts, Overpass API (coastline) | ODbL 1.0 | © OpenStreetMap contributors (openstreetmap.org/copyright) | yes, with attribution; **share-alike** on derived databases (see below) |

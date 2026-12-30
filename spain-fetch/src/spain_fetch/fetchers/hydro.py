@@ -21,9 +21,11 @@ def next_link(doc: dict) -> str | None:
     return next((l["href"] for l in doc.get("links", []) if l.get("rel") == "next" and l.get("href")), None)
 
 
-async def fetch_collection(http, collection: str, bbox: list[float]) -> list[dict]:
-    url = config.HYDRO_API_URL.format(collection=collection)
-    params = {"f": "json", "bbox": ",".join(str(v) for v in bbox), "limit": str(config.HYDRO_PAGE)}
+async def fetch_collection(http, collection: str, bbox: list[float], url: str = config.HYDRO_API_URL,
+                           page_size: int = config.HYDRO_PAGE) -> list[dict]:
+    """All features of an OGC API collection inside the box (also used by the fetcher sigpac)."""
+    url = url.format(collection=collection)
+    params = {"f": "json", "bbox": ",".join(str(v) for v in bbox), "limit": str(page_size)}
     feats: list[dict] = []
     seen: set[str] = set()
     while url:

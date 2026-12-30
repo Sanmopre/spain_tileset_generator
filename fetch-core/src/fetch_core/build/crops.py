@@ -48,6 +48,7 @@ class Field:
     geom: object
     crop: str           # olive, vineyard, citrus, fruit, mixed, arable
     ref: str
+    species: str = ""   # of arable land, where somebody declared it
 
 
 def osm_fields(ws) -> list[Field]:
@@ -98,11 +99,14 @@ def field_state(rgb: np.ndarray) -> str:
     return "bare"
 
 
-def species_of(state: str, ref: str, bright: float = 0) -> str:
+def species_of(state: str, ref: str, bright: float = 0, declared: str = "") -> str:
     """The photo tells a green field from a ripe one, not wheat from barley: one of the likely crops, always the same.
-    bright: r + g + b; cut straw is brighter than standing cereals."""
+    bright: r + g + b; cut straw is brighter than standing cereals. declared: the crop somebody named for the field, used
+    where the photo allows it (it can be of another year: no maize on bare ground, no green sunflowers on a ripe field)."""
     if state == "ripe" and bright > 440:
         return "stubble"
+    if declared in SPECIES[state] or (state == "green" and declared in ("wheat", "barley")):
+        return declared
     s = SPECIES[state][:2] if state == "ripe" else SPECIES[state]
     return s[zlib.crc32(ref.encode()) % len(s)]
 
@@ -446,7 +450,7 @@ def run(ws, log, fields: list[Field], jobs: int | None = None) -> dict:
         geoms[i] = obstacles.cut(f.geom)                      # sown by area: not on the tracks through it
         if f.crop == "arable":
             state = field_state(mean) if colour_n[i] else "bare"
-            species, how, angle = species_of(state, f.ref, mean.sum()), "sown", main_direction(f.geom)
+            species, how, angle = species_of(state, f.ref, mean.sum(), f.species), "sown", main_direction(f.geom)
         elif nr[i]:
             how, mean = "rows", ground[i] / max(ground_n[i], 1)
             c = np.array(first[i][0].coords)

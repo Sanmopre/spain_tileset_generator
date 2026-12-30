@@ -110,6 +110,9 @@ def test_field_states():
     assert crops.species_of("ripe", "a", 480) == "stubble"
     assert crops.species_of("ripe", "a", 380) in ("wheat", "barley")
     assert crops.species_of("green", "x") == crops.species_of("green", "x")
+    # the declared crop, where the photo allows it
+    assert crops.species_of("ripe", "a", 380, "barley") == "barley" and crops.species_of("green", "a", 0, "wheat") == "wheat"
+    assert crops.species_of("bare", "a", 0, "sunflower") == "ploughed" and crops.species_of("ripe", "a", 480, "wheat") == "stubble"
 
 
 def test_rows_run_along_the_longest_side():

@@ -32,8 +32,8 @@ PNOA_DEFAULT_RES_M = 0.5
 # "full": everything (terrain at 0.5 m imagery, buildings, trees, roads, furniture).
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
-ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "worldcover", "geoid", "coastline", "catastro", "parcels", "hydro",
-               "gsw", "bathymetry", "lidar_grids"]
+ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "worldcover", "geoid", "coastline", "catastro", "parcels",
+               "hydro", "gsw", "bathymetry", "lidar_grids"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
 # lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_streets the decks;
@@ -67,6 +67,11 @@ LANDCOVER_TYPENAME = "lcv:LandCoverUnit"
 LANDCOVER_PAGE = 1000
 LANDCOVER_WMS_URL = "https://servicios.idee.es/wms-inspire/ocupacion-suelo"   # when the WFS is down
 LANDCOVER_WMS_LAYER = "LC.LandCoverSurfaces"
+
+# --- Declared crops (SIGPAC, FEGA) over OGC API Features (fetcher sigpac, build step crops) -----
+SIGPAC_API_URL = "https://sigpac-hubcloud.es/ogcapi/collections/{collection}/items"
+SIGPAC_PAGE = 250                # the service gives no more at a time
+SIGPAC_ATTRIBUTION = "Declared crops: SIGPAC © Fondo Español de Garantía Agraria (FEGA), CC BY 4.0"
 
 # --- Water: IGN hydrography (fetcher hydro); GSW and EMODnet bathymetry are in the core ----
 # IGN "Hidrografía" (INSPIRE HY-P, the BTN25 water) over OGC API Features, GeoJSON in WGS84 (CRS84).

@@ -4,13 +4,14 @@
 def fetchers() -> dict:
     from fetch_core.fetchers import bathymetry, coastline, gsw, osm, overture, worldcover
 
-    from . import catastro, geoid, heights, hydro, mdt, pnoa, siose
+    from . import catastro, geoid, heights, hydro, mdt, pnoa, sigpac, siose
     return {
         "mdt": mdt.fetch,
         "pnoa": pnoa.fetch,
         "osm": osm.fetch,
         "overture": overture.fetch,
         "siose": siose.fetch,
+        "sigpac": sigpac.fetch,
         "worldcover": worldcover.fetch,
         "geoid": geoid.fetch,
         "coastline": coastline.fetch,
