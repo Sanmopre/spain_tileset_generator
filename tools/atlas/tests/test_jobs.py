@@ -1,4 +1,4 @@
-"""Pausing, saving and resuming a job, with a stand-in for run_pipeline.ps1.   pytest tools/atlas/tests"""
+"""Pausing, saving and resuming a job, with a stand-in for the programs that tools/pipeline.py calls.   pytest tools/atlas/tests"""
 import json
 import re
 import sys
@@ -11,16 +11,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import atlas  # noqa: E402
 
 STEPS = ["fetch", "build", "terrain"]   # atlas puts "upgrade" before them, which the stand-in does at once
-FAKE = '''# param( [switch]$Resume )
-import sys, time, pathlib
-a = sys.argv
-steps = a[a.index("-Only") + 1].split(",") if "-Only" in a else ["fetch", "build", "terrain"]
-for s in steps:
-    print("== " + s, flush=True)
-    while s != "upgrade" and not pathlib.Path(__file__).with_name("go_" + s).exists():
+TOOLS = Path(atlas.__file__).resolve().parents[1]
+FAKE = f'''
+import sys, time
+from pathlib import Path
+sys.path.insert(0, {str(TOOLS)!r})
+import pipeline
+
+def do(run, name, resume, together):      # the real pipeline, whose steps wait for a file instead of working
+    if name == "fetch":
+        run.status.step(name, detail="pnoa")
+    while name != "upgrade" and not Path(__file__).parents[1].joinpath("go_" + name).exists():
         time.sleep(0.02)
-    print("   0.1s", flush=True)
-# ]$Resume
+
+pipeline.Run.do = do
+pipeline.Run.warnings = lambda run: ["a warning"]
+sys.exit(pipeline.main())
 '''
 
 
@@ -28,12 +34,12 @@ for s in steps:
 def jobs(tmp_path, monkeypatch):
     (tmp_path / "ws" / "town").mkdir(parents=True)
     (tmp_path / "ws" / "town" / "manifest.json").write_text(json.dumps({"workspace": {"profile": "full"}, "chunks": [], "files": {}, "failures": {}}))
-    (tmp_path / "run_pipeline.ps1").write_text(FAKE)
+    (tmp_path / "tools").mkdir()
+    (tmp_path / "tools" / "pipeline.py").write_text(FAKE)
     monkeypatch.setattr(atlas, "ROOT", tmp_path)
     monkeypatch.setattr(atlas, "WS_DIR", tmp_path / "ws")
     monkeypatch.setattr(atlas, "TILES_DIR", tmp_path / "tiles")
     monkeypatch.setattr(atlas, "JOBS_DIR", tmp_path / "ws" / "_atlas" / "jobs")
-    monkeypatch.setattr(atlas, "PIPELINE", [sys.executable])
     j = atlas.Jobs()
     yield j
     j.close()
@@ -75,9 +81,10 @@ def test_pause_and_resume_after_a_restart(jobs):
     assert k["status"] == "paused"
     go("build"), go("terrain")
     again.resume(k["id"])
-    assert k["cmd"][-3:] == ["-Only", "build,terrain", "-Resume"]
+    assert k["cmd"][-3:] == ["--only", "build,terrain", "--resume"]
     until(lambda: k["status"] == "done")
     p = again.progress(k)
+    assert p["warnings"] == ["a warning"]
     assert p["percent"] == 100 and not p["resumable"]
     assert len(re.findall("^== fetch", (atlas.ROOT / k["log"]).read_text(), re.M)) == 1
 
@@ -110,10 +117,10 @@ def test_a_crash_leaves_no_second_pipeline(jobs):
 
 
 def test_a_failed_step_can_be_tried_again(jobs):
-    (atlas.ROOT / "run_pipeline.ps1").write_text("raise SystemExit(3)")
+    (atlas.ROOT / "tools" / "pipeline.py").write_text("raise SystemExit(3)")
     j = jobs.submit({"name": "town", "steps": STEPS})
     until(lambda: j["status"] == "failed")
-    (atlas.ROOT / "run_pipeline.ps1").write_text(FAKE)
+    (atlas.ROOT / "tools" / "pipeline.py").write_text(FAKE)
     go("fetch"), go("build"), go("terrain")
     jobs.resume(j["id"])
     until(lambda: j["status"] == "done")
@@ -130,13 +137,69 @@ def test_airport_district_file(tmp_path, monkeypatch):
 
 
 def test_a_rebuild_upgrades_the_workspace_first(jobs):
-    # "-Only" leaves out every step that is not named: an older workspace was refused by the first of them
+    # "--only" leaves out every step that is not named: an older workspace was refused by the first of them
     j = jobs.submit({"name": "town", "steps": ["terrain"]})
     assert j["steps"] == ["upgrade", "terrain"]
-    assert j["cmd"][j["cmd"].index("-Only") + 1] == "upgrade,terrain"
+    assert j["cmd"][j["cmd"].index("--only") + 1] == "upgrade,terrain"
 
 
 def test_the_steps_are_those_of_the_pipeline():
-    script = (Path(atlas.__file__).resolve().parents[2] / "run_pipeline.ps1").read_text(encoding="utf-8")
-    assert atlas.STEPS_FULL == re.findall(r'^ *Step "(\w+)"', script, re.M)
-    assert [s for s in atlas.STEPS_FULL if s in atlas.STEPS_LOWRES] == atlas.STEPS_LOWRES
+    steps = json.loads((TOOLS.parent / "tiler" / "layers.json").read_text(encoding="utf-8"))["steps"]
+    assert atlas.STEPS_FULL == [s["name"] for s in steps]
+    assert atlas.STEPS_LOWRES == [s["name"] for s in steps if "lowres" in s["profiles"]]
+    assert "LAYER_ORDER" not in (TOOLS / "atlas" / "index.html").read_text(encoding="utf-8")
+
+
+def test_changing_your_mind_about_the_pause(jobs):
+    j = start(jobs)
+    jobs.pause(j["id"], after_step=True)
+    jobs.pause(j["id"], after_step=True)
+    assert not jobs.progress(j)["pause_after"]
+    for s in STEPS:
+        go(s)
+    until(lambda: j["status"] == "done")
+
+
+def test_what_the_page_shows_while_it_works(jobs):
+    j = start(jobs)
+    assert jobs.progress(j)["fetch"]["source"] == "pnoa"
+    go("fetch"), go("build")
+    until(lambda: jobs.progress(j)["current"] == "terrain")
+    made = atlas.TILES_DIR / "town" / ".building" / "terrain" / "14"
+    made.mkdir(parents=True)
+    (made / "1.glb").touch()
+    until(lambda: jobs.progress(j)["files_written"] == {"terrain": 1})
+    with open(atlas.ROOT / j["log"], "ab") as f:
+        f.write(b"x" * 80 + b"\n" + b"y\n" * 10**6)
+    assert len(jobs.progress(j)["log_tail"]) < 200
+
+
+def test_a_job_of_an_older_atlas_goes_on(jobs):
+    old = {"id": "1", "name": "town", "profile": "full", "new": False, "steps": ["upgrade", *STEPS], "status": "paused", "created": 1.0, "started": 1.0,
+           "ended": 2.0, "returncode": None, "log": "ws/_atlas/jobs/1.log",
+           "cmd": ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\x\\run_pipeline.ps1", "-Aoi", "a.geojson", "-Name", "town",
+                   "-Buildings", "blender", "-Only", "build,terrain", "-Resume"]}
+    (atlas.JOBS_DIR / "1.json").write_text(json.dumps(old))
+    again = atlas.Jobs()
+    for s in STEPS:
+        go(s)
+    again.resume("1")
+    assert again.jobs["1"]["cmd"][2:] == ["--aoi", "a.geojson", "--name", "town", "--buildings", "blender", "--only", "upgrade,fetch,build,terrain", "--resume"]
+    until(lambda: again.jobs["1"]["status"] == "done")
+
+
+def test_a_rebuilt_layer_matches_the_others(jobs):
+    built = atlas.TILES_DIR / "town" / ".built"
+    built.mkdir(parents=True)
+    (built / "water.json").write_text(json.dumps({"options": ["--meshopt", "--ktx2", "water"]}))
+    (built / "roads.json").write_text(json.dumps({"options": ["--meshopt", "--ktx2", "roads", "--sidewalks"]}))
+    assert jobs.submit({"name": "town", "steps": ["terrain"]})["cmd"][-4:] == ["--compress", "--sidewalks", "--only", "upgrade,terrain"]
+
+
+def test_closing_starts_nothing_more(jobs):
+    j = start(jobs)
+    (atlas.WS_DIR / "city").mkdir()
+    (atlas.WS_DIR / "city" / "manifest.json").write_text((atlas.WS_DIR / "town" / "manifest.json").read_text())
+    k = jobs.submit({"name": "city", "steps": STEPS})
+    jobs.close()
+    assert j["status"] == "paused" and k["started"] is None and not jobs.worker.is_alive()

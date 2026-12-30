@@ -11,9 +11,10 @@ node_modules/
 .cache/
 logs/
 
-# notes kept locally, out of git (only README.md is tracked)
+# notes kept locally, out of git
 *.md
 !README.md
 !NEXT_STEPS.md
 !contract/query.md
+!docs/guide/*.md
 /data/

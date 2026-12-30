@@ -104,6 +104,10 @@ def make_app(provider: Provider) -> typer.Typer:
                 log(f"{http.requests} requests, {http.bytes / 1e6:.1f} MB")
 
         asyncio.run(run())
+        last = {e["source"]: e["summary"] for e in w.manifest["fetch_log"]}
+        bad = [f"{s} ({last[s].get('error') or str(last[s]['failed']) + ' failed'})" for s in sources if last[s].get("error") or last[s].get("failed")]
+        if bad:     # not an error: the rest of the workspace can be built, and a second fetch asks only for what is missing
+            log(f"WARNING {len(bad)} of {len(sources)} sources are not whole: {', '.join(bad)}. Run fetch again before you trust the result")
 
     @app.command()
     def build(ws: Path = typer.Option(..., help="workspace directory"),
