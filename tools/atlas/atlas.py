@@ -799,6 +799,19 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}")
 
+    def refuse(self, why: str, code: int):
+        """Answers without using the body, but takes it in: closing with unread bytes resets the connection, and the
+        other side may then never see the answer (seen on Windows). Not for ever, nor for any size."""
+        self.close_connection = True
+        self.send_json({"error": why}, code)
+        try:
+            left = min(int(self.headers.get("Content-Length") or 0), 1 << 20)
+            self.connection.settimeout(2)
+            while left > 0 and (got := self.rfile.read1(min(left, 65536))):
+                left -= len(got)
+        except (OSError, ValueError):
+            pass
+
     def trusted(self, writes: bool) -> bool:
         """Only the page atlas itself serves may ask. A browser sends requests here from any website that is open: those
         that change something carry the website as Origin, and one that made its own name point to this computer (DNS
@@ -812,16 +825,16 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 ipaddress.ip_address(name)   # an address is never someone else's name
             except ValueError:
-                self.send_json({"error": f"atlas does not answer to the name {name!r}"}, 403)
+                self.refuse(f"atlas does not answer to the name {name!r}", 403)
                 return False
         if not writes:
             return True
         origin = self.headers.get("Origin")
         if origin is not None and origin.lower() != f"http://{host}".lower():
-            self.send_json({"error": "this came from another website"}, 403)
+            self.refuse("this came from another website", 403)
             return False
         if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
-            self.send_json({"error": "Content-Type must be application/json"}, 415)
+            self.refuse("Content-Type must be application/json", 415)
             return False
         return True
 
