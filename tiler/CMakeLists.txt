@@ -28,8 +28,9 @@ add_library(tiler_core STATIC
   "${_embedded}" src/layers.cpp src/stage.cpp
   src/geo.cpp src/rtin.cpp src/gltf.cpp src/workspace.cpp
   src/terrain.cpp src/buildings.cpp src/building_profiles.cpp src/building_details.cpp src/trees.cpp src/crops.cpp src/water.cpp
-    src/roads.cpp src/furniture.cpp src/power.cpp src/power_layout.cpp src/airport.cpp src/landmarks.cpp src/district.cpp src/query.cpp src/assemble.cpp src/mask.cpp src/world.cpp
-    src/materials.cpp src/objmesh.cpp src/lights.cpp src/masts.cpp src/structures.cpp src/waterworks.cpp src/industry.cpp src/industry_models.cpp src/rail.cpp src/barriers.cpp src/plots.cpp src/pools.cpp src/greenhouses.cpp src/energy.cpp src/ktx2.cpp)
+    src/roads.cpp src/models.cpp src/furniture.cpp src/power.cpp src/power_layout.cpp src/airport.cpp src/landmarks.cpp src/district.cpp src/query.cpp src/assemble.cpp src/mask.cpp src/world.cpp
+    src/materials.cpp src/objmesh.cpp src/lights.cpp src/masts.cpp src/structures.cpp src/waterworks.cpp src/industry.cpp src/industry_models.cpp src/rail.cpp src/barriers.cpp src/fences.cpp src/plots.cpp src/pools.cpp src/greenhouses.cpp src/energy.cpp src/ktx2.cpp)
+
 # The version of the Blender generator's packages that district.cpp reads.
 set(_contract "${CMAKE_CURRENT_SOURCE_DIR}/../contract/generator.json")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_contract}")
@@ -60,7 +61,7 @@ if(TILER_TESTS)
   add_executable(tiler-tests tests/test_files.cpp tests/test_stage.cpp tests/test_geo.cpp tests/test_rtin.cpp tests/test_gltf.cpp tests/test_mask.cpp tests/test_airport.cpp tests/test_lights.cpp tests/test_landmarks.cpp tests/test_buildings.cpp tests/test_power.cpp tests/test_objects.cpp tests/test_waterworks.cpp tests/test_industry.cpp tests/test_plots.cpp tests/test_workspace.cpp tests/test_district.cpp tests/test_query.cpp tests/test_crops.cpp
     tests/test_vectors.cpp)
   target_link_libraries(tiler-tests PRIVATE tiler_core GTest::gtest GTest::gtest_main)
-  target_compile_definitions(tiler-tests PRIVATE ATLAS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tools/atlas/tests" TILER_EXE="$<TARGET_FILE:tiler>")
+  target_compile_definitions(tiler-tests PRIVATE ATLAS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tools/atlas/tests" ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../assets" TILER_EXE="$<TARGET_FILE:tiler>")
   add_dependencies(tiler-tests tiler)
   include(GoogleTest)
   if(EXISTS "${_vcpkg_share}/proj")   # (the tiler sets this itself, the tests do not go through its main)

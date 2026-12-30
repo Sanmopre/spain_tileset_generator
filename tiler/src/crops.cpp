@@ -194,15 +194,7 @@ void copyTextures(const Assets& a, const fs::path& out) {
             if (!Compression::ktx2) { fs::copy_file(from, out / file, fs::copy_options::overwrite_existing); return; }
             const fs::path to = (out / file).replace_extension(".ktx2");
             if (from.extension() == ".jpg") { writeFile(to, jpegToKtx2(from, how.second)); return; }
-            GDALDataset* d = GDALDataset::FromHandle(GDALOpen(from.string().c_str(), GA_ReadOnly));
-            if (!d || d->GetRasterCount() != 4) throw std::runtime_error("cannot read RGBA image " + from.string());
-            const int w = d->GetRasterXSize(), h = d->GetRasterYSize();
-            std::vector<uint8_t> px(size_t(w) * h * 4);
-            int bands[4] = {1, 2, 3, 4};
-            const CPLErr err = d->RasterIO(GF_Read, 0, 0, w, h, px.data(), w, h, GDT_Byte, 4, bands, 4, 4 * w, 1, nullptr);
-            GDALClose(d);
-            if (err != CE_None) throw std::runtime_error("cannot read " + from.string());
-            writeFile(to, encodeKtx2(px, w, h, 4, true, true, 128, float(how.first)));
+            writeFile(to, rgbaToKtx2(from, float(how.first)));
         } catch (const std::exception& e) {
             std::lock_guard lk(m);
             error = e.what();

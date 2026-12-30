@@ -2,12 +2,11 @@
 // communications_tower / chimney / water_tower, layer osm_masts of the workspace), with their warning lights and those of
 // tall buildings.
 //
-// Lattice towers (the default of a communication tower): four legs that lean in, braced, with a cabinet between them and
-// antennas at the top. Guyed masts (tower:construction=guyed_lattice / guyed_tube): slim, held by three sets of
-// guys. Poles (freestanding, or a low man_made=mast): a tapered tube. All carry panel antennas in three directions and
-// some microwave dishes, whose places vary with the OSM id. Chimneys: a tapered shaft with a dark mouth. Water towers: a
-// shaft and a tank. What the rules want lit (lights.hpp) is painted in red and white bands, as they also ask.
-// Masts on a mapped building are left out: how they stand on the roof is not known.
+// Their shapes are models of assets/models (tools/models/masts.py) with levels of detail, the nearest in height, scaled: lattice
+// towers (the default of a communication tower), guyed masts (tower:construction=guyed_lattice / guyed_tube), tubes
+// (freestanding, or a low man_made=mast), a concrete television tower, chimneys and water towers. What the rules want lit
+// (lights.hpp) is painted in red and white bands, as they also ask. Masts on a mapped building are left out: how they stand on
+// the roof is not known.
 #include <cmath>
 #include <cstdio>
 #include <numbers>
@@ -23,13 +22,8 @@ namespace st {
 namespace {
 
 using obj::Pt;
-using obj::Rgb;
 using obj::V3;
 constexpr double kPi = std::numbers::pi;
-
-const Rgb kZinc = {0.52f, 0.54f, 0.55f}, kRedPaint = {0.62f, 0.07f, 0.04f}, kWhitePaint = {0.84f, 0.84f, 0.82f},
-          kAntenna = {0.80f, 0.81f, 0.80f}, kCabinet = {0.58f, 0.60f, 0.58f}, kConcrete = {0.60f, 0.58f, 0.55f},
-          kSoot = {0.07f, 0.06f, 0.06f}, kCable = {0.10f, 0.10f, 0.10f};
 
 struct Mast {
     std::string osmId, kind, construction, name, op;
@@ -44,13 +38,8 @@ struct Mast {
         return double(h % 10007) / 10007.0;
     }
     V3 at(double x, double y, double z) const { return {p[0] + x, p[1] + y, ground + z}; }
-    // Paint at height z: seven bands, red at both ends, on what must be seen by day.
-    Rgb paint(double z, const Rgb& plain) const {
-        if (!lit) return plain;
-        return std::clamp(int(z / height * 7), 0, 6) % 2 == 0 ? kRedPaint : kWhitePaint;
-    }
 };
-enum class Shape { Lattice, Guyed, Pole, Chimney, WaterTower };
+enum class Shape { Tower, Lattice, Guyed, Pole, Chimney, WaterTower };
 
 std::string text(OGRFeature* f, const char* name) {
     const int i = f->GetFieldIndex(name);
@@ -59,6 +48,7 @@ std::string text(OGRFeature* f, const char* name) {
 Shape shapeOf(const Mast& m) {
     if (m.kind == "chimney") return Shape::Chimney;
     if (m.kind == "water_tower") return Shape::WaterTower;
+    if (m.kind == "communications_tower" && m.construction != "lattice" && !m.construction.starts_with("guyed")) return Shape::Tower;
     if (m.construction.starts_with("guyed")) return Shape::Guyed;
     if (m.construction == "lattice") return Shape::Lattice;
     if (m.construction == "freestanding" || m.construction == "tube") return Shape::Pole;
@@ -72,6 +62,7 @@ double defaultHeight(const std::string& kind) {
 double halfWidth(const Mast& m, Shape s, double z) {
     const double t = std::clamp(z / m.height, 0.0, 1.0);
     switch (s) {
+        case Shape::Tower: return (t < 0.71 ? 2.0 + 0.4 * (1 - t / 0.71) + 3.33 * std::pow(1 - t / 0.71, 1.6) : 1.0) * m.height / 110;
         case Shape::Lattice: { const double base = std::max(1.6, 0.055 * m.height), top = std::max(0.45, 0.010 * m.height);
                                return t < 0.8 ? base + (top - base) * t / 0.8 : top; }
         case Shape::Guyed: return 0.32;
@@ -82,111 +73,42 @@ double halfWidth(const Mast& m, Shape s, double z) {
     return 0.5;
 }
 
-void lattice(obj::Mesh& out, const Mast& m, Shape s, double top) {
-    const double cs[4] = {1, -1, -1, 1}, sn[4] = {1, 1, -1, -1};
-    const double leg = s == Shape::Guyed ? 0.035 : std::clamp(0.0022 * m.height, 0.06, 0.16), brace = leg * 0.55;
-    auto corner = [&](int k, double z) { const double w = halfWidth(m, s, z); return m.at(cs[k] * w, sn[k] * w, z); };
-    double z = 0;
-    for (int i = 0; z < top - 0.05; ++i) {
-        const double z2 = std::min(top, z + std::max(s == Shape::Guyed ? 1.0 : 1.3, 1.8 * halfWidth(m, s, z)));
-        const Rgb c = m.paint((z + z2) / 2, kZinc);
-        for (int k = 0; k < 4; ++k) {
-            const int k2 = (k + 1) % 4;
-            out.beam("steel", corner(k, z), corner(k, z2), leg, leg, c);
-            out.beam("steel", corner(k, z2), corner(k2, z2), brace, brace, c);
-            out.beam("steel", corner(k, z), corner(k2, z2), brace, brace, c);
-            if (s != Shape::Guyed) out.beam("steel", corner(k2, z), corner(k, z2), brace, brace, c);
-        }
-        z = z2;
-    }
-}
-
-// Panel antennas in three directions on arms, and dishes below them.
-void antennas(obj::Mesh& out, const Mast& m, Shape s, double top) {
-    const double turn = m.part(1) * 2 * kPi / 3;
-    const int rows = m.height > 32 ? 2 : 1;
-    for (int r = 0; r < rows; ++r) {
-        const double z = top - 1.6 - 3.4 * r, w = halfWidth(m, s, z) * (s == Shape::Pole ? 1.0 : 1.42);
-        for (int k = 0; k < 3; ++k) {
-            const double a = turn + k * 2 * kPi / 3;
-            const Pt d{std::cos(a), std::sin(a)}, n{-d[1], d[0]};
-            const double reach = w + 0.55;
-            for (double e : {-0.7, 0.7}) {
-                const double x = d[0] * reach + n[0] * e, y = d[1] * reach + n[1] * e;
-                for (double zz : {-0.6, 0.6}) out.beam("steel", m.at(d[0] * w * 0.7, d[1] * w * 0.7, z + zz), m.at(x, y, z + zz), 0.03, 0.03, kZinc);
-                out.box("plastic", m.at(x + d[0] * 0.12, y + d[1] * 0.12, z - 1.0), d, 0.07, 0.15, 2.0, kAntenna, true);
-            }
-        }
-    }
-    const int dishes = int(m.part(2) * 4);
-    for (int i = 0; i < dishes; ++i) {
-        const double z = top - 1.6 - 3.4 * rows - 1.9 * i, a = m.part(10 + i) * 2 * kPi;
-        if (z < 0.4 * m.height) break;
-        const double w = halfWidth(m, s, z) * (s == Shape::Pole ? 1.0 : 1.42), r = 0.35 + 0.3 * m.part(20 + i);
-        const V3 at = m.at(std::cos(a) * w, std::sin(a) * w, z), dir{std::cos(a), std::sin(a), 0};
-        out.column("aluminium", at, obj::add(at, obj::mul(dir, 0.45)), r * 0.35, r, kAntenna, 12);
-    }
-}
-
 void emit(obj::Mesh& out, const Mast& m) {
+    struct Kind { const char* name; double height; bool painted; };  // painted: there is a red and white one
+    static const std::map<Shape, std::vector<Kind>> kinds = {
+        {Shape::Lattice, {{"mast_lattice_25", 25, true}, {"mast_lattice_42", 42, true}, {"mast_lattice_75", 75, true}}},
+        {Shape::Guyed, {{"mast_guyed", 60, true}}},
+        {Shape::Pole, {{"mast_pole", 28, true}}},
+        {Shape::Tower, {{"tower_concrete", 110, true}}},
+        {Shape::Chimney, {{"chimney_brick", 35, false}, {"chimney_concrete", 45, true}, {"chimney_tall", 130, true}}},
+        {Shape::WaterTower, {{"water_tower", 26, false}, {"water_tower_frame", 26, false}}}};
     const Shape s = shapeOf(m);
-    const double H = m.height;
-    auto bands = [&](const char* mat, double z0, double z1, const Rgb& plain, int sides) {  // a tapered shaft, painted
-        const int n = m.lit ? 7 : 1;
-        for (int i = 0; i < n; ++i) {
-            const double a = z0 + (z1 - z0) * i / n, b = z0 + (z1 - z0) * (i + 1) / n;
-            out.column(mat, m.at(0, 0, a), m.at(0, 0, b), halfWidth(m, s, a), halfWidth(m, s, b), m.paint((a + b) / 2, plain), sides, i == n - 1);
-        }
-    };
-    if (s == Shape::Chimney) {
-        const bool brick = !m.lit && H < 45 && m.part(3) < 0.6;
-        bands(brick ? "brick" : "concrete", -1.0, H, brick ? Rgb{0.42f, 0.20f, 0.13f} : kConcrete, 24);
-        const double r = halfWidth(m, s, H);
-        out.column("steel", m.at(0, 0, H - 0.7), m.at(0, 0, H + 0.05), r + 0.12, r + 0.12, m.paint(H, kConcrete), 24);
-        out.column("concrete", m.at(0, 0, H + 0.05), m.at(0, 0, H + 0.08), r * 0.8, r * 0.8, kSoot, 24);
-        return;
+    const auto& list = kinds.at(s);
+    const Kind* best = nullptr;
+    double off = 1e9;
+    for (const Kind& k : list) {
+        double d = std::abs(std::log(m.height / k.height));
+        if (s == Shape::Chimney && &k == &list[0]) d += m.lit || m.height > 60 || m.part(3) > 0.6 ? 100 : -0.5;  // low ones are often of brick
+        if (s == Shape::WaterTower && &k == &list[1]) d += m.part(3) < 0.5 ? -0.1 : 0.1;
+        if (d < off) { off = d; best = &k; }
     }
-    if (s == Shape::WaterTower) {
-        const double r = halfWidth(m, s, 0), tank = std::max(3.6, H * 0.17), h = H * 0.2;
-        out.column("concrete", m.at(0, 0, -1.0), m.at(0, 0, H - h * 1.7), r, r, kConcrete, 20, false);
-        out.column("concrete", m.at(0, 0, H - h * 1.7), m.at(0, 0, H - h), r, tank, kConcrete, 28, false);
-        out.column("concrete", m.at(0, 0, H - h), m.at(0, 0, H - 0.6), tank, tank, m.lit ? kWhitePaint : kConcrete, 28, false);
-        out.column("concrete", m.at(0, 0, H - 0.6), m.at(0, 0, H), tank, tank * 0.12, kConcrete, 28);
-        return;
-    }
-    const double top = H - std::min(3.0, H * 0.08);  // the rod on top goes on to H
-    out.beam("steel", m.at(0, 0, top - 0.3), m.at(0, 0, H), 0.05, 0.025, kZinc);
-    if (s == Shape::Pole) {
-        bands("steel", -0.5, top, kZinc, 12);
-        out.box("concrete", m.at(0, 0, -0.5), {1, 0}, 1.0, 1.0, 0.65, kConcrete);
-    } else {
-        lattice(out, m, s, top);
-        const double w = halfWidth(m, s, 0);
-        for (int k = 0; k < 4; ++k)
-            out.box("concrete", m.at((k == 0 || k == 3 ? w : -w), (k < 2 ? w : -w), -0.6), {1, 0}, s == Shape::Guyed ? 0.2 : 0.45, s == Shape::Guyed ? 0.2 : 0.45, 0.85, kConcrete);
-        if (s == Shape::Lattice)  // the equipment stands between the legs: nothing else can be there
-            out.box("metal_sheet", m.at(0, 0, -0.1), {1, 0}, w * 0.5, w * 0.35, 2.0, kCabinet);
-        if (s == Shape::Guyed)
-            for (int k = 0; k < 3; ++k) {
-                const double a = m.part(4) * 2 * kPi + k * 2 * kPi / 3, reach = H * 0.32;
-                for (double f : {0.45, 0.9})
-                    out.beam("steel", m.at(0, 0, top * f), m.at(std::cos(a) * reach, std::sin(a) * reach, 0.2), 0.012, 0.012, kCable);
-                out.box("concrete", m.at(std::cos(a) * reach, std::sin(a) * reach, -0.4), {1, 0}, 0.4, 0.4, 0.7, kConcrete);
-            }
-    }
-    antennas(out, m, s, top);
+    const double a = m.part(1) * 2 * kPi;
+    // a very different height stretches the model, but not as much sideways
+    const double k = m.height / best->height, wide = std::pow(k, 0.8);
+    out.model(std::string(best->name) + (m.lit && best->painted ? "_red" : ""), m.at(0, 0, 0), {std::sin(a), std::cos(a)}, {float(wide), float(k), float(wide)});
 }
 
 // Where the lamps of the level at z go: on the tip, or around the shaft or lattice.
 std::vector<V3> lampsAt(const Mast& m, double z) {
     const Shape s = shapeOf(m);
-    const bool wide = s == Shape::Chimney || s == Shape::WaterTower;
+    const bool wide = s == Shape::Chimney || s == Shape::WaterTower || s == Shape::Tower;
+    if (s == Shape::Tower && z >= m.height) return {m.at(0, 0, m.height + 0.2)};
     if (z >= m.height && !wide) return {m.at(0, 0, m.height + 0.2)};
     double r = halfWidth(m, s, std::min(z, m.height)) * (s == Shape::Lattice || s == Shape::Guyed ? 1.42 : 1.0) + 0.15;
     if (z >= m.height && s == Shape::WaterTower) return {m.at(0, 0, m.height + 0.2)};
     std::vector<V3> out;
     const int n = wide ? 3 : 2;
-    const double turn = kPi / 4;  // (a corner of the lattice)
+    const double turn = kPi / 4 - m.part(1) * 2 * kPi;  // (a corner of the lattice, as emit turns it)
     for (int i = 0; i < n; ++i) out.push_back(m.at(std::cos(turn + 2 * kPi * i / n) * r, std::sin(turn + 2 * kPi * i / n) * r, std::min(z, m.height)));
     return out;
 }
@@ -295,6 +217,8 @@ int runMasts(const ObjectLayerOptions& o) {
     spec.contentLevel = o.contentLevel;
     spec.viewError = o.viewError;
     spec.threads = o.threads;
+    const models::Library library = models::Library::load(o.assets / "models.json");
+    spec.library = &library;
     spec.items = masts.size();
     spec.anchor = [&](size_t i) { return masts[i].p; };
     spec.featureOf = [](size_t i) { return int(i); };
@@ -318,7 +242,7 @@ int runMasts(const ObjectLayerOptions& o) {
         return p;
     };
     spec.extras = {{"masts", masts.size()}, {"on_buildings_skipped", onRoof}, {"lit", lit}, {"lit_buildings", buildings},
-                   {"credits", json::array({"Masts and towers: OpenStreetMap contributors, ODbL; models procedural"})}};
+                   {"credits", json::array({"Masts and towers: OpenStreetMap contributors, ODbL"})}};
     const auto r = obj::writeLayer(ws, o.out, spec);
     if (r.tiles == 0 && spec.lamps.empty()) {
         std::printf("masts: no masts, chimneys or tall buildings to light in the workspace, layer not written\n");

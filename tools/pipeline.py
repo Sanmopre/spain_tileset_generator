@@ -204,13 +204,12 @@ class Run:
         zones, profiles = self.region / "zones" / "zones.geojson", self.region / "zones" / "profiles.json"
         looks = (["--profiles", str(profiles)] if profiles.exists() else []) + (["--zones", str(zones)] if zones.exists() else []) + \
             (["--profile", a.building_profile] if a.building_profile else [])
-        trees = ["--assets", str(assets / "trees_ez"), "--textured"] if a.trees == "ez" else ["--assets", str(assets / "trees")]
-        return {"MASK": mask, "LOWRES_MASK": mask if a.low_res else [], "TERRAIN": terrain, "PROFILES": looks, "TREES": trees,
+        return {"MASK": mask, "LOWRES_MASK": mask if a.low_res else [], "TERRAIN": terrain, "PROFILES": looks,
                 "SIDEWALKS": ["--sidewalks"] if a.sidewalks else []}
 
     def common(self, layer: str = "") -> list[str]:
         """Options that every layer gets; the few hundred pictures of a district always stay compressed on the graphics card."""
-        out = ["--meshopt", "--ktx2"] if self.a.compress else ["--ktx2"] if layer == "district" else []
+        out = ([] if self.a.no_pack else ["--meshopt"]) + (["--ktx2"] if self.a.compress or layer == "district" else [])
         return out + (["--detail", "all"] if self.blender else [])    # every layer leaves the districts' ground free
 
     def layer_command(self, name: str) -> list[str]:
@@ -257,8 +256,6 @@ class Run:
         elif name == "assemble":
             self.assemble()
         else:
-            if name == "trees" and self.a.trees == "ez" and not (ROOT / "assets" / "trees_ez" / "trees.json").exists():
-                self.call([self.python, str(ROOT / "tools" / "import_ez_trees.py")], name, together)
             self.call(self.layer_command(name) + (again if name == "terrain" else []), name, together)
 
     def make_districts(self):
@@ -420,9 +417,9 @@ def arguments(argv=None) -> argparse.Namespace:
     p.add_argument("--exclude", type=split, default=[], help="with --low-res: workspaces whose area is cut out of the terrain")
     p.add_argument("--leaf-level", type=int, default=0, help="deepest imagery level (default 17: 0.5 m; 14 with --low-res)")
     p.add_argument("--building-profile", default="", help="profile outside the zones (regions/<country>/zones/profiles.json)")
-    p.add_argument("--compress", action="store_true", help="EXT_meshopt_compression and KTX2 pictures: smaller, but the client must support both")
+    p.add_argument("--compress", action="store_true", help="pictures as KTX2: much less memory on the graphics card")
+    p.add_argument("--no-pack", action="store_true", help="geometry as plain numbers, twice the size: for clients without EXT_meshopt_compression")
     p.add_argument("--sidewalks", action="store_true", help="raised sidewalks along town streets")
-    p.add_argument("--trees", choices=["lowpoly", "ez"], default="lowpoly", help="ez: textured trees close up, made with EZ-Tree (Node.js)")
     p.add_argument("--buildings", choices=["simple", "blender"], default="simple", help="blender: detailed districts made with Blender")
     p.add_argument("--district", type=split, default=[], help="regions/<country>/districts/*.json (default: the middle of the area)")
     p.add_argument("--blender", default="", help="the Blender executable")

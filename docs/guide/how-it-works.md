@@ -129,7 +129,7 @@ furniture kind and tags, land-cover class.
 flowchart TB
     ROOT["root tileset.json<br/>refine ADD"] --> TER["terrain"] & BLD["buildings"] & TRE["trees"] & WAT["water"] & ROA["roads"] & FUR["furniture"]
     TER --> T12["level 12 tiles<br/>coarse mesh, ~19 m imagery"] --> T14["level 14 ..."] --> T17["level 17 tiles<br/>full mesh, ~0.6 m imagery"]
-    TRE --> TR11["level 11: 1/16 of the trees,<br/>billboards"] --> TR13["level 13: 1/4, billboards"] --> TR14["level 14: all, billboards"] --> TR15["level 15: all trees,<br/>low-poly models"]
+    TRE --> TR11["level 11: 1/16 of the trees,<br/>billboards"] --> TR13["level 13: 1/4, billboards"] --> TR14["level 14: all, pictures"] --> TR17["level 17, then 18: light,<br/>then full models"]
     ROA --> RP["per-tile placeholder<br/>(no content, error 40)"] --> RC["road tile, level 16"]
     FUR --> FP["per-tile placeholder<br/>(no content, error 20)"] --> FC["furniture tile, level 16"]
 ```
@@ -140,12 +140,12 @@ default in cesium-native). The errors are tuned so each layer appears at a sensi
 | layer | appears within | how |
 |---|---|---|
 | terrain | always; full detail near the camera | quadtree, REPLACE |
-| buildings | ~3 km with textures, boxes further out (one per footprint piece, and only for pieces that fill at least 70 % of their box: courtyard blocks and L shapes get a simplified footprint instead, `--box-min-fill`, `--far-simplify`, `--no-far-footprints`); city details (balconies, shops, rooftop clutter) ~600 m | REPLACE; details ADD below a content tile with error 20 |
-| trees | billboards: 1/16 of them to ~12 km, 1/4 to ~6 km, all within ~2 km; low-poly models within ~800 m (at 1080 px) | nested random subsets, REPLACE |
+| buildings | ~3 km with textures, boxes further out (one per footprint piece, and only for pieces that fill at least 70 % of their box: courtyard blocks and L shapes get a simplified footprint instead, `--box-min-fill`, `--far-simplify`, `--no-far-footprints`); balconies, doors, gutters, chimneys, shops ~440 m at 1080 px | REPLACE; details ADD below a content tile with error 10 |
+| trees | crossed pictures: 1/16 of them to ~12 km, 1/4 to ~6 km, all within ~2 km; light models within ~110 m, the full ones within ~33 m (at 1080 px). Neighbours are of a few kinds, and tiles get smaller only near the camera, which keeps the number of things to draw low | nested random subsets, REPLACE |
 | crops | trees as pictures on cards: a third of them to ~5 km, all within ~1.3 km (vines and hedges from there on), models within ~200 m, the detailed ones within ~40 m; standing crops within ~400 m (at 1080 px) | nested levels, REPLACE; the fields are a tree of their own |
 | water | always | surface meshes |
 | roads | ~1.2 km (the orthophoto shows them further out) | contentless parent with error 40 |
-| street furniture | ~600 m | contentless parent with error 20 |
+| street furniture | three levels: full within ~40 m, light to ~130 m, a few faces to ~600 m | contentless parent, REPLACE |
 | power lines | ~2.3 km | contentless parent with error 80 |
 | warning lights of tall structures | ~20 km | coarse tiles of their own (`<layer>/lamps`), error 700 |
 | walls, fences and gates of plots; swimming pools | ~1.5 km; bars, wires, leaves, ladders and sunloungers ~150 m | contentless parent with error 50, then ADD |

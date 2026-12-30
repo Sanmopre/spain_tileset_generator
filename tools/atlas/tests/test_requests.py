@@ -1,8 +1,10 @@
 """Who atlas listens to: its own page, not other websites.   pytest tools/atlas/tests"""
 import http.client
 import json
+import socket
 import sys
 import threading
+import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -29,6 +31,7 @@ def ask(monkeypatch):
         r.read()
         c.close()
         return r.status, len(saved)
+    call.port = port
     yield call
     srv.shutdown()
     srv.server_close()
@@ -62,3 +65,17 @@ def test_other_websites_may_not(ask, headers, status):
 def test_reading_under_another_name_is_refused(ask):
     assert ask("GET", "/api/styles", {})[0] == 200
     assert ask("GET", "/api/styles", {"Host": "evil.example:PORT"})[0] == 403
+
+
+def test_a_refusal_arrives_although_the_body_comes_late(ask):
+    """Closing with the body unread resets the connection, and the answer can be lost."""
+    with socket.create_connection(("127.0.0.1", ask.port), timeout=10) as s:
+        s.sendall(b"POST /api/zones HTTP/1.1\r\nHost: evil.example\r\nContent-Length: 50000\r\n\r\n")
+        time.sleep(0.2)
+        s.sendall(b"x" * 25000)
+        time.sleep(0.1)
+        s.sendall(b"x" * 25000)
+        answer = b""
+        while got := s.recv(4096):
+            answer += got
+    assert b" 403 " in answer.splitlines()[0] and b"does not answer" in answer

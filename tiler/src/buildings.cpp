@@ -73,11 +73,12 @@ struct Building {
     int profile = 0;                       // BuildingProfiles index
     std::string heightSource = "default";  // height, levels, <cadastre id>, profile or default
     bool detailed = false;                 // gets the profile's details
+    bdetail::Trim trim = bdetail::Trim::None;  // close-up parts of its kind
     double measuredRise = NAN;             // lidar: from the eaves to the ridge (height is that of the ridge)
     double stretch = 1;                    // measured walls: their storeys are this much higher than those of the facade picture
     double parapet = 0;                    // top part of `height` that is a parapet round a flat roof
     double eave() const { return std::max(groundMean + height - parapet, groundMax + 1.0); }
-    double top() const { return eave() + parapet + (shape == RoofShape::Flat ? 0.0 : maxRise) + (detailed ? bdetail::kMaxRise : 0.0); }
+    double top() const { return eave() + parapet + (shape == RoofShape::Flat ? 0.0 : maxRise) + (detailed || trim != bdetail::Trim::None ? bdetail::kMaxRise : 0.0); }
 };
 
 std::array<float, 3> colorFor(const std::string& type) {
@@ -102,7 +103,7 @@ struct MeshOut {
 
 // --- texture sets (assets/textures/textures.json, from tools/import_textures.py) -------------------------
 struct TexSet {
-    std::string name, file;
+    std::string name, file, normalFile, roughnessFile;
     double sizeU = 1, sizeV = 1, bay = 0;  // metres per texture repeat; bay > 0: whole window bays per wall
     double floor = 3.0;                    // facades: storey height of the window rows
     std::array<float, 3> avg{0.8f, 0.8f, 0.8f};
@@ -119,6 +120,7 @@ struct Textures {
     fs::path dir;
     json source;
     std::vector<TexSet> facades, roofs;
+    std::string railing;       // picture of 1 m of balcony railing
     std::map<int, int> plain;  // facade -> facade without windows
     double minWindowsHeight = 0;
     double minRectangularity = 0.6;
@@ -137,6 +139,8 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
             TexSet ts;
             ts.name = name;
             ts.file = v.at("file");
+            ts.normalFile = v.value("normal_file", "");
+            ts.roughnessFile = v.value("roughness_file", "");
             ts.sizeU = v.at("size_m")[0];
             ts.sizeV = v.at("size_m")[1];
             if (v.value("windows", false)) ts.bay = v.at("bay_m");
@@ -153,6 +157,7 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
     };
     load(j.at("facades"), t.facades, fIdx);
     load(j.at("roofs"), t.roofs, rIdx);
+    if (j.contains("railing")) t.railing = j.at("railing").at("file");
     const json plain = j.value("plain_variant", json::object());  // (named: items() refers to it)
     for (auto& [from, to] : plain.items()) t.plain[fIdx.at(from)] = fIdx.at(to.get<std::string>());
     t.minWindowsHeight = j.value("min_windows_height_m", 0.0);
@@ -249,7 +254,15 @@ struct RoofModel {
         for (int k = 0; k < n; ++k) v = std::min(v, plane(k, p));
         return n ? std::max(v, 0.0) : 0.0;
     }
+    int face(const Pt& p) const {  // the lowest plane
+        int f = 0;
+        for (int k = 1; k < n; ++k)
+            if (plane(k, p) < plane(f, p)) f = k;
+        return f;
+    }
 };
+// How far the eaves stand out from the walls.
+double overhangOf(const TexSet* roof) { return roof && roof->pitch < std::tan(15 * std::numbers::pi / 180.0) ? 0.18 : 0.42; }
 
 RoofModel makeRoof(const Ring& exterior, const Pt& o, RoofShape shape, double pitch, double maxRise, double minRect) {
     RoofModel r;
@@ -320,10 +333,12 @@ std::vector<Ring> normalisedRings(const std::vector<Ring>& rings) {
 // texture repeats: u along the wall (whole window bays when the facade has windows), v from the ground (1 at `ground`,
 // decreasing upwards, so image row 0 is the top of the repeat). Wall tops follow the roof, which also closes gable ends.
 // Roof UVs: u along each roof face's eave, v up the slope. A flat roof with `parapet` > 0 gets a parapet of that height
-// round it (outer face, inner face 0.2 m in and a coping), drawn with `par`.
+// round it (outer face, inner face 0.2 m in and a coping), drawn with `par`. A pitched roof stands out `overhang` metres over the
+// walls that have `open` ground in front; the edge and the underside of that go to `trim`.
 void extrude(const std::vector<Ring>& rings, double base, double eave, double ground, float featureId, const Surf& wall,
              const Surf& top, Pt roofDir, RoofShape shape, double pitch, double maxRise, double minRect,
-             const Projector& proj, const Vec3& center, double parapet = 0, const Surf* par = nullptr) {
+             const Projector& proj, const Vec3& center, double parapet = 0, const Surf* par = nullptr, double overhang = 0,
+             MeshOut* trim = nullptr, const std::function<bool(Pt)>& open = {}) {
     if (rings.empty() || rings[0].size() < 3) return;
     auto ecef = [&](const Pt& p, double h) {
         double x = p[0], y = p[1];
@@ -477,6 +492,76 @@ void extrude(const std::vector<Ring>& rings, double base, double eave, double gr
             rm.idx.insert(rm.idx.end(), {ids[0], ids[1], ids[2]});
         }
     };
+    if (roofM.n && overhang > 0 && trim) {
+        const Ring& r = rs[0];
+        const size_t n = r.size();
+        auto outward = [&](size_t i) {
+            const Pt a = r[i], b = r[(i + 1) % n];
+            const double dx = b[0] - a[0], dy = b[1] - a[1], l = std::hypot(dx, dy);
+            return l > 1e-9 ? Pt{dy / l, -dx / l} : Pt{0, 0};
+        };
+        std::vector<double> out(n, 0.0);
+        for (size_t i = 0; i < n; ++i) {
+            const Pt a = r[i], b = r[(i + 1) % n], q = outward(i);
+            if (std::hypot(b[0] - a[0], b[1] - a[1]) < 0.8) continue;
+            bool clear = true;
+            for (const double f : {0.1, 0.5, 0.9})
+                clear = clear && (!open || open({a[0] + (b[0] - a[0]) * f + q[0] * (overhang + 0.25), a[1] + (b[1] - a[1]) * f + q[1] * (overhang + 0.25)}));
+            if (clear) out[i] = overhang;
+        }
+        // where the edge of the roof turns at corner i: `with` its edge i (true) or i - 1
+        auto corner = [&](size_t i, bool with) {
+            const size_t h = (i + n - 1) % n;
+            const Pt p = local(r[i]), a = outward(h), b = outward(i);
+            const double det = a[0] * b[1] - a[1] * b[0], d0 = out[h], d1 = out[i];
+            Pt x = with ? Pt{b[0] * d1, b[1] * d1} : Pt{a[0] * d0, a[1] * d0};
+            if (std::abs(det) > 0.2) x = {(d0 * b[1] - d1 * a[1]) / det, (d1 * a[0] - d0 * b[0]) / det};
+            return Pt{p[0] + x[0], p[1] + x[1]};
+        };
+        constexpr double thick = 0.09;
+        const std::array<float, 3> edge{0.24f, 0.17f, 0.12f}, below{0.30f, 0.24f, 0.18f};
+        auto z = [&](const Pt& p) { return eave + roofM.plane(roofM.face(p), p); };
+        for (size_t i = 0; i < n; ++i) {
+            if (out[i] <= 0) continue;
+            const Pt a = local(r[i]), b = local(r[(i + 1) % n]), oa = corner(i, true), ob = corner((i + 1) % n, false);
+            std::vector<double> ts{0.0, 1.0};
+            for (int p = 0; p < roofM.n; ++p)
+                for (int q = p + 1; q < roofM.n; ++q) {
+                    const double fa = roofM.plane(p, a) - roofM.plane(q, a), fb = roofM.plane(p, b) - roofM.plane(q, b);
+                    if ((fa < -1e-6 && fb > 1e-6) || (fa > 1e-6 && fb < -1e-6)) ts.push_back(fa / (fa - fb));
+                }
+            std::sort(ts.begin(), ts.end());
+            auto mix = [](const Pt& p, const Pt& q, double f) { return Pt{p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f}; };
+            for (size_t k = 0; k + 1 < ts.size(); ++k) {
+                if (ts[k + 1] - ts[k] < 1e-6) continue;
+                const std::array<Pt, 4> q{mix(a, b, ts[k]), mix(oa, ob, ts[k]), mix(oa, ob, ts[k + 1]), mix(a, b, ts[k + 1])};
+                const int f = roofM.face({(q[0][0] + q[3][0]) / 2 * 0.5 + (q[1][0] + q[2][0]) / 2 * 0.5, (q[0][1] + q[3][1]) / 2 * 0.5 + (q[1][1] + q[2][1]) / 2 * 0.5});
+                std::array<Vec3, 4> P, D;
+                for (int e = 0; e < 4; ++e) {
+                    const double h = e == 0 || e == 3 ? std::max(z(q[e]), eave + roofM.h(q[e])) : z(q[e]);
+                    P[e] = ecef(world(q[e]), h);
+                    D[e] = ecef(world(q[e]), h - thick);
+                }
+                const Vec3 nrm = normalize(cross(P[1] - P[0], P[3] - P[0]));
+                uint32_t ids[4];
+                for (int e = 0; e < 4; ++e) {
+                    float u = 0, v = 0;
+                    if (top.tex) {
+                        const Pt &d = roofM.dir[f], rel{q[e][0] - roofM.p0[f][0], q[e][1] - roofM.p0[f][1]};
+                        u = float((rel[0] * d[0] + rel[1] * d[1]) / top.tex->sizeU);
+                        v = float(-(rel[0] * roofM.nrm[f][0] + rel[1] * roofM.nrm[f][1]) * std::sqrt(1 + roofM.slope * roofM.slope) / top.tex->sizeV);
+                    }
+                    ids[e] = add(rm, P[e], nrm, top.color, u, v);
+                }
+                rm.idx.insert(rm.idx.end(), {ids[0], ids[1], ids[2], ids[0], ids[2], ids[3]});
+                const Vec3 side = normalize(cross(P[2] - P[1], up));
+                uint32_t e0 = add(*trim, D[1], side, edge, 0, 0), e1 = add(*trim, D[2], side, edge, 0, 0), e2 = add(*trim, P[2], side, edge, 0, 0), e3 = add(*trim, P[1], side, edge, 0, 0);
+                trim->idx.insert(trim->idx.end(), {e0, e1, e2, e0, e2, e3});
+                e0 = add(*trim, D[0], nrm * -1.0, below, 0, 0); e1 = add(*trim, D[3], nrm * -1.0, below, 0, 0); e2 = add(*trim, D[2], nrm * -1.0, below, 0, 0); e3 = add(*trim, D[1], nrm * -1.0, below, 0, 0);
+                trim->idx.insert(trim->idx.end(), {e0, e1, e2, e0, e2, e3});
+            }
+        }
+    }
     for (size_t i = 0; i + 2 < tri.size(); i += 3) {
         const std::vector<Pt> t{flat[tri[i]], flat[tri[i + 1]], flat[tri[i + 2]]};
         if (roofM.n == 0) { emit(t, -1); continue; }
@@ -533,9 +618,10 @@ void appendLocal(MeshOut& m, const bdetail::Mesh& d, const Pt& o, const Projecto
         m.pos.insert(m.pos.end(), {float(p[0]), float(p[1]), float(p[2])});
         m.nrm.insert(m.nrm.end(), {float(n[0]), float(n[1]), float(n[2])});
         m.col.insert(m.col.end(), {d.col[i] * tint[0], d.col[i + 1] * tint[1], d.col[i + 2] * tint[2]});
-        m.uv.insert(m.uv.end(), {0.f, 0.f});
+        if (d.uv.empty()) m.uv.insert(m.uv.end(), {0.f, 0.f});
         m.fid.push_back(featureId);
     }
+    m.uv.insert(m.uv.end(), d.uv.begin(), d.uv.end());
     for (uint32_t k : d.idx) m.idx.push_back(base + k);
 }
 
@@ -551,16 +637,19 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
     auto typeIn = [&](const std::set<std::string>& s) { return s.count("*") || s.count(b.type); };
     for (size_t k = 0; k < b.polys.size(); ++k) {
         std::vector<Ring> rs = normalisedRings(b.polys[k]);
-        if (rs.empty() || std::abs(signedArea(rs[0])) < dp.minArea) continue;
+        if (rs.empty() || (b.detailed && std::abs(signedArea(rs[0])) < dp.minArea)) continue;
         const Pt o = rs[0][0];
         for (auto& r : rs)
             for (auto& p : r) p = {p[0] - o[0], p[1] - o[1]};
+        const TexSet* roofSet = tex ? &tex->roofs[b.roof] : nullptr;
+        const RoofModel roof = makeRoof(rs[0], {0, 0}, b.shape, b.pitch, b.maxRise, tex ? tex->minRectangularity : 1.0);
         bdetail::Request req;
         req.rings = std::move(rs);
         req.ground = b.groundMean;
         req.eave = b.eave();
         req.parapet = b.parapet;
         req.floorM = (fac ? fac->floor : 3.0) * b.stretch;
+        req.glass = fac && fac->name.starts_with("office_");
         req.bayM = fac && fac->bay > 0 ? fac->bay : 3.5;
         req.wall = wall;
         req.seed = hash64(b.osmId, 100 + k);
@@ -568,11 +657,18 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
         req.shops = typeIn(dp.shopTypes);
         req.open = [&, o](Pt p) { return env.index->at({p[0] + o[0], p[1] + o[1]}) < 0; };
         if (env.dem) req.terrain = [&, o](Pt p) { return env.dem->ell(p[0] + o[0], p[1] + o[1]); };
+        if (roof.n) {
+            req.roof = [&](Pt p) { return roof.h(p); };
+            req.overhang = overhangOf(roofSet);
+            req.drop = req.overhang * roof.slope;
+        }
         bdetail::Parts parts;
-        if (level == Level::Fine) bdetail::roofParts(req, dp, parts);
+        if (!b.detailed) bdetail::trimParts(req, roof.n || b.trim == bdetail::Trim::Hall ? b.trim : bdetail::Trim::Shed, parts);
+        else if (level == Level::Fine) bdetail::roofParts(req, dp, parts);
         else bdetail::closeParts(req, dp, parts);
         appendLocal(meshes[-2], parts.solid, o, proj, center, {1, 1, 1}, featureId);
         appendLocal(meshes[-3], parts.thin, o, proj, center, {1, 1, 1}, featureId);
+        appendLocal(meshes[tex && !tex->railing.empty() ? -4 : -3], parts.rails, o, proj, center, {1, 1, 1}, featureId);
     }
 }
 
@@ -587,7 +683,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
     // Meshes by material: textured tiles get one per facade and roof set; boxes and untextured tiles one in all;
     // details one single-sided (-2) and one double-sided (-3), coloured per vertex.
     const bool textured = tex && !coarse;
-    std::map<int, MeshOut> meshes;  // key: facade index, or 1000 + roof index; -1 untextured; -2 / -3 details
+    std::map<int, MeshOut> meshes;  // key: facade index, or 1000 + roof index; -1 untextured; -2 / -3 details; -4 railings
     for (size_t i = 0; i < bs.size(); ++i) {
         const Building& b = *bs[i];
         if (level == Level::Detail) {
@@ -633,7 +729,8 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
         } else {
             for (auto& p : b.polys)
                 extrude(p, base, eave, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch, b.maxRise, minRect, proj,
-                        center, b.parapet, &par);
+                        center, b.parapet, &par, textured ? overhangOf(top.tex) : 0, textured ? &meshes[-2] : nullptr,
+                        [&](Pt q) { return !env.index || env.index->at(q) < 0; });
             if (b.detailed) addDetails(b, level, tex, env, proj, center, float(i), meshes);
         }
     }
@@ -732,7 +829,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
     g.doc()["extensions"]["EXT_structural_metadata"] = {{"schema", schema}, {"propertyTables", json::array({table})}};
     }
 
-    const bool anyTextured = std::any_of(meshes.begin(), meshes.end(), [](auto& kv) { return kv.first >= 0 && !kv.second.idx.empty(); });
+    const bool anyTextured = std::any_of(meshes.begin(), meshes.end(), [](auto& kv) { return (kv.first >= 0 || kv.first == -4) && !kv.second.idx.empty(); });
     const int sampler = anyTextured ? g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497) : -1;  // REPEAT
     json prims = json::array();
     size_t tris = 0;
@@ -750,17 +847,29 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
             mat = {{"name", "building_detail_thin"},
                    {"doubleSided", true},
                    {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.7}}}};
+        } else if (key == -4) {
+            const int t = g.addTexture(g.addImageUri(assetPrefix + tex->railing), sampler);
+            mat = {{"name", "building_railing"}, {"doubleSided", true}, {"alphaMode", "BLEND"},
+                   {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", t}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.5}}},
+                   {"extras", {{"surface_material", "painted_metal"}, {"cast_shadows", false}}}};
         } else {
             const TexSet& ts = key >= 1000 ? tex->roofs[key - 1000] : tex->facades[key];
             const int t = g.addTexture(g.addImageUri(assetPrefix + ts.file), sampler);
             mat = {{"name", (key >= 1000 ? "roof_" : "facade_") + ts.name},
                    {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", t}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.9}}}};
+            if (!ts.normalFile.empty()) mat["normalTexture"] = {{"index", g.addTexture(g.addImageUri(assetPrefix + ts.normalFile), sampler)}};
+            if (!ts.roughnessFile.empty()) {
+                mat["pbrMetallicRoughness"]["metallicRoughnessTexture"] = {{"index", g.addTexture(g.addImageUri(assetPrefix + ts.roughnessFile), sampler)}};
+                mat["pbrMetallicRoughness"]["roughnessFactor"] = 1.0;
+            }
         }
         json attrs = {{"POSITION", g.addVec3(m.pos, true)},
                       {"NORMAL", g.addVec3(m.nrm, false)},
-                      {"COLOR_0", g.addVec3(m.col, false)},
+                      {"COLOR_0", g.addColor(m.col)},
                       {"_FEATURE_ID_0", g.addScalarF(m.fid)}};
-        if (key >= 0) attrs["TEXCOORD_0"] = g.addVec2(m.uv);
+        if (key >= 0 || key == -4) attrs["TEXCOORD_0"] = g.addVec2(m.uv);
+        if (key >= 0 && !(key >= 1000 ? tex->roofs[key - 1000] : tex->facades[key]).normalFile.empty())
+            attrs["TANGENT"] = g.addVec4(computeTangents(m.pos, m.nrm, m.uv, m.idx));
         prims.push_back({{"attributes", attrs},
                          {"indices", g.addIndices(m.idx, uint32_t(m.pos.size() / 3))},
                          {"material", g.addMaterial(mat)},
@@ -769,6 +878,14 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
                           {{"EXT_mesh_features",
                             {{"featureIds", json::array({{{"featureCount", bs.size()}, {"attribute", 0}, {"propertyTable", 0},
                                                           {"label", "building"}}})}}}}}});
+        if (key == -4) {  // the same bars once more, cut out: what is see-through has no depth, so infrared would miss it, and no shadow
+            mat["name"] = "building_railing_bars";
+            mat["alphaMode"] = "MASK";
+            mat["extras"]["cast_shadows"] = true;
+            json bars = prims.back();
+            bars["material"] = g.addMaterial(mat);
+            prims.push_back(bars);
+        }
     }
     if (triangles) *triangles = tris;
     if (prims.empty()) return {};
@@ -938,7 +1055,7 @@ std::vector<uint8_t> buildMassGlb(const std::vector<const Building*>& bs, double
     const json mat = {{"name", "building_mass"},
                       {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.9}}}};
     json prim = {{"attributes", {{"POSITION", g.addVec3(m.pos, true)}, {"NORMAL", g.addVec3(m.nrm, false)},
-                                 {"COLOR_0", g.addVec3(m.col, false)}}},
+                                 {"COLOR_0", g.addColor(m.col)}}},
                  {"indices", g.addIndices(m.idx, uint32_t(m.pos.size() / 3))},
                  {"material", g.addMaterial(mat)},
                  {"mode", 4}};
@@ -1137,6 +1254,20 @@ int runBuildings(const BuildingsOptions& o) {
         b.parapet = dp.parapetM;
         ++detailed;
     }
+    // The others get the close-up parts of their kind: a house, a shed, a hall, a church.
+    size_t trimmed = 0;
+    if (tex) {
+        static const std::set<std::string> churches{"church", "chapel", "cathedral", "monastery", "religious"}, open{"roof", "carport", "greenhouse", "ruins", "wall", "construction", "stadium", "grandstand"};
+        for (auto& b : bs) {
+            if (b.detailed || open.count(b.type) || b.area < 12 || b.height < 2.6) continue;
+            const TexSet& f = tex->facades[b.facade];
+            const bool pitched = b.shape != RoofShape::Flat;
+            if (churches.count(b.type)) b.trim = pitched ? bdetail::Trim::Church : bdetail::Trim::Shed;
+            else if (tex->roofs[b.roof].name == "metal_sheet" && b.area > 120) b.trim = bdetail::Trim::Hall;
+            else b.trim = f.bay > 0 && b.area >= 40 ? bdetail::Trim::House : bdetail::Trim::Shed;
+            ++trimmed;
+        }
+    }
     for (size_t p = 0; p < profiles.size(); ++p)
         if (perProfile[p])
             std::printf("buildings: profile %s: %zu buildings, %zu heights from the profile\n", profiles[int(p)].name.c_str(),
@@ -1150,7 +1281,7 @@ int runBuildings(const BuildingsOptions& o) {
         const TileId t = tileAt(o.contentLevel, b.lon, b.lat);
         fine[t].push_back(&b);
         if (useMass) mass[t.ancestor(o.massLevel)].push_back(&b);
-        if (b.detailed) detail[tileAt(o.contentLevel + 1, b.lon, b.lat)].push_back(&b);  // smaller: loaded closer in
+        if (b.detailed || b.trim != bdetail::Trim::None) detail[tileAt(o.contentLevel + 1, b.lon, b.lat)].push_back(&b);  // smaller: loaded closer in
         if (b.area < o.coarseMinArea) continue;
         b.boxPart.assign(b.polys.size(), 0);
         b.farPolys.assign(b.polys.size(), {});
@@ -1200,7 +1331,7 @@ int runBuildings(const BuildingsOptions& o) {
     std::vector<std::unique_ptr<DemCache>> dems;
     for (unsigned i = 0; i < threads; ++i) {
         projs.push_back(std::make_unique<Projector>(ws));
-        if (detailed) {
+        if (detailed || trimmed) {
             samplers.push_back(std::make_unique<Sampler>(ws));
             dems.push_back(std::make_unique<DemCache>(*samplers.back()));
         }
@@ -1209,7 +1340,7 @@ int runBuildings(const BuildingsOptions& o) {
     auto regionOf = [](const std::vector<const Building*>& list, const Projector& proj, double pad, double raise) {
         Region r;
         for (auto* b : list) {
-            const double m = b->detailed ? std::max(pad, 1.5) : pad;  // balconies and cornices stand out from the walls
+            const double m = b->detailed || b->trim != bdetail::Trim::None ? std::max(pad, 1.5) : pad;  // balconies and cornices stand out from the walls
             const double dLat = m / 111320.0, dLon = dLat / std::cos(b->lat * kDeg);
             for (auto& p : b->polys)
                 for (auto& pt : p[0]) {
@@ -1236,7 +1367,7 @@ int runBuildings(const BuildingsOptions& o) {
             const size_t i = first + k;
             const auto& j = jobs[i];
             const auto& list = j.level == Level::Coarse ? coarse.at(j.id) : j.level == Level::Fine ? fine.at(j.id) : detail.at(j.id);
-            const DetailEnv env{&profiles, &index, detailed ? dems[t].get() : nullptr, &ws.region};
+            const DetailEnv env{&profiles, &index, detailed || trimmed ? dems[t].get() : nullptr, &ws.region};
             const auto glb = buildGlb(list, j.level, *projs[t], tex ? &*tex : nullptr, "../../assets/", env, &tris[i]);
             if (glb.empty()) return;
             const int maxZ = j.level == Level::Coarse ? o.contentLevel - 1 : j.level == Level::Fine ? o.contentLevel + 1 : 0;

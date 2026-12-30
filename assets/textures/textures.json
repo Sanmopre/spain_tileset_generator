@@ -1,49 +1,84 @@
 {
  "version": 1,
  "source": {
-  "name": "ambientCG",
-  "url": "https://ambientcg.com",
+  "name": "Poly Haven, ambientCG",
+  "url": "https://polyhaven.com, https://ambientcg.com",
   "license": "CC0 1.0 Universal (public domain dedication)",
   "materials": {
-   "Plaster002": {
-    "url": "https://ambientcg.com/a/Plaster002",
+   "white_plaster_02": {
+    "url": "https://polyhaven.com/a/white_plaster_02",
     "size_m": [
      2.0,
      2.0
     ],
-    "use": "whitewashed lime plaster"
+    "polyhaven": true,
+    "mean": 0.72,
+    "colour": 0.4,
+    "contrast": 0.35,
+    "flatten": true,
+    "use": "rendered walls"
    },
-   "Bricks051": {
-    "url": "https://ambientcg.com/a/Bricks051",
+   "red_brick_03": {
+    "url": "https://polyhaven.com/a/red_brick_03",
     "size_m": [
      1.0,
      1.0
     ],
-    "use": "Spanish exposed brick (24 cm bricks, 6 cm courses)"
+    "polyhaven": true,
+    "mean": 0.23,
+    "colour": 0.95,
+    "contrast": 0.85,
+    "use": "exposed brick"
    },
-   "Bricks075A": {
-    "url": "https://ambientcg.com/a/Bricks075A",
-    "size_m": [
-     4.0,
-     2.0
-    ],
-    "use": "granite rubble masonry, Sierra de Guadarrama villages"
-   },
-   "CorrugatedSteel005": {
-    "url": "https://ambientcg.com/a/CorrugatedSteel005",
+   "medieval_blocks_02": {
+    "url": "https://polyhaven.com/a/medieval_blocks_02",
     "size_m": [
      2.0,
      2.0
     ],
+    "polyhaven": true,
+    "mean": 0.3,
+    "colour": 0.2,
+    "contrast": 0.9,
+    "use": "rubble masonry of villages and churches"
+   },
+   "corrugated_iron_02": {
+    "url": "https://polyhaven.com/a/corrugated_iron_02",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.42,
+    "colour": 0.3,
+    "contrast": 0.8,
+    "roughness": 0.5,
     "use": "industrial cladding"
    },
-   "RoofingTiles014B": {
-    "url": "https://ambientcg.com/a/RoofingTiles014B",
+   "clay_roof_tiles_02": {
+    "url": "https://polyhaven.com/a/clay_roof_tiles_02",
     "size_m": [
-     4.0,
-     4.0
+     2.0,
+     2.0
     ],
-    "use": "clay tiles (teja), weathered"
+    "polyhaven": true,
+    "mean": 0.17,
+    "colour": 0.62,
+    "contrast": 0.8,
+    "use": "curved clay tiles (teja)"
+   },
+   "concrete_floor_02": {
+    "url": "https://polyhaven.com/a/concrete_floor_02",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.42,
+    "colour": 0.5,
+    "contrast": 0.7,
+    "flatten": true,
+    "use": "flat roofs, precast panels"
    },
    "Concrete034": {
     "url": "https://ambientcg.com/a/Concrete034",
@@ -51,7 +86,7 @@
      4.0,
      2.0
     ],
-    "use": "flat concrete roofs, concrete roads, bridge decks"
+    "use": "concrete roads, pavements, bridge decks"
    },
    "Asphalt015": {
     "url": "https://ambientcg.com/a/Asphalt015",
@@ -81,6 +116,8 @@
  },
  "facades": {
   "plaster_white": {
+   "normal_file": "facades/plaster_white_n.jpg",
+   "roughness_file": "facades/plaster_white_r.jpg",
    "file": "facades/plaster_white.jpg",
    "size_m": [
     8.0,
@@ -89,14 +126,16 @@
    "bay_m": 4.0,
    "floor_m": 3.0,
    "windows": true,
-   "material": "Plaster002",
+   "material": "white_plaster_02",
    "avg_color_linear": [
-    0.4837,
-    0.4756,
-    0.4336
+    0.5249,
+    0.5114,
+    0.4369
    ]
   },
   "plaster_cream": {
+   "normal_file": "facades/plaster_cream_n.jpg",
+   "roughness_file": "facades/plaster_cream_r.jpg",
    "file": "facades/plaster_cream.jpg",
    "size_m": [
     8.0,
@@ -105,14 +144,16 @@
    "bay_m": 4.0,
    "floor_m": 3.0,
    "windows": true,
-   "material": "Plaster002",
+   "material": "white_plaster_02",
    "avg_color_linear": [
-    0.5806,
-    0.4746,
-    0.3126
+    0.628,
+    0.5095,
+    0.3215
    ]
   },
   "granite_village": {
+   "normal_file": "facades/granite_village_n.jpg",
+   "roughness_file": "facades/granite_village_r.jpg",
    "file": "facades/granite_village.jpg",
    "size_m": [
     8.0,
@@ -121,14 +162,16 @@
    "bay_m": 4.0,
    "floor_m": 3.0,
    "windows": true,
-   "material": "Bricks075A",
+   "material": "medieval_blocks_02",
    "avg_color_linear": [
-    0.2172,
-    0.1859,
-    0.1297
+    0.2846,
+    0.2532,
+    0.2345
    ]
   },
   "brick_apartments": {
+   "normal_file": "facades/brick_apartments_n.jpg",
+   "roughness_file": "facades/brick_apartments_r.jpg",
    "file": "facades/brick_apartments.jpg",
    "size_m": [
     7.0,
@@ -137,14 +180,106 @@
    "bay_m": 3.5,
    "floor_m": 3.0,
    "windows": true,
-   "material": "Bricks051",
+   "material": "red_brick_03",
    "avg_color_linear": [
-    0.379,
-    0.2057,
-    0.1563
+    0.3172,
+    0.227,
+    0.1938
+   ]
+  },
+  "render_modern": {
+   "normal_file": "facades/render_modern_n.jpg",
+   "roughness_file": "facades/render_modern_r.jpg",
+   "file": "facades/render_modern.jpg",
+   "size_m": [
+    8.0,
+    6.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "white_plaster_02",
+   "avg_color_linear": [
+    0.423,
+    0.4299,
+    0.4219
+   ]
+  },
+  "office_glass": {
+   "normal_file": "facades/office_glass_n.jpg",
+   "roughness_file": "facades/office_glass_r.jpg",
+   "file": "facades/office_glass.jpg",
+   "size_m": [
+    12.0,
+    14.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.5,
+   "windows": true,
+   "material": "concrete_floor_02",
+   "avg_color_linear": [
+    0.0334,
+    0.0497,
+    0.0639
+   ]
+  },
+  "office_ribbon": {
+   "normal_file": "facades/office_ribbon_n.jpg",
+   "roughness_file": "facades/office_ribbon_r.jpg",
+   "file": "facades/office_ribbon.jpg",
+   "size_m": [
+    8.0,
+    14.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 3.5,
+   "windows": true,
+   "material": "white_plaster_02",
+   "avg_color_linear": [
+    0.253,
+    0.2627,
+    0.2539
+   ]
+  },
+  "metal_white": {
+   "normal_file": "facades/metal_white_n.jpg",
+   "roughness_file": "facades/metal_white_r.jpg",
+   "file": "facades/metal_white.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 4.0,
+   "windows": false,
+   "material": "corrugated_iron_02",
+   "avg_color_linear": [
+    0.794,
+    0.8037,
+    0.7268
+   ]
+  },
+  "concrete_panels": {
+   "normal_file": "facades/concrete_panels_n.jpg",
+   "roughness_file": "facades/concrete_panels_r.jpg",
+   "file": "facades/concrete_panels.jpg",
+   "size_m": [
+    8.0,
+    8.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 4.0,
+   "windows": false,
+   "material": "white_plaster_02",
+   "avg_color_linear": [
+    0.4538,
+    0.4232,
+    0.358
    ]
   },
   "metal_industrial": {
+   "normal_file": "facades/metal_industrial_n.jpg",
+   "roughness_file": "facades/metal_industrial_r.jpg",
    "file": "facades/metal_industrial.jpg",
    "size_m": [
     4.0,
@@ -153,14 +288,16 @@
    "bay_m": 4.0,
    "floor_m": 4.0,
    "windows": false,
-   "material": "CorrugatedSteel005",
+   "material": "corrugated_iron_02",
    "avg_color_linear": [
-    0.2286,
-    0.2446,
-    0.2715
+    0.3805,
+    0.3965,
+    0.404
    ]
   },
   "plaster_plain": {
+   "normal_file": "facades/plaster_plain_n.jpg",
+   "roughness_file": "facades/plaster_plain_r.jpg",
    "file": "facades/plaster_plain.jpg",
    "size_m": [
     4.0,
@@ -169,14 +306,16 @@
    "bay_m": 4.0,
    "floor_m": 4.0,
    "windows": false,
-   "material": "Plaster002",
+   "material": "white_plaster_02",
    "avg_color_linear": [
-    0.6462,
-    0.5949,
-    0.5083
+    0.7089,
+    0.6484,
+    0.5287
    ]
   },
   "granite_plain": {
+   "normal_file": "facades/granite_plain_n.jpg",
+   "roughness_file": "facades/granite_plain_r.jpg",
    "file": "facades/granite_plain.jpg",
    "size_m": [
     4.0,
@@ -185,22 +324,24 @@
    "bay_m": 4.0,
    "floor_m": 4.0,
    "windows": false,
-   "material": "Bricks075A",
+   "material": "medieval_blocks_02",
    "avg_color_linear": [
-    0.2366,
-    0.2009,
-    0.1361
+    0.3165,
+    0.2805,
+    0.2597
    ]
   }
  },
  "roofs": {
   "clay_tile": {
+   "normal_file": "roofs/clay_tile_n.jpg",
+   "roughness_file": "roofs/clay_tile_r.jpg",
    "file": "roofs/clay_tile.jpg",
    "size_m": [
     4.0,
     4.0
    ],
-   "material": "RoofingTiles014B",
+   "material": "clay_roof_tiles_02",
    "shapes": [
     "hipped",
     "gabled",
@@ -209,45 +350,49 @@
    "pitch_deg": 24,
    "max_rise_m": 5.0,
    "avg_color_linear": [
-    0.2088,
-    0.0843,
-    0.0461
+    0.2799,
+    0.1151,
+    0.0728
    ]
   },
   "concrete_flat": {
+   "normal_file": "roofs/concrete_flat_n.jpg",
+   "roughness_file": "roofs/concrete_flat_r.jpg",
    "file": "roofs/concrete_flat.jpg",
    "size_m": [
     4.0,
     4.0
    ],
-   "material": "Concrete034",
+   "material": "concrete_floor_02",
    "shapes": [
     "flat"
    ],
    "pitch_deg": 0,
    "max_rise_m": 0.0,
    "avg_color_linear": [
-    0.3996,
-    0.3996,
-    0.3996
+    0.3788,
+    0.3447,
+    0.2856
    ]
   },
   "metal_sheet": {
+   "normal_file": "roofs/metal_sheet_n.jpg",
+   "roughness_file": "roofs/metal_sheet_r.jpg",
    "file": "roofs/metal_sheet.jpg",
    "size_m": [
     4.0,
     4.0
    ],
-   "material": "CorrugatedSteel005",
+   "material": "corrugated_iron_02",
    "shapes": [
     "gabled"
    ],
    "pitch_deg": 10,
    "max_rise_m": 3.0,
    "avg_color_linear": [
-    0.1799,
-    0.1933,
-    0.2159
+    0.2978,
+    0.3118,
+    0.3202
    ]
   }
  },
@@ -255,7 +400,8 @@
   "plaster_white": "plaster_plain",
   "plaster_cream": "plaster_plain",
   "granite_village": "granite_plain",
-  "brick_apartments": "plaster_plain"
+  "brick_apartments": "plaster_plain",
+  "render_modern": "plaster_plain"
  },
  "min_windows_height_m": 3.5,
  "min_rectangularity": 0.6,
@@ -271,7 +417,10 @@
     "service"
    ],
    "facades": [
-    "metal_industrial"
+    "metal_industrial",
+    "metal_white",
+    "metal_white",
+    "concrete_panels"
    ],
    "roofs": [
     "metal_sheet"
@@ -279,19 +428,45 @@
   },
   {
    "types": [
-    "apartments",
-    "school",
-    "public",
+    "office"
+   ],
+   "facades": [
+    "office_glass",
+    "office_ribbon",
+    "office_ribbon",
+    "render_modern"
+   ],
+   "roofs": [
+    "concrete_flat"
+   ]
+  },
+  {
+   "types": [
     "commercial",
-    "retail",
-    "office",
     "hospital",
     "hotel",
     "civic"
    ],
    "facades": [
+    "office_ribbon",
+    "render_modern",
+    "brick_apartments"
+   ],
+   "roofs": [
+    "concrete_flat"
+   ]
+  },
+  {
+   "types": [
+    "apartments",
+    "school",
+    "public",
+    "retail"
+   ],
+   "facades": [
     "brick_apartments",
-    "plaster_cream"
+    "plaster_cream",
+    "render_modern"
    ],
    "roofs": [
     "concrete_flat"
@@ -363,7 +538,7 @@
     "brick_apartments",
     "brick_apartments",
     "plaster_cream",
-    "plaster_cream",
+    "render_modern",
     "plaster_white"
    ],
    "roofs": [
@@ -376,7 +551,9 @@
    ],
    "min_area_m2": 1500,
    "facades": [
-    "metal_industrial"
+    "metal_industrial",
+    "metal_white",
+    "concrete_panels"
    ],
    "roofs": [
     "metal_sheet"
@@ -616,5 +793,12 @@
    ]
   },
   "min_width_m": 5.0
+ },
+ "railing": {
+  "file": "facades/railing.png",
+  "size_m": [
+   1.0,
+   1.0
+  ]
  }
 }

@@ -14,7 +14,7 @@ using namespace st;
 
 namespace {
 struct Folder {
-    fs::path path = fs::temp_directory_path() / "tiler_test_files";
+    fs::path path = fs::temp_directory_path() / (std::string("tiler_test_files_") + testing::UnitTest::GetInstance()->current_test_info()->name());
     Folder() { fs::remove_all(path); fs::create_directories(path); }
     ~Folder() { std::error_code ec; fs::remove_all(path, ec); }
 };

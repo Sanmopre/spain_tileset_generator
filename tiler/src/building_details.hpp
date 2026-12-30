@@ -58,8 +58,11 @@ struct Mesh {
     std::vector<double> pos;  // local frame
     std::vector<float> nrm, col;
     std::vector<uint32_t> idx;
+    std::vector<float> uv;  // of Parts::rails only
     size_t triangles() const { return idx.size() / 3; }
     bool empty() const { return idx.empty(); }
+    // The same with a picture on it: u from 0 (a, d) to u1 (b, c), v from 1 (a, b) to 0.
+    void picture(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Rgb& color, float u1);
     // Quad a-b-c-d, counter-clockwise seen from the side it faces; flat normal.
     void quad(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Rgb& color);
     enum Face : unsigned { PosU = 1, NegU = 2, PosV = 4, NegV = 8, Top = 16, Bottom = 32, All = 63 };
@@ -68,18 +71,25 @@ struct Mesh {
 
 struct Parts {
     Mesh solid;  // single-sided
-    Mesh thin;   // double-sided: railings, awnings, solar panels
+    Mesh thin;   // double-sided: awnings, solar panels
+    Mesh rails;  // double-sided, with the picture of 1 m of railing (textures.json "railing")
 };
+
+// What the close-up parts of a building outside the city blocks are: see trimParts.
+enum class Trim { None, House, Shed, Hall, Church };
 
 struct Request {
     std::vector<Ring> rings;  // local metres; exterior counter-clockwise first, holes clockwise; no closing duplicate
     double ground = 0;        // facade texture origin: floor k starts at ground + k * floorM
     double eave = 0;          // flat roof level (the parapet stands on it)
     double parapet = 1.0;
+    bool glass = false;                 // a curtain wall: nothing hangs on it
     double floorM = 3.0, bayM = 4.0;  // facade texture layout: windows centred in whole bays on each wall
     Rgb wall{0.8f, 0.78f, 0.74f};     // wall colour, for housings and cornices
     uint64_t seed = 0;
     bool balconies = false, shops = false;
+    std::function<double(Pt)> roof;     // a pitched roof's height above the eaves; null: flat
+    double overhang = 0, drop = 0;      // of the eaves: how far they stand out, how much lower their edge is
     std::function<bool(Pt)> open;       // nothing built at this local point; null: open everywhere
     std::function<double(Pt)> terrain;  // terrain height at a local point; null or NaN: `ground`
 };
@@ -88,6 +98,9 @@ struct Request {
 void roofParts(const Request& r, const DetailParams& p, Parts& out);
 // Seen close up, in the detail tiles: balconies, entrance, shopfronts and awnings, AC units, water tanks, antennas.
 void closeParts(const Request& r, const DetailParams& p, Parts& out);
+// Seen close up, for buildings with a pitched roof and halls: doors, gutters, downpipes, chimneys; roller doors, plinths and
+// rooflights; portals, windows, buttresses and bell gables.
+void trimParts(const Request& r, Trim kind, Parts& out);
 // Height of the tallest part above the eaves (for bounding volumes).
 constexpr double kMaxRise = 7.0;
 

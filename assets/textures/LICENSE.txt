@@ -1,11 +1,12 @@
-Building and road textures composed by tools/import_textures.py from ambientCG materials (https://ambientcg.com),
-licensed CC0 1.0 Universal (public domain dedication). Windows, shutters and blinds are drawn by the script.
+Building and road textures composed by tools/import_textures.py from materials of Poly Haven (https://polyhaven.com) and
+ambientCG (https://ambientcg.com), licensed CC0 1.0 Universal (public domain dedication). Windows, shutters and blinds are drawn by the script.
 
-  Plaster002: https://ambientcg.com/a/Plaster002
-  Bricks051: https://ambientcg.com/a/Bricks051
-  Bricks075A: https://ambientcg.com/a/Bricks075A
-  CorrugatedSteel005: https://ambientcg.com/a/CorrugatedSteel005
-  RoofingTiles014B: https://ambientcg.com/a/RoofingTiles014B
+  white_plaster_02: https://polyhaven.com/a/white_plaster_02
+  red_brick_03: https://polyhaven.com/a/red_brick_03
+  medieval_blocks_02: https://polyhaven.com/a/medieval_blocks_02
+  corrugated_iron_02: https://polyhaven.com/a/corrugated_iron_02
+  clay_roof_tiles_02: https://polyhaven.com/a/clay_roof_tiles_02
+  concrete_floor_02: https://polyhaven.com/a/concrete_floor_02
   Concrete034: https://ambientcg.com/a/Concrete034
   Asphalt015: https://ambientcg.com/a/Asphalt015
   PavingStones070: https://ambientcg.com/a/PavingStones070

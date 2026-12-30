@@ -12,9 +12,11 @@
 // parabolas with the class's sag, kept clear of the ground at mid-span. A support shared by several lines (a junction)
 // is drawn once, by the highest-voltage line.
 //
-// Tiles: one level of content tiles (level 15), each under a contentless parent whose geometric error sets the view
-// distance (as furniture). Geometry is vertex coloured, one material; EXT_mesh_features + EXT_structural_metadata give
-// every triangle its line's OSM properties.
+// Lattice towers hold the wires on hanging strings of insulators; where a line bends or ends, strings in line with each span
+// take the pull, and a loop of wire passes below the arm. The two wires of a phase from 220 kV on have spacers.
+//
+// Towers, poles, insulators and fittings are models of assets/models (tools/models/power.py) with levels of detail of their own;
+// the wires are drawn here, thicker from far away. Tiles as in objmesh.hpp; a table row per line.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -26,8 +28,8 @@
 
 #include "commands.hpp"
 #include "common.hpp"
-#include "gltf.hpp"
 #include "lights.hpp"
+#include "objmesh.hpp"
 #include "power_layout.hpp"
 #include "workspace.hpp"
 
@@ -37,7 +39,8 @@ namespace {
 
 using power::Class;
 using Pt = power::Pt;
-using V3 = std::array<double, 3>;  // workspace CRS x, y and ellipsoidal height
+using obj::Rgb;
+using obj::V3;
 
 struct Line {
     std::string osmId, power, name, op;
@@ -59,6 +62,15 @@ struct Span {
     Pt acA, acB;       // the cross-arm direction of this line at each end
     double groundMid;  // DEM at mid-span
     int line;
+    bool pullA, pullB;  // the strings of insulators are in line with the span at that end
+};
+
+// A line at a support.
+struct Hang {
+    int support, line;
+    Pt across;
+    bool strings;       // hanging ones, drawn here
+    int before, after;  // spans joined by loops of wire, or -1
 };
 
 std::string text(OGRFeature* f, const char* name) {
@@ -73,70 +85,7 @@ uint64_t key(double x, double y) {
     return (uint64_t(int64_t(std::llround(x * 100))) << 32) ^ uint64_t(uint32_t(int64_t(std::llround(y * 100))));
 }
 
-// --- mesh in workspace coordinates ---------------------------------------------------------------------------------
-using Rgb = std::array<float, 3>;
-const Rgb kSteel = {0.50f, 0.52f, 0.53f}, kConcrete = {0.60f, 0.58f, 0.54f}, kWood = {0.33f, 0.25f, 0.17f},
-          kGlass = {0.22f, 0.32f, 0.30f}, kPorcelain = {0.55f, 0.36f, 0.24f}, kConductor = {0.40f, 0.41f, 0.42f},
-          kEarth = {0.30f, 0.30f, 0.31f}, kBundle = {0.06f, 0.06f, 0.06f};
-
-V3 sub(const V3& a, const V3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
-V3 crs(const V3& a, const V3& b) { return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; }
-V3 unitv(const V3& a) {
-    const double n = std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-    return n > 0 ? V3{a[0] / n, a[1] / n, a[2] / n} : V3{0, 0, 1};
-}
-
-struct Mesh {
-    std::vector<V3> pos, nrm;
-    std::vector<Rgb> col;
-    std::vector<float> fid;
-    std::vector<uint32_t> idx;
-    float feature = 0;
-    uint32_t vert(const V3& p, const V3& n, const Rgb& c) {
-        pos.push_back(p); nrm.push_back(n); col.push_back(c); fid.push_back(feature);
-        return uint32_t(pos.size() - 1);
-    }
-    // Square-section bar from a to b, half-thickness ta at a and tb at b (side faces only).
-    void beam(const V3& a, const V3& b, double ta, double tb, const Rgb& c) {
-        const V3 d = unitv(sub(b, a));
-        const V3 ref = std::abs(d[2]) < 0.9 ? V3{0, 0, 1} : V3{1, 0, 0};
-        const V3 u = unitv(crs(d, ref)), v = crs(d, u);
-        const double su[4] = {1, -1, -1, 1}, sv[4] = {1, 1, -1, -1};
-        for (int f = 0; f < 4; ++f) {
-            const int g = (f + 1) % 4;
-            auto corner = [&](const V3& o, double t, int k) {
-                return V3{o[0] + (u[0] * su[k] + v[0] * sv[k]) * t, o[1] + (u[1] * su[k] + v[1] * sv[k]) * t,
-                          o[2] + (u[2] * su[k] + v[2] * sv[k]) * t};
-            };
-            const V3 n = unitv({u[0] * (su[f] + su[g]) + v[0] * (sv[f] + sv[g]), u[1] * (su[f] + su[g]) + v[1] * (sv[f] + sv[g]),
-                              u[2] * (su[f] + su[g]) + v[2] * (sv[f] + sv[g])});
-            const uint32_t i0 = vert(corner(a, ta, f), n, c), i1 = vert(corner(a, ta, g), n, c),
-                           i2 = vert(corner(b, tb, g), n, c), i3 = vert(corner(b, tb, f), n, c);
-            idx.insert(idx.end(), {i0, i1, i2, i0, i2, i3});
-        }
-    }
-    // Three-sided tube along a polyline (conductors).
-    void tube(const std::vector<V3>& line, double r, const Rgb& c) {
-        const size_t n = line.size();
-        if (n < 2) return;
-        const uint32_t base = uint32_t(pos.size());
-        for (size_t i = 0; i < n; ++i) {
-            const V3 d = unitv(sub(line[std::min(i + 1, n - 1)], line[i == 0 ? 0 : i - 1]));
-            const V3 u = unitv(crs(d, {0, 0, 1})), v = crs(u, d);
-            for (int k = 0; k < 3; ++k) {
-                const double a = k * 2.0943951023931953 + 1.5707963267948966;
-                const V3 o = {u[0] * std::cos(a) + v[0] * std::sin(a), u[1] * std::cos(a) + v[1] * std::sin(a),
-                              u[2] * std::cos(a) + v[2] * std::sin(a)};
-                vert({line[i][0] + o[0] * r, line[i][1] + o[1] * r, line[i][2] + o[2] * r}, o, c);
-            }
-        }
-        for (uint32_t i = 0; i + 1 < n; ++i)
-            for (uint32_t k = 0; k < 3; ++k) {
-                const uint32_t a0 = base + i * 3 + k, a1 = base + i * 3 + (k + 1) % 3, b0 = a0 + 3, b1 = a1 + 3;
-                idx.insert(idx.end(), {a0, a1, b1, a0, b1, b0});
-            }
-    }
-};
+constexpr Rgb kConductor = {0.36f, 0.37f, 0.38f}, kEarth = {0.30f, 0.30f, 0.31f}, kBundle = {0.03f, 0.03f, 0.03f};
 
 // Local support frame: s across (left of travel), a along, z up from the ground.
 struct Frame {
@@ -147,88 +96,10 @@ struct Frame {
     }
 };
 
-void latticeTower(Mesh& m, const Frame& F, const power::Layout& L, Class c, double H) {
-    const double bw = std::max(1.2, (c == Class::HV ? 0.11 : 0.10) * H);  // half-width at the base
-    const double tw = std::max(0.6, 0.032 * H);                             // ... above the waist
-    const double zw = std::max(2.0, L.arms.front().z - 2.0);              // the waist, below the lowest arm
-    auto hw = [&](double z) { return z < zw ? bw + (tw - bw) * z / zw : tw; };
-    const double leg = c == Class::HV ? 0.13 : 0.09, brace = c == Class::HV ? 0.05 : 0.04;
-
-    std::vector<double> zs = {0.0};
-    for (double z = 0; z < zw;) {
-        z += std::max(1.5, 1.5 * hw(z));
-        if (z < zw - 0.8) zs.push_back(z);
-        else break;
-    }
-    zs.push_back(zw);
-    for (auto& a : L.arms) zs.push_back(a.z);
-    for (auto& a : L.arms) zs.push_back(a.z + std::clamp(0.12 * std::max(a.reachL, a.reachR), 1.0, 2.6));
-    zs.push_back(L.bodyTop);
-    std::sort(zs.begin(), zs.end());
-    std::vector<double> lv;
-    for (double z : zs)
-        if (z <= L.bodyTop + 1e-6 && (lv.empty() || z - lv.back() > 0.7)) lv.push_back(z);
-    if (lv.back() < L.bodyTop - 1e-6) lv.back() = L.bodyTop;
-
-    const double cs[4] = {1, -1, -1, 1}, ca[4] = {1, 1, -1, -1};
-    auto corner = [&](int k, double z) { return F.at(cs[k] * hw(z), ca[k] * hw(z), z); };
-    for (size_t i = 0; i + 1 < lv.size(); ++i) {
-        const double z1 = lv[i], z2 = lv[i + 1];
-        for (int k = 0; k < 4; ++k) {
-            const int k2 = (k + 1) % 4;
-            m.beam(corner(k, z1), corner(k, z2), leg, leg, kSteel);
-            m.beam(corner(k, z2), corner(k2, z2), brace, brace, kSteel);
-            if (i % 2 == 0) m.beam(corner(k, z1), corner(k2, z2), brace, brace, kSteel);
-            else m.beam(corner(k2, z1), corner(k, z2), brace, brace, kSteel);
-        }
-    }
-    // peak for the earth wire
-    for (int k = 0; k < 4; ++k) m.beam(corner(k, L.bodyTop), F.at(0, 0, H), brace * 1.4, brace, kSteel);
-    // arms: a truss of two lower and two upper chords converging on the tip
-    for (auto& a : L.arms) {
-        const double depth = std::clamp(0.12 * std::max(a.reachL, a.reachR), 1.0, 2.6);
-        for (double side : {1.0, -1.0}) {
-            const double r = side > 0 ? a.reachL : a.reachR;
-            if (r <= 0) continue;
-            const double h0 = hw(a.z), h1 = hw(a.z + depth);
-            const V3 tip = F.at(side * r, 0, a.z);
-            for (double sa : {1.0, -1.0}) {
-                m.beam(F.at(side * h0, sa * h0, a.z), tip, brace * 1.6, brace, kSteel);
-                m.beam(F.at(side * h1, sa * h1, a.z + depth), tip, brace * 1.6, brace, kSteel);
-            }
-        }
-    }
-    // suspension insulator strings
-    const double ins = c == Class::HV ? 0.14 : 0.10;
-    for (auto& w : L.wires)
-        if (!w.earth) m.beam(F.at(w.x, 0, w.z + L.insulator), F.at(w.x, 0, w.z), ins, ins, kGlass);
+double wireRadius(Class c, bool earth) {  // from far away
+    if (earth) return 0.035;
+    return c == Class::HV ? 0.06 : c == Class::MV ? 0.045 : c == Class::Dist ? 0.03 : 0.035;
 }
-
-void pole(Mesh& m, const Frame& F, const power::Layout& L, Class c, double H) {
-    if (c == Class::Dist) {
-        m.beam(F.at(0, 0, 0), F.at(0, 0, H), 0.20, 0.10, kConcrete);
-        const auto& a = L.arms.front();
-        m.beam(F.at(a.reachL, 0, a.z), F.at(-a.reachR, 0, a.z), 0.06, 0.06, kSteel);
-        for (auto& w : L.wires) {
-            const double z0 = w.x == 0 ? H : a.z + 0.06;
-            m.beam(F.at(w.x, 0, z0), F.at(w.x, 0, w.z), 0.07, 0.05, kPorcelain);
-        }
-    } else {
-        m.beam(F.at(0, 0, 0), F.at(0, 0, H), 0.14, 0.09, kWood);
-        for (auto& w : L.wires) m.beam(F.at(0, 0, w.z), F.at(w.x, 0, w.z), 0.03, 0.03, kSteel);
-    }
-}
-
-double wireRadius(Class c, bool earth) {
-    if (earth) return 0.04;
-    return c == Class::HV ? 0.07 : c == Class::MV ? 0.05 : c == Class::Dist ? 0.03 : 0.035;
-}
-
-struct TileOut {
-    std::vector<uint8_t> glb;
-    Region region;
-    size_t tris = 0;
-};
 
 }  // namespace
 
@@ -291,6 +162,7 @@ int runPower(const PowerOptions& o) {
     Projector proj(ws);
     std::vector<Support> supports;
     std::vector<Span> spans;
+    std::vector<Hang> hangs;
     std::unordered_map<uint64_t, int> supportAt;
     size_t outside = 0, mapped = 0;
     std::array<size_t, 4> perClass{};
@@ -303,9 +175,18 @@ int runPower(const PowerOptions& o) {
         std::vector<char> tagged(l.pts.size());
         for (size_t i = 0; i < l.pts.size(); ++i) tagged[i] = supportHeight.count(key(l.pts[i][0], l.pts[i][1])) ? 1 : 0;
         const auto plan = power::planSupports(l.pts, tagged, l.cls);
-        int prev = -1;
+        int prev = -1, prevHang = -1;
+        bool prevPull = false;
         Pt prevAc{};
-        for (const auto& s : plan) {
+        for (size_t pi = 0; pi < plan.size(); ++pi) {
+            const auto& s = plan[pi];
+            // a bend or an end of the line
+            bool pull = pi == 0 || pi + 1 == plan.size();
+            if (!pull) {
+                const Pt u{s.p[0] - plan[pi - 1].p[0], s.p[1] - plan[pi - 1].p[1]}, v{plan[pi + 1].p[0] - s.p[0], plan[pi + 1].p[1] - s.p[1]};
+                pull = std::abs(std::atan2(u[0] * v[1] - u[1] * v[0], u[0] * v[0] + u[1] * v[1])) > 10 * kDeg;
+            }
+            pull = pull && power::lattice(l.cls);
             const uint64_t k = key(s.p[0], s.p[1]);
             int id = -1;
             if (auto it = supportAt.find(k); it != supportAt.end()) id = it->second;
@@ -324,12 +205,22 @@ int runPower(const PowerOptions& o) {
                     ++outside;
                 }
             }
+            int span = -1;
             if (id >= 0 && prev >= 0 && id != prev) {
                 const Pt a = supports[prev].p, b = supports[id].p;
                 const double gm = dem.ell((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-                spans.push_back({prev, id, prevAc, s.across, gm, li});
+                span = int(spans.size());
+                spans.push_back({prev, id, prevAc, s.across, gm, li, prevPull, pull});
             }
+            if (id >= 0) {
+                if (prevHang >= 0 && span >= 0) hangs[size_t(prevHang)].after = span;
+                // (a line that ends at another line's support uses its strings)
+                const bool first = std::none_of(hangs.begin(), hangs.end(), [&](const Hang& h) { return h.support == id && lines[size_t(h.line)].cls == l.cls; });
+                hangs.push_back({id, li, s.across, power::lattice(l.cls) && !pull && first, pull ? span : -1, -1});
+            }
+            prevHang = id >= 0 && pull ? int(hangs.size()) - 1 : -1;
             prev = id;
+            prevPull = pull;
             prevAc = s.across;
         }
     }
@@ -338,119 +229,196 @@ int runPower(const PowerOptions& o) {
         return 0;
     }
 
-    // ---- content tiles -------------------------------------------------------------------------------------------
-    std::map<TileId, std::pair<std::vector<int>, std::vector<int>>> tiles;  // supports, spans
-    auto tileOf = [&](Pt p) {
-        double lon = p[0], lat = p[1];
-        proj.toGeo(lon, lat);
-        return tileAt(o.contentLevel, lon, lat);
-    };
-    for (int i = 0; i < int(supports.size()); ++i) tiles[tileOf(supports[i].p)].first.push_back(i);
-    for (int i = 0; i < int(spans.size()); ++i) {
-        const Pt a = supports[spans[i].a].p, b = supports[spans[i].b].p;
-        tiles[tileOf({(a[0] + b[0]) / 2, (a[1] + b[1]) / 2})].second.push_back(i);
-    }
-    std::vector<std::pair<TileId, std::pair<std::vector<int>, std::vector<int>>>> jobs(tiles.begin(), tiles.end());
-    std::vector<TileOut> results(jobs.size());
-    const unsigned threads = o.threads ? o.threads : defaultThreads();
-    std::vector<std::unique_ptr<Projector>> projs;
-    for (unsigned t = 0; t < threads; ++t) projs.push_back(std::make_unique<Projector>(ws));
-
+    // ---- geometry ------------------------------------------------------------------------------------------------
     auto layoutAt = [&](const Support& s, const Line& l) {
         // a line hanging from another line's support uses its own arm layout at that support's height
-        const Line& owner = lines[s.line];
+        const Line& owner = lines[size_t(s.line)];
         const double H = owner.cls == l.cls ? s.H : power::defaultHeight(l.cls, l.spec.voltage);
-        return std::pair{power::layout(l.cls, l.circuits, H), H};
+        return power::layout(l.cls, l.circuits, H);
+    };
+    // the wire w of a span: its points, and which way it leaves each end
+    struct Wire {
+        std::vector<V3> pts;
+        V3 dirA, dirB;  // unit, away from the support
+        bool earth;
+    };
+    auto wireOf = [&](const Span& sp, size_t w, int segs) {
+        const Line& l = lines[size_t(sp.line)];
+        const Support &A = supports[size_t(sp.a)], &B = supports[size_t(sp.b)];
+        const power::Layout LA = layoutAt(A, l), LB = layoutAt(B, l);
+        Wire r;
+        if (w >= LA.wires.size() || w >= LB.wires.size()) return r;
+        const Frame FA{A.p, sp.acA, {sp.acA[1], -sp.acA[0]}, A.ground}, FB{B.p, sp.acB, {sp.acB[1], -sp.acB[0]}, B.ground};
+        const auto &wa = LA.wires[w], &wb = LB.wires[w];
+        r.earth = wa.earth;
+        const bool pullA = sp.pullA && !wa.earth, pullB = sp.pullB && !wa.earth;
+        V3 pa = FA.at(wa.x, 0, wa.z + (pullA ? LA.insulator - 0.12 : 0)), pb = FB.at(wb.x, 0, wb.z + (pullB ? LB.insulator - 0.12 : 0));
+        const double len = std::hypot(pb[0] - pa[0], pb[1] - pa[1]);
+        const double ground = std::isfinite(sp.groundMid) ? sp.groundMid : (A.ground + B.ground) / 2;
+        const double s = power::sag(l.cls, len, (pa[2] + pb[2]) / 2 - ground);
+        r.dirA = obj::unit({pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2] - 4 * s});
+        r.dirB = obj::unit({pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2] - 4 * s});
+        if (pullA) pa = obj::add(pa, obj::mul(r.dirA, LA.insulator));
+        if (pullB) pb = obj::add(pb, obj::mul(r.dirB, LB.insulator));
+        for (int k = 0; k <= segs; ++k) {
+            const double t = double(k) / segs;
+            r.pts.push_back({pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, power::sagZ(pa[2], pb[2], s, t)});
+        }
+        return r;
+    };
+    auto twin = [](const Line& l) { return l.cls == Class::HV && power::defaultHeight(l.cls, l.spec.voltage) >= 36; };
+    const lights::Obstacles obstacles(ws);
+    auto lit = [&](const Support& s) {
+        const Class c = lines[size_t(s.line)].cls;
+        return power::lattice(c) && (obstacles.lit(s.p, s.H) || (c == Class::HV && obstacles.nearRunway(s.p, 4000)));
+    };
+    auto wires = [&](size_t i, obj::Mesh& m, bool close) {
+        if (i < supports.size()) return;
+        i -= supports.size();
+        if (i < spans.size()) {
+            const Span& sp = spans[i];
+            const Line& l = lines[size_t(sp.line)];
+            const Pt a = supports[size_t(sp.a)].p, b = supports[size_t(sp.b)].p;
+            const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
+            const int segs = close ? std::clamp(int(len / 9.0), 8, 48) : std::clamp(int(len / 25.0), 6, 20);
+            const Pt side{(b[1] - a[1]) / len, (a[0] - b[0]) / len};
+            for (size_t w = 0;; ++w) {
+                const Wire line = wireOf(sp, w, segs);
+                if (line.pts.empty()) break;
+                const char* mat = line.earth ? "steel" : l.cls == Class::LV ? "rubber" : "aluminium";
+                const Rgb& c = line.earth ? kEarth : l.cls == Class::LV ? kBundle : kConductor;
+                if (!close) { m.tube(mat, line.pts, wireRadius(l.cls, line.earth), c); continue; }
+                if (twin(l) && !line.earth)
+                    for (double k : {-0.2, 0.2}) {
+                        std::vector<V3> p = line.pts;
+                        for (V3& q : p) q = {q[0] + side[0] * k, q[1] + side[1] * k, q[2]};
+                        m.tube(mat, p, 0.02, c, 5);
+                    }
+                else m.tube(mat, line.pts, line.earth ? 0.014 : l.cls == Class::LV ? 0.025 : l.cls == Class::Dist ? 0.012 : 0.022, c, 5);
+            }
+            return;
+        }
+        // loops of wire below the arm
+        const Hang& h = hangs[i - spans.size()];
+        if (h.before < 0 || h.after < 0) return;
+        const Line& l = lines[size_t(h.line)];
+        const double drop = layoutAt(supports[size_t(h.support)], l).insulator * 0.9;
+        for (size_t w = 0;; ++w) {
+            const Wire a = wireOf(spans[size_t(h.before)], w, 1), b = wireOf(spans[size_t(h.after)], w, 1);
+            if (a.pts.empty() || b.pts.empty()) break;
+            if (a.earth) continue;
+            const V3 p = a.pts.back(), q = b.pts.front();
+            const int n = close ? 10 : 4;
+            std::vector<V3> loop;
+            for (int k = 0; k <= n; ++k) {
+                const double t = double(k) / n;
+                loop.push_back({p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, power::sagZ(p[2], q[2], drop, t)});
+            }
+            if (close) m.tube("aluminium", loop, 0.022, kConductor, 5);
+            else m.tube("aluminium", loop, wireRadius(l.cls, false), kConductor);
+        }
+    };
+    auto fittings = [&](size_t i, obj::Mesh& m) {
+        if (i < supports.size()) {
+            const Support& s = supports[i];
+            const Line& l = lines[size_t(s.line)];
+            const V3 foot{s.p[0], s.p[1], s.ground};
+            const Pt al{s.across[1], -s.across[0]};
+            const float k = float(s.H / (l.cls == Class::HV ? 36.0 : l.cls == Class::MV ? 22.0 : l.cls == Class::Dist ? 12.0 : 8.0));
+            if (power::lattice(l.cls)) m.model(std::string(l.cls == Class::HV ? "tower_hv_" : "tower_mv_") + (l.circuits >= 2 ? "2" : "1"), foot, al, {k, k, k});
+            else {
+                const bool concrete = l.cls == Class::Dist;
+                m.model(concrete ? "pole_concrete" : "pole_timber", foot, al, {1, k, 1});
+                m.model(concrete ? "pole_concrete_head" : "pole_timber_head", {foot[0], foot[1], foot[2] + s.H - (concrete ? 1.0 : 0.5)}, al);
+            }
+            return;
+        }
+        i -= supports.size();
+        if (i >= spans.size()) {
+            const Hang& h = hangs[i - spans.size()];
+            if (!h.strings) return;
+            const Support& s = supports[size_t(h.support)];
+            const Line& l = lines[size_t(h.line)];
+            const power::Layout L = layoutAt(s, l);
+            const Pt al{h.across[1], -h.across[0]};
+            const Frame F{s.p, h.across, al, s.ground};
+            const bool hv = l.cls == Class::HV;
+            for (const auto& w : L.wires) {
+                if (w.earth) continue;
+                m.model(hv ? "string_hv" : "string_mv", F.at(w.x, 0, w.z), al, {1, float(L.insulator / (hv ? 2.7 : 1.4)), 1});
+                if (twin(l)) m.model("wire_spacer", F.at(w.x, 0, w.z), al);
+            }
+            return;
+        }
+        const Span& sp = spans[i];
+        const Line& l = lines[size_t(sp.line)];
+        if (!power::lattice(l.cls)) return;
+        const Support &A = supports[size_t(sp.a)], &B = supports[size_t(sp.b)];
+        const double len = std::hypot(B.p[0] - A.p[0], B.p[1] - A.p[1]);
+        const Pt along{(B.p[0] - A.p[0]) / len, (B.p[1] - A.p[1]) / len}, side{along[1], -along[0]};
+        const bool hv = l.cls == Class::HV, two = twin(l);
+        for (size_t w = 0;; ++w) {
+            const int n = std::max(2, int(std::round(len / 55.0)));
+            const Wire line = wireOf(sp, w, n);
+            if (line.pts.empty()) break;
+            if (line.earth) {  // balls that pilots see
+                if (lit(A) || lit(B))
+                    for (int k = 1; k < n; ++k) m.model("wire_ball", line.pts[size_t(k)], along);
+                continue;
+            }
+            for (bool atA : {true, false}) {
+                const V3 &end = atA ? line.pts.front() : line.pts.back(), &dir = atA ? line.dirA : line.dirB;
+                const double ins = layoutAt(atA ? A : B, l).insulator;
+                if (atA ? sp.pullA : sp.pullB) {
+                    m.modelAlong(hv ? "strain_hv" : "strain_mv", end, obj::mul(dir, -1), {0, 0, 1}, {1, float(ins / (hv ? 2.7 : 1.4)), 1});
+                    if (two) m.modelAlong("wire_spacer", end, {0, 0, 1}, dir);
+                }
+                const V3 at = obj::add(end, obj::mul(dir, 1.4));
+                for (double k : two ? std::vector<double>{-0.2, 0.2} : std::vector<double>{0.0})
+                    m.modelAlong("wire_damper", {at[0] + side[0] * k, at[1] + side[1] * k, at[2]}, {0, 0, 1}, dir);
+            }
+            if (two)
+                for (int k = 1; k < n; ++k) m.model("wire_spacer", line.pts[size_t(k)], along);
+        }
     };
 
-    parallelFor(jobs.size(), threads, [&](size_t ji, unsigned t) {
-        const Projector& pj = *projs[t];
-        const auto& [id, content] = jobs[ji];
-        Mesh m;
-        std::vector<int> rows;  // property table rows: line indices
-        std::map<int, int> rowOf;
-        auto feature = [&](int line) {
-            auto [it, fresh] = rowOf.try_emplace(line, int(rows.size()));
-            if (fresh) rows.push_back(line);
-            m.feature = float(it->second);
-        };
-        for (int si : content.first) {
-            const Support& s = supports[si];
-            const Line& l = lines[s.line];
-            feature(s.line);
-            const Frame F{s.p, s.across, {s.across[1], -s.across[0]}, s.ground};
-            const auto L = power::layout(l.cls, l.circuits, s.H);
-            if (power::lattice(l.cls)) latticeTower(m, F, L, l.cls, s.H);
-            else pole(m, F, L, l.cls, s.H);
-        }
-        for (int pi : content.second) {
-            const Span& sp = spans[pi];
-            const Line& l = lines[sp.line];
-            const Support &A = supports[sp.a], &B = supports[sp.b];
-            feature(sp.line);
-            const auto [LA, HA] = layoutAt(A, l);
-            const auto [LB, HB] = layoutAt(B, l);
-            const Frame FA{A.p, sp.acA, {sp.acA[1], -sp.acA[0]}, A.ground}, FB{B.p, sp.acB, {sp.acB[1], -sp.acB[0]}, B.ground};
-            const double len = std::hypot(B.p[0] - A.p[0], B.p[1] - A.p[1]);
-            const int segs = std::clamp(int(len / 25.0), 6, 20);
-            for (size_t w = 0; w < LA.wires.size() && w < LB.wires.size(); ++w) {
-                const auto &wa = LA.wires[w], &wb = LB.wires[w];
-                const V3 pa = FA.at(wa.x, 0, wa.z), pb = FB.at(wb.x, 0, wb.z);
-                const double ground = std::isfinite(sp.groundMid) ? sp.groundMid : (A.ground + B.ground) / 2;
-                const double s = power::sag(l.cls, len, (pa[2] + pb[2]) / 2 - ground);
-                std::vector<V3> pts;
-                for (int k = 0; k <= segs; ++k) {
-                    const double tt = double(k) / segs;
-                    pts.push_back({pa[0] + (pb[0] - pa[0]) * tt, pa[1] + (pb[1] - pa[1]) * tt, power::sagZ(pa[2], pb[2], s, tt)});
-                }
-                m.tube(pts, wireRadius(l.cls, wa.earth), wa.earth ? kEarth : l.cls == Class::LV ? kBundle : kConductor);
-            }
-        }
-        if (m.idx.empty()) return;
-
-        // workspace coordinates -> ECEF, relative to the tile's centre
-        TileOut& r = results[ji];
-        std::vector<Vec3> ecef(m.pos.size());
-        double clon = 0, clat = 0, ch = 0;
-        for (size_t i = 0; i < m.pos.size(); ++i) {
-            double lon = m.pos[i][0], lat = m.pos[i][1];
-            pj.toGeo(lon, lat);
-            ecef[i] = geodeticToEcef(lon, lat, m.pos[i][2]);
-            r.region.addRect({lon, lat, lon, lat});
-            r.region.addHeight(m.pos[i][2]);
-            clon += lon; clat += lat; ch += m.pos[i][2];
-        }
-        const double n = double(m.pos.size());
-        const Enu f = enuFrame(clon / n, clat / n, ch / n);
-        std::vector<float> pos, nr, col, fid(m.fid);
-        for (size_t i = 0; i < m.pos.size(); ++i) {
-            const Vec3 p = toYUp(ecef[i] - f.origin);
-            const Vec3 nn = toYUp(normalize(f.east * m.nrm[i][0] + f.north * m.nrm[i][1] + f.up * m.nrm[i][2]));
-            pos.insert(pos.end(), {float(p[0]), float(p[1]), float(p[2])});
-            nr.insert(nr.end(), {float(nn[0]), float(nn[1]), float(nn[2])});
-            col.insert(col.end(), m.col[i].begin(), m.col[i].end());
-        }
-        const double padLat = 1.0 / 111320.0 * kDeg, padLon = padLat / std::cos(r.region.s);
-        r.region.w -= padLon; r.region.e += padLon; r.region.s -= padLat; r.region.n += padLat;
-        r.region.lo -= 1.0; r.region.hi += 1.0;
-        r.tris = m.idx.size() / 3;
-
-        GltfBuilder g;
-        const int mat = g.addMaterial({{"name", "power"},
-                                       {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.3}, {"roughnessFactor", 0.7}}}});
-        json prim = {{"attributes", {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nr, false)},
-                                     {"COLOR_0", g.addVec3(col, false)}, {"_FEATURE_ID_0", g.addScalarF(fid)}}},
-                     {"indices", g.addIndices(m.idx, uint32_t(m.pos.size()))},
-                     {"material", mat},
-                     {"mode", 4},
-                     {"extensions", {{"EXT_mesh_features", {{"featureIds", json::array({{{"featureCount", rows.size()}, {"attribute", 0},
-                                                                                           {"propertyTable", 0}, {"label", "power_line"}}})}}}}}};
-        g.useExtension("EXT_mesh_features");
-        g.useExtension("EXT_structural_metadata");
+    // ---- layer ---------------------------------------------------------------------------------------------------
+    const models::Library library = models::Library::load(o.assets / "models.json");
+    obj::LayerSpec spec;
+    spec.layer = "power";
+    spec.schemaId = "power";
+    spec.className = spec.label = "power_line";
+    spec.contentLevel = o.contentLevel;
+    spec.viewError = o.viewError;
+    spec.threads = o.threads;
+    spec.library = &library;
+    spec.items = supports.size() + spans.size() + hangs.size();
+    spec.anchor = [&](size_t i) {
+        if (i < supports.size()) return supports[i].p;
+        i -= supports.size();
+        if (i >= spans.size()) return supports[size_t(hangs[i - spans.size()].support)].p;
+        const Pt a = supports[size_t(spans[i].a)].p, b = supports[size_t(spans[i].b)].p;
+        return Pt{(a[0] + b[0]) / 2, (a[1] + b[1]) / 2};
+    };
+    spec.featureOf = [&](size_t i) {
+        return i < supports.size() ? supports[i].line : i < supports.size() + spans.size() ? spans[i - supports.size()].line : hangs[i - supports.size() - spans.size()].line;
+    };
+    spec.emit = [&](size_t i, obj::Mesh& m) { fittings(i, m); wires(i, m, false); };
+    spec.emitDetail = [&](size_t i, obj::Mesh& m) { wires(i, m, true); };
+    spec.detailError = 1.4;  // to ~60 m
+    spec.detailReplaces = true;
+    spec.classProps = {{"osm_id", {{"type", "STRING"}}},
+                       {"power", {{"type", "STRING"}, {"description", "line, minor_line or cable (OSM power=*)"}}},
+                       {"voltage", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}, {"description", "highest voltage, V"}}},
+                       {"circuits", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"description", "circuits drawn"}}},
+                       {"support_class", {{"type", "STRING"}, {"description", "transmission, subtransmission, distribution or low_voltage"}}},
+                       {"name", {{"type", "STRING"}}},
+                       {"operator", {{"type", "STRING"}}}};
+    spec.columns = [&](GltfBuilder& g, const std::vector<int>& rows) {
         std::vector<std::string> ids, kinds, names, ops, classes;
         std::vector<float> volts, circuits;
         for (int li : rows) {
-            const Line& l = lines[li];
+            const Line& l = lines[size_t(li)];
             ids.push_back(l.osmId);
             kinds.push_back(l.power);
             names.push_back(l.name);
@@ -459,56 +427,20 @@ int runPower(const PowerOptions& o) {
             volts.push_back(std::isfinite(l.spec.voltage) ? float(l.spec.voltage) : -1.f);
             circuits.push_back(float(l.circuits));
         }
-        json classProps = {{"osm_id", {{"type", "STRING"}}},
-                           {"power", {{"type", "STRING"}, {"description", "line, minor_line or cable (OSM power=*)"}}},
-                           {"voltage", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}, {"description", "highest voltage, V"}}},
-                           {"circuits", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"description", "circuits drawn"}}},
-                           {"support_class", {{"type", "STRING"}, {"description", "transmission, subtransmission, distribution or low_voltage"}}},
-                           {"name", {{"type", "STRING"}}},
-                           {"operator", {{"type", "STRING"}}}};
         json props = {{"osm_id", g.stringColumn(ids)}, {"power", g.stringColumn(kinds)}, {"voltage", g.floatColumn(volts)},
                       {"circuits", g.floatColumn(circuits)}, {"support_class", g.stringColumn(classes)}};
-        auto anyText = [](const std::vector<std::string>& v) {
-            return std::any_of(v.begin(), v.end(), [](const std::string& s) { return !s.empty(); });
-        };
-        if (anyText(names)) props["name"] = g.stringColumn(names);
-        if (anyText(ops)) props["operator"] = g.stringColumn(ops);
-        g.doc()["extensions"]["EXT_structural_metadata"] = {
-            {"schema", {{"id", "power"}, {"classes", {{"power_line", {{"name", "Power line"}, {"properties", classProps}}}}}}},
-            {"propertyTables", json::array({{{"class", "power_line"}, {"count", rows.size()}, {"properties", props}}})}};
-        const int mesh = g.addMesh({{"name", "power"}, {"primitives", json::array({prim})}});
-        const Vec3 c3 = toYUp(f.origin);  // positions are ECEF offsets (y-up): the node only translates
-        g.addNode({{"mesh", mesh}, {"translation", {c3[0], c3[1], c3[2]}}});
-        r.glb = g.toGlb();
-    });
-
-    // ---- tileset -------------------------------------------------------------------------------------------------
-    Region total;
-    json children = json::array();
-    size_t tris = 0, written = 0;
-    for (size_t i = 0; i < jobs.size(); ++i) {
-        TileOut& r = results[i];
-        if (r.glb.empty()) continue;
-        writeFile(out / (jobs[i].first.path() + ".glb"), r.glb);
-        total.add(r.region);
-        tris += r.tris;
-        ++written;
-        json leaf = {{"boundingVolume", r.region.toJson()}, {"geometricError", 0.0},
-                     {"content", {{"uri", jobs[i].first.path() + ".glb"}}}};
-        children.push_back({{"boundingVolume", r.region.toJson()}, {"geometricError", o.viewError},
-                            {"refine", "REPLACE"}, {"children", json::array({leaf})}});
-    }
+        if (obj::anyText(names)) props["name"] = g.stringColumn(names);
+        if (obj::anyText(ops)) props["operator"] = g.stringColumn(ops);
+        return props;
+    };
     // warning lights on the tall towers, and on every transmission tower within 4 km of a runway (its wires are hard to
     // see): on the peak, and on the legs half-way up
-    std::vector<lights::Lamp> lamps;
-    const lights::Obstacles obstacles(ws);
-    size_t lit = 0;
+    size_t warned = 0;
     for (const Support& s : supports) {
-        const Class c = lines[s.line].cls;
-        if (!power::lattice(c) || !(obstacles.lit(s.p, s.H) || (c == Class::HV && obstacles.nearRunway(s.p, 4000)))) continue;
-        ++lit;
-        const double half = std::max(0.6, 0.032 * s.H);  // of the body above the waist (latticeTower)
-        lights::warningLamps(lamps, "power_line", s.H, false, [&](double z) {
+        if (!lit(s)) continue;
+        ++warned;
+        const double half = std::max(0.6, 0.032 * s.H);  // of the body above the waist (tools/models/power.py)
+        lights::warningLamps(spec.lamps, "power_line", s.H, false, [&](double z) {
             const Pt al{s.across[1], -s.across[0]};
             std::vector<V3> at;
             if (z >= s.H) at.push_back({s.p[0], s.p[1], s.ground + s.H + 0.2});
@@ -523,24 +455,13 @@ int runPower(const PowerOptions& o) {
             return at;
         });
     }
-    for (json& node : lights::writeLampTiles(ws, out, lamps, total)) children.push_back(std::move(node));
-    const double rootErr = std::max(lamps.empty() ? 100.0 : 2 * lights::kLampError, total.diagonalM());
-    json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
-                 {"children", spatialTree(children, rootErr)}};
-    json extras = {{"layer", "power"},
-                   {"material", "power"},
-                   {"lines", lines.size()},
-                   {"supports", supports.size()},
-                   {"spans", spans.size()},
-                   {"warning_lit", lit},
-                   {"content_level", o.contentLevel},
-                   {"view_error", o.viewError},
-                   {"credits", json::array({"Power lines: OpenStreetMap contributors, ODbL; models procedural"})}};
-    writeLayerTileset(out, tilesetDoc(root, rootErr, extras));
+    spec.extras = {{"material", "power"}, {"lines", lines.size()}, {"supports", supports.size()}, {"spans", spans.size()}, {"warning_lit", warned},
+                   {"credits", json::array({"Power lines: OpenStreetMap contributors, ODbL"})}};
+    const auto made = obj::writeLayer(ws, o.out, spec);
     std::printf("power: %zu lines, %zu supports (%zu mapped, %zu added; transmission %zu, subtransmission %zu, "
                 "distribution %zu, low voltage %zu), %zu spans, %zu outside the AOI; %zu tiles, %.2f M triangles; %.1fs\n",
                 lines.size(), supports.size(), mapped, supports.size() - mapped, perClass[0], perClass[1], perClass[2],
-                perClass[3], spans.size(), outside, written, tris / 1e6, timer.seconds());
+                perClass[3], spans.size(), outside, made.tiles, made.triangles / 1e6, timer.seconds());
     return 0;
 }
 

@@ -38,9 +38,9 @@ python -m http.server 8000 --directory tiles\manzanares   # then http://localhos
 
 | run_pipeline.ps1 | tools/pipeline.py | |
 |---|---|---|
-| `-Compress` | `--compress` | smaller files ([compression](tiles.md#compression-terrain-normal-maps-and-sensor-materials)) |
+| `-NoPack` | `--no-pack` | geometry as plain numbers, twice the size, for clients that cannot unpack it |
+| `-Compress` | `--compress` | pictures that take much less memory on the graphics card ([compression](tiles.md#compression-terrain-normal-maps-and-sensor-materials)) |
 | `-Sidewalks` | `--sidewalks` | raised pavements along town streets |
-| `-Trees ez` | `--trees ez` | textured trees close up |
 | `-BuildingProfile metropolis` | `--building-profile metropolis` | the look of the buildings outside the [zones](buildings.md) |
 | `-LowRes -Exclude a,b` | `--low-res --exclude a,b` | [background terrain](low-resolution.md) |
 | `-Buildings blender -District f.json` | `--buildings blender --district f.json` | [detailed districts](detailed-buildings.md) |
@@ -85,12 +85,12 @@ spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetch
 tiler terrain   --ws ws/manzanares --out tiles/manzanares --leaf-level 17 --tex 256 [--unlit]
 tiler buildings --ws ws/manzanares --out tiles/manzanares [--textures assets/textures]
                       [--profiles regions/es/zones/profiles.json --zones regions/es/zones/zones.geojson] [--profile metropolis]
-tiler trees     --ws ws/manzanares --out tiles/manzanares [--assets assets/trees] [--textured] [--no-instancing]
+tiler trees     --ws ws/manzanares --out tiles/manzanares [--assets assets/trees]
 tiler crops     --ws ws/manzanares --out tiles/manzanares [--assets assets/crops] [--no-fields]
 tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river canal stream] [--surface-offset 0.3]
                       [--seasonal] [--max-level-raise 10]
 tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
-tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
+tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/models] [--view-error 20]
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
 tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler plots     --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--view-error 50] [--detail-error 5]

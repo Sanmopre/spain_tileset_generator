@@ -26,8 +26,16 @@
       ]
     },
     "town": {
-      "description": "towns and the default: untagged buildings 6 m (two floors), no details",
-      "default_levels": []
+      "description": "towns and the default: untagged buildings 6 m (two floors); blocks of flats with balconies and some shops",
+      "default_levels": [],
+      "details": {
+        "types": ["yes", "apartments", "residential", "commercial", "retail", "office", "hotel", "civic", "public",
+                  "government", "hospital", "dormitory", "mixed_use", "school"],
+        "balcony_types": ["yes", "apartments", "residential", "hotel", "mixed_use"],
+        "shop_types": ["apartments", "commercial", "retail", "mixed_use"],
+        "min_levels": 2, "min_area_m2": 60, "parapet_m": 1.0, "cornice_share": 0.4, "roof_housing_share": 0.6, "solar_share": 0.2,
+        "balcony_share": 0.7, "entrance_share": 1.0, "shop_share": 0.35, "facade_ac_share": 0.06, "roof_clutter_share": 0.6, "antenna_share": 0.6
+      }
     },
     "metropolis": {
       "description": "city centres: blocks of flats 5-8 floors, flat roofs with parapets and rooftop clutter, balconies, shops",

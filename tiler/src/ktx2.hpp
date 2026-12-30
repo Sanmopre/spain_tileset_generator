@@ -16,5 +16,7 @@ std::vector<uint8_t> encodeKtx2(const std::vector<uint8_t>& pixels, int w, int h
 
 // A JPEG of a texture set as KTX2 (GDAL decodes it): colour as ETC1S (sRGB), normal maps as UASTC (linear).
 std::vector<uint8_t> jpegToKtx2(const std::filesystem::path& jpg, bool normalMap);
+// A PNG with transparency.
+std::vector<uint8_t> rgbaToKtx2(const std::filesystem::path& png, float alphaCutoff = 0);
 
 }  // namespace st

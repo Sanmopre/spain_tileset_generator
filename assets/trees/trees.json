@@ -1,625 +1,4244 @@
 {
- "version": 1,
  "source": {
-  "name": "Stylized Nature MegaKit (Standard) by Quaternius",
-  "url": "https://quaternius.com/packs/stylizednaturemegakit.html",
-  "download": "https://opengameart.org/sites/default/files/stylized_nature_megakitstandard.zip",
-  "license": "CC0 1.0 Universal (public domain dedication)"
+  "name": "made by tools/make_tree_assets.py; leaf and bark scans: Poly Haven",
+  "license": "CC0 1.0",
+  "url": "https://polyhaven.com"
  },
- "textures": {
-  "leaves_pine.png": {
-   "file": "textures/leaves_pine.png",
-   "avg_srgb": [
-    51.0,
-    88.0,
-    0.0
-   ]
+ "materials": {
+  "bark_birch": {
+   "texture": "bark_birch.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_birch_n.jpg"
   },
-  "leaves_broadleaf.png": {
-   "file": "textures/leaves_broadleaf.png",
-   "avg_srgb": [
-    68.6,
-    91.0,
-    0.0
-   ]
+  "foliage_birch": {
+   "texture": "leaf_birch.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
   },
-  "leaves_shrub.png": {
-   "file": "textures/leaves_shrub.png",
-   "avg_srgb": [
-    92.0,
-    112.0,
-    52.0
-   ]
+  "foliage_birch_inner": {
+   "texture": "leaf_birch.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.62,
+    0.62,
+    0.62
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
   },
-  "bark.jpg": {
-   "file": "textures/bark.jpg",
-   "avg_srgb": [
-    139.7,
-    88.4,
-    67.0
-   ]
+  "bark_cypress": {
+   "texture": "bark_cypress.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_cypress_n.jpg"
+  },
+  "foliage_cypress": {
+   "texture": "leaf_cypress.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_cypress_inner": {
+   "texture": "leaf_cypress.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.47,
+    0.47,
+    0.47
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "bark_fir": {
+   "texture": "bark_fir.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_fir_n.jpg"
+  },
+  "foliage_fir": {
+   "texture": "leaf_fir.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_fir_inner": {
+   "texture": "leaf_fir.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.52,
+    0.52,
+    0.52
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "bark_hackberry": {
+   "texture": "bark_hackberry.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_hackberry_n.jpg"
+  },
+  "foliage_hackberry": {
+   "texture": "leaf_hackberry.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_hackberry_inner": {
+   "texture": "leaf_hackberry.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.62,
+    0.62,
+    0.62
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "bark_holm": {
+   "texture": "bark_holm.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_holm_n.jpg"
+  },
+  "foliage_holm": {
+   "texture": "leaf_holm.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_holm_inner": {
+   "texture": "leaf_holm.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.62,
+    0.62,
+    0.62
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "bark_lime": {
+   "texture": "bark_lime.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_lime_n.jpg"
+  },
+  "foliage_lime": {
+   "texture": "leaf_lime.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_lime_inner": {
+   "texture": "leaf_lime.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.62,
+    0.62,
+    0.62
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "bark_oak": {
+   "texture": "bark_oak.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_oak_n.jpg"
+  },
+  "foliage_oak": {
+   "texture": "leaf_oak.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_oak_inner": {
+   "texture": "leaf_oak.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.62,
+    0.62,
+    0.62
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "bark_olive": {
+   "texture": "bark_olive.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_olive_n.jpg"
+  },
+  "foliage_olive": {
+   "texture": "leaf_olive.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_olive_inner": {
+   "texture": "leaf_olive.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.66,
+    0.66,
+    0.66
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "bark_pine": {
+   "texture": "bark_pine.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_pine_n.jpg"
+  },
+  "foliage_pine": {
+   "texture": "leaf_pine.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_pine_inner": {
+   "texture": "leaf_pine.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.52,
+    0.52,
+    0.52
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "bark_privet": {
+   "texture": "bark_privet.jpg",
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "normal": "bark_privet_n.jpg"
+  },
+  "foliage_privet": {
+   "texture": "leaf_privet.png",
+   "cutoff": 0.5,
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_privet_inner": {
+   "texture": "leaf_privet.png",
+   "cutoff": 0.5,
+   "factor": [
+    0.62,
+    0.62,
+    0.62
+   ],
+   "surface": "vegetation",
+   "roughness": 0.88,
+   "double_sided": true
+  },
+  "foliage_far": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92
   }
  },
- "groups": {
-  "conifer": {
-   "height_range_m": [
-    11.0,
-    20.0
-   ],
-   "models": [
-    "Pine_2",
-    "Pine_4",
-    "Pine_5"
-   ]
-  },
-  "broadleaf": {
-   "height_range_m": [
-    6.0,
-    12.0
-   ],
-   "models": [
-    "CommonTree_3",
-    "CommonTree_4",
-    "CommonTree_5"
-   ]
-  },
-  "shrub": {
-   "height_range_m": [
-    0.7,
-    1.8
-   ],
-   "models": [
-    "Bush_Common"
-   ]
-  }
- },
- "models": [
-  {
-   "name": "Pine_2",
+ "models": {
+  "stone_pine_a": {
    "group": "conifer",
-   "file": "models/Pine_2.bin",
-   "byte_length": 199224,
-   "triangles": 3648,
-   "height_m": 7.376,
-   "base_y": -0.235,
-   "proxy": {
-    "shape": "cone",
-    "crown_base_m": 2.081,
-    "crown_top_m": 7.141,
-    "crown_radius_m": 1.801,
-    "trunk_radius_m": 0.234,
-    "leaf_color_linear": [
-     0.0331,
-     0.0976,
-     0.0
-    ],
-    "bark_color_linear": [
-     0.2495,
-     0.0942,
-     0.0536
-    ]
-   },
-   "primitives": [
+   "share": 1.0,
+   "height_m": 11.774,
+   "radius_m": 3.756,
+   "crown_m": 7.016,
+   "triangles": [
+    26120,
+    3016,
+    12
+   ],
+   "levels": [
     {
-     "kind": "bark",
-     "texture": "bark.jpg",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 3616,
-     "index_count": 8634,
-     "index_type": 5123,
-     "min": [
-      -0.8798791170120239,
-      -0.23508860170841217,
-      -1.9060800075531006
-     ],
-     "max": [
-      1.3288283348083496,
-      6.861804008483887,
-      1.4154813289642334
-     ],
-     "offsets": {
-      "POSITION": 0,
-      "NORMAL": 43392,
-      "TEXCOORD_0": 86784,
-      "COLOR_0": 115712,
-      "indices": 130176
-     }
+     "file": "models/stone_pine_a_0.bin",
+     "byte_length": 973872,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 9524,
+       "index_count": 48360,
+       "index_type": 5123,
+       "min": [
+        -3.507930278778076,
+        -0.15000000596046448,
+        -3.596813678741455
+       ],
+       "max": [
+        3.289426326751709,
+        10.918405532836914,
+        3.729426383972168
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 114288,
+        "TEXCOORD_0": 228576,
+        "TANGENT": 304768,
+        "indices": 457152
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 6534,
+       "index_count": 17424,
+       "index_type": 5123,
+       "min": [
+        -4.5237250328063965,
+        6.308668613433838,
+        -4.485604763031006
+       ],
+       "max": [
+        4.122521877288818,
+        11.774131774902344,
+        4.559186935424805
+       ],
+       "offsets": {
+        "POSITION": 553872,
+        "NORMAL": 632280,
+        "TEXCOORD_0": 710688,
+        "indices": 762960
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 4716,
+       "index_count": 12576,
+       "index_type": 5123,
+       "min": [
+        -3.814302444458008,
+        6.011333465576172,
+        -3.5554795265197754
+       ],
+       "max": [
+        3.7890820503234863,
+        10.237123489379883,
+        3.4020421504974365
+       ],
+       "offsets": {
+        "POSITION": 797808,
+        "NORMAL": 854400,
+        "TEXCOORD_0": 910992,
+        "indices": 948720
+       }
+      }
+     ]
     },
     {
-     "kind": "leaves",
-     "texture": "leaves_pine.png",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 1310,
-     "index_count": 2310,
-     "index_type": 5123,
-     "min": [
-      -2.891958236694336,
-      1.1175905466079712,
-      -2.6936988830566406
-     ],
-     "max": [
-      2.8361265659332275,
-      7.141149520874023,
-      2.527508020401001
-     ],
-     "offsets": {
-      "POSITION": 147444,
-      "NORMAL": 163164,
-      "TEXCOORD_0": 178884,
-      "COLOR_0": 189364,
-      "indices": 194604
-     }
+     "file": "models/stone_pine_a_1.bin",
+     "byte_length": 118128,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 1426,
+       "index_count": 6498,
+       "index_type": 5123,
+       "min": [
+        -3.450408458709717,
+        -0.15000000596046448,
+        -3.335850954055786
+       ],
+       "max": [
+        2.6488683223724365,
+        10.719417572021484,
+        3.561688184738159
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 17112,
+        "TEXCOORD_0": 34224,
+        "indices": 45632
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 1488,
+       "index_count": 2232,
+       "index_type": 5123,
+       "min": [
+        -4.819857597351074,
+        6.1612749099731445,
+        -4.678865909576416
+       ],
+       "max": [
+        4.5350141525268555,
+        12.062625885009766,
+        4.725576400756836
+       ],
+       "offsets": {
+        "POSITION": 58628,
+        "NORMAL": 76484,
+        "TEXCOORD_0": 94340,
+        "indices": 106244
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 212,
+       "index_count": 318,
+       "index_type": 5123,
+       "min": [
+        -3.9369378089904785,
+        6.095915794372559,
+        -3.858414649963379
+       ],
+       "max": [
+        3.794705867767334,
+        10.227680206298828,
+        3.427647590637207
+       ],
+       "offsets": {
+        "POSITION": 110708,
+        "NORMAL": 113252,
+        "TEXCOORD_0": 115796,
+        "indices": 117492
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/stone_pine_a_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -4.5237250328063965,
+        0.0,
+        -4.485604763031006
+       ],
+       "max": [
+        4.122521877288818,
+        11.774131774902344,
+        4.559186935424805
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
     }
    ]
   },
-  {
-   "name": "Pine_4",
+  "stone_pine_b": {
    "group": "conifer",
-   "file": "models/Pine_4.bin",
-   "byte_length": 196188,
-   "triangles": 3370,
-   "height_m": 10.236,
-   "base_y": -0.235,
-   "proxy": {
-    "shape": "cone",
-    "crown_base_m": 3.515,
-    "crown_top_m": 10.001,
-    "crown_radius_m": 1.906,
-    "trunk_radius_m": 0.6,
-    "leaf_color_linear": [
-     0.0331,
-     0.0976,
-     0.0
-    ],
-    "bark_color_linear": [
-     0.2487,
-     0.0938,
-     0.0535
-    ]
-   },
-   "primitives": [
+   "share": 1.0,
+   "height_m": 9.243,
+   "radius_m": 3.211,
+   "crown_m": 4.952,
+   "triangles": [
+    18624,
+    2128,
+    12
+   ],
+   "levels": [
     {
-     "kind": "bark",
-     "texture": "bark.jpg",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 2978,
-     "index_count": 6480,
-     "index_type": 5123,
-     "min": [
-      -1.9725096225738525,
-      -0.23508861660957336,
-      -1.9964979887008667
-     ],
-     "max": [
-      1.9782183170318604,
-      9.700387001037598,
-      0.8374438285827637
-     ],
-     "offsets": {
-      "POSITION": 0,
-      "NORMAL": 35736,
-      "TEXCOORD_0": 71472,
-      "COLOR_0": 95296,
-      "indices": 107208
-     }
+     "file": "models/stone_pine_b_0.bin",
+     "byte_length": 708864,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 6140,
+       "index_count": 30672,
+       "index_type": 5123,
+       "min": [
+        -2.610628128051758,
+        -0.15000000596046448,
+        -3.1561927795410156
+       ],
+       "max": [
+        2.870159387588501,
+        8.471692085266113,
+        2.786856174468994
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 73680,
+        "TEXCOORD_0": 147360,
+        "TANGENT": 196480,
+        "indices": 294720
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 5490,
+       "index_count": 14640,
+       "index_type": 5123,
+       "min": [
+        -3.344529867172241,
+        3.8509702682495117,
+        -3.8559410572052
+       ],
+       "max": [
+        3.7025444507598877,
+        9.243230819702148,
+        3.693121910095215
+       ],
+       "offsets": {
+        "POSITION": 356064,
+        "NORMAL": 421944,
+        "TEXCOORD_0": 487824,
+        "indices": 531744
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 3960,
+       "index_count": 10560,
+       "index_type": 5123,
+       "min": [
+        -2.9350051879882812,
+        4.024930477142334,
+        -3.3699610233306885
+       ],
+       "max": [
+        3.265733003616333,
+        8.06835651397705,
+        2.746562957763672
+       ],
+       "offsets": {
+        "POSITION": 561024,
+        "NORMAL": 608544,
+        "TEXCOORD_0": 656064,
+        "indices": 687744
+       }
+      }
+     ]
     },
     {
-     "kind": "leaves",
-     "texture": "leaves_pine.png",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 1910,
-     "index_count": 3630,
-     "index_type": 5123,
-     "min": [
-      -2.8718371391296387,
-      2.4392924308776855,
-      -2.9459073543548584
-     ],
-     "max": [
-      2.930187225341797,
-      10.0013427734375,
-      2.424938201904297
-     ],
-     "offsets": {
-      "POSITION": 120168,
-      "NORMAL": 143088,
-      "TEXCOORD_0": 166008,
-      "COLOR_0": 181288,
-      "indices": 188928
-     }
+     "file": "models/stone_pine_b_1.bin",
+     "byte_length": 89696,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 976,
+       "index_count": 4242,
+       "index_type": 5123,
+       "min": [
+        -2.08754301071167,
+        -0.15000000596046448,
+        -2.647156000137329
+       ],
+       "max": [
+        2.3782193660736084,
+        8.207454681396484,
+        2.2959353923797607
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 11712,
+        "TEXCOORD_0": 23424,
+        "indices": 31232
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 1272,
+       "index_count": 1908,
+       "index_type": 5123,
+       "min": [
+        -3.686424970626831,
+        3.8669586181640625,
+        -4.130715847015381
+       ],
+       "max": [
+        4.144151210784912,
+        9.596598625183105,
+        3.9616477489471436
+       ],
+       "offsets": {
+        "POSITION": 39716,
+        "NORMAL": 54980,
+        "TEXCOORD_0": 70244,
+        "indices": 80420
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 156,
+       "index_count": 234,
+       "index_type": 5123,
+       "min": [
+        -2.7428104877471924,
+        3.9207639694213867,
+        -3.1331052780151367
+       ],
+       "max": [
+        3.5259251594543457,
+        8.034674644470215,
+        3.022512912750244
+       ],
+       "offsets": {
+        "POSITION": 84236,
+        "NORMAL": 86108,
+        "TEXCOORD_0": 87980,
+        "indices": 89228
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/stone_pine_b_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.344529867172241,
+        0.0,
+        -3.8559410572052
+       ],
+       "max": [
+        3.7025444507598877,
+        9.243230819702148,
+        3.693121910095215
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
     }
    ]
   },
-  {
-   "name": "Pine_5",
+  "aleppo_pine_a": {
    "group": "conifer",
-   "file": "models/Pine_5.bin",
-   "byte_length": 93216,
-   "triangles": 1646,
-   "height_m": 8.724,
-   "base_y": -0.235,
-   "proxy": {
-    "shape": "cone",
-    "crown_base_m": 2.403,
-    "crown_top_m": 8.489,
-    "crown_radius_m": 2.319,
-    "trunk_radius_m": 0.403,
-    "leaf_color_linear": [
-     0.0331,
-     0.0976,
-     0.0
-    ],
-    "bark_color_linear": [
-     0.1856,
-     0.07,
-     0.0399
-    ]
-   },
-   "primitives": [
+   "share": 1.5,
+   "height_m": 12.305,
+   "radius_m": 2.866,
+   "crown_m": 4.571,
+   "triangles": [
+    24488,
+    2856,
+    12
+   ],
+   "levels": [
     {
-     "kind": "bark",
-     "texture": "bark.jpg",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 542,
-     "index_count": 1464,
-     "index_type": 5123,
-     "min": [
-      -0.47391438484191895,
-      -0.23508861660957336,
-      -1.5000479221343994
-     ],
-     "max": [
-      0.6472557783126831,
-      8.332257270812988,
-      0.4739142060279846
-     ],
-     "offsets": {
-      "POSITION": 0,
-      "NORMAL": 6504,
-      "TEXCOORD_0": 13008,
-      "COLOR_0": 17344,
-      "indices": 19512
-     }
+     "file": "models/aleppo_pine_a_0.bin",
+     "byte_length": 907152,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 8638,
+       "index_count": 44664,
+       "index_type": 5123,
+       "min": [
+        -2.0876717567443848,
+        -0.15000000596046448,
+        -2.172367811203003
+       ],
+       "max": [
+        2.6367201805114746,
+        11.476491928100586,
+        2.465632915496826
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 103656,
+        "TEXCOORD_0": 207312,
+        "TANGENT": 276416,
+        "indices": 414624
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 6273,
+       "index_count": 16728,
+       "index_type": 5123,
+       "min": [
+        -3.2668795585632324,
+        3.4284183979034424,
+        -3.030099868774414
+       ],
+       "max": [
+        3.590056896209717,
+        12.3045015335083,
+        3.445618152618408
+       ],
+       "offsets": {
+        "POSITION": 503952,
+        "NORMAL": 579228,
+        "TEXCOORD_0": 654504,
+        "indices": 704688
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 4527,
+       "index_count": 12072,
+       "index_type": 5123,
+       "min": [
+        -2.839580535888672,
+        3.566869020462036,
+        -3.142575979232788
+       ],
+       "max": [
+        3.0780656337738037,
+        10.967918395996094,
+        2.469259262084961
+       ],
+       "offsets": {
+        "POSITION": 738144,
+        "NORMAL": 792468,
+        "TEXCOORD_0": 846792,
+        "indices": 883008
+       }
+      }
+     ]
     },
     {
-     "kind": "leaves",
-     "texture": "leaves_pine.png",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 1773,
-     "index_count": 3474,
-     "index_type": 5123,
-     "min": [
-      -2.987706422805786,
-      1.453586220741272,
-      -3.7784042358398438
-     ],
-     "max": [
-      3.432434320449829,
-      8.48871898651123,
-      2.4435970783233643
-     ],
-     "offsets": {
-      "POSITION": 22440,
-      "NORMAL": 43716,
-      "TEXCOORD_0": 64992,
-      "COLOR_0": 79176,
-      "indices": 86268
-     }
+     "file": "models/aleppo_pine_a_1.bin",
+     "byte_length": 110640,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 1290,
+       "index_count": 6120,
+       "index_type": 5123,
+       "min": [
+        -1.879050374031067,
+        -0.15000000596046448,
+        -1.9397104978561401
+       ],
+       "max": [
+        2.3974671363830566,
+        10.975192070007324,
+        2.320164680480957
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 15480,
+        "TEXCOORD_0": 30960,
+        "indices": 41280
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 1424,
+       "index_count": 2136,
+       "index_type": 5123,
+       "min": [
+        -3.7184534072875977,
+        3.230006217956543,
+        -3.2975242137908936
+       ],
+       "max": [
+        3.9227399826049805,
+        12.547298431396484,
+        3.835826873779297
+       ],
+       "offsets": {
+        "POSITION": 53520,
+        "NORMAL": 70608,
+        "TEXCOORD_0": 87696,
+        "indices": 99088
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 208,
+       "index_count": 312,
+       "index_type": 5123,
+       "min": [
+        -2.953146457672119,
+        4.1179704666137695,
+        -2.7912752628326416
+       ],
+       "max": [
+        3.0763561725616455,
+        10.867504119873047,
+        2.734902858734131
+       ],
+       "offsets": {
+        "POSITION": 103360,
+        "NORMAL": 105856,
+        "TEXCOORD_0": 108352,
+        "indices": 110016
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/aleppo_pine_a_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.2668795585632324,
+        0.0,
+        -3.142575979232788
+       ],
+       "max": [
+        3.590056896209717,
+        12.3045015335083,
+        3.445618152618408
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
     }
    ]
   },
-  {
-   "name": "CommonTree_3",
+  "aleppo_pine_b": {
+   "group": "conifer",
+   "share": 1.5,
+   "height_m": 10.358,
+   "radius_m": 2.432,
+   "crown_m": 3.11,
+   "triangles": [
+    18356,
+    2254,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/aleppo_pine_b_0.bin",
+     "byte_length": 694680,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 5578,
+       "index_count": 28668,
+       "index_type": 5123,
+       "min": [
+        -2.179063081741333,
+        -0.15000000596046448,
+        -1.8414092063903809
+       ],
+       "max": [
+        1.9060777425765991,
+        9.75841999053955,
+        1.864567518234253
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 66936,
+        "TEXCOORD_0": 133872,
+        "TANGENT": 178496,
+        "indices": 267744
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 5751,
+       "index_count": 15336,
+       "index_type": 5123,
+       "min": [
+        -2.922511100769043,
+        1.9785642623901367,
+        -3.042248249053955
+       ],
+       "max": [
+        2.7975986003875732,
+        10.358346939086914,
+        2.5121538639068604
+       ],
+       "offsets": {
+        "POSITION": 325080,
+        "NORMAL": 394092,
+        "TEXCOORD_0": 463104,
+        "indices": 509112
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 4149,
+       "index_count": 11064,
+       "index_type": 5123,
+       "min": [
+        -2.5640180110931396,
+        1.9778640270233154,
+        -2.6586618423461914
+       ],
+       "max": [
+        2.5368454456329346,
+        8.570050239562988,
+        2.1952292919158936
+       ],
+       "offsets": {
+        "POSITION": 539784,
+        "NORMAL": 589572,
+        "TEXCOORD_0": 639360,
+        "indices": 672552
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/aleppo_pine_b_1.bin",
+     "byte_length": 93204,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 994,
+       "index_count": 4518,
+       "index_type": 5123,
+       "min": [
+        -1.87078857421875,
+        -0.15000000596046448,
+        -1.7492287158966064
+       ],
+       "max": [
+        1.4260814189910889,
+        9.536166191101074,
+        1.7214218378067017
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 11928,
+        "TEXCOORD_0": 23856,
+        "indices": 31808
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 1308,
+       "index_count": 1962,
+       "index_type": 5123,
+       "min": [
+        -3.2691924571990967,
+        1.9475572109222412,
+        -3.294058084487915
+       ],
+       "max": [
+        2.9605185985565186,
+        10.58651351928711,
+        2.8587558269500732
+       ],
+       "offsets": {
+        "POSITION": 40844,
+        "NORMAL": 56540,
+        "TEXCOORD_0": 72236,
+        "indices": 82700
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 188,
+       "index_count": 282,
+       "index_type": 5123,
+       "min": [
+        -2.8028738498687744,
+        2.4157397747039795,
+        -2.796189308166504
+       ],
+       "max": [
+        2.9358389377593994,
+        8.100071907043457,
+        2.27508544921875
+       ],
+       "offsets": {
+        "POSITION": 86624,
+        "NORMAL": 88880,
+        "TEXCOORD_0": 91136,
+        "indices": 92640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/aleppo_pine_b_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -2.922511100769043,
+        0.0,
+        -3.042248249053955
+       ],
+       "max": [
+        2.7975986003875732,
+        10.358346939086914,
+        2.5121538639068604
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "black_pine_a": {
+   "group": "conifer",
+   "share": 1.5,
+   "height_m": 13.981,
+   "radius_m": 2.411,
+   "crown_m": 5.373,
+   "triangles": [
+    21092,
+    2488,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/black_pine_a_0.bin",
+     "byte_length": 795096,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 6728,
+       "index_count": 34476,
+       "index_type": 5123,
+       "min": [
+        -2.0855021476745605,
+        -0.15000000596046448,
+        -1.804316520690918
+       ],
+       "max": [
+        1.8726139068603516,
+        13.147658348083496,
+        1.952047348022461
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 80736,
+        "TEXCOORD_0": 161472,
+        "TANGENT": 215296,
+        "indices": 322944
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 6273,
+       "index_count": 16728,
+       "index_type": 5123,
+       "min": [
+        -3.089073896408081,
+        4.677738666534424,
+        -2.663429021835327
+       ],
+       "max": [
+        2.691232442855835,
+        13.980854988098145,
+        2.885810136795044
+       ],
+       "offsets": {
+        "POSITION": 391896,
+        "NORMAL": 467172,
+        "TEXCOORD_0": 542448,
+        "indices": 592632
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 4527,
+       "index_count": 12072,
+       "index_type": 5123,
+       "min": [
+        -2.4451663494110107,
+        4.365151882171631,
+        -2.3447561264038086
+       ],
+       "max": [
+        2.245769500732422,
+        12.339276313781738,
+        2.5807089805603027
+       ],
+       "offsets": {
+        "POSITION": 626088,
+        "NORMAL": 680412,
+        "TEXCOORD_0": 734736,
+        "indices": 770952
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/black_pine_a_1.bin",
+     "byte_length": 102864,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 1116,
+       "index_count": 5016,
+       "index_type": 5123,
+       "min": [
+        -1.7942836284637451,
+        -0.15000000596046448,
+        -1.529189944267273
+       ],
+       "max": [
+        1.3522861003875732,
+        12.914114952087402,
+        1.6846492290496826
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 13392,
+        "TEXCOORD_0": 26784,
+        "indices": 35712
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 1412,
+       "index_count": 2118,
+       "index_type": 5123,
+       "min": [
+        -3.2532799243927,
+        5.025092601776123,
+        -2.933164358139038
+       ],
+       "max": [
+        2.914234161376953,
+        14.37022876739502,
+        3.4417600631713867
+       ],
+       "offsets": {
+        "POSITION": 45744,
+        "NORMAL": 62688,
+        "TEXCOORD_0": 79632,
+        "indices": 90928
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 220,
+       "index_count": 330,
+       "index_type": 5123,
+       "min": [
+        -2.6089131832122803,
+        4.026268482208252,
+        -2.3603355884552
+       ],
+       "max": [
+        2.3268558979034424,
+        12.495542526245117,
+        2.614112615585327
+       ],
+       "offsets": {
+        "POSITION": 95164,
+        "NORMAL": 97804,
+        "TEXCOORD_0": 100444,
+        "indices": 102204
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/black_pine_a_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.089073896408081,
+        0.0,
+        -2.663429021835327
+       ],
+       "max": [
+        2.691232442855835,
+        13.980854988098145,
+        2.885810136795044
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "black_pine_b": {
+   "group": "conifer",
+   "share": 1.2,
+   "height_m": 11.295,
+   "radius_m": 1.864,
+   "crown_m": 3.681,
+   "triangles": [
+    13512,
+    1458,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/black_pine_b_0.bin",
+     "byte_length": 531936,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 3393,
+       "index_count": 16536,
+       "index_type": 5123,
+       "min": [
+        -1.4351879358291626,
+        -0.15000000596046448,
+        -1.4436043500900269
+       ],
+       "max": [
+        1.766671061515808,
+        10.922894477844238,
+        1.8724801540374756
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 40716,
+        "TEXCOORD_0": 81432,
+        "TANGENT": 108576,
+        "indices": 162864
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 5229,
+       "index_count": 13944,
+       "index_type": 5123,
+       "min": [
+        -2.003225088119507,
+        3.1011292934417725,
+        -2.240568161010742
+       ],
+       "max": [
+        2.265692710876465,
+        11.294511795043945,
+        2.472604990005493
+       ],
+       "offsets": {
+        "POSITION": 195936,
+        "NORMAL": 258684,
+        "TEXCOORD_0": 321432,
+        "indices": 363264
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 3771,
+       "index_count": 10056,
+       "index_type": 5123,
+       "min": [
+        -2.0890002250671387,
+        2.8144690990448,
+        -1.6995735168457031
+       ],
+       "max": [
+        2.0547962188720703,
+        10.003523826599121,
+        1.917462944984436
+       ],
+       "offsets": {
+        "POSITION": 391152,
+        "NORMAL": 436404,
+        "TEXCOORD_0": 481656,
+        "indices": 511824
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/black_pine_b_1.bin",
+     "byte_length": 69868,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 550,
+       "index_count": 2334,
+       "index_type": 5123,
+       "min": [
+        -1.2735991477966309,
+        -0.15000000596046448,
+        -1.3020819425582886
+       ],
+       "max": [
+        0.9880251884460449,
+        10.919485092163086,
+        1.6912319660186768
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 6600,
+        "TEXCOORD_0": 13200,
+        "indices": 17600
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 1156,
+       "index_count": 1734,
+       "index_type": 5123,
+       "min": [
+        -2.482083797454834,
+        2.819249153137207,
+        -2.4267494678497314
+       ],
+       "max": [
+        2.4757790565490723,
+        11.393672943115234,
+        2.676684617996216
+       ],
+       "offsets": {
+        "POSITION": 22268,
+        "NORMAL": 36140,
+        "TEXCOORD_0": 50012,
+        "indices": 59260
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 204,
+       "index_count": 306,
+       "index_type": 5123,
+       "min": [
+        -1.8858695030212402,
+        2.5933876037597656,
+        -2.0493903160095215
+       ],
+       "max": [
+        2.1566691398620605,
+        8.996427536010742,
+        1.8873658180236816
+       ],
+       "offsets": {
+        "POSITION": 62728,
+        "NORMAL": 65176,
+        "TEXCOORD_0": 67624,
+        "indices": 69256
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/black_pine_b_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -2.0890002250671387,
+        0.0,
+        -2.240568161010742
+       ],
+       "max": [
+        2.265692710876465,
+        11.294511795043945,
+        2.472604990005493
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "fir": {
+   "group": "conifer",
+   "share": 0.35,
+   "height_m": 12.649,
+   "radius_m": 2.628,
+   "crown_m": 0.619,
+   "triangles": [
+    23420,
+    2484,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/fir_0.bin",
+     "byte_length": 962376,
+     "primitives": [
+      {
+       "material": "bark_fir",
+       "vertex_count": 7600,
+       "index_count": 32172,
+       "index_type": 5123,
+       "min": [
+        -2.622375249862671,
+        -0.1579975038766861,
+        -2.465705394744873
+       ],
+       "max": [
+        2.995008945465088,
+        12.500177383422852,
+        2.9379491806030273
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 91200,
+        "TEXCOORD_0": 182400,
+        "TANGENT": 243200,
+        "indices": 364800
+       }
+      },
+      {
+       "material": "foliage_fir",
+       "vertex_count": 8127,
+       "index_count": 21672,
+       "index_type": 5123,
+       "min": [
+        -3.0608582496643066,
+        -0.07598701864480972,
+        -2.929769515991211
+       ],
+       "max": [
+        3.573057174682617,
+        12.649090766906738,
+        3.3765804767608643
+       ],
+       "offsets": {
+        "POSITION": 429144,
+        "NORMAL": 526668,
+        "TEXCOORD_0": 624192,
+        "indices": 689208
+       }
+      },
+      {
+       "material": "foliage_fir_inner",
+       "vertex_count": 6156,
+       "index_count": 16416,
+       "index_type": 5123,
+       "min": [
+        -1.9687774181365967,
+        -0.017268553376197815,
+        -1.9748401641845703
+       ],
+       "max": [
+        2.3222343921661377,
+        12.312485694885254,
+        2.148906946182251
+       ],
+       "offsets": {
+        "POSITION": 732552,
+        "NORMAL": 806424,
+        "TEXCOORD_0": 880296,
+        "indices": 929544
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/fir_1.bin",
+     "byte_length": 133688,
+     "primitives": [
+      {
+       "material": "bark_fir",
+       "vertex_count": 1176,
+       "index_count": 3648,
+       "index_type": 5123,
+       "min": [
+        -2.2495975494384766,
+        -0.15683366358280182,
+        -2.047206163406372
+       ],
+       "max": [
+        2.1874234676361084,
+        12.159340858459473,
+        2.519895315170288
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 14112,
+        "TEXCOORD_0": 28224,
+        "indices": 37632
+       }
+      },
+      {
+       "material": "foliage_fir",
+       "vertex_count": 1436,
+       "index_count": 2154,
+       "index_type": 5123,
+       "min": [
+        -3.0643789768218994,
+        -0.3320968747138977,
+        -3.0657289028167725
+       ],
+       "max": [
+        3.5636708736419678,
+        12.435383796691895,
+        3.557166337966919
+       ],
+       "offsets": {
+        "POSITION": 44928,
+        "NORMAL": 62160,
+        "TEXCOORD_0": 79392,
+        "indices": 90880
+       }
+      },
+      {
+       "material": "foliage_fir_inner",
+       "vertex_count": 1100,
+       "index_count": 1650,
+       "index_type": 5123,
+       "min": [
+        -2.2109615802764893,
+        -0.18087027966976166,
+        -2.2028799057006836
+       ],
+       "max": [
+        2.2978768348693848,
+        12.450864791870117,
+        2.3294732570648193
+       ],
+       "offsets": {
+        "POSITION": 95188,
+        "NORMAL": 108388,
+        "TEXCOORD_0": 121588,
+        "indices": 130388
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/fir_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.0608582496643066,
+        0.0,
+        -2.929769515991211
+       ],
+       "max": [
+        3.573057174682617,
+        12.649090766906738,
+        3.3765804767608643
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "cypress": {
+   "group": "conifer",
+   "share": 0.25,
+   "height_m": 9.788,
+   "radius_m": 1.147,
+   "crown_m": 0.704,
+   "triangles": [
+    9112,
+    744,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/cypress_0.bin",
+     "byte_length": 380208,
+     "primitives": [
+      {
+       "material": "bark_cypress",
+       "vertex_count": 182,
+       "index_count": 936,
+       "index_type": 5123,
+       "min": [
+        -0.27733907103538513,
+        -0.15000000596046448,
+        -0.23789668083190918
+       ],
+       "max": [
+        0.2367427498102188,
+        9.0,
+        0.2900069057941437
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 2184,
+        "TEXCOORD_0": 4368,
+        "TANGENT": 5824,
+        "indices": 8736
+       }
+      },
+      {
+       "material": "foliage_cypress",
+       "vertex_count": 6030,
+       "index_count": 16080,
+       "index_type": 5123,
+       "min": [
+        -1.4120752811431885,
+        0.06869606673717499,
+        -1.4036310911178589
+       ],
+       "max": [
+        1.5200525522232056,
+        9.69985580444336,
+        1.3776344060897827
+       ],
+       "offsets": {
+        "POSITION": 10608,
+        "NORMAL": 82968,
+        "TEXCOORD_0": 155328,
+        "indices": 203568
+       }
+      },
+      {
+       "material": "foliage_cypress_inner",
+       "vertex_count": 3870,
+       "index_count": 10320,
+       "index_type": 5123,
+       "min": [
+        -1.1767696142196655,
+        0.12338889390230179,
+        -1.2457213401794434
+       ],
+       "max": [
+        1.240930199623108,
+        9.788183212280273,
+        1.2944318056106567
+       ],
+       "offsets": {
+        "POSITION": 235728,
+        "NORMAL": 282168,
+        "TEXCOORD_0": 328608,
+        "indices": 359568
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/cypress_1.bin",
+     "byte_length": 48496,
+     "primitives": [
+      {
+       "material": "bark_cypress",
+       "vertex_count": 56,
+       "index_count": 252,
+       "index_type": 5123,
+       "min": [
+        -0.2590571939945221,
+        -0.15000000596046448,
+        -0.22672860324382782
+       ],
+       "max": [
+        0.2606373131275177,
+        8.296154022216797,
+        0.23677165806293488
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 672,
+        "TEXCOORD_0": 1344,
+        "indices": 1792
+       }
+      },
+      {
+       "material": "foliage_cypress",
+       "vertex_count": 1224,
+       "index_count": 1836,
+       "index_type": 5123,
+       "min": [
+        -1.571976900100708,
+        -0.2732272148132324,
+        -1.5157177448272705
+       ],
+       "max": [
+        1.9271388053894043,
+        9.434611320495605,
+        1.6166493892669678
+       ],
+       "offsets": {
+        "POSITION": 2296,
+        "NORMAL": 16984,
+        "TEXCOORD_0": 31672,
+        "indices": 41464
+       }
+      },
+      {
+       "material": "foliage_cypress_inner",
+       "vertex_count": 96,
+       "index_count": 144,
+       "index_type": 5123,
+       "min": [
+        -1.0650018453598022,
+        0.1719362437725067,
+        -1.2331055402755737
+       ],
+       "max": [
+        1.4110034704208374,
+        9.071640968322754,
+        1.3930054903030396
+       ],
+       "offsets": {
+        "POSITION": 45136,
+        "NORMAL": 46288,
+        "TEXCOORD_0": 47440,
+        "indices": 48208
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/cypress_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.4120752811431885,
+        0.0,
+        -1.4036310911178589
+       ],
+       "max": [
+        1.5200525522232056,
+        9.788183212280273,
+        1.3776344060897827
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "holm_oak_a": {
    "group": "broadleaf",
-   "file": "models/CommonTree_3.bin",
-   "byte_length": 227996,
-   "triangles": 3505,
-   "height_m": 9.425,
-   "base_y": -0.243,
-   "proxy": {
-    "shape": "ellipsoid",
-    "crown_base_m": 3.404,
-    "crown_top_m": 9.182,
-    "crown_radius_m": 1.723,
-    "trunk_radius_m": 0.576,
-    "leaf_color_linear": [
-     0.0588,
-     0.1046,
-     0.0
-    ],
-    "bark_color_linear": [
-     0.2308,
-     0.0871,
-     0.0496
-    ]
-   },
-   "primitives": [
+   "share": 1.6,
+   "height_m": 7.643,
+   "radius_m": 3.179,
+   "crown_m": 2.055,
+   "triangles": [
+    27028,
+    2928,
+    12
+   ],
+   "levels": [
     {
-     "kind": "bark",
-     "texture": "bark.jpg",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 2149,
-     "index_count": 5115,
-     "index_type": 5123,
-     "min": [
-      -0.848488450050354,
-      -0.24277201294898987,
-      -0.8173294067382812
-     ],
-     "max": [
-      1.0429332256317139,
-      7.97797966003418,
-      1.102728247642517
-     ],
-     "offsets": {
-      "POSITION": 0,
-      "NORMAL": 25788,
-      "TEXCOORD_0": 51576,
-      "COLOR_0": 68768,
-      "indices": 77364
-     }
+     "file": "models/holm_oak_a_0.bin",
+     "byte_length": 1019208,
+     "primitives": [
+      {
+       "material": "bark_holm",
+       "vertex_count": 8855,
+       "index_count": 45084,
+       "index_type": 5123,
+       "min": [
+        -2.7183382511138916,
+        -0.15000000596046448,
+        -3.0029163360595703
+       ],
+       "max": [
+        3.120368719100952,
+        6.960886001586914,
+        2.762002468109131
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 106260,
+        "TEXCOORD_0": 212520,
+        "TANGENT": 283360,
+        "indices": 425040
+       }
+      },
+      {
+       "material": "foliage_holm",
+       "vertex_count": 7839,
+       "index_count": 20904,
+       "index_type": 5123,
+       "min": [
+        -3.647245168685913,
+        1.0610628128051758,
+        -3.652604103088379
+       ],
+       "max": [
+        4.076763153076172,
+        7.64338493347168,
+        3.6038742065429688
+       ],
+       "offsets": {
+        "POSITION": 515208,
+        "NORMAL": 609276,
+        "TEXCOORD_0": 703344,
+        "indices": 766056
+       }
+      },
+      {
+       "material": "foliage_holm_inner",
+       "vertex_count": 5661,
+       "index_count": 15096,
+       "index_type": 5123,
+       "min": [
+        -3.242896556854248,
+        1.2383531332015991,
+        -2.940164804458618
+       ],
+       "max": [
+        3.310019016265869,
+        6.412799835205078,
+        3.201787233352661
+       ],
+       "offsets": {
+        "POSITION": 807864,
+        "NORMAL": 875796,
+        "TEXCOORD_0": 943728,
+        "indices": 989016
+       }
+      }
+     ]
     },
     {
-     "kind": "leaves",
-     "texture": "leaves_broadleaf.png",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 3600,
-     "index_count": 5400,
-     "index_type": 5123,
-     "min": [
-      -1.9864652156829834,
-      2.5763165950775146,
-      -2.0609655380249023
-     ],
-     "max": [
-      2.076380968093872,
-      9.182417869567871,
-      2.1801114082336426
-     ],
-     "offsets": {
-      "POSITION": 87596,
-      "NORMAL": 130796,
-      "TEXCOORD_0": 173996,
-      "COLOR_0": 202796,
-      "indices": 217196
-     }
+     "file": "models/holm_oak_a_1.bin",
+     "byte_length": 122208,
+     "primitives": [
+      {
+       "material": "bark_holm",
+       "vertex_count": 1230,
+       "index_count": 5724,
+       "index_type": 5123,
+       "min": [
+        -2.3974952697753906,
+        -0.15000000596046448,
+        -2.4679043292999268
+       ],
+       "max": [
+        3.0016870498657227,
+        6.621963024139404,
+        2.458030939102173
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 14760,
+        "TEXCOORD_0": 29520,
+        "indices": 39360
+       }
+      },
+      {
+       "material": "foliage_holm",
+       "vertex_count": 1796,
+       "index_count": 2694,
+       "index_type": 5123,
+       "min": [
+        -3.9107935428619385,
+        0.8314236402511597,
+        -3.699422836303711
+       ],
+       "max": [
+        4.424240589141846,
+        7.870193958282471,
+        3.933673858642578
+       ],
+       "offsets": {
+        "POSITION": 50808,
+        "NORMAL": 72360,
+        "TEXCOORD_0": 93912,
+        "indices": 108280
+       }
+      },
+      {
+       "material": "foliage_holm_inner",
+       "vertex_count": 244,
+       "index_count": 366,
+       "index_type": 5123,
+       "min": [
+        -3.3876476287841797,
+        1.0398849248886108,
+        -3.089304208755493
+       ],
+       "max": [
+        3.1432838439941406,
+        6.578811168670654,
+        3.364267110824585
+       ],
+       "offsets": {
+        "POSITION": 113668,
+        "NORMAL": 116596,
+        "TEXCOORD_0": 119524,
+        "indices": 121476
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_oak_a_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.647245168685913,
+        0.0,
+        -3.652604103088379
+       ],
+       "max": [
+        4.076763153076172,
+        7.64338493347168,
+        3.6038742065429688
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
     }
    ]
   },
-  {
-   "name": "CommonTree_4",
+  "holm_oak_b": {
    "group": "broadleaf",
-   "file": "models/CommonTree_4.bin",
-   "byte_length": 236796,
-   "triangles": 4066,
-   "height_m": 9.438,
-   "base_y": -0.243,
-   "proxy": {
-    "shape": "ellipsoid",
-    "crown_base_m": 6.62,
-    "crown_top_m": 9.196,
-    "crown_radius_m": 1.706,
-    "trunk_radius_m": 0.584,
-    "leaf_color_linear": [
-     0.0588,
-     0.1046,
-     0.0
-    ],
-    "bark_color_linear": [
-     0.2438,
-     0.092,
-     0.0524
-    ]
-   },
-   "primitives": [
+   "share": 1.6,
+   "height_m": 6.626,
+   "radius_m": 2.684,
+   "crown_m": 1.629,
+   "triangles": [
+    19776,
+    2142,
+    12
+   ],
+   "levels": [
     {
-     "kind": "bark",
-     "texture": "bark.jpg",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 4328,
-     "index_count": 9840,
-     "index_type": 5123,
-     "min": [
-      -1.167366862297058,
-      -0.24277201294898987,
-      -1.212726354598999
-     ],
-     "max": [
-      1.236419439315796,
-      7.957448959350586,
-      1.0542998313903809
-     ],
-     "offsets": {
-      "POSITION": 0,
-      "NORMAL": 51936,
-      "TEXCOORD_0": 103872,
-      "COLOR_0": 138496,
-      "indices": 155808
-     }
+     "file": "models/holm_oak_b_0.bin",
+     "byte_length": 755664,
+     "primitives": [
+      {
+       "material": "bark_holm",
+       "vertex_count": 5471,
+       "index_count": 28128,
+       "index_type": 5123,
+       "min": [
+        -2.227973699569702,
+        -0.15000000596046448,
+        -2.45279860496521
+       ],
+       "max": [
+        2.1360225677490234,
+        5.981753349304199,
+        2.42069673538208
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 65652,
+        "TEXCOORD_0": 131304,
+        "TANGENT": 175072,
+        "indices": 262608
+       }
+      },
+      {
+       "material": "foliage_holm",
+       "vertex_count": 6795,
+       "index_count": 18120,
+       "index_type": 5123,
+       "min": [
+        -3.131159543991089,
+        0.8434329032897949,
+        -3.1526849269866943
+       ],
+       "max": [
+        2.9810376167297363,
+        6.626420021057129,
+        3.261460304260254
+       ],
+       "offsets": {
+        "POSITION": 318864,
+        "NORMAL": 400404,
+        "TEXCOORD_0": 481944,
+        "indices": 536304
+       }
+      },
+      {
+       "material": "foliage_holm_inner",
+       "vertex_count": 4905,
+       "index_count": 13080,
+       "index_type": 5123,
+       "min": [
+        -2.6034202575683594,
+        0.9988263845443726,
+        -2.902456283569336
+       ],
+       "max": [
+        2.3406496047973633,
+        5.663764953613281,
+        2.724863290786743
+       ],
+       "offsets": {
+        "POSITION": 572544,
+        "NORMAL": 631404,
+        "TEXCOORD_0": 690264,
+        "indices": 729504
+       }
+      }
+     ]
     },
     {
-     "kind": "leaves",
-     "texture": "leaves_broadleaf.png",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 1572,
-     "index_count": 2358,
-     "index_type": 5123,
-     "min": [
-      -1.7970952987670898,
-      5.8085174560546875,
-      -2.0796103477478027
-     ],
-     "max": [
-      2.028430461883545,
-      9.195609092712402,
-      1.6757631301879883
-     ],
-     "offsets": {
-      "POSITION": 175488,
-      "NORMAL": 194352,
-      "TEXCOORD_0": 213216,
-      "COLOR_0": 225792,
-      "indices": 232080
-     }
+     "file": "models/holm_oak_b_1.bin",
+     "byte_length": 96116,
+     "primitives": [
+      {
+       "material": "bark_holm",
+       "vertex_count": 834,
+       "index_count": 3774,
+       "index_type": 5123,
+       "min": [
+        -1.715545415878296,
+        -0.15000000596046448,
+        -2.0926430225372314
+       ],
+       "max": [
+        1.853168249130249,
+        5.65184211730957,
+        2.3364624977111816
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 10008,
+        "TEXCOORD_0": 20016,
+        "indices": 26688
+       }
+      },
+      {
+       "material": "foliage_holm",
+       "vertex_count": 1576,
+       "index_count": 2364,
+       "index_type": 5123,
+       "min": [
+        -3.4290823936462402,
+        0.552172064781189,
+        -3.472005605697632
+       ],
+       "max": [
+        2.8185956478118896,
+        6.8162922859191895,
+        3.4889075756073
+       ],
+       "offsets": {
+        "POSITION": 34236,
+        "NORMAL": 53148,
+        "TEXCOORD_0": 72060,
+        "indices": 84668
+       }
+      },
+      {
+       "material": "foliage_holm_inner",
+       "vertex_count": 192,
+       "index_count": 288,
+       "index_type": 5123,
+       "min": [
+        -2.895308017730713,
+        1.0759646892547607,
+        -2.7805891036987305
+       ],
+       "max": [
+        2.505784511566162,
+        5.601803302764893,
+        2.5217742919921875
+       ],
+       "offsets": {
+        "POSITION": 89396,
+        "NORMAL": 91700,
+        "TEXCOORD_0": 94004,
+        "indices": 95540
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_oak_b_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.131159543991089,
+        0.0,
+        -3.1526849269866943
+       ],
+       "max": [
+        2.9810376167297363,
+        6.626420021057129,
+        3.261460304260254
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
     }
    ]
   },
-  {
-   "name": "CommonTree_5",
+  "oak_a": {
    "group": "broadleaf",
-   "file": "models/CommonTree_5.bin",
-   "byte_length": 194520,
-   "triangles": 3182,
-   "height_m": 7.006,
-   "base_y": -0.243,
-   "proxy": {
-    "shape": "ellipsoid",
-    "crown_base_m": 3.067,
-    "crown_top_m": 6.763,
-    "crown_radius_m": 1.625,
-    "trunk_radius_m": 0.53,
-    "leaf_color_linear": [
-     0.0588,
-     0.1046,
-     0.0
-    ],
-    "bark_color_linear": [
-     0.2298,
-     0.0867,
-     0.0494
-    ]
-   },
-   "primitives": [
+   "share": 1.2,
+   "height_m": 11.794,
+   "radius_m": 4.165,
+   "crown_m": 3.024,
+   "triangles": [
+    37084,
+    4156,
+    12
+   ],
+   "levels": [
     {
-     "kind": "bark",
-     "texture": "bark.jpg",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 2273,
-     "index_count": 5646,
-     "index_type": 5123,
-     "min": [
-      -0.8957228064537048,
-      -0.24277201294898987,
-      -0.920511782169342
-     ],
-     "max": [
-      0.9063012599945068,
-      5.4537034034729,
-      0.8049076795578003
-     ],
-     "offsets": {
-      "POSITION": 0,
-      "NORMAL": 27276,
-      "TEXCOORD_0": 54552,
-      "COLOR_0": 72736,
-      "indices": 81828
-     }
+     "file": "models/oak_a_0.bin",
+     "byte_length": 1332360,
+     "primitives": [
+      {
+       "material": "bark_oak",
+       "vertex_count": 14722,
+       "index_count": 77652,
+       "index_type": 5123,
+       "min": [
+        -3.6218583583831787,
+        -0.15000000596046448,
+        -3.3471639156341553
+       ],
+       "max": [
+        3.593693971633911,
+        10.788590431213379,
+        4.085056781768799
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 176664,
+        "TEXCOORD_0": 353328,
+        "TANGENT": 471104,
+        "indices": 706656
+       }
+      },
+      {
+       "material": "foliage_oak",
+       "vertex_count": 7317,
+       "index_count": 19512,
+       "index_type": 5123,
+       "min": [
+        -4.695284843444824,
+        1.6847378015518188,
+        -4.240087032318115
+       ],
+       "max": [
+        4.959087371826172,
+        11.794058799743652,
+        5.236515522003174
+       ],
+       "offsets": {
+        "POSITION": 861960,
+        "NORMAL": 949764,
+        "TEXCOORD_0": 1037568,
+        "indices": 1096104
+       }
+      },
+      {
+       "material": "foliage_oak_inner",
+       "vertex_count": 5283,
+       "index_count": 14088,
+       "index_type": 5123,
+       "min": [
+        -4.264432907104492,
+        1.8899918794631958,
+        -4.037649631500244
+       ],
+       "max": [
+        4.10683012008667,
+        10.201675415039062,
+        3.844449996948242
+       ],
+       "offsets": {
+        "POSITION": 1135128,
+        "NORMAL": 1198524,
+        "TEXCOORD_0": 1261920,
+        "indices": 1304184
+       }
+      }
+     ]
     },
     {
-     "kind": "leaves",
-     "texture": "leaves_broadleaf.png",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 2600,
-     "index_count": 3900,
-     "index_type": 5123,
-     "min": [
-      -1.912354588508606,
-      2.356473684310913,
-      -2.162447929382324
-     ],
-     "max": [
-      1.7588107585906982,
-      6.763467788696289,
-      2.057202100753784
-     ],
-     "offsets": {
-      "POSITION": 93120,
-      "NORMAL": 124320,
-      "TEXCOORD_0": 155520,
-      "COLOR_0": 176320,
-      "indices": 186720
-     }
+     "file": "models/oak_a_1.bin",
+     "byte_length": 148904,
+     "primitives": [
+      {
+       "material": "bark_oak",
+       "vertex_count": 1970,
+       "index_count": 9612,
+       "index_type": 5123,
+       "min": [
+        -3.2435500621795654,
+        -0.15000000596046448,
+        -3.1313040256500244
+       ],
+       "max": [
+        3.5340685844421387,
+        10.52222728729248,
+        3.608607530593872
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 23640,
+        "TEXCOORD_0": 47280,
+        "indices": 63040
+       }
+      },
+      {
+       "material": "foliage_oak",
+       "vertex_count": 1652,
+       "index_count": 2478,
+       "index_type": 5123,
+       "min": [
+        -5.122591018676758,
+        1.2838737964630127,
+        -4.576661586761475
+       ],
+       "max": [
+        5.302546501159668,
+        12.203739166259766,
+        5.520069599151611
+       ],
+       "offsets": {
+        "POSITION": 82264,
+        "NORMAL": 102088,
+        "TEXCOORD_0": 121912,
+        "indices": 135128
+       }
+      },
+      {
+       "material": "foliage_oak_inner",
+       "vertex_count": 252,
+       "index_count": 378,
+       "index_type": 5123,
+       "min": [
+        -4.42316198348999,
+        2.1744232177734375,
+        -4.336158752441406
+       ],
+       "max": [
+        3.932547092437744,
+        10.149694442749023,
+        4.009493827819824
+       ],
+       "offsets": {
+        "POSITION": 140084,
+        "NORMAL": 143108,
+        "TEXCOORD_0": 146132,
+        "indices": 148148
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_a_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -4.695284843444824,
+        0.0,
+        -4.240087032318115
+       ],
+       "max": [
+        4.959087371826172,
+        11.794058799743652,
+        5.236515522003174
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
     }
    ]
   },
-  {
-   "name": "Bush_Common",
+  "oak_b": {
+   "group": "broadleaf",
+   "share": 1.2,
+   "height_m": 9.987,
+   "radius_m": 3.248,
+   "crown_m": 2.558,
+   "triangles": [
+    24484,
+    2894,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/oak_b_0.bin",
+     "byte_length": 909576,
+     "primitives": [
+      {
+       "material": "bark_oak",
+       "vertex_count": 8689,
+       "index_count": 44652,
+       "index_type": 5123,
+       "min": [
+        -2.8371329307556152,
+        -0.15000000596046448,
+        -2.9743106365203857
+       ],
+       "max": [
+        2.5443856716156006,
+        9.177213668823242,
+        2.3966078758239746
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 104268,
+        "TEXCOORD_0": 208536,
+        "TANGENT": 278048,
+        "indices": 417072
+       }
+      },
+      {
+       "material": "foliage_oak",
+       "vertex_count": 6273,
+       "index_count": 16728,
+       "index_type": 5123,
+       "min": [
+        -3.7369906902313232,
+        1.2723076343536377,
+        -3.851567029953003
+       ],
+       "max": [
+        3.774489402770996,
+        9.986839294433594,
+        3.4257044792175293
+       ],
+       "offsets": {
+        "POSITION": 506376,
+        "NORMAL": 581652,
+        "TEXCOORD_0": 656928,
+        "indices": 707112
+       }
+      },
+      {
+       "material": "foliage_oak_inner",
+       "vertex_count": 4527,
+       "index_count": 12072,
+       "index_type": 5123,
+       "min": [
+        -3.7389140129089355,
+        1.4397597312927246,
+        -3.6667215824127197
+       ],
+       "max": [
+        3.250328540802002,
+        8.380091667175293,
+        3.2715885639190674
+       ],
+       "offsets": {
+        "POSITION": 740568,
+        "NORMAL": 794892,
+        "TEXCOORD_0": 849216,
+        "indices": 885432
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_b_1.bin",
+     "byte_length": 112020,
+     "primitives": [
+      {
+       "material": "bark_oak",
+       "vertex_count": 1326,
+       "index_count": 6234,
+       "index_type": 5123,
+       "min": [
+        -2.694941759109497,
+        -0.15000000596046448,
+        -2.929302453994751
+       ],
+       "max": [
+        2.4290075302124023,
+        9.049906730651855,
+        2.1272497177124023
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 15912,
+        "TEXCOORD_0": 31824,
+        "indices": 42432
+       }
+      },
+      {
+       "material": "foliage_oak",
+       "vertex_count": 1424,
+       "index_count": 2136,
+       "index_type": 5123,
+       "min": [
+        -4.081547737121582,
+        0.7904126644134521,
+        -4.18967866897583
+       ],
+       "max": [
+        3.6802260875701904,
+        10.300612449645996,
+        3.6699750423431396
+       ],
+       "offsets": {
+        "POSITION": 54900,
+        "NORMAL": 71988,
+        "TEXCOORD_0": 89076,
+        "indices": 100468
+       }
+      },
+      {
+       "material": "foliage_oak_inner",
+       "vertex_count": 208,
+       "index_count": 312,
+       "index_type": 5123,
+       "min": [
+        -3.829076051712036,
+        1.4420852661132812,
+        -3.197673797607422
+       ],
+       "max": [
+        3.7717843055725098,
+        8.550464630126953,
+        3.724574089050293
+       ],
+       "offsets": {
+        "POSITION": 104740,
+        "NORMAL": 107236,
+        "TEXCOORD_0": 109732,
+        "indices": 111396
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_b_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.7389140129089355,
+        0.0,
+        -3.851567029953003
+       ],
+       "max": [
+        3.774489402770996,
+        9.986839294433594,
+        3.4257044792175293
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "poplar_a": {
+   "group": "broadleaf",
+   "share": 0.5,
+   "height_m": 14.895,
+   "radius_m": 1.783,
+   "crown_m": 2.992,
+   "triangles": [
+    26056,
+    3108,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/poplar_a_0.bin",
+     "byte_length": 971184,
+     "primitives": [
+      {
+       "material": "bark_birch",
+       "vertex_count": 7976,
+       "index_count": 42168,
+       "index_type": 5123,
+       "min": [
+        -1.2452517747879028,
+        -0.15000000596046448,
+        -1.2013256549835205
+       ],
+       "max": [
+        1.4814252853393555,
+        14.536291122436523,
+        1.4357998371124268
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 95712,
+        "TEXCOORD_0": 191424,
+        "TANGENT": 255232,
+        "indices": 382848
+       }
+      },
+      {
+       "material": "foliage_birch",
+       "vertex_count": 7839,
+       "index_count": 20904,
+       "index_type": 5123,
+       "min": [
+        -2.037653923034668,
+        2.1087911128997803,
+        -1.946356177330017
+       ],
+       "max": [
+        2.1832683086395264,
+        14.894574165344238,
+        2.2388525009155273
+       ],
+       "offsets": {
+        "POSITION": 467184,
+        "NORMAL": 561252,
+        "TEXCOORD_0": 655320,
+        "indices": 718032
+       }
+      },
+      {
+       "material": "foliage_birch_inner",
+       "vertex_count": 5661,
+       "index_count": 15096,
+       "index_type": 5123,
+       "min": [
+        -1.7980526685714722,
+        2.154503107070923,
+        -1.8755260705947876
+       ],
+       "max": [
+        1.976993441581726,
+        14.033305168151855,
+        2.1173012256622314
+       ],
+       "offsets": {
+        "POSITION": 759840,
+        "NORMAL": 827772,
+        "TEXCOORD_0": 895704,
+        "indices": 940992
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/poplar_a_1.bin",
+     "byte_length": 125400,
+     "primitives": [
+      {
+       "material": "bark_birch",
+       "vertex_count": 1296,
+       "index_count": 6264,
+       "index_type": 5123,
+       "min": [
+        -1.0507780313491821,
+        -0.15000000596046448,
+        -1.116395354270935
+       ],
+       "max": [
+        1.4196239709854126,
+        14.009773254394531,
+        1.1849812269210815
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 15552,
+        "TEXCOORD_0": 31104,
+        "indices": 41472
+       }
+      },
+      {
+       "material": "foliage_birch",
+       "vertex_count": 1732,
+       "index_count": 2598,
+       "index_type": 5123,
+       "min": [
+        -2.303257942199707,
+        1.8287676572799683,
+        -2.1909120082855225
+       ],
+       "max": [
+        2.4924139976501465,
+        15.201475143432617,
+        2.4625823497772217
+       ],
+       "offsets": {
+        "POSITION": 54000,
+        "NORMAL": 74784,
+        "TEXCOORD_0": 95568,
+        "indices": 109424
+       }
+      },
+      {
+       "material": "foliage_birch_inner",
+       "vertex_count": 308,
+       "index_count": 462,
+       "index_type": 5123,
+       "min": [
+        -2.1759557723999023,
+        1.8669942617416382,
+        -2.0621373653411865
+       ],
+       "max": [
+        1.935299277305603,
+        14.149497985839844,
+        2.1533854007720947
+       ],
+       "offsets": {
+        "POSITION": 114620,
+        "NORMAL": 118316,
+        "TEXCOORD_0": 122012,
+        "indices": 124476
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/poplar_a_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -2.037653923034668,
+        0.0,
+        -1.946356177330017
+       ],
+       "max": [
+        2.1832683086395264,
+        14.894574165344238,
+        2.2388525009155273
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "poplar_b": {
+   "group": "broadleaf",
+   "share": 0.5,
+   "height_m": 13.397,
+   "radius_m": 2.171,
+   "crown_m": 2.722,
+   "triangles": [
+    22576,
+    2672,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/poplar_b_0.bin",
+     "byte_length": 839328,
+     "primitives": [
+      {
+       "material": "bark_lime",
+       "vertex_count": 7464,
+       "index_count": 38928,
+       "index_type": 5123,
+       "min": [
+        -1.634634256362915,
+        -0.15000000596046448,
+        -1.5949255228042603
+       ],
+       "max": [
+        1.5965591669082642,
+        12.627777099609375,
+        1.3579360246658325
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 89568,
+        "TEXCOORD_0": 179136,
+        "TANGENT": 238848,
+        "indices": 358272
+       }
+      },
+      {
+       "material": "foliage_lime",
+       "vertex_count": 6273,
+       "index_count": 16728,
+       "index_type": 5123,
+       "min": [
+        -2.707166910171509,
+        1.6740230321884155,
+        -2.5890262126922607
+       ],
+       "max": [
+        2.4899709224700928,
+        13.396960258483887,
+        2.42905592918396
+       ],
+       "offsets": {
+        "POSITION": 436128,
+        "NORMAL": 511404,
+        "TEXCOORD_0": 586680,
+        "indices": 636864
+       }
+      },
+      {
+       "material": "foliage_lime_inner",
+       "vertex_count": 4527,
+       "index_count": 12072,
+       "index_type": 5123,
+       "min": [
+        -2.2247908115386963,
+        1.657482385635376,
+        -2.5234851837158203
+       ],
+       "max": [
+        2.3406248092651367,
+        12.563726425170898,
+        2.2236125469207764
+       ],
+       "offsets": {
+        "POSITION": 670320,
+        "NORMAL": 724644,
+        "TEXCOORD_0": 778968,
+        "indices": 815184
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/poplar_b_1.bin",
+     "byte_length": 105696,
+     "primitives": [
+      {
+       "material": "bark_lime",
+       "vertex_count": 1170,
+       "index_count": 5568,
+       "index_type": 5123,
+       "min": [
+        -1.5596495866775513,
+        -0.15000000596046448,
+        -1.3872510194778442
+       ],
+       "max": [
+        1.3130961656570435,
+        12.093750953674316,
+        1.2942322492599487
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 14040,
+        "TEXCOORD_0": 28080,
+        "indices": 37440
+       }
+      },
+      {
+       "material": "foliage_lime",
+       "vertex_count": 1428,
+       "index_count": 2142,
+       "index_type": 5123,
+       "min": [
+        -3.02315092086792,
+        1.056870460510254,
+        -2.9552552700042725
+       ],
+       "max": [
+        2.9120802879333496,
+        13.662513732910156,
+        2.855811834335327
+       ],
+       "offsets": {
+        "POSITION": 48576,
+        "NORMAL": 65712,
+        "TEXCOORD_0": 82848,
+        "indices": 94272
+       }
+      },
+      {
+       "material": "foliage_lime_inner",
+       "vertex_count": 204,
+       "index_count": 306,
+       "index_type": 5123,
+       "min": [
+        -2.6311705112457275,
+        1.367876648902893,
+        -2.4472436904907227
+       ],
+       "max": [
+        2.6743311882019043,
+        11.815415382385254,
+        2.4698426723480225
+       ],
+       "offsets": {
+        "POSITION": 98556,
+        "NORMAL": 101004,
+        "TEXCOORD_0": 103452,
+        "indices": 105084
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/poplar_b_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -2.707166910171509,
+        0.0,
+        -2.5890262126922607
+       ],
+       "max": [
+        2.4899709224700928,
+        13.396960258483887,
+        2.42905592918396
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "ash": {
+   "group": "broadleaf",
+   "share": 0.8,
+   "height_m": 11.392,
+   "radius_m": 3.549,
+   "crown_m": 3.128,
+   "triangles": [
+    29132,
+    3088,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/ash_0.bin",
+     "byte_length": 1080264,
+     "primitives": [
+      {
+       "material": "bark_hackberry",
+       "vertex_count": 10464,
+       "index_count": 53796,
+       "index_type": 5123,
+       "min": [
+        -2.8662281036376953,
+        -0.15000000596046448,
+        -2.9556305408477783
+       ],
+       "max": [
+        3.3182852268218994,
+        10.4236478805542,
+        3.0702035427093506
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 125568,
+        "TEXCOORD_0": 251136,
+        "TANGENT": 334848,
+        "indices": 502272
+       }
+      },
+      {
+       "material": "foliage_hackberry",
+       "vertex_count": 7317,
+       "index_count": 19512,
+       "index_type": 5123,
+       "min": [
+        -3.992875576019287,
+        1.850813865661621,
+        -4.124154090881348
+       ],
+       "max": [
+        4.300237655639648,
+        11.391979217529297,
+        4.188380718231201
+       ],
+       "offsets": {
+        "POSITION": 609864,
+        "NORMAL": 697668,
+        "TEXCOORD_0": 785472,
+        "indices": 844008
+       }
+      },
+      {
+       "material": "foliage_hackberry_inner",
+       "vertex_count": 5283,
+       "index_count": 14088,
+       "index_type": 5123,
+       "min": [
+        -3.3518009185791016,
+        2.2278146743774414,
+        -3.1024601459503174
+       ],
+       "max": [
+        3.6446783542633057,
+        9.784894943237305,
+        3.7147014141082764
+       ],
+       "offsets": {
+        "POSITION": 883032,
+        "NORMAL": 946428,
+        "TEXCOORD_0": 1009824,
+        "indices": 1052088
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/ash_1.bin",
+     "byte_length": 122016,
+     "primitives": [
+      {
+       "material": "bark_hackberry",
+       "vertex_count": 1330,
+       "index_count": 6408,
+       "index_type": 5123,
+       "min": [
+        -2.1935434341430664,
+        -0.15000000596046448,
+        -2.9018242359161377
+       ],
+       "max": [
+        2.7647950649261475,
+        10.007440567016602,
+        2.4993326663970947
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 15960,
+        "TEXCOORD_0": 31920,
+        "indices": 42560
+       }
+      },
+      {
+       "material": "foliage_hackberry",
+       "vertex_count": 1680,
+       "index_count": 2520,
+       "index_type": 5123,
+       "min": [
+        -4.065825939178467,
+        1.3895113468170166,
+        -4.461480617523193
+       ],
+       "max": [
+        4.633465766906738,
+        11.67111873626709,
+        4.32255220413208
+       ],
+       "offsets": {
+        "POSITION": 55376,
+        "NORMAL": 75536,
+        "TEXCOORD_0": 95696,
+        "indices": 109136
+       }
+      },
+      {
+       "material": "foliage_hackberry_inner",
+       "vertex_count": 224,
+       "index_count": 336,
+       "index_type": 5123,
+       "min": [
+        -3.0036232471466064,
+        2.5985257625579834,
+        -3.0446929931640625
+       ],
+       "max": [
+        3.796358823776245,
+        9.830095291137695,
+        3.8852126598358154
+       ],
+       "offsets": {
+        "POSITION": 114176,
+        "NORMAL": 116864,
+        "TEXCOORD_0": 119552,
+        "indices": 121344
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/ash_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.992875576019287,
+        0.0,
+        -4.124154090881348
+       ],
+       "max": [
+        4.300237655639648,
+        11.391979217529297,
+        4.188380718231201
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "elm": {
+   "group": "broadleaf",
+   "share": 0.6,
+   "height_m": 10.697,
+   "radius_m": 3.077,
+   "crown_m": 3.54,
+   "triangles": [
+    24704,
+    3140,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/elm_0.bin",
+     "byte_length": 917232,
+     "primitives": [
+      {
+       "material": "bark_lime",
+       "vertex_count": 8221,
+       "index_count": 42912,
+       "index_type": 5123,
+       "min": [
+        -2.473255157470703,
+        -0.15000000596046448,
+        -2.3673932552337646
+       ],
+       "max": [
+        2.7118866443634033,
+        9.89789867401123,
+        2.564828872680664
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 98652,
+        "TEXCOORD_0": 197304,
+        "TANGENT": 263072,
+        "indices": 394608
+       }
+      },
+      {
+       "material": "foliage_lime",
+       "vertex_count": 6795,
+       "index_count": 18120,
+       "index_type": 5123,
+       "min": [
+        -3.5386557579040527,
+        1.5540722608566284,
+        -3.4039690494537354
+       ],
+       "max": [
+        3.8589627742767334,
+        10.696724891662598,
+        3.707669734954834
+       ],
+       "offsets": {
+        "POSITION": 480432,
+        "NORMAL": 561972,
+        "TEXCOORD_0": 643512,
+        "indices": 697872
+       }
+      },
+      {
+       "material": "foliage_lime_inner",
+       "vertex_count": 4905,
+       "index_count": 13080,
+       "index_type": 5123,
+       "min": [
+        -3.1684296131134033,
+        4.66541051864624,
+        -2.918303966522217
+       ],
+       "max": [
+        3.331329822540283,
+        9.636204719543457,
+        3.4609780311584473
+       ],
+       "offsets": {
+        "POSITION": 734112,
+        "NORMAL": 792972,
+        "TEXCOORD_0": 851832,
+        "indices": 891072
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/elm_1.bin",
+     "byte_length": 120472,
+     "primitives": [
+      {
+       "material": "bark_lime",
+       "vertex_count": 1408,
+       "index_count": 6768,
+       "index_type": 5123,
+       "min": [
+        -1.6956628561019897,
+        -0.15000000596046448,
+        -1.7453994750976562
+       ],
+       "max": [
+        2.345634698867798,
+        9.493956565856934,
+        2.2316222190856934
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 16896,
+        "TEXCOORD_0": 33792,
+        "indices": 45056
+       }
+      },
+      {
+       "material": "foliage_lime",
+       "vertex_count": 1580,
+       "index_count": 2370,
+       "index_type": 5123,
+       "min": [
+        -3.9522435665130615,
+        1.0857856273651123,
+        -3.815911293029785
+       ],
+       "max": [
+        4.235959529876709,
+        11.00589656829834,
+        4.103025436401367
+       ],
+       "offsets": {
+        "POSITION": 58592,
+        "NORMAL": 77552,
+        "TEXCOORD_0": 96512,
+        "indices": 109152
+       }
+      },
+      {
+       "material": "foliage_lime_inner",
+       "vertex_count": 188,
+       "index_count": 282,
+       "index_type": 5123,
+       "min": [
+        -3.433239698410034,
+        4.514096736907959,
+        -2.963738441467285
+       ],
+       "max": [
+        3.7617855072021484,
+        9.957358360290527,
+        3.842625856399536
+       ],
+       "offsets": {
+        "POSITION": 113892,
+        "NORMAL": 116148,
+        "TEXCOORD_0": 118404,
+        "indices": 119908
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/elm_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.5386557579040527,
+        0.0,
+        -3.4039690494537354
+       ],
+       "max": [
+        3.8589627742767334,
+        10.696724891662598,
+        3.707669734954834
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "wild_olive": {
+   "group": "broadleaf",
+   "share": 0.3,
+   "height_m": 5.263,
+   "radius_m": 2.05,
+   "crown_m": 1.052,
+   "triangles": [
+    24080,
+    3116,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/wild_olive_0.bin",
+     "byte_length": 895728,
+     "primitives": [
+      {
+       "material": "bark_olive",
+       "vertex_count": 8451,
+       "index_count": 43440,
+       "index_type": 5123,
+       "min": [
+        -1.5579947233200073,
+        -0.15000000596046448,
+        -1.6188281774520874
+       ],
+       "max": [
+        1.7273027896881104,
+        4.632701396942139,
+        1.799867868423462
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 101412,
+        "TEXCOORD_0": 202824,
+        "TANGENT": 270432,
+        "indices": 405648
+       }
+      },
+      {
+       "material": "foliage_olive",
+       "vertex_count": 6273,
+       "index_count": 16728,
+       "index_type": 5123,
+       "min": [
+        -2.14933705329895,
+        0.28474873304367065,
+        -2.158398151397705
+       ],
+       "max": [
+        2.503782033920288,
+        5.262795448303223,
+        2.5331969261169434
+       ],
+       "offsets": {
+        "POSITION": 492528,
+        "NORMAL": 567804,
+        "TEXCOORD_0": 643080,
+        "indices": 693264
+       }
+      },
+      {
+       "material": "foliage_olive_inner",
+       "vertex_count": 4527,
+       "index_count": 12072,
+       "index_type": 5123,
+       "min": [
+        -1.811902403831482,
+        0.5673094987869263,
+        -2.1253907680511475
+       ],
+       "max": [
+        2.4237821102142334,
+        4.352011680603027,
+        2.1627302169799805
+       ],
+       "offsets": {
+        "POSITION": 726720,
+        "NORMAL": 781044,
+        "TEXCOORD_0": 835368,
+        "indices": 871584
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/wild_olive_1.bin",
+     "byte_length": 118280,
+     "primitives": [
+      {
+       "material": "bark_olive",
+       "vertex_count": 1480,
+       "index_count": 6900,
+       "index_type": 5123,
+       "min": [
+        -1.2923463582992554,
+        -0.15000000596046448,
+        -1.6166751384735107
+       ],
+       "max": [
+        1.6928013563156128,
+        4.452173233032227,
+        1.4207067489624023
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 17760,
+        "TEXCOORD_0": 35520,
+        "indices": 47360
+       }
+      },
+      {
+       "material": "foliage_olive",
+       "vertex_count": 1444,
+       "index_count": 2166,
+       "index_type": 5123,
+       "min": [
+        -2.4683797359466553,
+        0.1123231053352356,
+        -2.505399703979492
+       ],
+       "max": [
+        2.550963878631592,
+        5.504580497741699,
+        2.608752727508545
+       ],
+       "offsets": {
+        "POSITION": 61160,
+        "NORMAL": 78488,
+        "TEXCOORD_0": 95816,
+        "indices": 107368
+       }
+      },
+      {
+       "material": "foliage_olive_inner",
+       "vertex_count": 188,
+       "index_count": 282,
+       "index_type": 5123,
+       "min": [
+        -1.7944930791854858,
+        0.6812025904655457,
+        -2.1454408168792725
+       ],
+       "max": [
+        2.6831014156341553,
+        4.398996829986572,
+        2.2552173137664795
+       ],
+       "offsets": {
+        "POSITION": 111700,
+        "NORMAL": 113956,
+        "TEXCOORD_0": 116212,
+        "indices": 117716
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/wild_olive_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -2.14933705329895,
+        0.0,
+        -2.158398151397705
+       ],
+       "max": [
+        2.503782033920288,
+        5.262795448303223,
+        2.5331969261169434
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "kermes_a": {
    "group": "shrub",
-   "file": "models/Bush_Common.bin",
-   "byte_length": 70200,
-   "triangles": 900,
-   "height_m": 1.582,
-   "base_y": -0.235,
-   "proxy": {
-    "shape": "ellipsoid",
-    "crown_base_m": 0.174,
-    "crown_top_m": 1.347,
-    "crown_radius_m": 0.782,
-    "trunk_radius_m": 0.08,
-    "leaf_color_linear": [
-     0.107,
-     0.162,
-     0.0343
-    ],
-    "bark_color_linear": [
-     0.107,
-     0.162,
-     0.0343
-    ]
-   },
-   "primitives": [
+   "share": 1.0,
+   "height_m": 1.654,
+   "radius_m": 1.064,
+   "crown_m": -0.033,
+   "triangles": [
+    4758,
+    430,
+    12
+   ],
+   "levels": [
     {
-     "kind": "leaves",
-     "texture": "leaves_shrub.png",
-     "alpha_mode": "MASK",
-     "alpha_cutoff": 0.20000000298023224,
-     "double_sided": true,
-     "vertex_count": 1800,
-     "index_count": 2700,
-     "index_type": 5123,
-     "min": [
-      -0.9234761595726013,
-      -0.234694704413414,
-      -0.9743891954421997
-     ],
-     "max": [
-      0.9913685917854309,
-      1.3470909595489502,
-      0.9907516837120056
-     ],
-     "offsets": {
-      "POSITION": 0,
-      "NORMAL": 21600,
-      "TEXCOORD_0": 43200,
-      "COLOR_0": 57600,
-      "indices": 64800
-     }
+     "file": "models/kermes_a_0.bin",
+     "byte_length": 204276,
+     "primitives": [
+      {
+       "material": "bark_holm",
+       "vertex_count": 1147,
+       "index_count": 4218,
+       "index_type": 5123,
+       "min": [
+        -0.8647531867027283,
+        -0.15000000596046448,
+        -0.7742754817008972
+       ],
+       "max": [
+        0.7156128883361816,
+        1.3198256492614746,
+        0.7215335369110107
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 13764,
+        "TEXCOORD_0": 27528,
+        "TANGENT": 36704,
+        "indices": 55056
+       }
+      },
+      {
+       "material": "foliage_holm",
+       "vertex_count": 2196,
+       "index_count": 5856,
+       "index_type": 5123,
+       "min": [
+        -1.3042213916778564,
+        -0.40701428055763245,
+        -1.2728605270385742
+       ],
+       "max": [
+        1.231446623802185,
+        1.654176115989685,
+        1.262499451637268
+       ],
+       "offsets": {
+        "POSITION": 63492,
+        "NORMAL": 89844,
+        "TEXCOORD_0": 116196,
+        "indices": 133764
+       }
+      },
+      {
+       "material": "foliage_holm_inner",
+       "vertex_count": 1575,
+       "index_count": 4200,
+       "index_type": 5123,
+       "min": [
+        -1.1454963684082031,
+        -0.35834988951683044,
+        -1.2335134744644165
+       ],
+       "max": [
+        1.0676096677780151,
+        1.2238247394561768,
+        1.0689778327941895
+       ],
+       "offsets": {
+        "POSITION": 145476,
+        "NORMAL": 164376,
+        "TEXCOORD_0": 183276,
+        "indices": 195876
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/kermes_a_1.bin",
+     "byte_length": 24724,
+     "primitives": [
+      {
+       "material": "bark_holm",
+       "vertex_count": 124,
+       "index_count": 438,
+       "index_type": 5123,
+       "min": [
+        -0.562929093837738,
+        -0.15000000596046448,
+        -0.6022862195968628
+       ],
+       "max": [
+        0.5948614478111267,
+        1.0721322298049927,
+        0.5374586582183838
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1488,
+        "TEXCOORD_0": 2976,
+        "indices": 3968
+       }
+      },
+      {
+       "material": "foliage_holm",
+       "vertex_count": 504,
+       "index_count": 756,
+       "index_type": 5123,
+       "min": [
+        -1.3280925750732422,
+        -0.7225226759910583,
+        -1.311210036277771
+       ],
+       "max": [
+        1.4335986375808716,
+        1.775097370147705,
+        1.4053796529769897
+       ],
+       "offsets": {
+        "POSITION": 4844,
+        "NORMAL": 10892,
+        "TEXCOORD_0": 16940,
+        "indices": 20972
+       }
+      },
+      {
+       "material": "foliage_holm_inner",
+       "vertex_count": 64,
+       "index_count": 96,
+       "index_type": 5123,
+       "min": [
+        -1.0644069910049438,
+        -0.31233978271484375,
+        -1.1750569343566895
+       ],
+       "max": [
+        1.1690536737442017,
+        1.2061179876327515,
+        1.1403818130493164
+       ],
+       "offsets": {
+        "POSITION": 22484,
+        "NORMAL": 23252,
+        "TEXCOORD_0": 24020,
+        "indices": 24532
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/kermes_a_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.3042213916778564,
+        0.0,
+        -1.2728605270385742
+       ],
+       "max": [
+        1.231446623802185,
+        1.654176115989685,
+        1.262499451637268
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "kermes_b": {
+   "group": "shrub",
+   "share": 1.0,
+   "height_m": 1.569,
+   "radius_m": 0.944,
+   "crown_m": -0.043,
+   "triangles": [
+    4190,
+    344,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/kermes_b_0.bin",
+     "byte_length": 180324,
+     "primitives": [
+      {
+       "material": "bark_privet",
+       "vertex_count": 953,
+       "index_count": 3450,
+       "index_type": 5123,
+       "min": [
+        -0.6723794937133789,
+        -0.15000000596046448,
+        -0.7244167923927307
+       ],
+       "max": [
+        0.713660717010498,
+        1.1716904640197754,
+        0.6905025243759155
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 11436,
+        "TEXCOORD_0": 22872,
+        "TANGENT": 30496,
+        "indices": 45744
+       }
+      },
+      {
+       "material": "foliage_privet",
+       "vertex_count": 1989,
+       "index_count": 5304,
+       "index_type": 5123,
+       "min": [
+        -1.0914292335510254,
+        -0.34001439809799194,
+        -1.1556159257888794
+       ],
+       "max": [
+        1.1471507549285889,
+        1.5686959028244019,
+        1.1526989936828613
+       ],
+       "offsets": {
+        "POSITION": 52644,
+        "NORMAL": 76512,
+        "TEXCOORD_0": 100380,
+        "indices": 116292
+       }
+      },
+      {
+       "material": "foliage_privet_inner",
+       "vertex_count": 1431,
+       "index_count": 3816,
+       "index_type": 5123,
+       "min": [
+        -0.9723360538482666,
+        -0.31771454215049744,
+        -0.8825726509094238
+       ],
+       "max": [
+        0.9708389639854431,
+        1.0086075067520142,
+        0.9444645047187805
+       ],
+       "offsets": {
+        "POSITION": 126900,
+        "NORMAL": 144072,
+        "TEXCOORD_0": 161244,
+        "indices": 172692
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/kermes_b_1.bin",
+     "byte_length": 20752,
+     "primitives": [
+      {
+       "material": "bark_privet",
+       "vertex_count": 68,
+       "index_count": 258,
+       "index_type": 5123,
+       "min": [
+        -0.49574044346809387,
+        -0.15000000596046448,
+        -0.42607948184013367
+       ],
+       "max": [
+        0.27645260095596313,
+        0.8452104330062866,
+        0.47415298223495483
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 816,
+        "TEXCOORD_0": 1632,
+        "indices": 2176
+       }
+      },
+      {
+       "material": "foliage_privet",
+       "vertex_count": 460,
+       "index_count": 690,
+       "index_type": 5123,
+       "min": [
+        -1.1588363647460938,
+        -0.5463941693305969,
+        -1.28981351852417
+       ],
+       "max": [
+        1.2207528352737427,
+        1.6708403825759888,
+        1.2760955095291138
+       ],
+       "offsets": {
+        "POSITION": 2692,
+        "NORMAL": 8212,
+        "TEXCOORD_0": 13732,
+        "indices": 17412
+       }
+      },
+      {
+       "material": "foliage_privet_inner",
+       "vertex_count": 56,
+       "index_count": 84,
+       "index_type": 5123,
+       "min": [
+        -1.0134118795394897,
+        -0.3759300410747528,
+        -0.901612401008606
+       ],
+       "max": [
+        0.9952018857002258,
+        1.2324188947677612,
+        1.0643903017044067
+       ],
+       "offsets": {
+        "POSITION": 18792,
+        "NORMAL": 19464,
+        "TEXCOORD_0": 20136,
+        "indices": 20584
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/kermes_b_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.0914292335510254,
+        0.0,
+        -1.1556159257888794
+       ],
+       "max": [
+        1.1471507549285889,
+        1.5686959028244019,
+        1.1526989936828613
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "rockrose": {
+   "group": "shrub",
+   "share": 1.0,
+   "height_m": 2.005,
+   "radius_m": 0.846,
+   "crown_m": 0.112,
+   "triangles": [
+    4256,
+    412,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/rockrose_0.bin",
+     "byte_length": 181248,
+     "primitives": [
+      {
+       "material": "bark_olive",
+       "vertex_count": 724,
+       "index_count": 2688,
+       "index_type": 5123,
+       "min": [
+        -0.6370933055877686,
+        -0.15000000596046448,
+        -0.6833498477935791
+       ],
+       "max": [
+        0.6189560890197754,
+        1.5626214742660522,
+        0.563675045967102
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 8688,
+        "TEXCOORD_0": 17376,
+        "TANGENT": 23168,
+        "indices": 34752
+       }
+      },
+      {
+       "material": "foliage_olive",
+       "vertex_count": 2196,
+       "index_count": 5856,
+       "index_type": 5123,
+       "min": [
+        -1.0882091522216797,
+        -0.34521806240081787,
+        -0.9804513454437256
+       ],
+       "max": [
+        1.0491825342178345,
+        2.005127191543579,
+        0.9893776774406433
+       ],
+       "offsets": {
+        "POSITION": 40128,
+        "NORMAL": 66480,
+        "TEXCOORD_0": 92832,
+        "indices": 110400
+       }
+      },
+      {
+       "material": "foliage_olive_inner",
+       "vertex_count": 1584,
+       "index_count": 4224,
+       "index_type": 5123,
+       "min": [
+        -0.8865586519241333,
+        0.12058510631322861,
+        -0.9536130428314209
+       ],
+       "max": [
+        0.8760061860084534,
+        1.6446449756622314,
+        0.9723024964332581
+       ],
+       "offsets": {
+        "POSITION": 122112,
+        "NORMAL": 141120,
+        "TEXCOORD_0": 160128,
+        "indices": 172800
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rockrose_1.bin",
+     "byte_length": 23976,
+     "primitives": [
+      {
+       "material": "bark_olive",
+       "vertex_count": 104,
+       "index_count": 384,
+       "index_type": 5123,
+       "min": [
+        -0.4386301338672638,
+        -0.15000000596046448,
+        -0.4525167644023895
+       ],
+       "max": [
+        0.42572343349456787,
+        1.0645240545272827,
+        0.21769902110099792
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1248,
+        "TEXCOORD_0": 2496,
+        "indices": 3328
+       }
+      },
+      {
+       "material": "foliage_olive",
+       "vertex_count": 496,
+       "index_count": 744,
+       "index_type": 5123,
+       "min": [
+        -1.2078932523727417,
+        -0.5019805431365967,
+        -1.173325777053833
+       ],
+       "max": [
+        1.0615708827972412,
+        2.1288001537323,
+        1.1242873668670654
+       ],
+       "offsets": {
+        "POSITION": 4096,
+        "NORMAL": 10048,
+        "TEXCOORD_0": 16000,
+        "indices": 19968
+       }
+      },
+      {
+       "material": "foliage_olive_inner",
+       "vertex_count": 72,
+       "index_count": 108,
+       "index_type": 5123,
+       "min": [
+        -0.8955126404762268,
+        0.34025001525878906,
+        -0.9702997803688049
+       ],
+       "max": [
+        0.8006698489189148,
+        1.7084474563598633,
+        1.1326791048049927
+       ],
+       "offsets": {
+        "POSITION": 21456,
+        "NORMAL": 22320,
+        "TEXCOORD_0": 23184,
+        "indices": 23760
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rockrose_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.0882091522216797,
+        0.0,
+        -0.9804513454437256
+       ],
+       "max": [
+        1.0491825342178345,
+        2.005127191543579,
+        0.9893776774406433
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "juniper": {
+   "group": "shrub",
+   "share": 0.6,
+   "height_m": 1.71,
+   "radius_m": 0.751,
+   "crown_m": 0.09,
+   "triangles": [
+    2392,
+    240,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/juniper_0.bin",
+     "byte_length": 97968,
+     "primitives": [
+      {
+       "material": "bark_cypress",
+       "vertex_count": 182,
+       "index_count": 936,
+       "index_type": 5123,
+       "min": [
+        -0.0794181302189827,
+        -0.15000000596046448,
+        -0.06702743470668793
+       ],
+       "max": [
+        0.06700611859560013,
+        1.7100000381469727,
+        0.06026125326752663
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 2184,
+        "TEXCOORD_0": 4368,
+        "TANGENT": 5824,
+        "indices": 8736
+       }
+      },
+      {
+       "material": "foliage_cypress",
+       "vertex_count": 1287,
+       "index_count": 3432,
+       "index_type": 5123,
+       "min": [
+        -0.9723923206329346,
+        -0.07865789532661438,
+        -0.8836497068405151
+       ],
+       "max": [
+        0.8858148455619812,
+        1.7101802825927734,
+        0.9142557978630066
+       ],
+       "offsets": {
+        "POSITION": 10608,
+        "NORMAL": 26052,
+        "TEXCOORD_0": 41496,
+        "indices": 51792
+       }
+      },
+      {
+       "material": "foliage_cypress_inner",
+       "vertex_count": 1053,
+       "index_count": 2808,
+       "index_type": 5123,
+       "min": [
+        -0.8371450901031494,
+        -0.043677933514118195,
+        -0.7687196731567383
+       ],
+       "max": [
+        0.8439118266105652,
+        1.6704695224761963,
+        0.6966736912727356
+       ],
+       "offsets": {
+        "POSITION": 58656,
+        "NORMAL": 71292,
+        "TEXCOORD_0": 83928,
+        "indices": 92352
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/juniper_1.bin",
+     "byte_length": 13216,
+     "primitives": [
+      {
+       "material": "bark_cypress",
+       "vertex_count": 56,
+       "index_count": 252,
+       "index_type": 5123,
+       "min": [
+        -0.0672001838684082,
+        -0.15000000596046448,
+        -0.06278648227453232
+       ],
+       "max": [
+        0.07782679051160812,
+        1.5669230222702026,
+        0.053905636072158813
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 672,
+        "TEXCOORD_0": 1344,
+        "indices": 1792
+       }
+      },
+      {
+       "material": "foliage_cypress",
+       "vertex_count": 288,
+       "index_count": 432,
+       "index_type": 5123,
+       "min": [
+        -1.2248873710632324,
+        -0.2999889552593231,
+        -1.0942091941833496
+       ],
+       "max": [
+        1.07308030128479,
+        1.848690152168274,
+        0.9940425157546997
+       ],
+       "offsets": {
+        "POSITION": 2296,
+        "NORMAL": 5752,
+        "TEXCOORD_0": 9208,
+        "indices": 11512
+       }
+      },
+      {
+       "material": "foliage_cypress_inner",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -0.783402681350708,
+        0.1953107714653015,
+        -0.4144035577774048
+       ],
+       "max": [
+        0.5481778979301453,
+        1.6323119401931763,
+        0.8697641491889954
+       ],
+       "offsets": {
+        "POSITION": 12376,
+        "NORMAL": 12664,
+        "TEXCOORD_0": 12952,
+        "indices": 13144
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/juniper_2.bin",
+     "byte_length": 712,
+     "primitives": [
+      {
+       "material": "foliage_far",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -0.9723923206329346,
+        0.0,
+        -0.8836497068405151
+       ],
+       "max": [
+        0.8858148455619812,
+        1.7101802825927734,
+        0.9142557978630066
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "indices": 640
+       }
+      }
+     ]
     }
    ]
   }
- ]
+ }
 }
