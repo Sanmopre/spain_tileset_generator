@@ -905,21 +905,29 @@ obj::Part containerBox(double L, const Rgb& col, bool frame) {
         containerSides(p, 0, L, col);
         return m.parts().at(kBoxSheet);
     }
-    const Rgb c = tint(col, 0.88);
+    // only the faces that look outwards: the others lie against the box
+    const auto outside = [&](double x, double y, double z, double lx, double ly, double h, double ex, double ey, bool top, const Rgb& c) {
+        const double a = x - lx / 2, b = x + lx / 2, d = y - ly / 2, e = y + ly / 2, t = z + h;
+        if (ex > 0) p.face(kPaint, {b, d, z}, {b, e, z}, {b, e, t}, {b, d, t}, c);
+        if (ex < 0) p.face(kPaint, {a, e, z}, {a, d, z}, {a, d, t}, {a, e, t}, c);
+        if (ey > 0) p.face(kPaint, {b, e, z}, {a, e, z}, {a, e, t}, {b, e, t}, c);
+        if (ey < 0) p.face(kPaint, {a, d, z}, {b, d, z}, {b, d, t}, {a, d, t}, c);
+        if (top) p.face(kPaint, {a, d, t}, {b, d, t}, {b, e, t}, {a, e, t}, c);
+    };
+    const Rgb c = tint(col, 0.72);
     for (double x : {-1.0, 1.0})
         for (double y : {-1.0, 1.0}) {
-            p.bar(kPaint, {x * (L / 2 - f / 2 + o), y * (W / 2 - f / 2 + o), 0}, {x * (L / 2 - f / 2 + o), y * (W / 2 - f / 2 + o), H}, f, f, c, {1, 0, 0});
-            for (double z : {0.0, H - 0.118}) p.box(kPaint, x * (L / 2 - 0.08), y * (W / 2 - 0.075), z, 0.20, 0.19, 0.124, tint(col, 0.7));
+            outside(x * (L / 2 - f / 2 + o), y * (W / 2 - f / 2 + o), 0.11, f, f, H - 0.22, x, y, false, c);
+            for (double z : {0.0, H - 0.118}) outside(x * (L / 2 - 0.08), y * (W / 2 - 0.075), z, 0.20, 0.19, 0.124, x, y, z > 1, tint(col, 0.55));
         }
-    for (double z : {0.06, H - 0.05}) {
-        for (double y : {-1.0, 1.0}) p.bar(kPaint, {-L / 2, y * (W / 2 - 0.04 + o), z}, {L / 2, y * (W / 2 - 0.04 + o), z}, 0.08, 0.11, c);
-        for (double x : {-1.0, 1.0}) p.bar(kPaint, {x * (L / 2 - 0.04 + o), -W / 2, z}, {x * (L / 2 - 0.04 + o), W / 2, z}, 0.08, 0.13, c);
+    for (double z : {0.0, H - 0.115}) {
+        for (double y : {-1.0, 1.0}) outside(0, y * (W / 2 - 0.04 + o), z, L - 0.36, 0.08, 0.12, 0, y, z > 1, c);
+        for (double x : {-1.0, 1.0}) outside(x * (L / 2 - 0.04 + o), 0, z, 0.08, W - 0.34, 0.12, x, 0, z > 1, c);
     }
-    // the doors: their gap, four bars with handles
-    p.box(kPaint, L / 2 + 0.005, 0, 0.12, 0.012, 0.03, H - 0.24, tint(col, 0.25));
+    // four bars on the doors, with handles (their gap is in the picture)
     for (double y : {-0.95, -0.35, 0.35, 0.95}) {
-        p.rod(kPaint, {L / 2 + 0.05, y, 0.1}, {L / 2 + 0.05, y, H - 0.1}, 0.018, {0.55f, 0.56f, 0.57f}, 4);
-        p.bar(kPaint, {L / 2 + 0.05, y, 1.05}, {L / 2 + 0.05, y + (y < 0 ? 0.35 : -0.35), 1.05}, 0.03, 0.05, {0.55f, 0.56f, 0.57f});
+        p.rod(kPaint, {L / 2 + 0.05, y, 0.1}, {L / 2 + 0.05, y, H - 0.1}, 0.018, {0.55f, 0.56f, 0.57f}, 3);
+        outside(L / 2 + 0.05, y + (y < 0 ? 0.17 : -0.17), 1.03, 0.03, 0.35, 0.05, 1, 0, true, {0.55f, 0.56f, 0.57f});
     }
     return m.parts().at(kPaint);
 }

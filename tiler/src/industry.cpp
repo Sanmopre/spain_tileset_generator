@@ -120,6 +120,7 @@ constexpr double kBlock = 100, kCell = 5, kPaving = 0.17;  // the paving lies un
 void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by) {
     obj::Part& p = m.part(kYard);
     const double a = y.heading * std::numbers::pi / 180, c = std::cos(a), s = std::sin(a);
+    std::map<std::pair<long long, long long>, uint32_t> seen;
     for (int i = 0; i < int(kBlock / kCell); ++i)
         for (int j = 0; j < int(kBlock / kCell); ++j) {
             const double x0 = double(bx) * kBlock + i * kCell, y0 = double(by) * kBlock + j * kCell;
@@ -139,7 +140,9 @@ void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by
                     // large patches of older and newer concrete
                     const double patch = std::sin(q[0] * 0.071 + 1.3 * std::sin(q[1] * 0.043)) * std::sin(q[1] * 0.059 + 1.7 * std::sin(q[0] * 0.031));
                     const float t = float(0.62 + 0.07 * patch);
-                    at.push_back(m.vert(p, {q[0], q[1], (std::isfinite(z) ? z : 0) + kPaving}, n, {t, t * 0.985f, t * 0.95f}, {q[0] * c - q[1] * s, -(q[0] * s + q[1] * c)}));
+                    auto [known, fresh] = seen.try_emplace({std::llround(q[0] * 1000), std::llround(q[1] * 1000)}, 0u);  // cells share their corners
+                    if (fresh) known->second = m.vert(p, {q[0], q[1], (std::isfinite(z) ? z : 0) + kPaving}, n, {t, t * 0.985f, t * 0.95f}, {q[0] * c - q[1] * s, -(q[0] * s + q[1] * c)});
+                    at.push_back(known->second);
                 }
             for (Ring& r : rings) for (Pt& q : r) q = {q[0] - x0, q[1] - y0};
             const auto tri = mapbox::earcut<uint32_t>(rings);
