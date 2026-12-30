@@ -242,7 +242,7 @@ std::vector<uint8_t> inYard(const std::vector<Sunk>& yards, const GeoRect& r, in
         in.resize(size_t(n) * n, 0);
         for (int j = 0; j < n; ++j)
             for (int i = 0; i < n; ++i)
-                if (uint8_t& v = in[size_t(j) * n + i]; !v) v = waterworks::inside(s.rings, {r.west + r.width() * i / (n - 1), r.north - r.height() * j / (n - 1)});
+                if (uint8_t& v = in[size_t(j) * n + i]; !v) v = inRings(s.rings, {r.west + r.width() * i / (n - 1), r.north - r.height() * j / (n - 1)});
     }
     return in;
 }
@@ -266,7 +266,7 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
         for (int j = 0; j < n; ++j)
             for (int i = 0; i < n; ++i) {
                 const obj::Pt p = {r.west + r.width() * i / (n - 1), r.north - r.height() * j / (n - 1)};
-                if (float& z = h[size_t(j) * n + i]; z > s.level && waterworks::inside(s.rings, p)) z = s.level;
+                if (float& z = h[size_t(j) * n + i]; z > s.level && inRings(s.rings, p)) z = s.level;
             }
     }
     const std::vector<uint8_t> yard = inYard(yards, r, n);

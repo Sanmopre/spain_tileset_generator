@@ -52,7 +52,7 @@ namespace st {
 
 namespace {
 
-constexpr int kContract = 2;  // of district.json, see the generator's scripts/district.py
+constexpr int kContract = TILER_DISTRICT_CONTRACT;  // of district.json: contract/generator.json
 using Mat = std::array<double, 16>;  // column-major
 
 constexpr Mat kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};

@@ -15,52 +15,15 @@
 #include <cmath>
 #include <cstdio>
 
-#include <ogrsf_frmts.h>
 
 #include "commands.hpp"
 #include "common.hpp"
 #include "district.hpp"
 #include "mask.hpp"
+#include "vectors.hpp"
 #include "workspace.hpp"
 
 namespace st {
-
-namespace {
-
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i < 0 || !f->IsFieldSetAndNotNull(i) ? std::string() : std::string(f->GetFieldAsString(i));
-}
-double num(OGRFeature* f, const char* name, double fallback = 0) {
-    const int i = f->GetFieldIndex(name);
-    return i < 0 || !f->IsFieldSetAndNotNull(i) ? fallback : f->GetFieldAsDouble(i);
-}
-
-template <class Fn>
-void eachPolygon(const OGRGeometry* g, Fn fn) {
-    if (!g) return;
-    const auto t = wkbFlatten(g->getGeometryType());
-    auto conv = [](const OGRLinearRing* lr) {
-        std::vector<LandmarkFootprints::Pt> r;
-        for (int i = 0; i < lr->getNumPoints(); ++i) r.push_back({lr->getX(i), lr->getY(i)});
-        return r;
-    };
-    auto poly = [&](const OGRPolygon* p) {
-        std::vector<std::vector<LandmarkFootprints::Pt>> rings{conv(p->getExteriorRing())};
-        for (int i = 0; i < p->getNumInteriorRings(); ++i) rings.push_back(conv(p->getInteriorRing(i)));
-        fn(std::move(rings));
-    };
-    if (t == wkbPolygon) poly(g->toPolygon());
-    else if (t == wkbMultiPolygon)
-        for (const OGRPolygon* p : *g->toMultiPolygon()) poly(p);
-}
-
-GDALDataset* openDb(const Workspace& ws) {
-    if (!fs::exists(ws.db())) return nullptr;
-    return GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
-}
-
-}  // namespace
 
 // --- footprints ------------------------------------------------------------------------------------------------------
 LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::string& layer) {
@@ -69,23 +32,17 @@ LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::stri
     for (const District& d : districts)
         for (const auto& ring : d.footprints) out.add({ring});
     if (!districts.empty()) std::printf("%s: leaving out what lies in %zu detailed district(s)\n", layer.c_str(), districts.size());
-    GDALDataset* db = openDb(ws);
-    if (!db) return out;
-    const size_t before = out.size();
-    if (OGRLayer* l = db->GetLayerByName("landmarks"))
-        for (auto& f : *l) {
-            const std::string drop = "," + text(f.get(), "drop") + ",";
-            if (drop.find("," + layer + ",") == std::string::npos) continue;
-            eachPolygon(f->GetGeometryRef(), [&](auto rings) { out.add(std::move(rings)); });
-        }
-    if (out.size() > before) std::printf("%s: leaving out what lies in %zu landmark footprint(s)\n", layer.c_str(), out.size() - before);
-    const size_t placed = out.size();
-    if (OGRLayer* l = db->GetLayerByName("industry_areas"))  // tanks, silos, container stacks and yards (tiler industry)
-        for (auto& f : *l)
-            if (("," + text(f.get(), "drop") + ",").find("," + layer + ",") != std::string::npos)
-                eachPolygon(f->GetGeometryRef(), [&](auto rings) { out.add(std::move(rings)); });
-    GDALClose(db);
-    if (out.size() > placed) std::printf("%s: leaving out what lies in %zu place(s) of ports and industry\n", layer.c_str(), out.size() - placed);
+    const VectorFile db(ws.db());
+    auto addFrom = [&](const char* table) {
+        const size_t before = out.size();
+        db.each(table, [&](const OGRFeature* f, const OGRGeometry* g) {
+            if (("," + text(f, "drop") + ",").find("," + layer + ",") != std::string::npos) eachPolygon(g, [&](const OGRPolygon* p) { out.add(ringsOf(p)); });
+        });
+        return out.size() - before;
+    };
+    if (const size_t n = addFrom("landmarks")) std::printf("%s: leaving out what lies in %zu landmark footprint(s)\n", layer.c_str(), n);
+    if (const size_t n = addFrom("industry_areas"))  // tanks, silos, container stacks and yards (tiler industry)
+        std::printf("%s: leaving out what lies in %zu place(s) of ports and industry\n", layer.c_str(), n);
     return out;
 }
 
@@ -102,13 +59,7 @@ void LandmarkFootprints::add(std::vector<std::vector<Pt>> rings) {
 bool LandmarkFootprints::covers(Pt p) const {
     for (const Poly& poly : polys_) {
         if (p[0] < poly.x0 || p[0] > poly.x1 || p[1] < poly.y0 || p[1] > poly.y1) continue;
-        bool in = false;  // even-odd over all rings
-        for (const auto& r : poly.rings)
-            for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
-                if ((r[i][1] > p[1]) != (r[j][1] > p[1]) &&
-                    p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
-                    in = !in;
-        if (in) return true;
+        if (inRings(poly.rings, p)) return true;
     }
     return false;
 }
@@ -164,25 +115,20 @@ int runLandmarks(const LandmarksOptions& o) {
         Vec3 origin, lo, hi;
     };
     std::vector<L> items;
-    GDALDataset* db = openDb(ws);
-    if (db) {
-        if (OGRLayer* l = db->GetLayerByName("landmarks"))
-            for (auto& f : *l) {
-                L x{text(f.get(), "id"), text(f.get(), "name"), text(f.get(), "model"), text(f.get(), "license"),
-                    text(f.get(), "attribution"), text(f.get(), "source"), num(f.get(), "lon"), num(f.get(), "lat"),
-                    num(f.get(), "heading_deg"), num(f.get(), "scale", 1), num(f.get(), "base_ellipsoidal_m"),
-                    num(f.get(), "visible_from_m", 3000),
-                    {num(f.get(), "origin_x"), num(f.get(), "origin_y"), num(f.get(), "origin_z")},
-                    {num(f.get(), "min_x"), num(f.get(), "min_y"), num(f.get(), "min_z")},
-                    {num(f.get(), "max_x"), num(f.get(), "max_y"), num(f.get(), "max_z")}};
-                if (!mask.kept(x.lon, x.lat)) {
-                    std::printf("landmarks: %s is outside this area's mask, left to the area that holds it\n", x.id.c_str());
-                    continue;
-                }
-                items.push_back(std::move(x));
-            }
-        GDALClose(db);
-    }
+    VectorFile(ws.db()).each("landmarks", [&](const OGRFeature* f, const OGRGeometry*) {
+        L x{text(f, "id"), text(f, "name"), text(f, "model"), text(f, "license"),
+            text(f, "attribution"), text(f, "source"), number(f, "lon", 0), number(f, "lat", 0),
+            number(f, "heading_deg", 0), number(f, "scale", 1), number(f, "base_ellipsoidal_m", 0),
+            number(f, "visible_from_m", 3000),
+            {number(f, "origin_x", 0), number(f, "origin_y", 0), number(f, "origin_z", 0)},
+            {number(f, "min_x", 0), number(f, "min_y", 0), number(f, "min_z", 0)},
+            {number(f, "max_x", 0), number(f, "max_y", 0), number(f, "max_z", 0)}};
+        if (!mask.kept(x.lon, x.lat)) {
+            std::printf("landmarks: %s is outside this area's mask, left to the area that holds it\n", x.id.c_str());
+            return;
+        }
+        items.push_back(std::move(x));
+    });
     if (items.empty()) {
         std::printf("landmarks: none in this workspace (landmarks/landmarks.yaml, the build step landmarks), "
                     "layer not written\n");

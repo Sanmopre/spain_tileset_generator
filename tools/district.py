@@ -16,7 +16,7 @@ states: false leaves out the damaged and collapsed versions of the buildings (op
 A stop does no harm: the same call again goes on with the blocks that are missing.
 
 This file knows the workspace, and nothing of the inside of the generator: the two talk through request.json and
-district.json, described in the generator's scripts/district.py, with one number (CONTRACT) that both must know. So a newer
+district.json, described in the generator's scripts/district.py, with one number (contract/generator.json) that both must know. So a newer
 generator can be used as it comes, until that number changes.
 """
 import argparse, json, math, os, pathlib, re, subprocess, sys
@@ -26,9 +26,9 @@ import pyogrio, pyproj, shapely, shapely.geometry
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import submodule
 
-CONTRACT = 2
 MIDDLE_RADIUS = 110              # metres, of the district in the middle of an area that names none: one to two hours of Blender on four cores
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+CONTRACT = json.loads((ROOT / "contract" / "generator.json").read_text(encoding="utf-8"))["district"]
 GENERATOR = ROOT / "external" / "blender_procedural_generation"
 FLOOR = 3.1                      # metres per floor, for buildings that only have a height
 FLOORS = {"house": 2, "detached": 2, "garage": 1, "shed": 1, "kiosk": 1, "service": 1, "church": 4, "cathedral": 6}

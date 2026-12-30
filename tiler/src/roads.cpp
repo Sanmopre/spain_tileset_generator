@@ -30,7 +30,6 @@
 #include <unordered_map>
 
 #include <mapbox/earcut.hpp>
-#include <ogrsf_frmts.h>
 
 #include "commands.hpp"
 #include "common.hpp"
@@ -38,6 +37,7 @@
 #include "ktx2.hpp"
 #include "landmarks.hpp"
 #include "structures.hpp"
+#include "vectors.hpp"
 #include "waterworks.hpp"
 #include "workspace.hpp"
 
@@ -655,7 +655,7 @@ private:
         const double deep = r.bridge ? 1.2 : 0.35;
         const int mat = (r.bridge && st_.concrete >= 0) ? st_.concrete : r.median && st_.kerb >= 0 ? st_.kerb : r.surface;
         for (const Line& ring : r.area) {
-            const bool ccw = signedArea(ring) > 0, outer = &ring == &r.area[0];
+            const bool ccw = ringArea(ring) > 0, outer = &ring == &r.area[0];
             double s = 0;
             for (size_t i = 0; i < ring.size(); ++i) {
                 Pt a = ring[i], b = ring[(i + 1) % ring.size()];
@@ -685,18 +685,9 @@ private:
         }
         m_.t.push_back({a, b, c, r.surface});
     }
-    static double signedArea(const Line& l) {
-        double a = 0;
-        for (size_t i = 0; i < l.size(); ++i) {
-            const Pt &p = l[i], &q = l[(i + 1) % l.size()];
-            a += p[0] * q[1] - q[0] * p[1];
-        }
-        return a / 2;
-    }
-
     // The kerb around the island of a roundabout: a face to the carriageway, 25 cm of stone, a face to the inside.
     template <class H> void kerbRing(Line ring, const Enu& f, const H& height) {
-        if (signedArea(ring) < 0) std::reverse(ring.begin(), ring.end());
+        if (ringArea(ring) < 0) std::reverse(ring.begin(), ring.end());
         Line pts;
         for (size_t i = 0; i < ring.size(); ++i) {
             const Pt a = ring[i], b = ring[(i + 1) % ring.size()];
@@ -948,54 +939,39 @@ bool markedCrossing(const json& t) {
            t.value("crossing_ref", std::string()) == "zebra";
 }
 size_t attachCrossings(const Workspace& ws, std::vector<Road>& roads) {
-    GDALDataset* db = GDALDataset::FromHandle(
-        GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
-    if (!db) return 0;
+    const VectorFile db(ws.db());
+    OGRLayer* furniture = db.table("osm_street_furniture");
+    if (!furniture) return 0;
+    furniture->SetAttributeFilter("kind = 'highway=crossing'");
     size_t n = 0;
-    if (OGRLayer* layer = db->GetLayerByName("osm_street_furniture")) {
-        layer->SetAttributeFilter("kind = 'highway=crossing'");
-        for (auto& f : *layer) {
-            OGRGeometry* geom = f->GetGeometryRef();
-            if (!geom || wkbFlatten(geom->getGeometryType()) != wkbPoint) continue;
-            const int ti = f->GetFieldIndex("tags");
-            const json tags = json::parse(ti >= 0 ? f->GetFieldAsString(ti) : "{}", nullptr, false);
-            if (tags.is_discarded() || !markedCrossing(tags)) continue;
-            const Pt p{geom->toPoint()->getX(), geom->toPoint()->getY()};
-            Road* best = nullptr;
-            double bestAlong = 0;
-            for (auto& r : roads) {
-                if (best && r.rank <= best->rank) continue;
-                double chain = 0;
-                for (size_t i = 0; i + 1 < r.line.size(); ++i) {
-                    const Pt a = r.line[i], b = r.line[i + 1];
-                    const double dx = b[0] - a[0], dy = b[1] - a[1], len = std::hypot(dx, dy);
-                    if (len > 1e-6) {
-                        const double s = std::clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (len * len), 0.0, 1.0);
-                        if (std::hypot(p[0] - a[0] - s * dx, p[1] - a[1] - s * dy) < 1.0) {
-                            best = &r;
-                            bestAlong = chain + s * len;
-                            break;
-                        }
+    VectorFile::each(furniture, [&](const OGRFeature* f, const OGRGeometry* geom) {
+        if (wkbFlatten(geom->getGeometryType()) != wkbPoint) return;
+        const std::string written = text(f, "tags");
+        const json tags = json::parse(written.empty() ? "{}" : written, nullptr, false);
+        if (tags.is_discarded() || !markedCrossing(tags)) return;
+        const Pt p{geom->toPoint()->getX(), geom->toPoint()->getY()};
+        Road* best = nullptr;
+        double bestAlong = 0;
+        for (auto& r : roads) {
+            if (best && r.rank <= best->rank) continue;
+            double chain = 0;
+            for (size_t i = 0; i + 1 < r.line.size(); ++i) {
+                const Pt a = r.line[i], b = r.line[i + 1];
+                const double dx = b[0] - a[0], dy = b[1] - a[1], len = std::hypot(dx, dy);
+                if (len > 1e-6) {
+                    const double s = std::clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (len * len), 0.0, 1.0);
+                    if (std::hypot(p[0] - a[0] - s * dx, p[1] - a[1] - s * dy) < 1.0) {
+                        best = &r;
+                        bestAlong = chain + s * len;
+                        break;
                     }
-                    chain += len;
                 }
+                chain += len;
             }
-            if (best) { best->crossings.push_back(bestAlong); ++n; }
         }
-    }
-    GDALClose(db);
+        if (best) { best->crossings.push_back(bestAlong); ++n; }
+    });
     return n;
-}
-
-double field(OGRFeature* f, const char* name, double fallback) {
-    const int i = f->GetFieldIndex(name);
-    if (i < 0 || !f->IsFieldSetAndNotNull(i)) return fallback;
-    const double v = f->GetFieldAsDouble(i);
-    return std::isfinite(v) ? v : fallback;
-}
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i < 0 || !f->IsFieldSetAndNotNull(i) ? std::string() : std::string(f->GetFieldAsString(i));
 }
 
 std::vector<uint8_t> buildGlb(const Mesh& mesh, const std::vector<uint32_t>& tris, const std::vector<Road>& roads,
@@ -1139,6 +1115,169 @@ std::vector<uint8_t> buildGlb(const Mesh& mesh, const std::vector<uint32_t>& tri
     return g.toGlb();
 }
 
+double lengthOf(const Line& l) {
+    double s = 0;
+    for (size_t i = 1; i < l.size(); ++i) s += std::hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]);
+    return s;
+}
+
+// The ways, and with curated streets (build step roads) their junctions, islands and paint.
+struct RoadsRead {
+    std::vector<Road> roads;
+    bool curated = false;
+    size_t tunnels = 0, junctions = 0;
+    LandmarkFootprints leftOut;
+};
+RoadsRead readRoads(const Workspace& ws, const RoadStyle& style) {
+    RoadsRead in;
+    const VectorFile db(ws.db());
+    if (!db) throw std::runtime_error("cannot open " + ws.db().string());
+    const bool curated = in.curated = db.table("road_segments") != nullptr;
+    OGRLayer* layer = db.table(curated ? "road_segments" : "osm_roads");
+    if (!layer) throw std::runtime_error("no osm_roads layer in the workspace database");
+    const bool hasBridge = layer->GetLayerDefn()->GetFieldIndex("bridge") >= 0;
+    const LandmarkFootprints& replaced = in.leftOut = LandmarkFootprints::load(ws, "roads");
+    if (!hasBridge) std::printf("roads: osm_roads has no bridge/tunnel fields (re-run the fetcher's build step osm)\n");
+    std::map<std::string, std::vector<Mark>> marks;
+    if (curated)
+        db.each("road_marks", [&](const OGRFeature* f, const OGRGeometry* g) {
+            Mark m{text(f, "kind"), text(f, "turns"), number(f, "s0", 0), number(f, "s1", 0), number(f, "off", 0), number(f, "width", 0.1),
+                   number(f, "dash", 0), number(f, "gap", 0)};
+            if (const std::string road = text(f, "road"); !road.empty()) { marks[road].push_back(std::move(m)); return; }
+            // across a junction: a line of its own
+            if (wkbFlatten(g->getGeometryType()) != wkbLineString) return;
+            Road r;
+            r.curated = r.paintOnly = true;
+            r.id = text(f, "junction");
+            r.highway = "marking";
+            r.width = 1;
+            r.rank = 7;
+            r.line = pointsOf(g->toLineString());
+            r.length = lengthOf(r.line);
+            r.marks.push_back({"lane", "", 0, r.length, 0, m.width, m.dash, m.gap});
+            if (!replaced.covers(r.line[r.line.size() / 2])) in.roads.push_back(std::move(r));
+        });
+    VectorFile::each(layer, [&](const OGRFeature* f, const OGRGeometry* geom) {
+        if (wkbFlatten(geom->getGeometryType()) != wkbLineString) return;
+        if (!text(f, "tunnel").empty()) { ++in.tunnels; return; }
+        Road r;
+        r.osmId = text(f, "osm_id");
+        r.highway = text(f, "highway");
+        r.name = text(f, "name");
+        r.surfaceTag = text(f, "surface");
+        r.oneway = text(f, "oneway");
+        r.width = std::clamp(number(f, "width", 4.0), 1.5, 40.0);
+        r.lanes = number(f, "lanes", NAN);
+        r.layer = number(f, "layer", 0.0);
+        r.bridge = !text(f, "bridge").empty();
+        r.line = pointsOf(geom->toLineString());
+        r.surface = pickSurface(style, r.highway, r.surfaceTag);
+        r.rank = rankOf(r.highway) + (r.bridge ? 1 : 0);
+        if (auto it = style.markings.find(r.highway); it != style.markings.end()) {
+            r.edges = it->second.count("edges") > 0;
+            r.centre = it->second.count("centre") > 0;
+        }
+        r.span = structures::Span::of(r.line, r.line);
+        if (curated) {
+            r.curated = true;
+            r.id = text(f, "road");
+            r.span.lift0 = number(f, "lift0", 0.0);
+            r.span.lift1 = number(f, "lift1", 0.0);
+            r.length = lengthOf(r.line);
+            if (auto it = marks.find(r.id); it != marks.end()) r.marks = it->second;
+        }
+        if (replaced.empty()) { in.roads.push_back(std::move(r)); return; }
+        for (auto& piece : replaced.outside(r.line)) {  // the parts outside placed landmark models
+            Road part = r;
+            part.span = structures::Span::of(r.line, piece);
+            part.span.lift0 = r.span.lift0;
+            part.span.lift1 = r.span.lift1;
+            part.line = std::move(piece);
+            in.roads.push_back(std::move(part));
+        }
+    });
+    for (const char* name : {"road_junctions", "road_islands"}) {
+        OGRLayer* l = db.table(name);
+        if (!curated || !l) continue;
+        const bool island = l->GetLayerDefn()->GetFieldIndex("junction") < 0;
+        VectorFile::each(l, [&](const OGRFeature* f, const OGRGeometry* g) {
+            if (!text(f, "tunnel").empty()) return;
+            Road r;
+            r.curated = true;
+            r.median = island && text(f, "kind") == "median";
+            r.island = island && !r.median;
+            r.id = text(f, island ? "roundabout" : "junction");
+            r.highway = island ? "traffic_island" : text(f, "highway");
+            r.surfaceTag = text(f, "surface");
+            r.layer = number(f, "layer", 0.0);
+            r.bridge = !text(f, "bridge").empty();
+            r.lift = number(f, "lift", 0.0);
+            r.middle = {number(f, "x", 0.0), number(f, "y", 0.0)};
+            r.surface = island && style.kerb >= 0 ? style.kerb : pickSurface(style, r.highway, r.surfaceTag);
+            r.rank = rankOf(r.highway);
+            if (r.id.empty()) r.id = "island";
+            if (r.median) {
+                r.id = "median";
+                r.rank = 9;
+                if (style.sidewalk >= 0) r.surface = style.sidewalk;
+                else if (style.concrete >= 0) r.surface = style.concrete;
+            }
+            r.width = 0;
+            eachPolygon(g, [&](const OGRPolygon* p) {
+                r.area.clear();
+                for (const OGRLinearRing* ring : *p) {
+                    Line line;
+                    for (int i = 0; i + 1 < ring->getNumPoints(); ++i) {
+                        const Pt q{ring->getX(i), ring->getY(i)};
+                        if (line.empty() || std::hypot(q[0] - line.back()[0], q[1] - line.back()[1]) > 0.01) line.push_back(q);
+                    }
+                    if (line.size() >= 3) r.area.push_back(std::move(line));
+                    else if (r.area.empty()) return;  // (nothing without its exterior)
+                }
+                if (r.area.empty()) return;
+                in.roads.push_back(r);
+                in.junctions += !island;
+            });
+        });
+    }
+    return in;
+}
+
+// What the sidewalks are laid between: the houses, the streets and the junctions.
+void addSurroundings(SidewalkEnv& env, const Workspace& ws, const std::vector<Road>& roads) {
+    VectorFile(ws.db()).each("osm_buildings", [&](const OGRFeature*, const OGRGeometry* g) {
+        eachPolygon(g, [&](const OGRPolygon* p) {
+            if (!p->getExteriorRing() || p->getExteriorRing()->getNumPoints() < 4) return;
+            std::vector<Line> rings;
+            for (const OGRLinearRing* r : *p) rings.push_back(pointsOf(r));
+            env.addBuilding(std::move(rings));
+        });
+    });
+    for (size_t i = 0; i < roads.size(); ++i) {
+        const Road& r = roads[i];
+        if (r.bridge) continue;
+        if (!r.area.empty()) {
+            if (r.id.rfind("rb", 0) != 0) env.addArea(r.area);
+        } else if (drivable(r.highway) && !r.paintOnly) env.addRoad(r.line, r.width / 2, int(i));
+    }
+}
+
+// The pictures, once for the layer; with compression as KTX2: colour as ETC1S (sRGB), normal maps as UASTC (linear), full
+// mip chains.
+void writeTextures(const fs::path& out, const RoadStyle& style) {
+    if (style.dir.empty()) return;
+    fs::create_directories(out / "assets");
+    fs::copy(style.dir / "roads", out / "assets" / "roads", fs::copy_options::recursive);
+    if (fs::exists(style.dir / "LICENSE.txt")) fs::copy_file(style.dir / "LICENSE.txt", out / "assets" / "LICENSE.txt");
+    if (style.ktx2) {
+        for (const Surface& sf : style.surfaces) {
+            writeFile(out / "assets" / assetFile(style, sf.file), jpegToKtx2(style.dir / sf.file, false));
+            if (!sf.normalFile.empty())
+                writeFile(out / "assets" / assetFile(style, sf.normalFile), jpegToKtx2(style.dir / sf.normalFile, true));
+        }
+    }
+}
+
 }  // namespace
 
 int runRoads(const RoadsOptions& o) {
@@ -1151,136 +1290,9 @@ int runRoads(const RoadsOptions& o) {
     if (!o.normalMaps)
         for (Surface& sf : style.surfaces) sf.normalFile.clear();
 
-    // Read the ways.
-    std::vector<Road> roads;
-    size_t tunnels = 0, junctions = 0;
-    bool curated = false;
-    LandmarkFootprints leftOut;
-    {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
-        if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        curated = db->GetLayerByName("road_segments") != nullptr;
-        OGRLayer* layer = db->GetLayerByName(curated ? "road_segments" : "osm_roads");
-        if (!layer) throw std::runtime_error("no osm_roads layer in the workspace database");
-        const bool hasBridge = layer->GetLayerDefn()->GetFieldIndex("bridge") >= 0;
-        const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "roads");
-        if (!hasBridge) std::printf("roads: osm_roads has no bridge/tunnel fields (re-run the fetcher's build step osm)\n");
-        std::map<std::string, std::vector<Mark>> marks;
-        if (OGRLayer* l = curated ? db->GetLayerByName("road_marks") : nullptr)
-            for (auto& f : *l) {
-                if (text(f.get(), "road").empty()) {  // across a junction: a line of its own
-                    OGRGeometry* g = f->GetGeometryRef();
-                    if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString) continue;
-                    Road r;
-                    r.curated = r.paintOnly = true;
-                    r.id = text(f.get(), "junction");
-                    r.highway = "marking";
-                    r.width = 1;
-                    r.rank = 7;
-                    const OGRLineString* ls = g->toLineString();
-                    for (int i = 0; i < ls->getNumPoints(); ++i) r.line.push_back({ls->getX(i), ls->getY(i)});
-                    for (size_t i = 1; i < r.line.size(); ++i) r.length += std::hypot(r.line[i][0] - r.line[i - 1][0], r.line[i][1] - r.line[i - 1][1]);
-                    r.marks.push_back({"lane", "", 0, r.length, 0, field(f.get(), "width", 0.1), field(f.get(), "dash", 0), field(f.get(), "gap", 0)});
-                    if (!replaced.covers(r.line[r.line.size() / 2])) roads.push_back(std::move(r));
-                    continue;
-                }
-                marks[text(f.get(), "road")].push_back({text(f.get(), "kind"), text(f.get(), "turns"), field(f.get(), "s0", 0), field(f.get(), "s1", 0),
-                                                        field(f.get(), "off", 0), field(f.get(), "width", 0.1), field(f.get(), "dash", 0), field(f.get(), "gap", 0)});
-            }
-        for (auto& f : *layer) {
-            OGRGeometry* geom = f->GetGeometryRef();
-            if (!geom || wkbFlatten(geom->getGeometryType()) != wkbLineString) continue;
-            if (!text(f.get(), "tunnel").empty()) { ++tunnels; continue; }
-            Road r;
-            r.osmId = text(f.get(), "osm_id");
-            r.highway = text(f.get(), "highway");
-            r.name = text(f.get(), "name");
-            r.surfaceTag = text(f.get(), "surface");
-            r.oneway = text(f.get(), "oneway");
-            r.width = std::clamp(field(f.get(), "width", 4.0), 1.5, 40.0);
-            r.lanes = field(f.get(), "lanes", NAN);
-            r.layer = field(f.get(), "layer", 0.0);
-            r.bridge = !text(f.get(), "bridge").empty();
-            const OGRLineString* ls = geom->toLineString();
-            for (int i = 0; i < ls->getNumPoints(); ++i) r.line.push_back({ls->getX(i), ls->getY(i)});
-            r.surface = pickSurface(style, r.highway, r.surfaceTag);
-            r.rank = rankOf(r.highway) + (r.bridge ? 1 : 0);
-            if (auto it = style.markings.find(r.highway); it != style.markings.end()) {
-                r.edges = it->second.count("edges") > 0;
-                r.centre = it->second.count("centre") > 0;
-            }
-            r.span = structures::Span::of(r.line, r.line);
-            if (curated) {
-                r.curated = true;
-                r.id = text(f.get(), "road");
-                r.span.lift0 = field(f.get(), "lift0", 0.0);
-                r.span.lift1 = field(f.get(), "lift1", 0.0);
-                for (size_t i = 1; i < r.line.size(); ++i) r.length += std::hypot(r.line[i][0] - r.line[i - 1][0], r.line[i][1] - r.line[i - 1][1]);
-                if (auto it = marks.find(r.id); it != marks.end()) r.marks = it->second;
-            }
-            if (replaced.empty()) { roads.push_back(std::move(r)); continue; }
-            for (auto& piece : replaced.outside(r.line)) {  // the parts outside placed landmark models
-                Road part = r;
-                part.span = structures::Span::of(r.line, piece);
-                part.span.lift0 = r.span.lift0;
-                part.span.lift1 = r.span.lift1;
-                part.line = std::move(piece);
-                roads.push_back(std::move(part));
-            }
-        }
-        for (const char* name : {"road_junctions", "road_islands"}) {
-            OGRLayer* l = curated ? db->GetLayerByName(name) : nullptr;
-            if (!l) continue;
-            const bool island = l->GetLayerDefn()->GetFieldIndex("junction") < 0;
-            for (auto& f : *l) {
-                OGRGeometry* g = f->GetGeometryRef();
-                if (!g || !text(f.get(), "tunnel").empty()) continue;
-                Road r;
-                r.curated = true;
-                r.median = island && text(f.get(), "kind") == "median";
-                r.island = island && !r.median;
-                r.id = text(f.get(), island ? "roundabout" : "junction");
-                r.highway = island ? "traffic_island" : text(f.get(), "highway");
-                r.surfaceTag = text(f.get(), "surface");
-                r.layer = field(f.get(), "layer", 0.0);
-                r.bridge = !text(f.get(), "bridge").empty();
-                r.lift = field(f.get(), "lift", 0.0);
-                r.middle = {field(f.get(), "x", 0.0), field(f.get(), "y", 0.0)};
-                r.surface = island && style.kerb >= 0 ? style.kerb : pickSurface(style, r.highway, r.surfaceTag);
-                r.rank = rankOf(r.highway);
-                if (r.id.empty()) r.id = "island";
-                if (r.median) {
-                    r.id = "median";
-                    r.rank = 9;
-                    if (style.sidewalk >= 0) r.surface = style.sidewalk;
-                    else if (style.concrete >= 0) r.surface = style.concrete;
-                }
-                r.width = 0;
-                auto add = [&](const OGRPolygon* p) {
-                    auto ring = [&](const OGRLinearRing* lr) {
-                        Line line;
-                        for (int i = 0; i + 1 < lr->getNumPoints(); ++i) {
-                            const Pt q{lr->getX(i), lr->getY(i)};
-                            if (line.empty() || std::hypot(q[0] - line.back()[0], q[1] - line.back()[1]) > 0.01) line.push_back(q);
-                        }
-                        if (line.size() >= 3) r.area.push_back(std::move(line));
-                    };
-                    r.area.clear();
-                    ring(p->getExteriorRing());
-                    if (r.area.empty()) return;
-                    for (int i = 0; i < p->getNumInteriorRings(); ++i) ring(p->getInteriorRing(i));
-                    roads.push_back(r);
-                    junctions += !island;
-                };
-                if (wkbFlatten(g->getGeometryType()) == wkbPolygon) add(g->toPolygon());
-                else if (wkbFlatten(g->getGeometryType()) == wkbMultiPolygon)
-                    for (auto* p : *g->toMultiPolygon()) add(p);
-            }
-        }
-        leftOut = replaced;
-        GDALClose(db);
-    }
+    RoadsRead in = readRoads(ws, style);
+    std::vector<Road>& roads = in.roads;
+    const bool curated = in.curated;
     if (roads.empty()) {
         std::printf("roads: no roads in the workspace, layer not written\n");
         return 0;
@@ -1298,38 +1310,10 @@ int runRoads(const RoadsOptions& o) {
     RoadMesher mesher(proj, dem, style, mesh, o.step, o.surfaceOffset, o.rankOffset, o.lineLift);
     const std::vector<waterworks::Dam> dams = waterworks::loadDams(ws, sampler, dem);
     if (!dams.empty()) mesher.setDams(&dams);
-    mesher.setLeftOut(&leftOut);
+    mesher.setLeftOut(&in.leftOut);
     SidewalkEnv swEnv;
     if (o.sidewalks) {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
-        OGRLayer* bl = db ? db->GetLayerByName("osm_buildings") : nullptr;
-        if (bl)
-            for (auto& f : *bl) {
-                OGRGeometry* g = f->GetGeometryRef();
-                if (!g) continue;
-                auto addPoly = [&](const OGRPolygon* p) {
-                    std::vector<Line> rings;
-                    auto conv = [](const OGRLinearRing* lr) {
-                        Line r;
-                        for (int i = 0; i < lr->getNumPoints(); ++i) r.push_back({lr->getX(i), lr->getY(i)});
-                        return r;
-                    };
-                    if (!p->getExteriorRing() || p->getExteriorRing()->getNumPoints() < 4) return;
-                    rings.push_back(conv(p->getExteriorRing()));
-                    for (int i = 0; i < p->getNumInteriorRings(); ++i) rings.push_back(conv(p->getInteriorRing(i)));
-                    swEnv.addBuilding(std::move(rings));
-                };
-                const auto gt = wkbFlatten(g->getGeometryType());
-                if (gt == wkbPolygon) addPoly(g->toPolygon());
-                else if (gt == wkbMultiPolygon)
-                    for (auto* p : *g->toMultiPolygon()) addPoly(p);
-            }
-        if (db) GDALClose(db);
-        for (size_t i = 0; i < roads.size(); ++i)
-            if (!roads[i].area.empty()) {
-                if (!roads[i].bridge && roads[i].id.rfind("rb", 0) != 0) swEnv.addArea(roads[i].area);
-            } else if (drivable(roads[i].highway) && !roads[i].bridge && !roads[i].paintOnly) swEnv.addRoad(roads[i].line, roads[i].width / 2, int(i));
+        addSurroundings(swEnv, ws, roads);
         SidewalkParams sp;
         sp.env = &swEnv;
         sp.width = o.sidewalkWidth;
@@ -1368,19 +1352,7 @@ int runRoads(const RoadsOptions& o) {
         return 0;
     }
     fs::create_directories(out);
-    if (!style.dir.empty()) {
-        fs::create_directories(out / "assets");
-        fs::copy(style.dir / "roads", out / "assets" / "roads", fs::copy_options::recursive);
-        if (fs::exists(style.dir / "LICENSE.txt")) fs::copy_file(style.dir / "LICENSE.txt", out / "assets" / "LICENSE.txt");
-        if (style.ktx2) {
-            // once per layer, not per tile: colour as ETC1S (sRGB), normal maps as UASTC (linear), full mip chains
-            for (const Surface& sf : style.surfaces) {
-                writeFile(out / "assets" / assetFile(style, sf.file), jpegToKtx2(style.dir / sf.file, false));
-                if (!sf.normalFile.empty())
-                    writeFile(out / "assets" / assetFile(style, sf.normalFile), jpegToKtx2(style.dir / sf.normalFile, true));
-            }
-        }
-    }
+    writeTextures(out, style);
 
     std::vector<std::pair<TileId, std::vector<uint32_t>>> jobs(tiles.begin(), tiles.end());
     std::vector<Region> regions(jobs.size());
@@ -1422,8 +1394,8 @@ int runRoads(const RoadsOptions& o) {
                    {"ways", meshed},
                    {"bridges", bridges},
                    {"curated", curated},
-                   {"junctions", junctions},
-                   {"tunnels_skipped", tunnels},
+                   {"junctions", in.junctions},
+                   {"tunnels_skipped", in.tunnels},
                    {"zebra_crossings", zebras},
                    {"content_level", o.contentLevel},
                    {"view_error", o.viewError},
@@ -1433,8 +1405,8 @@ int runRoads(const RoadsOptions& o) {
                    {"normal_maps", !style.dir.empty() && o.normalMaps}};
     if (!style.dir.empty()) extras["credits"] = json::array({"Road textures: ambientCG (ambientcg.com), CC0 1.0"});
     writeLayerTileset(out, tilesetDoc(root, rootErr, extras));
-    if (curated) std::printf("roads: curated streets, %zu junctions\n", junctions);
-    std::printf("roads: %zu ways (%zu bridges, %zu tunnels skipped, %zu zebra crossings);", meshed, bridges, tunnels, zebras);
+    if (curated) std::printf("roads: curated streets, %zu junctions\n", in.junctions);
+    std::printf("roads: %zu ways (%zu bridges, %zu tunnels skipped, %zu zebra crossings);", meshed, bridges, in.tunnels, zebras);
     for (auto& [s, n] : perSurface) std::printf(" %s %zu;", s.c_str(), n);
     std::printf(" %zu triangles in %zu tiles, %.1fs\n", mesh.t.size(), jobs.size(), timer.seconds());
     return 0;

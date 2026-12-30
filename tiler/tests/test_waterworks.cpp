@@ -114,13 +114,13 @@ TEST(Waterworks, WaterReachesTheDam) {
     ASSERT_TRUE(shapeDam(in, d));
     const auto fill = waterAtDam(d);
     ASSERT_EQ(fill.size(), 1u);
-    EXPECT_TRUE(inside(fill, {-10, 0}));
-    EXPECT_FALSE(inside(fill, {-21, 0}));
-    EXPECT_FALSE(inside(fill, {0, 0}));  // not through the dam
-    EXPECT_FALSE(inside(fill, {-10, 80}));
-    EXPECT_TRUE(inside(groundInDam(d), {-10, 0}));
-    EXPECT_FALSE(inside(groundInDam(d), {5, 0}));  // the downstream side keeps its ground
-    EXPECT_FALSE(inside(groundInDam(d), {-10, 80}));
+    EXPECT_TRUE(inRings(fill, {-10, 0}));
+    EXPECT_FALSE(inRings(fill, {-21, 0}));
+    EXPECT_FALSE(inRings(fill, {0, 0}));  // not through the dam
+    EXPECT_FALSE(inRings(fill, {-10, 80}));
+    EXPECT_TRUE(inRings(groundInDam(d), {-10, 0}));
+    EXPECT_FALSE(inRings(groundInDam(d), {5, 0}));  // the downstream side keeps its ground
+    EXPECT_FALSE(inRings(groundInDam(d), {-10, 80}));
 }
 
 TEST(Waterworks, StonesAreClosedAndFaceOutward) {
@@ -147,9 +147,9 @@ TEST(Waterworks, StonesAreClosedAndFaceOutward) {
 
 TEST(Waterworks, PlainGeometry) {
     const Ring r = ribbon({{0, 0}, {100, 0}}, 5);
-    EXPECT_NEAR(area(r), 1000 + 25 * 3.1, 20);  // counter-clockwise, round ends
-    EXPECT_TRUE(inside({r}, {50, 4.9}));
-    EXPECT_FALSE(inside({r}, {50, 5.1}));
+    EXPECT_NEAR(ringArea(r), 1000 + 25 * 3.1, 20);  // counter-clockwise, round ends
+    EXPECT_TRUE(inRings({r}, {50, 4.9}));
+    EXPECT_FALSE(inRings({r}, {50, 5.1}));
     // the middle of a bent band
     Ring band;
     for (int a = 0; a <= 90; a += 5) band.push_back({110 * std::cos(a * 0.0174533), 110 * std::sin(a * 0.0174533)});

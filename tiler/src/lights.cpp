@@ -6,9 +6,9 @@
 #include <map>
 #include <numbers>
 
-#include <ogrsf_frmts.h>
 
 #include "gltf.hpp"
+#include "vectors.hpp"
 
 namespace st::lights {
 
@@ -43,18 +43,12 @@ double minLitHeight(double distance, double beyond, double aside) {
 }
 
 Obstacles::Obstacles(const Workspace& ws) {
-    GDALDataset* db = GDALDataset::FromHandle(
-        GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
-    if (!db) return;
-    if (OGRLayer* l = db->GetLayerByName("osm_aeroways"))
-        for (auto& f : *l) {
-            const int i = f->GetFieldIndex("aeroway");
-            const OGRGeometry* g = f->GetGeometryRef();
-            if (i < 0 || std::string(f->GetFieldAsString(i)) != "runway" || !g || wkbFlatten(g->getGeometryType()) != wkbLineString) continue;
-            const OGRLineString* s = g->toLineString();
+    VectorFile(ws.db()).each("osm_aeroways", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (text(f, "aeroway") != "runway") return;
+        eachLine(g, [&](const OGRLineString* s) {
             for (int k = 0; k + 1 < s->getNumPoints(); ++k) runways_.push_back({s->getX(k), s->getY(k), s->getX(k + 1), s->getY(k + 1)});
-        }
-    GDALClose(db);
+        });
+    });
 }
 
 bool Obstacles::lit(std::array<double, 2> p, double height) const {

@@ -215,10 +215,9 @@ bool Under::clear(const Pt& p, double margin) const {
 // ---- tiler structures: road bridge piers and parapets, road tunnel portals -----------------------------------
 #include <cstdio>
 
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "landmarks.hpp"
+#include "vectors.hpp"
 
 namespace st {
 
@@ -232,11 +231,6 @@ struct RoadPiece {
     std::vector<obj::Pt> line;
     structures::Span span;  // bridges: the way it is a piece of
 };
-
-std::string field(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
 
 // The roads layer's deck: straight between the DEM at the two ends but never below the ground across it, 0.25 m +
 // rank lift above that; 1.2 m deep. Piers and end walls keep clear of the streets and tracks below.
@@ -364,26 +358,22 @@ void bridge(obj::Mesh& m, DemCache& dem, const RoadPiece& r, const structures::U
 
 structures::Under structures::Under::load(const Workspace& ws) {
     Under out;
-    GDALDataset* db = GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+    const VectorFile db(ws.db());
     if (!db) return out;
-    OGRLayer* streets = db->GetLayerByName("road_segments");
-    if (!streets) streets = db->GetLayerByName("osm_roads");
-    for (OGRLayer* l : {streets, db->GetLayerByName("osm_railways")}) {
+    OGRLayer* streets = db.table("road_segments");
+    if (!streets) streets = db.table("osm_roads");
+    for (OGRLayer* l : {streets, db.table("osm_railways")}) {
         if (!l) continue;
         for (auto& f : *l) {
             OGRGeometry* g = f->GetGeometryRef();
-            const std::string tunnel = field(f.get(), "tunnel");
+            const std::string tunnel = text(f.get(), "tunnel");
             if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString || (!tunnel.empty() && tunnel != "no")) continue;
-            if (l != streets && std::atoi(field(f.get(), "layer").c_str()) < 0) continue;
-            std::vector<obj::Pt> line;
-            const OGRLineString* ls = g->toLineString();
-            for (int i = 0; i < ls->getNumPoints(); ++i) line.push_back({ls->getX(i), ls->getY(i)});
-            const int wi = f->GetFieldIndex("width");
-            const double tracks = std::max(1, std::atoi(field(f.get(), "tracks").c_str()));
-            out.add(line, l != streets ? 2.15 * (tracks - 1) + 2.6 : (wi >= 0 && f->IsFieldSetAndNotNull(wi) ? std::clamp(f->GetFieldAsDouble(wi), 1.0, 40.0) : 6.0) / 2);
+            if (l != streets && std::atoi(text(f.get(), "layer").c_str()) < 0) continue;
+            std::vector<Pt2> line = pointsOf(g->toLineString());
+            const double tracks = std::max(1, std::atoi(text(f.get(), "tracks").c_str()));
+            out.add(line, l != streets ? 2.15 * (tracks - 1) + 2.6 : std::clamp(number(f.get(), "width", 6), 1.0, 40.0) / 2);
         }
     }
-    GDALClose(db);
     return out;
 }
 
@@ -399,27 +389,20 @@ int runStructures(const ObjectLayerOptions& o) {
     DemCache dem(sampler);
     const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "roads");  // (what the roads layer leaves out)
     {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        const VectorFile db(ws.db());
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
         // bridges of the curated streets (build step roadnet) when the workspace has them: that is what the roads layer draws
-        OGRLayer* curated = db->GetLayerByName("road_segments");
-        for (OGRLayer* l : {db->GetLayerByName("osm_roads"), curated}) {
+        OGRLayer* curated = db.table("road_segments");
+        for (OGRLayer* l : {db.table("osm_roads"), curated}) {
             if (!l || l->GetLayerDefn()->GetFieldIndex("bridge") < 0) continue;
             for (auto& f : *l) {
                 OGRGeometry* g = f->GetGeometryRef();
                 if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString) continue;
-                const std::string br = field(f.get(), "bridge"), tu = field(f.get(), "tunnel");
+                const std::string br = text(f.get(), "bridge"), tu = text(f.get(), "tunnel");
                 if (br.empty() && tu.empty()) {
-                    {
-                        std::vector<obj::Pt> line;
-                        const OGRLineString* ls = g->toLineString();
-                        for (int i = 0; i < ls->getNumPoints(); ++i) line.push_back({ls->getX(i), ls->getY(i)});
-                        const int wi = f->GetFieldIndex("width");
-                        under.add(line, (wi >= 0 && f->IsFieldSetAndNotNull(wi) ? std::clamp(f->GetFieldAsDouble(wi), 1.0, 40.0) : 6.0) / 2);
-                    }
+                    under.add(pointsOf(g->toLineString()), std::clamp(number(f.get(), "width", 6), 1.0, 40.0) / 2);
                     if (l == curated) continue;
-                    const std::string layer = field(f.get(), "layer");
+                    const std::string layer = text(f.get(), "layer");
                     if (layer.empty() || std::atoi(layer.c_str()) >= 0) {
                         const OGRLineString* ls = g->toLineString();
                         if (ls->getNumPoints() >= 2)
@@ -432,14 +415,12 @@ int runStructures(const ObjectLayerOptions& o) {
                 // building passages and culverts are not tunnels through the ground
                 if (!tu.empty() && (tu == "building_passage" || tu == "culvert" || tu == "avalanche_protector")) continue;
                 RoadPiece r;
-                r.osmId = field(f.get(), "osm_id");
-                r.highway = field(f.get(), "highway");
-                r.name = field(f.get(), "name");
+                r.osmId = text(f.get(), "osm_id");
+                r.highway = text(f.get(), "highway");
+                r.name = text(f.get(), "name");
                 r.kind = br.empty() ? "tunnel" : "bridge";
-                const int wi = f->GetFieldIndex("width");
-                r.width = wi >= 0 ? std::clamp(f->GetFieldAsDouble(wi), 2.0, 40.0) : 6.0;
-                const OGRLineString* ls = g->toLineString();
-                for (int i = 0; i < ls->getNumPoints(); ++i) r.line.push_back({ls->getX(i), ls->getY(i)});
+                r.width = std::clamp(number(f.get(), "width", 6), 2.0, 40.0);
+                r.line = pointsOf(g->toLineString());
                 if (r.line.size() < 2) continue;
                 // footways and paths through tunnels are mostly underpasses: portals only for roads
                 if (r.kind == "tunnel") {
@@ -453,24 +434,21 @@ int runStructures(const ObjectLayerOptions& o) {
                     RoadPiece part = r;
                     part.span = structures::Span::of(r.line, piece);
                     if (l == curated) {
-                        part.span.lift0 = f->GetFieldAsDouble(f->GetFieldIndex("lift0"));
-                        part.span.lift1 = f->GetFieldAsDouble(f->GetFieldIndex("lift1"));
+                        part.span.lift0 = number(f.get(), "lift0", 0);
+                        part.span.lift1 = number(f.get(), "lift1", 0);
                     }
                     part.line = std::move(piece);
                     roads.push_back(std::move(part));
                 }
             }
         }
-        if (OGRLayer* rails = db->GetLayerByName("osm_railways"))
+        if (OGRLayer* rails = db.table("osm_railways"))
             for (auto& f : *rails) {
                 OGRGeometry* g = f->GetGeometryRef();
-                if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString || !field(f.get(), "tunnel").empty() || !field(f.get(), "bridge").empty()) continue;
-                std::vector<obj::Pt> line;
-                const OGRLineString* ls = g->toLineString();
-                for (int i = 0; i < ls->getNumPoints(); ++i) line.push_back({ls->getX(i), ls->getY(i)});
-                under.add(line, 2.2 * std::max(1, std::atoi(field(f.get(), "tracks").c_str())));
+                if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString || !text(f.get(), "tunnel").empty() || !text(f.get(), "bridge").empty()) continue;
+                std::vector<Pt2> line = pointsOf(g->toLineString());
+                under.add(line, 2.2 * std::max(1, std::atoi(text(f.get(), "tracks").c_str())));
             }
-        GDALClose(db);
     }
     for (int ri = 0; ri < int(roads.size()); ++ri) {
         const RoadPiece& r = roads[ri];

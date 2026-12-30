@@ -26,10 +26,10 @@
 #include <set>
 
 #include <mapbox/earcut.hpp>
-#include <ogrsf_frmts.h>
 
 #include "commands.hpp"
 #include "landmarks.hpp"
+#include "vectors.hpp"
 #include "water_level.hpp"
 
 namespace st::waterworks {
@@ -118,25 +118,6 @@ std::vector<Pt> tangents(const std::vector<Pt>& l, int k) {
 }  // namespace
 
 // --- plain geometry ---------------------------------------------------------------------------------------------------
-double area(const Ring& r) {
-    double a = 0;
-    if (r.empty()) return 0;
-    const Pt o = r[0];
-    for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
-        a += (r[j][0] - o[0]) * (r[i][1] - o[1]) - (r[i][0] - o[0]) * (r[j][1] - o[1]);
-    return a / 2;
-}
-
-bool inside(const std::vector<Ring>& rings, const Pt& p) {
-    bool in = false;
-    for (auto& r : rings)
-        for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
-            if ((r[i][1] > p[1]) != (r[j][1] > p[1]) &&
-                p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
-                in = !in;
-    return in;
-}
-
 std::vector<Pt> resample(const std::vector<Pt>& line, double step, bool closed) {
     std::vector<Pt> l = line, out;
     if (closed && !l.empty()) l.push_back(l.front());
@@ -514,16 +495,8 @@ struct Work {
     bool solid() const { return kind == "breakwater" || kind == "groyne" || kind == "quay"; }
 };
 
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
-double number(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsDouble(i) : NAN;
-}
-
-Ring ringOf(const OGRLineString* l, bool open) {
+// Without repeated points.
+Ring cleanPoints(const OGRSimpleCurve* l, bool open) {
     Ring r;
     for (int i = 0; i < l->getNumPoints(); ++i)
         if (const Pt p{l->getX(i), l->getY(i)}; r.empty() || dist(p, r.back()) > 0.01) r.push_back(p);
@@ -531,32 +504,21 @@ Ring ringOf(const OGRLineString* l, bool open) {
     return r;
 }
 
-// Every polygon / line of a geometry, whatever its type.
-template <class Area, class Line>
-void parts(const OGRGeometry* g, Area area_, Line line) {
-    if (!g || g->IsEmpty()) return;
-    switch (wkbFlatten(g->getGeometryType())) {
-        case wkbPolygon: {
-            const OGRPolygon* p = g->toPolygon();
-            std::vector<Ring> rings{ringOf(p->getExteriorRing(), true)};
-            for (int i = 0; i < p->getNumInteriorRings(); ++i) rings.push_back(ringOf(p->getInteriorRing(i), true));
-            std::erase_if(rings, [](const Ring& r) { return r.size() < 3; });
-            for (size_t i = 0; i < rings.size(); ++i)
-                if ((area(rings[i]) > 0) != (i == 0)) std::reverse(rings[i].begin(), rings[i].end());
-            if (!rings.empty()) area_(rings);
-            break;
-        }
-        case wkbLineString: line(ringOf(g->toLineString(), false)); break;
-        case wkbMultiPolygon: case wkbMultiLineString: case wkbGeometryCollection:
-            for (const OGRGeometry* q : *g->toGeometryCollection()) parts(q, area_, line);
-            break;
-        default: break;
-    }
+// Every polygon / line of a geometry, whatever its type; exteriors counter-clockwise, holes clockwise.
+template <class Fn>
+void eachArea(const OGRGeometry* g, Fn&& fn) {
+    eachPolygon(g, [&](const OGRPolygon* p) {
+        std::vector<Ring> rings;
+        for (const OGRLinearRing* r : *p) rings.push_back(cleanPoints(r, true));
+        std::erase_if(rings, [](const Ring& r) { return r.size() < 3; });
+        for (size_t i = 0; i < rings.size(); ++i)
+            if ((ringArea(rings[i]) > 0) != (i == 0)) std::reverse(rings[i].begin(), rings[i].end());
+        if (!rings.empty()) fn(rings);
+    });
 }
-
-GDALDataset* openVector(const fs::path& p) {
-    if (!fs::exists(p)) return nullptr;
-    return GDALDataset::FromHandle(GDALOpenEx(p.string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+template <class Fn>
+void eachPath(const OGRGeometry* g, Fn&& fn) {
+    eachLine(g, [&](const OGRLineString* l) { fn(cleanPoints(l, false)); });
 }
 
 // The water the structures stand in.
@@ -565,7 +527,7 @@ public:
     Waters(const Workspace& ws, Sampler& s) : grid_(s) {
         auto add = [&](const OGRGeometry* g, double level) {
             Body b;
-            parts(g, [&](std::vector<Ring>& r) { b.polys.push_back(r); }, [](const Ring&) {});
+            eachArea(g, [&](std::vector<Ring>& r) { b.polys.push_back(std::move(r)); });
             if (b.polys.empty()) return;
             for (auto& p : b.polys)
                 for (auto& q : p[0]) {
@@ -575,30 +537,21 @@ public:
             b.level = level;
             bodies_.push_back(std::move(b));
         };
-        if (GDALDataset* db = openVector(ws.db())) {
-            OGRLayer* l = db->GetLayerByName("water_bodies");
-            const bool fused = l != nullptr;
-            if (!l) l = db->GetLayerByName("osm_land");
-            if (l)
-                for (auto& f : *l) {
-                    if (fused ? number(f.get(), "draw") == 0 : text(f.get(), "grp") != "water") continue;
-                    const size_t before = bodies_.size();
-                    add(f->GetGeometryRef(), NAN);
-                    if (bodies_.size() == before) continue;
-                    Body& b = bodies_.back();
-                    b.river = fused && number(f.get(), "river") == 1 && s.hasWater();
-                    b.level = medianLevel(s, b.polys, b.x0, b.y0, b.x1, b.y1);
-                    const double mapped = number(f.get(), "mapped_level");
-                    if (useMappedLevel(b.level, mapped, number(f.get(), "dam_crest"), WaterOptions{}.maxLevelRaise)) b.level = mapped;
-                    if (!std::isfinite(b.level)) bodies_.pop_back();
-                }
-            GDALClose(db);
-        }
-        if (GDALDataset* db = openVector(ws.root / "norm" / "sea.gpkg")) {
-            if (OGRLayer* l = db->GetLayerByName("sea"))
-                for (auto& f : *l) add(f->GetGeometryRef(), 0.0);
-            GDALClose(db);
-        }
+        const VectorFile db(ws.db());
+        const bool fused = db.table("water_bodies") != nullptr;
+        db.each(fused ? "water_bodies" : "osm_land", [&](const OGRFeature* f, const OGRGeometry* g) {
+            if (fused ? number(f, "draw") == 0 : text(f, "grp") != "water") return;
+            const size_t before = bodies_.size();
+            add(g, NAN);
+            if (bodies_.size() == before) return;
+            Body& b = bodies_.back();
+            b.river = fused && number(f, "river") == 1 && s.hasWater();
+            b.level = medianLevel(s, b.polys, b.x0, b.y0, b.x1, b.y1);
+            const double mapped = number(f, "mapped_level");
+            if (useMappedLevel(b.level, mapped, number(f, "dam_crest"), WaterOptions{}.maxLevelRaise)) b.level = mapped;
+            if (!std::isfinite(b.level)) bodies_.pop_back();
+        });
+        VectorFile(ws.root / "norm" / "sea.gpkg").each("sea", [&](const OGRFeature*, const OGRGeometry* g) { add(g, 0.0); });
     }
     bool wet(const Pt& p) const {
         for (auto& b : bodies_)
@@ -632,7 +585,7 @@ private:
         std::vector<std::vector<Ring>> polys;
         double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300, level = NAN;
         bool near(const Pt& p, double r) const { return p[0] >= x0 - r && p[0] <= x1 + r && p[1] >= y0 - r && p[1] <= y1 + r; }
-        bool has(const Pt& p) const { return std::any_of(polys.begin(), polys.end(), [&](auto& q) { return inside(q, p); }); }
+        bool has(const Pt& p) const { return std::any_of(polys.begin(), polys.end(), [&](auto& q) { return inRings(q, p); }); }
     };
     std::vector<Body> bodies_;
 };
@@ -645,28 +598,25 @@ double nearest(const std::vector<Pt>& line, const Pt& p) {
 
 std::vector<Work> loadWorks(const Workspace& ws) {
     std::vector<Work> out;
-    GDALDataset* db = openVector(ws.db());
-    if (!db) return out;
+    const VectorFile db(ws.db());
     for (const char* name : {"osm_waterworks_areas", "osm_waterworks"})
-        if (OGRLayer* l = db->GetLayerByName(name))
-            for (auto& f : *l) {
-                Work w;
-                w.id = text(f.get(), "osm_id");
-                w.kind = text(f.get(), "kind");
-                w.name = text(f.get(), "name");
-                w.material = text(f.get(), "material");
-                w.surface = text(f.get(), "surface");
-                w.type = text(f.get(), "dam_type");
-                w.highway = text(f.get(), "highway");
-                w.height = number(f.get(), "height");
-                w.width = number(f.get(), "width");
-                w.crest = number(f.get(), "crest_m");
-                w.floating = text(f.get(), "floating") == "yes";
-                w.lit = text(f.get(), "lit") == "yes";
-                parts(f->GetGeometryRef(),
-                      [&](std::vector<Ring>& r) { Work x = w; x.rings = r; out.push_back(std::move(x)); },
-                      [&](const Ring& r) { if (r.size() >= 2) { Work x = w; x.line = r; out.push_back(std::move(x)); } });
-            }
+        db.each(name, [&](const OGRFeature* f, const OGRGeometry* g) {
+            Work w;
+            w.id = text(f, "osm_id");
+            w.kind = text(f, "kind");
+            w.name = text(f, "name");
+            w.material = text(f, "material");
+            w.surface = text(f, "surface");
+            w.type = text(f, "dam_type");
+            w.highway = text(f, "highway");
+            w.height = number(f, "height");
+            w.width = number(f, "width");
+            w.crest = number(f, "crest_m");
+            w.floating = text(f, "floating") == "yes";
+            w.lit = text(f, "lit") == "yes";
+            eachArea(g, [&](std::vector<Ring>& r) { Work x = w; x.rings = std::move(r); out.push_back(std::move(x)); });
+            eachPath(g, [&](Ring r) { if (r.size() >= 2) { Work x = w; x.line = std::move(r); out.push_back(std::move(x)); } });
+        });
     // A dam or weir drawn twice, as an area and as its crest line: one, with the line as its axis.
     for (size_t i = 0; i < out.size(); ++i) {
         Work& a = out[i];
@@ -676,7 +626,7 @@ std::vector<Work> loadWorks(const Workspace& ws) {
             if (b.line.empty() || !b.rings.empty() || !(b.isDam() || b.isWeir())) continue;
             const std::vector<Pt> s = resample(b.line, 5, false);
             size_t in = 0;
-            for (auto& p : s) in += inside(a.rings, p) || nearest(a.rings[0], p) < 10;
+            for (auto& p : s) in += inRings(a.rings, p) || nearest(a.rings[0], p) < 10;
             if (double(in) < 0.6 * double(s.size())) continue;
             if (chain(b.line).back() > (a.line.empty() ? 0 : chain(a.line).back())) a.line = b.line;
             if (a.name.empty()) a.name = b.name;
@@ -691,40 +641,39 @@ std::vector<Work> loadWorks(const Workspace& ws) {
     }
     std::erase_if(out, [](const Work& w) { return w.line.empty() && w.rings.empty(); });
     // The national hydrography: crest heights, and the dams OSM lacks.
-    if (OGRLayer* l = db->GetLayerByName("hydro_dams"))
-        for (auto& f : *l) {
-            Work w;
-            w.id = text(f.get(), "id");
-            w.kind = "dam";
-            w.name = text(f.get(), "name");
-            w.source = ws.region.hydrographyId.empty() ? "mapped" : ws.region.hydrographyId;
-            w.crest = number(f.get(), "crest_m");
-            std::string made = text(f.get(), "material") + " " + text(f.get(), "kind");
-            std::transform(made.begin(), made.end(), made.begin(), [](unsigned char c) { return char(std::tolower(c)); });
-            if (made.find("tierra") != std::string::npos || made.find("escollera") != std::string::npos || made.find("materiales sueltos") != std::string::npos) w.type = "embankment";
-            else if (made.find("hormig") != std::string::npos || made.find("concrete") != std::string::npos) w.material = "concrete";
-            auto add = [&](std::vector<Pt> line, std::vector<Ring> rings) {
-                if (line.size() < 2) return;
-                const std::vector<Pt> s = resample(line, 5, false);
-                for (auto& o : out) {
-                    if (!o.isDam() && !o.isWeir()) continue;
-                    size_t near = 0;
-                    for (auto& p : s) near += nearest(o.line, p) < 40;
-                    if (double(near) < 0.4 * double(s.size())) continue;
-                    if (!std::isfinite(o.crest)) o.crest = w.crest;
-                    if (o.type.empty() && o.material.empty()) o.type = w.type, o.material = w.material;
-                    if (o.name.empty()) o.name = w.name;
-                    if (o.source == "osm") o.source += "+" + w.source;
-                    return;
-                }
-                Work x = w;
-                x.line = std::move(line);
-                x.rings = std::move(rings);
-                out.push_back(std::move(x));
-            };
-            parts(f->GetGeometryRef(), [&](std::vector<Ring>& r) { add(centreLine(r[0], 3), r); }, [&](const Ring& r) { add(r, {}); });
-        }
-    GDALClose(db);
+    db.each("hydro_dams", [&](const OGRFeature* f, const OGRGeometry* g) {
+        Work w;
+        w.id = text(f, "id");
+        w.kind = "dam";
+        w.name = text(f, "name");
+        w.source = ws.region.hydrographyId.empty() ? "mapped" : ws.region.hydrographyId;
+        w.crest = number(f, "crest_m");
+        std::string made = text(f, "material") + " " + text(f, "kind");
+        std::transform(made.begin(), made.end(), made.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+        if (made.find("tierra") != std::string::npos || made.find("escollera") != std::string::npos || made.find("materiales sueltos") != std::string::npos) w.type = "embankment";
+        else if (made.find("hormig") != std::string::npos || made.find("concrete") != std::string::npos) w.material = "concrete";
+        auto add = [&](std::vector<Pt> line, std::vector<Ring> rings) {
+            if (line.size() < 2) return;
+            const std::vector<Pt> s = resample(line, 5, false);
+            for (auto& o : out) {
+                if (!o.isDam() && !o.isWeir()) continue;
+                size_t near = 0;
+                for (auto& p : s) near += nearest(o.line, p) < 40;
+                if (double(near) < 0.4 * double(s.size())) continue;
+                if (!std::isfinite(o.crest)) o.crest = w.crest;
+                if (o.type.empty() && o.material.empty()) o.type = w.type, o.material = w.material;
+                if (o.name.empty()) o.name = w.name;
+                if (o.source == "osm") o.source += "+" + w.source;
+                return;
+            }
+            Work x = w;
+            x.line = std::move(line);
+            x.rings = std::move(rings);
+            out.push_back(std::move(x));
+        };
+        eachArea(g, [&](std::vector<Ring>& r) { add(centreLine(r[0], 3), r); });
+        eachPath(g, [&](Ring r) { add(std::move(r), {}); });
+    });
     return out;
 }
 
@@ -732,22 +681,20 @@ std::vector<Work> loadWorks(const Workspace& ws) {
 double roadOver(const Workspace& ws, const std::vector<Pt>& axis, std::vector<std::vector<Pt>>& line) {
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300, widest = 0;
     for (auto& p : axis) x0 = std::min(x0, p[0]), x1 = std::max(x1, p[0]), y0 = std::min(y0, p[1]), y1 = std::max(y1, p[1]);
-    GDALDataset* db = openVector(ws.db());
-    if (!db) return 0;
-    if (OGRLayer* l = db->GetLayerByName("osm_roads")) {
-        l->SetSpatialFilterRect(x0 - 10, y0 - 10, x1 + 10, y1 + 10);
-        for (auto& f : *l) {
-            double along = 0;
-            std::vector<std::vector<Pt>> l;
-            parts(f->GetGeometryRef(), [](std::vector<Ring>&) {}, [&](const Ring& r) {
-                for (auto& p : resample(r, 2, false)) along += nearest(axis, p) < 12 ? 2 : 0;
-                l.push_back(r);
-            });
-            const double width = number(f.get(), "width");
-            if (along > 0.4 * chain(axis).back() && width > widest) widest = width, line = l;
-        }
-    }
-    GDALClose(db);
+    const VectorFile db(ws.db());
+    OGRLayer* roads = db.table("osm_roads");
+    if (!roads) return 0;
+    roads->SetSpatialFilterRect(x0 - 10, y0 - 10, x1 + 10, y1 + 10);
+    VectorFile::each(roads, [&](const OGRFeature* f, const OGRGeometry* g) {
+        double along = 0;
+        std::vector<std::vector<Pt>> ways;
+        eachPath(g, [&](const Ring& r) {
+            for (auto& p : resample(r, 2, false)) along += nearest(axis, p) < 12 ? 2 : 0;
+            ways.push_back(r);
+        });
+        const double width = number(f, "width");
+        if (along > 0.4 * chain(axis).back() && width > widest) widest = width, line = ways;
+    });
     return std::isfinite(widest) ? widest : 0;
 }
 
@@ -1100,7 +1047,7 @@ void pierMesh(Mesh& m, const Pier& p) {
         const double step = p.floating ? 12 : 5;
         for (double x = x0 + 1; x < x1; x += step)
             for (double y = y0 + 1; y < y1; y += step)
-                if (inside(p.rings, {x, y})) m.column(p.timber ? "wood" : "concrete", {x, y, p.bed - 1}, {x, y, p.deck - thick}, 0.25, 0.25, washed(p.timber ? kTimber : kConcrete, 0.4), 10, false);
+                if (inRings(p.rings, {x, y})) m.column(p.timber ? "wood" : "concrete", {x, y, p.bed - 1}, {x, y, p.deck - thick}, 0.25, 0.25, washed(p.timber ? kTimber : kConcrete, 0.4), 10, false);
         return;
     }
     const std::vector<double> s = chain(p.l);
@@ -1273,7 +1220,7 @@ double rubbleAt(const Solid& o, const Pt& p, DemCache& dem) {
             if (const double d = segmentDistance(p, ring[j].p, ring[i].p); d < best)
                 best = d, e = dist(p, ring[j].p) < dist(p, ring[i].p) ? &ring[j] : &ring[i];
     if (!e || e->side != Side::Rubble) return NAN;
-    const bool in = inside(o.rings, p);
+    const bool in = inRings(o.rings, p);
     const double d = in ? best : -best, crown = behind(*e, o.water);
     if (d < -6 || (e->wall && d > crown + 0.6) || (!e->wall && o.inGround && d > crown + 8)) return NAN;
     double z = std::min(e->top, o.water - 0.3 + d * kSlope);
@@ -1431,7 +1378,7 @@ struct Everything {
     Waters waters;
     std::vector<std::vector<Ring>> solids;  // the areas of all solid structures
     bool open(const Pt& p) const {          // water with nothing standing in it
-        return waters.wet(p) && std::none_of(solids.begin(), solids.end(), [&](auto& r) { return inside(r, p); });
+        return waters.wet(p) && std::none_of(solids.begin(), solids.end(), [&](auto& r) { return inRings(r, p); });
     }
 };
 
@@ -1462,7 +1409,7 @@ bool solidOf(const Work& w, const Everything& all, DemCache& dem, double clearan
     o.water = level + N + clearance;
     for (auto& ring : o.edges)
         for (auto& e : ring) {
-            for (e.room = 1; e.room < 60 && inside(o.rings, off(e.p, e.in, e.room)); e.room += 1) {}
+            for (e.room = 1; e.room < 60 && inRings(o.rings, off(e.p, e.in, e.room)); e.room += 1) {}
             const Pt q = off(e.p, e.in, std::min(6.0, e.room / 2)), f = off(e.p, e.in, -6);
             if (const double g = dem.ell(q[0], q[1]); std::isfinite(g)) in.push_back(g);
             if (const double g = dem.bed(f[0], f[1]); std::isfinite(g) && all.open(f)) bed = std::isfinite(bed) ? std::min(bed, g) : g;

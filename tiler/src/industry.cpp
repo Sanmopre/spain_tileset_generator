@@ -13,10 +13,9 @@
 #include <numbers>
 
 #include <mapbox/earcut.hpp>
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "landmarks.hpp"
+#include "vectors.hpp"
 
 namespace st {
 
@@ -25,79 +24,49 @@ namespace {
 
 using Ring = std::vector<Pt>;
 
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
-double num(OGRFeature* f, const char* name, double fallback = 0) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsDouble(i) : fallback;
-}
-
 struct Yard {
     std::vector<Ring> rings;
     double heading = 0;
 };
 
-std::vector<Thing> loadThings(GDALDataset* db) {
+std::vector<Thing> loadThings(const VectorFile& db) {
     std::vector<Thing> out;
-    OGRLayer* l = db->GetLayerByName("industry_objects");
-    if (!l) return out;
-    for (auto& f : *l) {
-        const OGRGeometry* g = f->GetGeometryRef();
-        if (!g || wkbFlatten(g->getGeometryType()) != wkbPoint) continue;
+    db.each("industry_objects", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
         Thing t;
-        t.osmId = text(f.get(), "osm_id"); t.kind = text(f.get(), "kind"); t.design = text(f.get(), "design");
-        t.name = text(f.get(), "name"); t.content = text(f.get(), "content"); t.colour = text(f.get(), "colour"); t.group = text(f.get(), "grp");
+        t.osmId = text(f, "osm_id"); t.kind = text(f, "kind"); t.design = text(f, "design");
+        t.name = text(f, "name"); t.content = text(f, "content"); t.colour = text(f, "colour"); t.group = text(f, "grp");
         t.p = {g->toPoint()->getX(), g->toPoint()->getY()};
-        t.radius = num(f.get(), "radius"); t.length = num(f.get(), "length"); t.width = num(f.get(), "width"); t.height = num(f.get(), "height");
-        t.heading = num(f.get(), "heading"); t.pose = num(f.get(), "pose"); t.estimated = num(f.get(), "estimated") > 0;
+        t.radius = number(f, "radius", 0); t.length = number(f, "length", 0); t.width = number(f, "width", 0); t.height = number(f, "height", 0);
+        t.heading = number(f, "heading", 0); t.pose = number(f, "pose", 0); t.estimated = number(f, "estimated", 0) > 0;
         out.push_back(std::move(t));
-    }
+    });
     return out;
 }
 
-std::vector<Line> loadLines(GDALDataset* db) {
+std::vector<Line> loadLines(const VectorFile& db) {
     std::vector<Line> out;
-    OGRLayer* l = db->GetLayerByName("industry_lines");
-    if (!l) return out;
-    for (auto& f : *l) {
-        const OGRGeometry* g = f->GetGeometryRef();
-        if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString) continue;
+    db.each("industry_lines", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (wkbFlatten(g->getGeometryType()) != wkbLineString) return;
         Line t;
-        t.osmId = text(f.get(), "osm_id"); t.kind = text(f.get(), "kind"); t.name = text(f.get(), "name");
-        t.content = text(f.get(), "content"); t.group = text(f.get(), "grp");
-        t.width = num(f.get(), "width", 1); t.height = num(f.get(), "height", 1); t.estimated = num(f.get(), "estimated") > 0;
-        const OGRLineString* s = g->toLineString();
-        for (int i = 0; i < s->getNumPoints(); ++i) t.p.push_back({s->getX(i), s->getY(i)});
+        t.osmId = text(f, "osm_id"); t.kind = text(f, "kind"); t.name = text(f, "name");
+        t.content = text(f, "content"); t.group = text(f, "grp");
+        t.width = number(f, "width", 1); t.height = number(f, "height", 1); t.estimated = number(f, "estimated", 0) > 0;
+        t.p = pointsOf(g->toLineString());
         if (t.p.size() >= 2) out.push_back(std::move(t));
-    }
+    });
     return out;
 }
 
-std::vector<Yard> loadYards(GDALDataset* db) {
+std::vector<Yard> loadYards(const VectorFile& db) {
     std::vector<Yard> out;
-    OGRLayer* l = db->GetLayerByName("industry_areas");
-    if (!l) return out;
-    auto ring = [](const OGRLinearRing* r) {
-        Ring q;
-        for (int i = 0; i + 1 < r->getNumPoints(); ++i) q.push_back({r->getX(i), r->getY(i)});
-        return q;
-    };
-    for (auto& f : *l) {
-        const OGRGeometry* g = f->GetGeometryRef();
-        if (!g || text(f.get(), "kind") != "yard") continue;
-        auto add = [&](const OGRPolygon* p) {
-            Yard y;
-            y.heading = num(f.get(), "heading");
-            y.rings.push_back(ring(p->getExteriorRing()));
-            for (int i = 0; i < p->getNumInteriorRings(); ++i) y.rings.push_back(ring(p->getInteriorRing(i)));
-            if (y.rings[0].size() >= 3) out.push_back(std::move(y));
-        };
-        const auto t = wkbFlatten(g->getGeometryType());
-        if (t == wkbPolygon) add(g->toPolygon());
-        else if (t == wkbMultiPolygon) for (const OGRPolygon* p : *g->toMultiPolygon()) add(p);
-    }
+    db.each("industry_areas", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (text(f, "kind") != "yard") return;
+        eachPolygon(g, [&](const OGRPolygon* p) {
+            Yard y{ringsOf(p), number(f, "heading", 0)};
+            if (!y.rings.empty() && y.rings[0].size() >= 3) out.push_back(std::move(y));
+        });
+    });
     return out;
 }
 
@@ -188,11 +157,7 @@ void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by
 
 std::vector<std::vector<Ring>> pavedYards(const Workspace& ws) {
     std::vector<std::vector<Ring>> out;
-    if (!fs::exists(ws.db())) return out;
-    GDALDataset* db = GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
-    if (!db) return out;
-    for (Yard& y : loadYards(db)) out.push_back(std::move(y.rings));
-    GDALClose(db);
+    for (Yard& y : loadYards(VectorFile(ws.db()))) out.push_back(std::move(y.rings));
     return out;
 }
 
@@ -207,13 +172,11 @@ int runIndustry(const IndustryOptions& o) {
         std::printf("industry: no tanks, silos, cranes or container yards in the workspace, layer not written\n");
         return 0;
     };
-    GDALDataset* db = nullptr;
-    if (fs::exists(ws.db())) db = GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+    const VectorFile db(ws.db());
     if (!db) return nothing();
     std::vector<Thing> things = loadThings(db);
     std::vector<Line> lines = loadLines(db);
     std::vector<Yard> yards = loadYards(db);
-    GDALClose(db);
     {
         const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "industry");
         std::erase_if(things, [&](const Thing& t) { return replaced.covers(t.p); });

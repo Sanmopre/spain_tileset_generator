@@ -8,13 +8,12 @@
 #include <cmath>
 #include <cstdio>
 
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "fences.hpp"
 #include "landmarks.hpp"
 #include "objmesh.hpp"
 #include "plots.hpp"
+#include "vectors.hpp"
 
 namespace st {
 
@@ -30,11 +29,6 @@ constexpr int kPiece = 27;
 struct Barrier : fences::Line {
     std::string osmId, kind, material, fenceType, name;
 };
-
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
 
 uint32_t hash(const std::string& s) {
     uint32_t h = 2166136261u;
@@ -244,12 +238,10 @@ int runBarriers(const ObjectLayerOptions& o) {
     DemCache dem(sampler);
     std::map<std::string, size_t> perKind;
     {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        const VectorFile db(ws.db());
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        OGRLayer* l = db->GetLayerByName("osm_barriers");
+        OGRLayer* l = db.table("osm_barriers");
         if (!l) {
-            GDALClose(db);
             fs::remove_all(fs::absolute(o.out) / "barriers");
             std::printf("barriers: no osm_barriers layer (re-run the fetcher's build step osm), layer not written\n");
             return 0;
@@ -259,21 +251,16 @@ int runBarriers(const ObjectLayerOptions& o) {
             OGRGeometry* g = f->GetGeometryRef();
             if (!g) continue;
             std::vector<const OGRLineString*> parts;
-            if (wkbFlatten(g->getGeometryType()) == wkbLineString) parts.push_back(g->toLineString());
-            else if (wkbFlatten(g->getGeometryType()) == wkbMultiLineString)
-                for (auto* p : *g->toMultiLineString()) parts.push_back(p);
+            eachLine(g, [&](const OGRLineString* p) { parts.push_back(p); });
             for (const OGRLineString* whole : parts) {
-                std::vector<LandmarkFootprints::Pt> line;
-                for (int i = 0; i < whole->getNumPoints(); ++i) line.push_back({whole->getX(i), whole->getY(i)});
-                for (const auto& ls : replaced.outside(line)) {
+                for (const auto& ls : replaced.outside(pointsOf(whole))) {
                 Barrier b;
                 b.osmId = text(f.get(), "osm_id");
                 b.kind = text(f.get(), "barrier");
                 b.material = text(f.get(), "material");
                 b.fenceType = text(f.get(), "fence_type");
                 b.name = text(f.get(), "name");
-                const int hi = f->GetFieldIndex("height");
-                b.height = hi >= 0 && f->IsFieldSetAndNotNull(hi) ? f->GetFieldAsDouble(hi) : 1.5;
+                b.height = number(f.get(), "height", 1.5);
                 b.tint = double(hash(b.osmId) % 1009) / 1009;
                 if (!fences::survey(b, ls, kStep, dem)) continue;
                 ++perKind[b.kind];
@@ -281,7 +268,6 @@ int runBarriers(const ObjectLayerOptions& o) {
                 }
             }
         }
-        GDALClose(db);
     }
     struct Item {
         int bar;
