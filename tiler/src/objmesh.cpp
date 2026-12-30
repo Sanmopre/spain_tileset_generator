@@ -137,7 +137,7 @@ void Mesh::box(const std::string& mat, const V3& o, const Pt& ax, double hl, dou
 }
 
 void Mesh::wall(const std::string& mat, const std::vector<Pt>& line, const std::vector<double>& z0,
-                const std::vector<double>& z1, double t, const Rgb& c) {
+                const std::vector<double>& z1, double t, const Rgb& c, double along) {
     const size_t n = line.size();
     if (n < 2) return;
     // miter offsets
@@ -156,13 +156,16 @@ void Mesh::wall(const std::string& mat, const std::vector<Pt>& line, const std::
         nrm[i] = {-tt[1] / cosHalf, tt[0] / cosHalf};
     }
     Part& p = part(mat);
+    std::vector<double> run(n, along);
+    for (size_t i = 1; i < n; ++i) run[i] = run[i - 1] + std::hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+    auto add_ = [&](const V3& x, const V3& nn, double u, double v) { return std::isnan(along) ? vert(p, x, nn, c) : vert(p, x, nn, c, {u, v}); };
     auto pt = [&](size_t i, double side, double z) { return V3{line[i][0] + nrm[i][0] * t * side, line[i][1] + nrm[i][1] * t * side, z}; };
     for (double side : {1.0, -1.0}) {
         const uint32_t base = uint32_t(p.pos.size());
         for (size_t i = 0; i < n; ++i) {
             const V3 nn = unit({nrm[i][0] * side, nrm[i][1] * side, 0});
-            vert(p, pt(i, side, z0[i]), nn, c);
-            vert(p, pt(i, side, z1[i]), nn, c);
+            add_(pt(i, side, z0[i]), nn, run[i] * side, -z0[i]);
+            add_(pt(i, side, z1[i]), nn, run[i] * side, -z1[i]);
         }
         for (uint32_t i = 0; i + 1 < n; ++i) {
             const uint32_t a0 = base + 2 * i, a1 = a0 + 1, b0 = a0 + 2, b1 = a0 + 3;
@@ -173,8 +176,8 @@ void Mesh::wall(const std::string& mat, const std::vector<Pt>& line, const std::
     {  // top
         const uint32_t base = uint32_t(p.pos.size());
         for (size_t i = 0; i < n; ++i) {
-            vert(p, pt(i, 1, z1[i]), {0, 0, 1}, c);
-            vert(p, pt(i, -1, z1[i]), {0, 0, 1}, c);
+            add_(pt(i, 1, z1[i]), {0, 0, 1}, run[i], -t);
+            add_(pt(i, -1, z1[i]), {0, 0, 1}, run[i], t);
         }
         for (uint32_t i = 0; i + 1 < n; ++i) {
             const uint32_t l0 = base + 2 * i, r0 = l0 + 1, l1 = l0 + 2, r1 = l0 + 3;
@@ -216,6 +219,12 @@ json gltfMaterial(const std::string& name) {
         pbr["roughnessFactor"] = 0.6;
         m["alphaMode"] = "BLEND";
         m["doubleSided"] = true;
+    } else if (id == "water") {  // clear water over a floor (pools); seas and lakes are the layer water
+        pbr["baseColorFactor"] = {0.02, 0.25, 0.34, 0.40};
+        pbr["roughnessFactor"] = 0.03;
+        m["alphaMode"] = "BLEND";
+    } else if (id == "painted_metal") {
+        pbr["roughnessFactor"] = 0.45;
     } else if (id == "vegetation" || id == "gravel" || id == "soil") {
         pbr["roughnessFactor"] = 0.95;
     }
@@ -237,6 +246,31 @@ struct TileOut {
 
 std::string assetName(const std::string& file) {
     return Compression::ktx2 ? fs::path(file).replace_extension(".ktx2").generic_string() : file;
+}
+
+// Whole copies of the picture are taken away, so the pattern goes on in the next tile. For each connected piece by itself: one may
+// count metres along a wall, another workspace coordinates (millions), and a float holds both only near zero.
+std::vector<float> textureCoordinates(const Part& p, double size) {
+    std::vector<uint32_t> piece(p.pos.size());
+    for (uint32_t i = 0; i < piece.size(); ++i) piece[i] = i;
+    auto root = [&](uint32_t i) {
+        while (piece[i] != i) i = piece[i] = piece[piece[i]];
+        return i;
+    };
+    for (size_t i = 0; i + 2 < p.idx.size(); i += 3)
+        for (int k = 1; k < 3; ++k) piece[root(p.idx[i + size_t(k)])] = root(p.idx[i]);
+    std::vector<Pt> low(p.pos.size(), {1e300, 1e300});
+    for (uint32_t i = 0; i < piece.size(); ++i) {
+        Pt& l = low[root(i)];
+        l = {std::min(l[0], p.uv[i][0]), std::min(l[1], p.uv[i][1])};
+    }
+    std::vector<float> uv;
+    for (uint32_t i = 0; i < piece.size(); ++i) {
+        const Pt& l = low[root(i)];
+        uv.push_back(float(p.uv[i][0] / size - std::floor(l[0] / size)));
+        uv.push_back(float(p.uv[i][1] / size - std::floor(l[1] / size)));
+    }
+    return uv;
 }
 
 // One tile: a primitive per material, and a node of copies per model.
@@ -287,7 +321,7 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
                 const int img = g.addImageUri("../../assets/" + assetName(file));
                 return Compression::ktx2 ? g.addTextureBasisu(img, sampler) : g.addTexture(img, sampler);
             };
-            m["pbrMetallicRoughness"]["baseColorTexture"] = {{"index", tex(t->second.file)}};
+            if (!t->second.file.empty()) m["pbrMetallicRoughness"]["baseColorTexture"] = {{"index", tex(t->second.file)}};
             m["pbrMetallicRoughness"]["roughnessFactor"] = t->second.roughness;
             if (!t->second.normalFile.empty()) m["normalTexture"] = {{"index", tex(t->second.normalFile)}};
         }
@@ -299,11 +333,7 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
         for (auto& c : p.col) col.insert(col.end(), c.begin(), c.end());
         json a = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nr, false)}, {"COLOR_0", g.addVec3(col, false)}};
         if (auto t = spec.textures.find(mat); t != spec.textures.end()) {
-            double u0 = 1e300, v0 = 1e300;  // whole copies away, so the pattern goes on in the next tile
-            for (auto& q : p.uv) u0 = std::min(u0, q[0]), v0 = std::min(v0, q[1]);
-            u0 = std::floor(u0 / t->second.size), v0 = std::floor(v0 / t->second.size);
-            std::vector<float> uv;
-            for (auto& q : p.uv) uv.insert(uv.end(), {float(q[0] / t->second.size - u0), float(q[1] / t->second.size - v0)});
+            const std::vector<float> uv = textureCoordinates(p, t->second.size);
             a["TEXCOORD_0"] = g.addVec2(uv);
             if (!t->second.normalFile.empty()) a["TANGENT"] = g.addVec4(computeTangents(pos, nr, uv, p.idx));
         }

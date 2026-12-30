@@ -183,6 +183,8 @@ int runAssemble(const AssembleOptions& o) {
                                         {"power", "power", false},
                                         {"rail", "rail", false},
                                         {"barriers", "barrier", false},
+                                        {"plots", "barrier", false},
+                                        {"pools", "pool", false},
                                         {"greenhouses", "greenhouse", false},
                                         {"energy", "energy", false},
                                         {"masts", "mast", false},

@@ -208,6 +208,22 @@ int main(int argc, char** argv) {
     waterworks->add_option("--detail-error", wwo.detailError, "single stones, joints, railings and bollards within ~29x this (m)")->capture_default_str();
     waterworks->add_option("--threads", wwo.threads);
 
+    PlotsOptions plo[2];
+    static const std::pair<const char*, const char*> kPlots[] = {
+        {"pools", "swimming pools with their terraces (build step plots); the terrain is cut out over them"},
+        {"plots", "walls, fences, hedges and gates along plot lines (build step plots)"}};
+    CLI::App* plotCmds[2];
+    plo[1].contentLevel = 17;  // (much detail: small tiles)
+    for (int i = 0; i < 2; ++i) {
+        CLI::App* c = plotCmds[i] = app.add_subcommand(kPlots[i].first, kPlots[i].second);
+        c->add_option("--ws", plo[i].ws, "workspace directory")->required();
+        c->add_option("--out", plo[i].out, "output tileset directory")->required();
+        c->add_option("--textures", plo[i].textures, "texture folder with plots/ and roads/ (\"\" for plain colours)")->capture_default_str();
+        c->add_option("--view-error", plo[i].viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")->capture_default_str();
+        c->add_option("--detail-error", plo[i].detailError, "bars, wires, leaves and loungers within ~29x this (m)")->capture_default_str();
+        c->add_option("--threads", plo[i].threads);
+    }
+
     IndustryOptions indo;
     auto* industry = app.add_subcommand("industry", "ports and industry: storage tanks, silos, cranes, container stacks, pipes");
     industry->add_option("--ws", indo.ws, "workspace directory")->required();
@@ -284,6 +300,8 @@ int main(int argc, char** argv) {
         if (*airport) return runAirport(apo);
         if (*power) return runPower(pwo);
         if (*district) return runDistrict(dio);
+        if (*plotCmds[0]) return runPools(plo[0]);
+        if (*plotCmds[1]) return runPlots(plo[1]);
         if (*waterworks) return runWaterworks(wwo);
         if (*industry) return runIndustry(indo);
         if (*landmarks) return runLandmarks(lmo);

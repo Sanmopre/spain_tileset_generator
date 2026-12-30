@@ -31,6 +31,7 @@
 #include "gltf.hpp"
 #include "ktx2.hpp"
 #include "landmarks.hpp"
+#include "plots.hpp"
 #include "query.hpp"
 #include "workspace.hpp"
 
@@ -399,8 +400,9 @@ int runCrops(const CropsOptions& o) {
 
     Projector proj(ws);
     const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "trees");  // detailed districts have their own plants
+    const plots::KeepOut taken = plots::KeepOut::load(ws, 0.8);  // swimming pools, and walls and fences between plots
     auto wanted = [&](double x, double y, double& lon, double& lat) {
-        if (replaced.covers({x, y})) return false;
+        if (replaced.covers({x, y}) || taken.covers({x, y})) return false;
         lon = x; lat = y;
         proj.toGeo(lon, lat);
         return ws.aoiBuffered.contains(lon, lat);

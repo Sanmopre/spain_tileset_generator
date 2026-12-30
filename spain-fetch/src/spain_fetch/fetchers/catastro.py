@@ -1,9 +1,10 @@
-"""Catastro INSPIRE Buildings (Dirección General del Catastro): one zip of GML per municipality.
+"""Catastro INSPIRE Buildings and Cadastral Parcels (Dirección General del Catastro): one zip of GML per municipality.
 
 The ATOM download service has a top feed with one entry per territorial office (province) and a feed per office with
 one entry per municipality; every entry carries its bounding box (georss:polygon, lat lon). The municipalities whose
 box meets the buffered AOI are downloaded to raw/catastro/<code>.zip (building, buildingpart and otherconstruction GML,
-in the municipality's UTM zone). Navarra and the Basque Country keep their own cadastres and are not in this service.
+in the municipality's UTM zone), and their plots to raw/parcels/<code>.zip (source `parcels`, a service of its own with
+the same layout). Navarra and the Basque Country keep their own cadastres and are not in this service.
 """
 from __future__ import annotations
 
@@ -58,19 +59,31 @@ def https(url: str) -> str:
 
 
 def municipality_code(href: str) -> str:
-    m = re.search(r"A\.ES\.SDGC\.BU\.(\d{5})\.zip", href)
+    m = re.search(r"A\.ES\.SDGC\.(?:BU|CP)\.(\d{5})\.zip", href)
     return m.group(1) if m else re.sub(r"\W", "_", href.rsplit("/", 1)[-1])
 
 
+def town_name(title: str) -> str:
+    return re.sub(r"\s*(buildings|cadastral ?parcels?)\s*$", "", title, flags=re.I)
+
+
 async def fetch(ws, http, log) -> dict:
-    out = ws.raw("catastro")
+    return await _fetch(ws, http, log, "catastro", config.CATASTRO_BU_FEED, config.CATASTRO_ATTRIBUTION)
+
+
+async def fetch_parcels(ws, http, log) -> dict:
+    return await _fetch(ws, http, log, "parcels", config.CATASTRO_CP_FEED, config.PARCELS_ATTRIBUTION)
+
+
+async def _fetch(ws, http, log, source: str, feed_url: str, credit: str) -> dict:
+    out = ws.raw(source)
     aoi = json.loads(ws.p("aoi.geojson").read_text(encoding="utf-8"))
     area = shape(next(f for f in aoi["features"] if f["properties"].get("role") == "buffered")["geometry"])
     hits = lambda e: e["bbox"] is not None and area.intersects(box(*e["bbox"]))  # noqa: E731
 
-    top = parse_feed(decode(await http.get_bytes(https(config.CATASTRO_BU_FEED))))
+    top = parse_feed(decode(await http.get_bytes(https(feed_url))))
     offices = [e for e in top if hits(e)]
-    log(f"  catastro: {len(offices)} territorial office(s): {', '.join(e['title'] for e in offices)}")
+    log(f"  {source}: {len(offices)} territorial office(s): {', '.join(e['title'] for e in offices)}")
     towns = []
     for o in offices:
         feed = parse_feed(decode(await http.get_bytes(https(o["href"]))))
@@ -79,7 +92,7 @@ async def fetch(ws, http, log) -> dict:
     names = []
     for t in towns:
         code = municipality_code(t["href"])
-        names.append(t["title"].replace(" buildings", ""))
+        names.append(town_name(t["title"]))
         dest = out / f"{code}.zip"
         if ws.is_done(dest) and (ws.entry(dest) or {}).get("updated") == t["updated"]:
             summary["cached"] += 1
@@ -88,18 +101,18 @@ async def fetch(ws, http, log) -> dict:
         try:
             await http.download(url, dest)
         except Exception as ex:
-            ws.record_failure(dest, "catastro", None, repr(ex))
-            log(f"  catastro {t['title']}: FAILED {ex}")
+            ws.record_failure(dest, source, None, repr(ex))
+            log(f"  {source} {t['title']}: FAILED {ex}")
             summary["failed"] += 1
             continue
-        ws.record_file(dest, source="catastro", url=url, chunk=None, crs=None, vintage=t["updated"],
-                       extra={"municipality": t["title"].replace(" buildings", ""), "code": code,
+        ws.record_file(dest, source=source, url=url, chunk=None, crs=None, vintage=t["updated"],
+                       extra={"municipality": town_name(t["title"]), "code": code,
                               "updated": t["updated"], "bbox": t["bbox"]})
         summary["downloaded"] += 1
-        log(f"  catastro {t['title']}: ok ({dest.stat().st_size / 1e6:.1f} MB)")
-    log(f"  catastro: {len(towns)} municipalities: {', '.join(names)}")
-    ws.set_vintage("catastro", max((t["updated"] or "" for t in towns), default=None))
+        log(f"  {source} {t['title']}: ok ({dest.stat().st_size / 1e6:.1f} MB)")
+    log(f"  {source}: {len(towns)} municipalities: {', '.join(names)}")
+    ws.set_vintage(source, max((t["updated"] or "" for t in towns), default=None))
     att = ws.manifest.setdefault("attribution", [])
-    if config.CATASTRO_ATTRIBUTION not in att:
-        att.append(config.CATASTRO_ATTRIBUTION)
+    if credit not in att:
+        att.append(credit)
     return summary
