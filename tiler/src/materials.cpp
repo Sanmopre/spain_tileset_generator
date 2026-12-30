@@ -53,6 +53,7 @@ const std::vector<Row> kRows = {
      0.0005},
     {"rubber", "rubber and composites (wind turbine blades: glass fibre)", 0.90, 0.20, 0.10, 0.08, 4.0, 0.80, 0.001},
     {"light", "emissive lamp or beacon lens", 0.92, 0.10, 0.10, 0.08, 6.0, 0.40, 0.0001},
+    {"flame", "burning gas: the flame of a flare (shines by itself)", 0.35, 0.05, 0.02, 0.02, 1.0, 0.0, 0.001},
     {"skin", "skin of people and animals", 0.98, 0.35, 0.50, 0.15, 40.0, 0.60, 0.001},
     {"clothing", "clothes and hair of people", 0.95, 0.35, 0.45, 0.35, 2.0, 0.60, 0.002},
     {"terrain", "terrain surface: the per-pixel land-cover class (landcover_classes.json) decides", 0.94, 0.20, 0.30,
@@ -66,7 +67,7 @@ const std::vector<Row> kRows = {
 //   thickness_m: the layer's thickness; 0 = a half-space (the ground, to a depth where the annual mean holds);
 //   backing: what is behind the layer: "ground" (half-space), "indoor" (a heated or cooled room), "air" (the outside
 //            air on both faces: sheets, poles, leaves, panels), "water" (a well-mixed water body), "body" (a body
-//            at 37 C under clothes), "skin" (the same, bare: the blood keeps it warm);
+//            at 37 C under clothes), "skin" (the same, bare: the blood keeps it warm), "fire" (burning gas, about 1300 K);
 //   evaporation: the fraction of potential evaporation the surface sustains (0 dry .. 1 open water).
 // Typical handbook values (ASHRAE, Incropera, remote-sensing literature), not measurements of these objects.
 struct Thermal {
@@ -107,6 +108,7 @@ const std::vector<Thermal> kThermal = {
     {"solar_panel", 0.85, 1.00, 2400, 800, 0.040, "air", 0.0},
     {"rubber", 0.88, 0.20, 1200, 1500, 0.020, "air", 0.0},
     {"light", 0.90, 1.00, 2500, 840, 0.005, "air", 0.0},
+    {"flame", 0.60, 0.10, 0.25, 1300, 0.002, "fire", 0.0},
     {"skin", 0.97, 0.37, 1100, 3400, 0.002, "skin", 0.0},
     {"clothing", 0.90, 0.05, 300, 1400, 0.004, "body", 0.0},
     {"terrain", 0.90, 1.00, 1600, 1100, 0, "ground", 0.15},
@@ -168,7 +170,7 @@ json catalogueDocument() {
               {"density_kg_m3", "kg/m3, outer layer"},
               {"specific_heat_j_kgk", "J/(kg K), outer layer"},
               {"thermal_thickness_m", "m; 0 = a half-space (ground)"},
-              {"thermal_backing", "ground | indoor | air | water | body | skin: what is behind the layer"},
+              {"thermal_backing", "ground | indoor | air | water | body | skin | fire (1300 K): what is behind the layer"},
               {"evaporation_factor", "fraction of potential evaporation (0 dry .. 1 open water)"},
               {"solar_transmittance", "broadband solar transmittance (glass, film)"}}},
             {"materials", catalogue()}};

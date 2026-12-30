@@ -280,6 +280,7 @@ tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] 
 tiler plots     --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--view-error 50] [--detail-error 5]
 tiler pools     --ws ws/huelva --out tiles/huelva [--textures assets/textures]   (then terrain: it is cut out over the pools)
 tiler industry --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
+tiler ships    --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
 tiler masts     --ws ws/huelva --out tiles/huelva [--view-error 200]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
@@ -433,7 +434,8 @@ them are procedural meshes with one property-table row per OSM way or area, plus
 | `rail` | ballast bed, concrete sleepers every 0.6 m and steel rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
 | `structures` | road bridges: concrete parapets on both edges and piers every ~30 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Road tunnels: a concrete headwall with splayed wing walls and a dark arched mouth. |
 | `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
-| `industry` | ports and industry: storage tanks, silos, cooling towers, cranes, container yards, conveyors and pipes above the ground, see below |
+| `industry` | ports and industry: storage tanks, silos, cooling towers, cranes, container yards, conveyors and pipes above the ground, refinery units and flares, see below |
+| `ships` | the ships and boats that lie in ports, marinas and at anchor in the aerial photo, see below |
 | `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges, fences (posts every 2.5 m and wire mesh, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
@@ -475,10 +477,28 @@ them are procedural meshes with one property-table row per OSM way or area, plus
   lamps of cranes (`port/cranes`, which only glow) are lit at night. `tiler terrain` lies 0.5 m lower under the paving, so that it never shows through. What is over 100 m, or near a runway, gets red warning lights.
 * `buildings`, `trees` and `furniture` leave the places of `industry_areas` empty (their `drop` column). In container yards that
   includes small buildings that Overture found in satellite pictures: those are stacks of containers.
-* Not drawn: ships, refinery units, flares. Overture, the source used without a Geofabrik extract, has no `man_made=crane`:
+* Refineries: the map has their tanks but hardly ever their process units. The build step looks for these in the aerial photo (ground
+  that is neither green nor plain, with hard shadows and bright steel) on the ground of refineries and chemical works, and fills it
+  with units: distillation columns, reactors, furnaces, heat exchangers, compressor sheds, a catalytic cracker, air coolers and pipe
+  racks between them, plus cooling cells and a chimney. All of it is `estimated`: the place is real, the kind of unit is not.
+* Flares (`man_made=flare`): guyed, lattice or plain stacks with a pilot flame at the tip. The flame is one still shape of surface
+  `flame` (its thermal backing `fire` is at 1300 K), with the flare's number in the red vertex colour and `v` running up the flame, so
+  that a client can move it. Iris does, and lights the surroundings with it.
+* Overture, the source used without a Geofabrik extract, has no `man_made=crane`:
   there all the cranes are estimated ones.
 * Pictures: `assets/textures/industry`, drawn by `tools/make_industry_textures.py`. Examples: `tarragona_port_aoi.geojson`,
-  `algeciras_port_aoi.geojson`. Workspaces built before this layer need `spain-fetch build` again.
+  `algeciras_port_aoi.geojson`, `san_roque_refinery_aoi.geojson` (refinery and tanker jetties). Workspaces built before this layer need `spain-fetch build` again.
+
+**Ships** (`tiler ships`, table `ships`, made by build step `industry`):
+
+* The build step finds the ships that lie in the aerial photo, at quays, at jetties, in marinas and at anchor, and measures the
+  place, direction, length and beam of each. The kind (container ship, tanker, gas carrier, bulk carrier, cargo ship, car carrier,
+  ferry, fast ferry, cruise ship, tug, trawler, yacht, motor boat, open boat) comes from its size and from what stands at that quay.
+  Long rows of small boats become pontoons with boats at them. Ships are moored clear of quays, piers and each other.
+* Without a photo, some quays get ships that fit them (`estimated = 1`).
+* The hull reaches below the water, which clients draw at sea level. Container ships carry instances of the same 18 boxes as the
+  yards. Names, flags and company marks are left out.
+* The ships do not move, and they stand as they were on the day of the photo.
 
 A tunnel way only gets a portal at an end where it leaves the ground. That means a surface way (not a tunnel, layer
 0 or above) continues it there, and no other tunnel way does: OSM splits long tunnels into several ways, and
@@ -820,6 +840,7 @@ Groups are paths, and switching one switches everything under it:
 |---|---|
 | `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline`, `touchdown` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
 | `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
+| `industry/flares` | the flames of refinery flares |
 | `port/apron`, `port/cranes` | floodlights of high masts and lamps of cranes in ports (at night) |
 | `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
 | `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |

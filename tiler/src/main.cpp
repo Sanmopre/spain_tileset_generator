@@ -227,14 +227,18 @@ int main(int argc, char** argv) {
         c->add_option("--threads", plo[i].threads);
     }
 
-    IndustryOptions indo;
-    auto* industry = app.add_subcommand("industry", "ports and industry: storage tanks, silos, cranes, container stacks, pipes");
-    industry->add_option("--ws", indo.ws, "workspace directory")->required();
-    industry->add_option("--out", indo.out, "output tileset directory")->required();
-    industry->add_option("--textures", indo.textures, "texture folder with industry/, waterworks/ and roads/ (\"\" for plain colours)")->capture_default_str();
-    industry->add_option("--view-error", indo.viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")->capture_default_str();
-    industry->add_option("--detail-error", indo.detailError, "stairs, railings, wheels and pipes within ~29x this (m)")->capture_default_str();
-    industry->add_option("--threads", indo.threads);
+    std::array<IndustryOptions, 2> indo;
+    CLI::App* industry[2];
+    for (size_t i = 0; i < 2; ++i) {
+        auto* c = industry[i] = i ? app.add_subcommand("ships", "ships at their quays, at anchor and in marinas")
+                                  : app.add_subcommand("industry", "ports and industry: storage tanks, silos, cranes, container stacks, pipes, refinery units, flares");
+        c->add_option("--ws", indo[i].ws, "workspace directory")->required();
+        c->add_option("--out", indo[i].out, "output tileset directory")->required();
+        c->add_option("--textures", indo[i].textures, "texture folder with industry/, waterworks/ and roads/ (\"\" for plain colours)")->capture_default_str();
+        c->add_option("--view-error", indo[i].viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")->capture_default_str();
+        c->add_option("--detail-error", indo[i].detailError, "stairs, railings, wheels and pipes within ~29x this (m)")->capture_default_str();
+        c->add_option("--threads", indo[i].threads);
+    }
 
     LandmarksOptions lmo;
     auto* landmarks = app.add_subcommand("landmarks", "placed 3D models (landmarks/landmarks.yaml, via the build step landmarks)");
@@ -306,7 +310,8 @@ int main(int argc, char** argv) {
         if (*plotCmds[0]) return runPools(plo[0]);
         if (*plotCmds[1]) return runPlots(plo[1]);
         if (*waterworks) return runWaterworks(wwo);
-        if (*industry) return runIndustry(indo);
+        if (*industry[0]) return runIndustry(indo[0]);
+        if (*industry[1]) return runShips(indo[1]);
         if (*landmarks) return runLandmarks(lmo);
         for (size_t i = 0; i < objCmds.size(); ++i)
             if (*objCmds[i].first) return kObj[i].run(objCmds[i].second);

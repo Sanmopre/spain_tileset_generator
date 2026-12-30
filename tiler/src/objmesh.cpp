@@ -76,14 +76,24 @@ void Mesh::tube(const std::string& mat, const std::vector<V3>& line, double r, c
     if (n < 2) return;
     Part& p = part(mat);
     const uint32_t base = uint32_t(p.pos.size());
+    V3 u{};
     for (size_t i = 0; i < n; ++i) {
         const V3 d = unit(sub(line[std::min(i + 1, n - 1)], line[i == 0 ? 0 : i - 1]));
-        const V3 ref = std::abs(d[2]) < 0.9 ? V3{0, 0, 1} : V3{1, 0, 0};
-        const V3 u = unit(cross(d, ref)), v = cross(d, u);  // (u, v, d) right-handed: the ring turns CCW about d
+        // the rings follow each other round the bends: a new start at each point would twist the pipe
+        const V3 along = sub(u, mul(d, dot(u, d)));
+        u = i && dot(along, along) > 0.04 ? unit(along) : unit(cross(d, std::abs(d[2]) < 0.9 ? V3{0, 0, 1} : V3{1, 0, 0}));
+        const V3 v = cross(d, u);  // (u, v, d) right-handed: the ring turns CCW about d
+        // the ring of a bend lies slanted in the pipe, and is longer that way
+        V3 m{};
+        double wide = 0;
+        if (i && i + 1 < n) {
+            const V3 in = unit(sub(line[i], line[i - 1])), out = unit(sub(line[i + 1], line[i])), turn = sub(out, in);
+            if (dot(turn, turn) > 1e-6) m = unit(turn), wide = 1 / std::max(0.6, dot(d, in)) - 1;
+        }
         for (int k = 0; k < sides; ++k) {
             const double a = k * 2 * 3.14159265358979 / sides + 1.5707963267948966;
             const V3 o = add(mul(u, std::cos(a)), mul(v, std::sin(a)));
-            vert(p, add(line[i], mul(o, r)), o, c);
+            vert(p, add(line[i], mul(add(o, mul(m, dot(o, m) * wide)), r)), o, c);
         }
     }
     for (uint32_t i = 0; i + 1 < n; ++i)

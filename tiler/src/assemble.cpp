@@ -191,6 +191,7 @@ int runAssemble(const AssembleOptions& o) {
                                         {"structures", "structure", false},
                                         {"waterworks", "structure", false},
                                         {"industry", "structure", false},
+                                        {"ships", "structure", false},
                                         {"district", "district", false},
                                         {"landmarks", "model", false}};
     json groups = json::array();

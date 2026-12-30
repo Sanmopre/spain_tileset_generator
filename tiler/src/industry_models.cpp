@@ -6,230 +6,11 @@
 #include <numbers>
 #include <stdexcept>
 
-#include "industry.hpp"
+#include "industry_pen.hpp"
 
 namespace st::industry {
 
 namespace {
-
-using obj::add;
-using obj::cross;
-using obj::Mesh;
-using obj::mul;
-using obj::sub;
-using obj::unit;
-constexpr double kPi = std::numbers::pi;
-
-const Rgb kGalvanised{0.55f, 0.57f, 0.58f}, kWhite{0.86f, 0.86f, 0.83f}, kConcrete{0.88f, 0.86f, 0.80f}, kDark{0.05f, 0.05f, 0.055f},
-    kTyre{0.03f, 0.03f, 0.03f}, kYellow{0.78f, 0.45f, 0.03f}, kGlass{0.03f, 0.05f, 0.06f}, kRope{0.06f, 0.06f, 0.06f}, kRust{0.24f, 0.11f, 0.06f};
-
-uint32_t hashOf(const std::string& s, int salt) {
-    uint32_t h = 2166136261u ^ (uint32_t(salt) * 2654435761u);
-    for (unsigned char c : s) h = (h ^ c) * 16777619u;
-    h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16;
-    return h;
-}
-Rgb tint(const Rgb& c, double k) { return {float(std::min(1.0, c[0] * k)), float(std::min(1.0, c[1] * k)), float(std::min(1.0, c[2] * k))}; }
-
-// A frame and the pen that draws in it.
-struct Pen {
-    Mesh& m;
-    V3 o;
-    Pt x, y;  // unit vectors
-    Pen(Mesh& mesh, const Pt& p, double z, double headingOfY) : m(mesh), o{p[0], p[1], z} {
-        const double a = headingOfY * kPi / 180;
-        y = {std::sin(a), std::cos(a)};
-        x = {y[1], -y[0]};
-    }
-    V3 at(double a, double b, double c) const { return {o[0] + x[0] * a + y[0] * b, o[1] + x[1] * a + y[1] * b, o[2] + c}; }
-    V3 at(const V3& q) const { return at(q[0], q[1], q[2]); }
-    V3 dir(const V3& q) const { return {x[0] * q[0] + y[0] * q[1], x[1] * q[0] + y[1] * q[1], q[2]}; }
-
-    // Four corners, counter-clockwise from outside; the picture lies along the first edge and stands on it.
-    void face(const std::string& mat, const V3& a, const V3& b, const V3& c, const V3& d, const Rgb& col, const Rgb& top) {
-        obj::Part& p = m.part(mat);
-        const V3 A = at(a), B = at(b), C = at(c), D = at(d), n = unit(cross(sub(C, A), sub(D, B)));
-        const double w = std::sqrt(std::pow(B[0] - A[0], 2) + std::pow(B[1] - A[1], 2) + std::pow(B[2] - A[2], 2));
-        const double h = std::sqrt(std::pow(D[0] - A[0], 2) + std::pow(D[1] - A[1], 2) + std::pow(D[2] - A[2], 2));
-        const uint32_t i = m.vert(p, A, n, col, {0, h}), j = m.vert(p, B, n, col, {w, h}), k = m.vert(p, C, n, top, {w, 0}), l = m.vert(p, D, n, top, {0, 0});
-        p.idx.insert(p.idx.end(), {i, j, k, i, k, l});
-    }
-    void face(const std::string& mat, const V3& a, const V3& b, const V3& c, const V3& d, const Rgb& col) { face(mat, a, b, c, d, col, col); }
-
-    // Box around the segment a-b, w wide and h high (h is measured along `up` as far as that is square to the segment).
-    void bar(const std::string& mat, const V3& a, const V3& b, double w, double h, const Rgb& col, V3 up = {0, 0, 1}) {
-        const V3 d = unit(sub(b, a));
-        if (std::abs(d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) > 0.98) up = std::abs(d[1]) < 0.9 ? V3{0, 1, 0} : V3{1, 0, 0};
-        const V3 s = unit(cross(d, up)), t = cross(s, d);
-        const V3 S = mul(s, w / 2), T = mul(t, h / 2);
-        const V3 q[4] = {sub(mul(S, 1), T), add(S, T), sub(T, S), mul(add(S, T), -1)};  // counter-clockwise seen from b
-        for (int k = 0; k < 4; ++k) {
-            const V3 &u = q[k], &v = q[(k + 1) % 4];
-            // along the segment first, so that the picture follows it
-            face(mat, add(a, u), add(a, v), add(b, v), add(b, u), col);
-        }
-        face(mat, add(b, q[0]), add(b, q[1]), add(b, q[2]), add(b, q[3]), col);
-        face(mat, add(a, q[3]), add(a, q[2]), add(a, q[1]), add(a, q[0]), col);
-    }
-    // Upright box: middle, bottom, sizes along x and y, height.
-    void box(const std::string& mat, double cx, double cy, double z, double lx, double ly, double h, const Rgb& col, bool bottom = true) {
-        const double a = cx - lx / 2, b = cx + lx / 2, c = cy - ly / 2, d = cy + ly / 2, t = z + h;
-        // (x, y, up) is right-handed: y is to the left of x
-        face(mat, {a, c, z}, {b, c, z}, {b, c, t}, {a, c, t}, col);
-        face(mat, {b, c, z}, {b, d, z}, {b, d, t}, {b, c, t}, col);
-        face(mat, {b, d, z}, {a, d, z}, {a, d, t}, {b, d, t}, col);
-        face(mat, {a, d, z}, {a, c, z}, {a, c, t}, {a, d, t}, col);
-        face(mat, {a, c, t}, {b, c, t}, {b, d, t}, {a, d, t}, col);
-        if (bottom) face(mat, {a, d, z}, {b, d, z}, {b, c, z}, {a, c, z}, col);
-    }
-    void tube(const std::string& mat, const std::vector<V3>& line, double r, const Rgb& col, int sides = 6) {
-        std::vector<V3> w;
-        for (const V3& q : line) w.push_back(at(q));
-        m.tube(mat, w, r, col, sides);
-    }
-    void rod(const std::string& mat, const V3& a, const V3& b, double r, const Rgb& col, int sides = 4) { tube(mat, {a, b}, r, col, sides); }
-    void column(const std::string& mat, const V3& a, const V3& b, double ra, double rb, const Rgb& col, int sides = 12, bool cap = true) {
-        m.column(mat, at(a), at(b), ra, rb, col, sides, cap);
-    }
-
-    // A wheel or drum: closed on both sides.
-    void wheel(const std::string& mat, const V3& a, const V3& b, double r, const Rgb& col, int sides = 16) {
-        const V3 mid = mul(add(a, b), 0.5);
-        column(mat, mid, a, r, r, col, sides);
-        column(mat, mid, b, r, r, col, sides);
-    }
-
-    // A round shell about the upright axis through (cx, cy): the profile's points (radius, height) from the bottom up, seen from outside
-    // (or from inside when it runs down). `smooth`: rounded over the points of the profile, else a crease at each of them.
-    void lathe(const std::string& mat, double cx, double cy, const std::vector<Pt>& profile, const Rgb& col, int sides, bool smooth = false,
-               const std::function<Rgb(double angle, double z)>& paint = {}) {
-        obj::Part& p = m.part(mat);
-        double run = 0;
-        double widest = 0;
-        for (const Pt& q : profile) widest = std::max(widest, q[0]);
-        auto normal = [&](size_t i) { return Pt{profile[i + 1][1] - profile[i][1], profile[i][0] - profile[i + 1][0]}; };
-        for (size_t i = 0; i + 1 < profile.size(); ++i) {
-            const Pt a = profile[i], b = profile[i + 1];
-            const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
-            if (len < 1e-6) continue;
-            Pt na = normal(i), nb = na;
-            if (smooth) {
-                if (i > 0) { const Pt q = normal(i - 1); na = {na[0] / len + q[0] / std::max(1e-6, std::hypot(q[0], q[1])), na[1] / len + q[1] / std::max(1e-6, std::hypot(q[0], q[1]))}; }
-                if (i + 2 < profile.size()) { const Pt q = normal(i + 1); nb = {nb[0] / len + q[0] / std::max(1e-6, std::hypot(q[0], q[1])), nb[1] / len + q[1] / std::max(1e-6, std::hypot(q[0], q[1]))}; }
-            }
-            const uint32_t base = uint32_t(p.pos.size());
-            for (int k = 0; k <= sides; ++k) {
-                const double t = 2 * kPi * k / sides, c = std::cos(t), s = std::sin(t);
-                for (int e = 0; e < 2; ++e) {
-                    const Pt& q = e ? b : a;
-                    const Pt& n = e ? nb : na;
-                    m.vert(p, at(cx + q[0] * c, cy + q[0] * s, q[1]), unit(dir({n[0] * c, n[0] * s, n[1]})), paint ? paint(t, q[1]) : col,
-                           {t * widest, -(run + (e ? len : 0))});
-                }
-            }
-            for (uint32_t k = 0; k < uint32_t(sides); ++k) {
-                const uint32_t a0 = base + 2 * k, b0 = a0 + 1, a1 = a0 + 2, b1 = a0 + 3;
-                if (a[0] > 1e-6) p.idx.insert(p.idx.end(), {a0, a1, b1});
-                if (b[0] > 1e-6) p.idx.insert(p.idx.end(), {a[0] > 1e-6 ? a0 : a1, b1, b0});
-            }
-            run += len;
-        }
-    }
-    // Posts and two rails along a line (heights are those of the floor).
-    void railing(const std::vector<V3>& line, const Rgb& col, double spacing = 1.8, double h = 1.05) {
-        for (double z : {h, h * 0.52}) {
-            std::vector<V3> r;
-            for (const V3& q : line) r.push_back({q[0], q[1], q[2] + z});
-            tube("steel", r, 0.022, col, 3);
-        }
-        double left = 0;
-        for (size_t i = 0; i + 1 < line.size(); ++i) {
-            const V3 d = sub(line[i + 1], line[i]);
-            const double len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-            for (double s = left; s < len; s += spacing) {
-                const V3 q = add(line[i], mul(d, s / len));
-                rod("steel", q, {q[0], q[1], q[2] + h}, 0.022, col, 3);
-                left = s + spacing;
-            }
-            left = std::max(0.0, left - len);
-        }
-        if (!line.empty()) rod("steel", line.back(), {line.back()[0], line.back()[1], line.back()[2] + h}, 0.022, col, 3);
-    }
-    // A flight of steps from a to b with a railing on each side; `side`: unit vector across it.
-    void stairs(const V3& a, const V3& b, const V3& side, double width, const Rgb& col, bool rails = true) {
-        const int n = std::max(1, int(std::lround(std::abs(b[2] - a[2]) / 0.22)));
-        const V3 s = mul(side, width / 2);
-        for (int i = 0; i < n; ++i) {
-            const V3 q = add(a, mul(sub(b, a), (i + 0.5) / n));
-            bar("steel", sub(q, s), add(q, s), 0.27, 0.03, col);
-        }
-        for (double k : {-1.0, 1.0}) {
-            const V3 e = mul(s, k);
-            bar("steel", add(a, e), add(b, e), 0.04, 0.2, col);
-            if (rails) railing({add(a, e), add(b, e)}, col, 2.0);
-        }
-    }
-    void ladder(const V3& a, const V3& b, const V3& side, const V3& out, const Rgb& col, bool cage) {
-        const double h = b[2] - a[2];
-        const V3 s = mul(side, 0.22);
-        rod("steel", add(a, s), add(b, s), 0.025, col, 4);
-        rod("steel", sub(a, s), sub(b, s), 0.025, col, 4);
-        for (double z = 0.3; z < h; z += 0.3) {
-            const V3 q = add(a, mul(sub(b, a), z / h));
-            rod("steel", add(q, s), sub(q, s), 0.014, col, 3);
-        }
-        if (!cage) return;
-        auto hoop = [&](double z, int k) {  // around the climber, away from the wall
-            const double t = kPi * k / 4;
-            const V3 q = add(a, mul(sub(b, a), z / h));
-            return add(q, add(mul(side, 0.36 * std::cos(t)), mul(out, 0.05 + 0.68 * std::sin(t))));
-        };
-        for (double z = 2.3; z < h; z += 0.9) {
-            std::vector<V3> r;
-            for (int k = 0; k <= 4; ++k) r.push_back(hoop(z, k));
-            tube("steel", r, 0.018, col, 3);
-        }
-        if (h > 2.6)
-            for (int k = 0; k <= 4; ++k) rod("steel", hoop(2.3, k), hoop(h, k), 0.015, col, 3);
-    }
-    // A girder of four chords and zigzag braces from a to b, w wide and h high at a, k times that at b.
-    void lattice(const V3& a, const V3& b, double w, double h, double k, double chord, const Rgb& col, V3 up = {0, 0, 1}, double pitch = 1.1) {
-        const V3 d = unit(sub(b, a));
-        if (std::abs(d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) > 0.98) up = {0, 1, 0};
-        const V3 s = unit(cross(d, up)), t = cross(s, d);
-        const double len = std::sqrt(std::pow(b[0] - a[0], 2) + std::pow(b[1] - a[1], 2) + std::pow(b[2] - a[2], 2));
-        const int n = std::max(1, int(std::lround(len / (pitch * std::max(w, h)))));
-        auto corner = [&](int i, int c) {
-            const double f = double(i) / n, g = 1 + (k - 1) * f;
-            const V3 q = add(a, mul(sub(b, a), f));
-            const double su = c == 0 || c == 3 ? -1 : 1, sv = c < 2 ? -1 : 1;
-            return add(q, add(mul(s, su * w / 2 * g), mul(t, sv * h / 2 * g)));
-        };
-        for (int c = 0; c < 4; ++c) bar(kPaint, corner(0, c), corner(n, c), chord, chord, col, t);
-        for (int i = 0; i < n; ++i)
-            for (int c = 0; c < 4; ++c) {
-                const int e = (c + 1) % 4;
-                rod(kPaint, corner(i, i % 2 ? c : e), corner(i + 1, i % 2 ? e : c), chord * 0.32, col, 4);
-                rod(kPaint, corner(i, c), corner(i, e), chord * 0.28, col, 4);
-            }
-    }
-    // A floodlight: its housing, and the lens, which shines along `way`.
-    void flood(const V3& p, const V3& way, double size = 0.5, const std::string& lamp = kCraneLamp) {
-        const V3 w = unit(way), s = std::abs(w[2]) > 0.95 ? V3{1, 0, 0} : unit(cross({0, 0, 1}, w)), u = cross(w, s);
-        bar("aluminium", sub(p, mul(w, 0.16)), p, size * 1.1, size * 0.8, tint(kGalvanised, 0.8), u);
-        const V3 q = add(p, mul(w, 0.03)), S = mul(s, size / 2), U = mul(u, size * 0.35);
-        face(lamp, add(q, mul(add(S, U), -1)), add(q, sub(S, U)), add(q, add(S, U)), add(q, sub(U, S)), {1, 1, 1});
-    }
-};
-
-V3 polar(double r, double t, double z) { return {r * std::cos(t), r * std::sin(t), z}; }
-std::vector<V3> arc(double r, double t0, double t1, double z0, double z1) {
-    const int n = std::max(2, int(std::ceil(std::abs(t1 - t0) * std::max(r, 1.0) / 1.6)));
-    std::vector<V3> out;
-    for (int i = 0; i <= n; ++i) out.push_back(polar(r, t0 + (t1 - t0) * i / n, z0 + (z1 - z0) * i / n));
-    return out;
-}
-int sidesOf(double r) { return std::clamp(int(12 + r * 3.0), 16, 72); }
 
 // The paint of a tank: that of its owner, a colour of the map, or by what it holds.
 Rgb named(const std::string& c, const Rgb& fallback) {
@@ -730,7 +511,7 @@ void shipToShore(Pen far, Pen near, const Thing& t) {
     const double ty = up ? -G * (0.25 + 0.4 * t.part(4)) : t.part(4) < 0.35 ? -G * 0.5 : 12 + 38 * t.part(5);
     const double zt = B + 1.0;
     far.box(kPaint, 0, ty, zt, 7.6, 6.4, 0.8, tint(paint, 0.8));
-    const double lowest = ty > 0 ? 18.0 : tie + 6.0;  // over a ship, or above the ties of the legs
+    const double lowest = ty > 0 ? std::min(std::max(18.0, t.radius), B - 8.5) : tie + 6.0;  // over a ship, or above the ties of the legs
     hoist(far, near, ty, zt, lowest + (B - 8 - lowest) * t.part(6), t.part(7) < 0.45, paint, int(t.part(8) * 9));
     Pen cab = far;
     cab.o = far.at(gx - 0.4, ty + 4.6, 0);
@@ -1076,17 +857,27 @@ std::vector<obj::Model> containerModels() {
     return out;
 }
 
-nlohmann::json lampMaterial(bool mast) {
+nlohmann::json lampMaterial(const std::string& name) {
     // Groups that end in "apron" light the ground in clients that follow the marks (as on an airport's apron). Only the masts: with
     // several lamps on every crane too, a quay has hundreds of lights over each other.
-    lights::Light l{mast ? "light_port" : "light_crane", {1.0f, 0.93f, 0.80f}, 6.0, mast ? "port/apron" : "port/cranes", {75, 75}, {}, {0, 0, 0}, "night", 4.0};
+    lights::Light l;
+    if (name == kFlood) l = {"light_port", {1.0f, 0.93f, 0.80f}, 6.0, "port/apron", {75, 75}, {}, {0, 0, 0}, "night", 4.0};
+    else if (name == kPlantLamp) l = {"light_plant", {1.0f, 0.86f, 0.62f}, 5.0, "industry/plant", {0, 0}, {}, {0, 0, 0}, "night", 0.35};
+    else l = {"light_crane", {1.0f, 0.93f, 0.80f}, 6.0, "port/cranes", {75, 75}, {}, {0, 0, 0}, "night", 4.0};
     auto m = lights::material(l);
-    m["name"] = mast ? kFlood : kCraneLamp;
+    m["name"] = name;
     m["extras"]["surface_material"] = "light";
     return m;
 }
+nlohmann::json flameMaterial() {
+    // Its own surface, "flame": clients can put a moving flame in its place, and an infrared camera sees burning gas.
+    return {{"name", kFlame}, {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 0.75}}, {"metallicFactor", 0.0}, {"roughnessFactor", 1.0}}},
+            {"alphaMode", "BLEND"}, {"emissiveFactor", {1.0, 0.42, 0.08}}, {"extensions", {{"KHR_materials_emissive_strength", {{"emissiveStrength", 6.0}}}}},
+            {"extras", {{"surface_material", "flame"}, {"cast_shadows", false}, {"light_group", "industry/flares"}}}};
+}
 
 void emit(Mesh& farMesh, Mesh& nearMesh, const Thing& t) {
+    if (emitPlant(farMesh, nearMesh, t)) return;
     Pen far(farMesh, t.p, t.ground, t.heading), near(nearMesh, t.p, t.ground, t.heading);
     const std::string& d = t.design;
     // wheels stand on the head of the rail, or on the paving of a yard
@@ -1121,7 +912,8 @@ void lamps(std::vector<lights::Lamp>& out, const Thing& t) {
     Mesh none;
     const Pen p(none, t.p, t.ground, t.heading);
     const double H = t.top();
-    lights::warningLamps(out, t.kind, H, t.kind != "crane", [&](double z) -> std::vector<V3> {
+    lights::warningLamps(out, t.kind, H, t.kind != "crane" && t.kind != "flare" && t.kind != "chimney", [&](double z) -> std::vector<V3> {
+        if (t.kind == "flare" && z >= H - 5) return flareTip(t);
         if (t.design == "ship_to_shore") {
             if (z >= H - 0.1 && t.pose > 5) {
                 const double a = t.pose * kPi / 180;
@@ -1336,6 +1128,7 @@ void emit(Mesh& far, Mesh& near, const Line& l) {
     else if (l.kind == "pipes") pipes(far, near, l, false);
     else if (l.kind == "pipe_bridge") pipes(far, near, l, true);
     else if (l.kind == "crane_rail") craneRail(far, l);
+    else if (l.kind == "rack") emitRack(far, near, l);
     else throw std::runtime_error("industry: unknown line " + l.kind + " (made by a newer fetcher?)");
 }
 

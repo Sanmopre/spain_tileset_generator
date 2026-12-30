@@ -41,6 +41,13 @@ struct Line {
 };
 void emit(obj::Mesh& far, obj::Mesh& near, const Line& l);
 
+// Refineries and chemical works (plant_models.cpp): one place beside the pipe rack of a unit, kPlaceX along it and kPlaceY deep, or two
+// places (design cat_cracker); flares, chimneys and cooling cells; and the rack itself.
+inline constexpr double kPlaceX = 12.0, kPlaceY = 15.0;
+bool emitPlant(obj::Mesh& far, obj::Mesh& near, const Thing& t);  // false: not one of these
+void emitRack(obj::Mesh& far, obj::Mesh& near, const Line& l);
+std::vector<V3> flareTip(const Thing& t);  // where the warning lights of a flare go (its top)
+
 // The containers of a stack are copies of a few models (obj::LayerSpec::models), in this order: boxes, then frames, for every size and paint.
 std::vector<obj::Model> containerModels();
 // How many containers lie on each other at every place [bay][row] of a block.
@@ -48,8 +55,10 @@ std::vector<std::vector<int>> stacking(const Thing& block);
 
 // Names of the glTF materials with pictures of their own (obj::LayerSpec::textures) and of the floodlights.
 inline const std::string kContainer = "painted_metal#container", kTank = "painted_metal#tank", kPaint = "painted_metal",
-                         kCorrugated = "metal_sheet#silo", kYard = "concrete#yard", kShell = "concrete#shell", kFlood = "light#port", kCraneLamp = "light#crane";
-nlohmann::json lampMaterial(bool mast);
+                         kCorrugated = "metal_sheet#silo", kYard = "concrete#yard", kShell = "concrete#shell", kFlood = "light#port", kCraneLamp = "light#crane",
+                         kPlantLamp = "light#plant", kFlame = "flame#flare", kClad = "metal_sheet#clad";
+nlohmann::json lampMaterial(const std::string& name);  // of the four lamps
+nlohmann::json flameMaterial();
 
 // The paved yards of a workspace (rings, exterior first, workspace CRS): the terrain keeps clear of their paving.
 std::vector<std::vector<std::vector<Pt>>> pavedYards(const Workspace& ws);
