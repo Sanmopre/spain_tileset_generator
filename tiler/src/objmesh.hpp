@@ -68,7 +68,7 @@ public:
 
     Part& part(const std::string& material) { return parts_[material]; }
     const std::map<std::string, Part>& parts() const { return parts_; }
-    bool empty() const;
+    bool empty() const;  // neither shapes nor copies in `placed`
     size_t triangles() const;
 
     // (texture coordinates: the position seen along the main axis of the normal)

@@ -138,3 +138,26 @@ TEST(Ships, LayerOfAnInventedPort) {
     fs::remove_all(ws);
     fs::remove_all(out);
 }
+
+// A boat is a copy of a model and nothing else: a tile that holds only boats was once left out.
+TEST(Ships, AMarinaWithoutShipsHasItsBoats) {
+    GDALAllRegister();
+    const fs::path ws = fs::temp_directory_path() / "tiler_test_marina", out = fs::temp_directory_path() / "tiler_test_marina_out";
+    makeWorkspace(ws, out);
+    IndustryOptions o;
+    o.ws = ws;
+    o.out = out;
+    o.textures = "";
+    const fs::path database = Workspace::load(ws).db();
+    fs::create_directories(database.parent_path());
+    GDALDataset* db = GetGDALDriverManager()->GetDriverByName("GPKG")->Create(database.string().c_str(), 0, 0, 0, GDT_Unknown, nullptr);
+    char at[80];
+    std::snprintf(at, sizeof at, "POINT(%f %f)", X0 + 300, Y0 + 500);
+    addLayer(db, "ships", {{{{"design", "yacht"}, {"length", "11"}, {"beam", "3.5"}, {"heading", "200"}, {"side", "0"}, {"gap", "0"}, {"tiers", "0"}, {"sea", "0"}, {"estimated", "1"}, {"grp", "b"}}, at}});
+    GDALClose(db);
+    ASSERT_EQ(runShips(o), 0);
+    ASSERT_TRUE(fs::exists(out / "ships" / "tileset.json"));
+    EXPECT_NE(glbText(out / "ships").find("yacht"), std::string::npos);
+    fs::remove_all(ws);
+    fs::remove_all(out);
+}

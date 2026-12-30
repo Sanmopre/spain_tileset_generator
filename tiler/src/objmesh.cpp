@@ -16,7 +16,7 @@ V3 unit(const V3& a) {
 bool Mesh::empty() const {
     for (auto& [k, p] : parts_)
         if (!p.idx.empty()) return false;
-    return true;
+    return std::all_of(placed.begin(), placed.end(), [](const auto& p) { return p.second.empty(); });
 }
 size_t Mesh::triangles() const {
     size_t n = 0;
@@ -527,9 +527,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
     parallelFor(jobs.size(), threads, [&](size_t ji, unsigned t) {
         const Job& j = jobs[ji];
         results[ji] = buildTile(*projs[t], spec, j.mesh, j.rows);
-        const bool any = !j.detail.empty() || std::any_of(j.detail.placed.begin(), j.detail.placed.end(),
-                                                          [](const auto& p) { return !p.second.empty(); });
-        if (any) details[ji] = buildTile(*projs[t], spec, j.detail, j.rows);
+        if (!j.detail.empty()) details[ji] = buildTile(*projs[t], spec, j.detail, j.rows);
     });
 
     std::vector<TileOut> wides(wideJobs.size());
