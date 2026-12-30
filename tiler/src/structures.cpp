@@ -362,6 +362,31 @@ void bridge(obj::Mesh& m, DemCache& dem, const RoadPiece& r, const structures::U
 
 }  // namespace
 
+structures::Under structures::Under::load(const Workspace& ws) {
+    Under out;
+    GDALDataset* db = GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+    if (!db) return out;
+    OGRLayer* streets = db->GetLayerByName("road_segments");
+    if (!streets) streets = db->GetLayerByName("osm_roads");
+    for (OGRLayer* l : {streets, db->GetLayerByName("osm_railways")}) {
+        if (!l) continue;
+        for (auto& f : *l) {
+            OGRGeometry* g = f->GetGeometryRef();
+            const std::string tunnel = field(f.get(), "tunnel");
+            if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString || (!tunnel.empty() && tunnel != "no")) continue;
+            if (l != streets && std::atoi(field(f.get(), "layer").c_str()) < 0) continue;
+            std::vector<obj::Pt> line;
+            const OGRLineString* ls = g->toLineString();
+            for (int i = 0; i < ls->getNumPoints(); ++i) line.push_back({ls->getX(i), ls->getY(i)});
+            const int wi = f->GetFieldIndex("width");
+            const double tracks = std::max(1, std::atoi(field(f.get(), "tracks").c_str()));
+            out.add(line, l != streets ? 2.15 * (tracks - 1) + 2.6 : (wi >= 0 && f->IsFieldSetAndNotNull(wi) ? std::clamp(f->GetFieldAsDouble(wi), 1.0, 40.0) : 6.0) / 2);
+        }
+    }
+    GDALClose(db);
+    return out;
+}
+
 int runStructures(const ObjectLayerOptions& o) {
     Timer timer;
     const Workspace ws = Workspace::load(o.ws);

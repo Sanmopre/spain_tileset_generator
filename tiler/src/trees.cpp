@@ -25,6 +25,7 @@
 
 #include <ogrsf_frmts.h>
 
+#include "structures.hpp"
 #include "building_profiles.hpp"  // hash64
 #include "commands.hpp"
 #include "common.hpp"
@@ -198,6 +199,7 @@ int runTrees(const TreesOptions& o) {
     const plots::KeepOut taken = plots::KeepOut::load(ws, 0.6);  // swimming pools, and walls and fences between plots
     // landmark models and detailed districts have their own trees
     const CropGround crops = CropGround::load(ws);  // the trees of olive groves and orchards stand in the layer crops
+    const structures::Under ways = structures::Under::load(ws);  // no trunk on a street or a track
     // OSM single trees, grouped by content tile.
     std::map<TileId, std::vector<Instance>> osmTrees;
     {
@@ -212,7 +214,7 @@ int runTrees(const TreesOptions& o) {
                     auto* p = f->GetGeometryRef();
                     if (!p || wkbFlatten(p->getGeometryType()) != wkbPoint) continue;
                     double x = p->toPoint()->getX(), y = p->toPoint()->getY();
-                    if (replaced.covers({x, y}) || taken.covers({x, y}) || crops.covers(x, y)) continue;
+                    if (replaced.covers({x, y}) || taken.covers({x, y}) || crops.covers(x, y) || !ways.clear({x, y}, 0.4)) continue;
                     const double east = x, north = y;
                     proj.toGeo(x, y);
                     if (!ws.aoiBuffered.contains(x, y)) continue;  // (measured trees fill the chunks, the terrain ends before)
@@ -323,7 +325,7 @@ int runTrees(const TreesOptions& o) {
                         d *= std::clamp(cv / 50.f, 0.3f, 1.6f);  // stand cover where the canopy map has a gap
                     }
                 }
-                if (d <= 0 || U(rng) > d / genD || (replaced.covers({x, y}) || taken.covers({x, y}) || crops.covers(x, y))) continue;
+                if (d <= 0 || U(rng) > d / genD || (replaced.covers({x, y}) || taken.covers({x, y}) || crops.covers(x, y) || !ways.clear({x, y}, 0.4))) continue;
                 double lon = x, lat = y;
                 proj.toGeo(lon, lat);
                 if (!gr.contains(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
@@ -378,7 +380,7 @@ int runTrees(const TreesOptions& o) {
             for (auto& i : inst) used.insert(i.model);
             for (auto& i : inst)
                 for (size_t l = 0; l < o.lodLevels.size(); ++l)
-                    if (i.rank < cumShare[l]) coarse[t.ancestor(o.lodLevels[l])].push_back(i);
+                    if (i.rank < cumShare[l]) coarse[o.lodLevels[l] <= t.z ? t.ancestor(o.lodLevels[l]) : tileAt(o.lodLevels[l], i.lon, i.lat)].push_back(i);
             if (useFar)
                 for (auto& i : inst)
                     if (i.rank < o.farShare) far[t.ancestor(o.lodLevels[0])].push_back(i);

@@ -62,7 +62,7 @@ struct BuildingsOptions {
     std::filesystem::path profiles;
     std::vector<std::filesystem::path> zones;  // GeoJSON polygons with a "profile" property; later ones win
     std::string profile;                       // profile outside every zone (default: the file's default_profile)
-    double detailsError = 20.0;  // content-tile error with details below: balconies etc. within ~600 m (720 px, SSE 16)
+    double detailsError = 10.0;  // content-tile error with details below: balconies etc. within ~290 m (720 px, SSE 16), ~440 m (1080 px)
     // Distant mass model above the boxes (hierarchical LOD): a banded height field of all buildings per massLevel
     // tile, drawn from ~29x massError (boxes) to ~29x the root's 1000 m. 0 = no mass level (boxes up to the root).
     int massLevel = 11;
@@ -86,9 +86,10 @@ struct TreesOptions {
     std::filesystem::path assets = "assets/trees";  // trees.json from tools/make_tree_assets.py
     // Distance LOD, coarse to fine, refine REPLACE. A tile gives way to its children while the camera is within about 44 x its
     // error (1080 px, 75 deg fov, screen-space error 16; 29 x at 720 px). The coarse levels hold a nested random share.
-    std::vector<int> lodLevels{11, 13, 14};
-    std::vector<float> lodShares{1.f / 16, 3.f / 16, 12.f / 16};  // per level; cumulative 1/16, 1/4, 1
-    std::vector<double> lodErrors{135.0, 45.0, 18.0};             // to ~6 km, ~2 km, ~800 m
+    std::vector<int> lodLevels{11, 13, 14, 15, 16};
+    std::vector<float> lodShares{1.f / 16, 3.f / 16, 12.f / 16, 0.f, 0.f};  // per level; cumulative 1/16, 1/4, 1
+    std::vector<double> lodErrors{135.0, 45.0, 18.0, 9.0, 5.0};   // to ~6 km, ~2 km, ~800 m, ~400 m, ~220 m; the last two only
+                                                                  // cut the tiles smaller: fewer things to draw further out
     int cardLevel = 17;              // all trees as cards, in small tiles
     double cardError = 2.6;          // to ~115 m
     int modelLevel = 18;             // the models of level 1, and below them those of level 0

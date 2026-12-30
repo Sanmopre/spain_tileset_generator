@@ -94,8 +94,8 @@ int main(int argc, char** argv) {
     trees->add_option("--assets", tro.assets, "tree asset folder with trees.json")->capture_default_str();
     trees->add_option("--card-error", tro.cardError, "geometric error of the cards: models within ~44x this at 1080 px")->capture_default_str();
     trees->add_option("--model-error", tro.modelError, "geometric error of the lighter models: the full ones within ~44x this")->capture_default_str();
-    trees->add_option("--lod-errors", tro.lodErrors, "geometric errors of the coarse levels 11, 13, 14 (distance ~44x at 1080 px)")
-        ->expected(3)->capture_default_str();
+    trees->add_option("--lod-errors", tro.lodErrors, "geometric errors of the coarse levels 11, 13, 14, 15, 16 (distance ~44x at 1080 px)")
+        ->expected(5)->capture_default_str();
     trees->add_option("--far-share", tro.farShare, "share of the trees in the far level beyond the coarsest one (0 = none)")->capture_default_str();
     trees->add_option("--far-error", tro.farError, "geometric error of the far level (coarsest level within ~44x at 1080 px)")->capture_default_str();
     trees->add_option("--shadow-min-level", tro.shadowMinLevel, "levels below this one (and the far level) cast no shadows")->capture_default_str();

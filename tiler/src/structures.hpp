@@ -55,6 +55,8 @@ void pier(obj::Mesh& m, const obj::Pt& c, const obj::Pt& along, double halfAcros
 class Under {
 public:
     void add(const std::vector<obj::Pt>& line, double halfWidth);
+    // All streets and tracks of a workspace, bridges too, but not what runs in a tunnel.
+    static Under load(const Workspace& ws);
     bool clear(const obj::Pt& p, double margin) const;
 
 private:
