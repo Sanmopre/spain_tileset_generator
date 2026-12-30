@@ -8,6 +8,7 @@
 #include "gltf.hpp"
 #include "common.hpp"
 #include "district.hpp"
+#include "stage.hpp"
 #include "workspace.hpp"
 
 int main(int argc, char** argv) {
@@ -35,7 +36,6 @@ int main(int argc, char** argv) {
     terrain->add_option("--exclude", to.exclude, "cut out these polygons (GeoJSON or workspaces; repeatable)");
     terrain->add_flag("--unlit", to.unlit, "add KHR_materials_unlit (orthos already contain shadows)");
     terrain->add_flag("!--no-metadata", to.metadata, "omit EXT_mesh_features / EXT_structural_metadata");
-    terrain->add_flag("--implicit", to.implicit, "implicit tiling (M7, not implemented)");
     terrain->add_flag("--ktx2", to.ktx2, "imagery as KTX2 / Basis Universal (KHR_texture_basisu, required extension)");
     terrain->add_flag("--meshopt", to.meshopt, "EXT_meshopt_compression on vertex and index data (required extension)");
     terrain->add_option("--normal-px", to.normalPx, "DEM normal map size (px; 0 = none)")->capture_default_str();
@@ -293,24 +293,46 @@ int main(int argc, char** argv) {
     CLI11_PARSE(app, argc, argv);
     try {
         initGdal(argv[0]);
-        if (*terrain) return runTerrain(to.classTex ? to : [&] { auto c = to; c.classTex = c.tex; return c; }());
-        if (*buildings) return runBuildings(bo);
-        if (*trees) return runTrees(tro);
-        if (*crops) return runCrops(cro);
-        if (*water) return runWater(wo);
-        if (*roads) return runRoads(ro);
-        if (*furniture) return runFurniture(fo);
-        if (*airport) return runAirport(apo);
-        if (*power) return runPower(pwo);
-        if (*district) return runDistrict(dio);
-        if (*plotCmds[0]) return runPools(plo[0]);
-        if (*plotCmds[1]) return runPlots(plo[1]);
-        if (*waterworks) return runWaterworks(wwo);
-        if (*industry) return runIndustry(indo);
-        if (*landmarks) return runLandmarks(lmo);
+        // Every layer is made beside the finished one, which it replaces when it is complete (stage.hpp).
+        const std::vector<std::string> options = lookOptions(argc, argv);
+        const std::string name = app.get_subcommands().front()->get_name();
+        auto layer = [&](auto opt, auto run) {
+            StageRequest r{name, opt.ws, opt.out, false, false, options};
+            if constexpr (requires { opt.resume; }) {
+                r.resume = opt.resume;
+                r.keep = true;  // its finished tiles, for --resume
+            }
+            return buildStaged(r, [&](const std::filesystem::path& folder) {
+                opt.out = folder;
+                return run(opt);
+            });
+        };
+        if (*terrain) {
+            if (!to.classTex) to.classTex = to.tex;
+            return layer(to, runTerrain);
+        }
+        if (*buildings) return layer(bo, runBuildings);
+        if (*trees) return layer(tro, runTrees);
+        if (*crops) return layer(cro, runCrops);
+        if (*water) return layer(wo, runWater);
+        if (*roads) return layer(ro, runRoads);
+        if (*furniture) return layer(fo, runFurniture);
+        if (*airport) return layer(apo, runAirport);
+        if (*power) return layer(pwo, runPower);
+        if (*district) return layer(dio, runDistrict);
+        if (*plotCmds[0]) return layer(plo[0], runPools);
+        if (*plotCmds[1]) return layer(plo[1], runPlots);
+        if (*waterworks) return layer(wwo, runWaterworks);
+        if (*industry) return layer(indo, runIndustry);
+        if (*landmarks) return layer(lmo, runLandmarks);
         for (size_t i = 0; i < objCmds.size(); ++i)
-            if (*objCmds[i].first) return kObj[i].run(objCmds[i].second);
-        if (*queryCmd) return runQuery(qo);
+            if (*objCmds[i].first) return layer(objCmds[i].second, kObj[i].run);
+        if (*queryCmd)
+            return buildStaged({name, "", qo.out, false, false, options}, [&](const std::filesystem::path& folder) {
+                qo.in = qo.out;
+                qo.out = folder;
+                return runQuery(qo);
+            });
         if (*assemble) return runAssemble(ao);
         if (*world) return runWorld(wdo);
         if (*regroup) return runRegroup(rgo);

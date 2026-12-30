@@ -531,7 +531,6 @@ int runTerrain(const TerrainOptions& o) {
     const fs::path tdir = out / "terrain";
     if (!o.resume) fs::remove_all(tdir);  // a layer is always rebuilt whole: no stale tiles
     fs::create_directories(tdir);
-    if (o.implicit) std::printf("warning: --implicit is not implemented yet; writing the default explicit tileset\n");
     if (o.meshopt) Compression::meshopt = true;
 
     const GeoRect aoiR = ws.aoiBuffered.bounds();

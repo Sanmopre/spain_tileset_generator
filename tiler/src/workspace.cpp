@@ -200,7 +200,14 @@ bool Projector::toUtm(double& x, double& y) const { return toUtm_->Transform(1, 
 // ---------------------------------------------------------------------------------------------
 static GDALDataset* openRaster(const fs::path& p) {
     if (!fs::exists(p)) return nullptr;
-    return GDALDataset::FromHandle(GDALOpenEx(p.string().c_str(), GDAL_OF_RASTER | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+    GDALDataset* d = GDALDataset::FromHandle(GDALOpenEx(p.string().c_str(), GDAL_OF_RASTER | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+    if (!d) throw std::runtime_error("cannot read " + p.string() + ": " + CPLGetLastErrorMsg());
+    return d;
+}
+
+// A raster that is there but cannot be read (cut short, disk error) must not pass for one without data.
+static std::runtime_error unreadable(GDALDataset* d) {
+    return std::runtime_error(std::string("cannot read ") + d->GetDescription() + ": " + CPLGetLastErrorMsg());
 }
 
 Sampler::Sampler(const Workspace& ws) : ws_(ws) {
@@ -242,14 +249,15 @@ bool Sampler::warp(GDALDataset* src, const GeoRect& te, int w, int h, const char
     int usageError = 0;
     GDALDatasetH dst = GDALWarp("", nullptr, 1, &srcH, opt, &usageError);
     GDALWarpAppOptionsFree(opt);
-    if (!dst) return false;
+    if (!dst) throw unreadable(src);
     auto* d = GDALDataset::FromHandle(dst);
     const int dtSize = GDALGetDataTypeSizeBytes(GDALDataType(gdalType));
     int bandMap[4] = {firstBand, firstBand + 1, firstBand + 2, firstBand + 3};
     const CPLErr e = d->RasterIO(GF_Read, 0, 0, w, h, out, w, h, GDALDataType(gdalType), bands, bandMap,
                                  GSpacing(dtSize) * bands, GSpacing(dtSize) * bands * w, dtSize, nullptr);
     GDALClose(dst);
-    return e == CE_None;
+    if (e != CE_None) throw unreadable(src);
+    return true;
 }
 
 bool Sampler::heights(const GeoRect& r, int n, std::vector<float>& out) {
@@ -299,8 +307,10 @@ bool Sampler::readNative(GDALDataset* src, double x0, double y0, double x1, doub
     out.y1 = gt[3] + r0 * gt[5];
     out.data.assign(size_t(std::max(out.w, 0)) * std::max(out.h, 0), 0.f);
     if (out.w <= 0 || out.h <= 0) return false;
-    return src->GetRasterBand(band)->RasterIO(GF_Read, c0, r0, out.w, out.h, out.data.data(), out.w, out.h, GDT_Float32,
-                                           0, 0, nullptr) == CE_None;
+    if (src->GetRasterBand(band)->RasterIO(GF_Read, c0, r0, out.w, out.h, out.data.data(), out.w, out.h, GDT_Float32,
+                                           0, 0, nullptr) != CE_None)
+        throw unreadable(src);
+    return true;
 }
 bool Sampler::readDem(double x0, double y0, double x1, double y1, Window& out) { return readNative(dem_, x0, y0, x1, y1, out); }
 bool Sampler::readClasses(double x0, double y0, double x1, double y1, Window& out) { return readNative(lc_, x0, y0, x1, y1, out); }

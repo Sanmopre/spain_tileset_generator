@@ -226,14 +226,13 @@ function srcRows(sources) {
   }).join("");
 }
 
-const LAYER_ORDER = ["terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "waterworks", "industry", "barriers", "greenhouses", "energy", "masts", "landmarks"];
 function renderAreas() {
   const el = $("#tab-areas");
   const running = new Set(S.jobs.filter(j => j.status === "running" || j.status === "queued").map(j => j.name));
   el.innerHTML = S.workspaces.map(w => {
     const t = w.tiles, layers = t ? t.layers : {};
     const steps = w.build_steps.map(s => `<span class="chip ${w.build[s] ? "ok" : "miss"}" title="${w.build[s] ? "built " + esc(w.build[s].at) + " in " + w.build[s].seconds + " s" : "not built"}">${s}</span>`).join("");
-    const tl = (w.profile === "lowres" ? ["terrain", "water", "landmarks"] : LAYER_ORDER).map(l => {
+    const tl = S.steps[w.profile === "lowres" ? "lowres" : "full"].filter(s => S.layers.includes(s)).map(l => {
       const st = layers[l]?.stats || {}; const n = st.objects ?? st.buildings ?? st.trees ?? st.supports ?? st.instances;
       return `<span class="chip ${layers[l] ? "ok" : "miss"}" title="${esc(JSON.stringify(st))}">${l}${n != null ? " " + fmt(n) : ""}</span>`; }).join("");
     const db = w.db, dbs = ["osm_buildings", "osm_roads", "osm_trees", "osm_power_lines", "osm_aeroway_areas", "landmarks"].filter(k => db[k] != null)
@@ -565,15 +564,16 @@ function renderJobs() {
     let detail = "";
     if (j.fetch) detail += `<div class="meta" style="margin-top:6px">${j.current ? "Downloading" : "Downloaded so far"}${j.fetch.source ? " <b>" + esc(j.fetch.source) + "</b>" : ""}</div>${srcRows(j.fetch.sources)}`;
     if (j.build_step) detail += `<div class="meta" style="margin-top:6px">Build step <b>${esc(j.build_step)}</b></div>`;
-    if (j.files_written != null) detail += `<div class="meta" style="margin-top:6px">${esc(j.current)}: ${fmt(j.files_written)} files written</div>`;
+    for (const [s, n] of Object.entries(j.files_written)) detail += `<div class="meta" style="margin-top:6px">${esc(s)}: ${fmt(n)} files written</div>`;
+    for (const t of [...j.errors, ...j.warnings]) detail += `<div class="meta" style="margin-top:6px"><b>${esc(t)}</b></div>`;
     return `<div class="card" data-job="${j.id}">
-      <h3><span>${esc(j.name)}</span><span class="pill ${j.status}">${j.status}${j.current || j.stopped_in ? ": " + esc(j.current || j.stopped_in) : ""}</span>${j.new ? '<span class="pill">new</span>' : ""}</h3>
+      <h3><span>${esc(j.name)}</span><span class="pill ${j.status}">${j.status}${j.current || j.stopped_in ? ": " + esc(j.running.join(", ") || j.stopped_in) : ""}</span>${j.new ? '<span class="pill">new</span>' : ""}</h3>
       <div class="meta">${j.started ? "started " + ago(j.started) + " ago · worked " + dur(1, 1 + j.ran_s) : "queued " + ago(j.created) + " ago"}${j.status === "failed" && j.returncode != null ? " · exit " + j.returncode : ""}</div>
       <div class="row"><div class="bar-of ${j.status === "done" ? "ok" : ""}"><i style="width:${j.status === "done" ? 100 : j.percent}%"></i></div><span class="meta" style="margin:0">${j.status === "done" ? 100 : j.percent}%</span></div>
       <div class="chips">${chips}</div>${detail}
       <details data-id="${j.id}" ${open.has(j.id) || j.status === "running" || j.status === "failed" ? "open" : ""}><summary>log (${esc(j.log)})</summary><pre>${esc(j.log_tail)}</pre></details>
       ${j.resumable ? `<div class="hint" style="margin-top:6px">${j.status === "paused" ? "Saved. " : ""}${resumeNote(j)}</div>` : ""}
-      ${j.pause_after && j.status === "running" ? `<div class="hint" style="margin-top:6px">Pauses when ${esc(j.pause_after)} is done.</div>` : ""}
+      ${j.pause_after && j.status === "running" ? `<div class="hint" style="margin-top:6px">Pauses when ${esc(j.running.join(" and ") || "the current step")} ${j.running.length > 1 ? "are" : "is"} done.</div>` : ""}
       <div class="row">${j.resumable ? `<button class="primary" data-job-do="resume" data-id="${j.id}">Resume</button>` : ""}
         ${["running", "queued"].includes(j.status) ? `<button data-job-do="pause" data-id="${j.id}" ${j.stopping ? "disabled" : ""}>${j.stopping ? "Stopping…" : "Pause"}</button>` : ""}
         ${j.status === "running" ? `<button aria-pressed="${!!(j.pause_after)}" data-job-do="pause" data-after="1" data-id="${j.id}">Pause after this step</button>` : ""}

@@ -26,6 +26,7 @@
 
 #include "commands.hpp"
 #include "common.hpp"
+#include "layers.hpp"
 #include "district.hpp"
 #include "gltf.hpp"
 #include "materials.hpp"
@@ -457,15 +458,18 @@ Region regionOf(const json& bv, const Mat& m) {
 }
 
 struct Layer {
-    const char* name;
+    std::string name;
     Class cls;
     float error;
 };
-constexpr Layer kLayers[] = {{"terrain", kGround, 0.02f},     {"roads", kGround, 0.02f},     {"airport", kGround, 0.02f},    {"water", kWater, 0.02f},
-                             {"buildings", kBuilding, 0.05f}, {"greenhouses", kBuilding, 0.05f}, {"landmarks", kBuilding, 0.05f}, {"rail", kObject, 0.03f},
-                             {"barriers", kObject, 0.03f}, {"plots", kObject, 0.03f}, {"pools", kGround, 0.02f},    {"structures", kObject, 0.03f}, {"waterworks", kObject, 0.03f}, {"industry", kObject, 0.03f}, {"power", kObject, 0.03f},
-                             {"energy", kObject, 0.03f},      {"masts", kObject, 0.03f},
-                             {"trees", kTree, 0.f},           {"crops", kTree, 0.f},           {"district", kGround, 0.02f}};
+// The layers that answer, from the list of layers (layers.json: query).
+std::vector<Layer> answeringLayers() {
+    static const std::map<std::string, Class> kinds{{"ground", kGround}, {"water", kWater}, {"building", kBuilding}, {"object", kObject}, {"tree", kTree}};
+    std::vector<Layer> out;
+    for (const LayerInfo& l : layerList())
+        if (!l.queryKind.empty()) out.push_back({l.name, kinds.at(l.queryKind), float(l.queryError)});
+    return out;
+}
 
 // The contents of a layer that stand for it here.
 class Collector {
@@ -486,7 +490,7 @@ private:
     const Layer& layer_;
     std::vector<Source>& out_;
     std::string treeLevel_ = "15/";
-    bool is(const char* n) const { return std::string(layer_.name) == n; }
+    bool is(const char* n) const { return layer_.name == n; }
 
     static std::string uriOf(const json& n) {
         if (!n.contains("content")) return "";
@@ -555,6 +559,44 @@ private:
     json rows_ = json::array();
     std::mutex m_;
 };
+
+// What a primitive is made of.
+std::pair<std::string, std::array<double, 3>> materialOf(const json& doc, const json& primitive, Class cls) {
+    const json mat = primitive.contains("material") ? doc["materials"][primitive["material"].get<int>()] : json::object();
+    const auto color = mat.value("pbrMetallicRoughness", json::object()).value("baseColorFactor", std::vector<double>{1, 1, 1, 1});
+    return {mat.value("extras", json::object()).value("surface_material", cls == kWater ? "water" : "generic"), {color[0], color[1], color[2]}};
+}
+
+// Only the description of a .glb, without its data.
+json glbDescription(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    std::array<uint32_t, 5> head{};
+    in.read(reinterpret_cast<char*>(head.data()), sizeof head);
+    if (!in || head[0] != 0x46546C67u) throw std::runtime_error(file.string() + " is not a .glb");
+    std::string text(head[3], ' ');
+    in.read(text.data(), std::streamsize(text.size()));
+    if (!in) throw std::runtime_error(file.string() + " is cut short");
+    return json::parse(text);
+}
+
+// Numbers the surfaces of all sources in the order of the sources, before the tiles are made in parallel: the numbers, and so
+// the files, are the same in every run.
+void numberSurfaces(const std::vector<Source>& sources, unsigned threads, Surfaces& surfaces) {
+    std::vector<std::vector<std::pair<std::string, std::array<double, 3>>>> found(sources.size());
+    parallelFor(sources.size(), threads, [&](size_t i, unsigned) {
+        const Source& s = sources[i];
+        if (s.role == kCrowns) return;
+        const json doc = glbDescription(s.file);
+        for (const json& m : doc.value("meshes", json::array()))
+            for (const json& p : m["primitives"]) {
+                auto made = materialOf(doc, p, s.cls);
+                if (p.value("mode", 4) != 4 || (s.role == kDistrictTrees && made.first == "vegetation")) continue;
+                if (std::none_of(found[i].begin(), found[i].end(), [&](const auto& f) { return f.first == made.first; })) found[i].push_back(std::move(made));
+            }
+    });
+    for (size_t i = 0; i < sources.size(); ++i)
+        for (const auto& [material, color] : found[i]) surfaces.add(material, sources[i].cls, color);
+}
 
 struct TileFrame {
     TileId id;
@@ -691,11 +733,9 @@ void read(const Source& s, const TileFrame& f, Surfaces& surfaces, TileData& out
             std::vector<double> idx;
             if (p.contains("indices")) idx = g.numbers(p["indices"], 1);
             else { idx.resize(pos.size() / 3); std::iota(idx.begin(), idx.end(), 0.0); }
-            const json mat = p.contains("material") ? doc["materials"][p["material"].get<int>()] : json::object();
-            const std::string material = mat.value("extras", json::object()).value("surface_material", s.cls == kWater ? "water" : "generic");
-            const auto color = mat.value("pbrMetallicRoughness", json::object()).value("baseColorFactor", std::vector<double>{1, 1, 1, 1});
+            const auto [material, color] = materialOf(doc, p, s.cls);
             const bool leaves = s.role == kDistrictTrees && material == "vegetation";
-            const uint8_t surface = leaves ? 0 : surfaces.add(material, s.cls, {color[0], color[1], color[2]});
+            const uint8_t surface = leaves ? 0 : surfaces.add(material, s.cls, color);
             // the building of every vertex
             std::vector<uint16_t> named;
             std::vector<double> fid;
@@ -751,10 +791,11 @@ void read(const Source& s, const TileFrame& f, Surfaces& surfaces, TileData& out
 
 int runQuery(const QueryOptions& o) {
     Timer timer;
-    const fs::path in = fs::absolute(o.out), out = in / "query";
+    const fs::path in = fs::absolute(o.in.empty() ? o.out : o.in), out = fs::absolute(o.out) / "query";
     fs::remove_all(out);
     std::vector<Source> sources;
-    for (const Layer& l : kLayers)
+    const std::vector<Layer> layers = answeringLayers();  // (the collectors point into it)
+    for (const Layer& l : layers)
         if (fs::exists(in / l.name / "tileset.json")) Collector(l, sources).tileset(in / l.name / "tileset.json", kIdentity);
     if (sources.empty()) throw std::runtime_error("no layers to read in " + in.string());
 
@@ -764,13 +805,15 @@ int runQuery(const QueryOptions& o) {
         for (const TileId& t : tilesCovering(kLevel, {r.w / kDeg, r.s / kDeg, r.e / kDeg, r.n / kDeg})) over[t].push_back(i);
     }
     const std::vector<std::pair<TileId, std::vector<size_t>>> tiles(over.begin(), over.end());
+    const unsigned threads = o.threads ? o.threads : defaultThreads();
     Surfaces surfaces;
+    numberSurfaces(sources, threads, surfaces);
     json rows = json::array();
     std::mutex m;
     std::string error;
     size_t bytes = 0, triangles = 0, foliage = 0;
     Progress prog("query tiles", tiles.size());
-    parallelFor(tiles.size(), o.threads ? o.threads : defaultThreads(), [&](size_t i, unsigned) {
+    parallelFor(tiles.size(), threads, [&](size_t i, unsigned) {
         try {
             const auto& [id, list] = tiles[i];
             TileFrame f{id, tileRect(id), {}};
