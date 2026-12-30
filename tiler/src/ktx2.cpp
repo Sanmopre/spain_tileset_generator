@@ -121,4 +121,19 @@ std::vector<uint8_t> jpegToKtx2(const std::filesystem::path& jpg, bool normalMap
     return encodeKtx2(px, w, h, 3, !normalMap, normalMap);
 }
 
+std::vector<uint8_t> rgbaToKtx2(const std::filesystem::path& png, float cutoff) {
+    GDALDataset* d = GDALDataset::FromHandle(GDALOpen(png.string().c_str(), GA_ReadOnly));
+    if (!d || d->GetRasterCount() != 4) {
+        if (d) GDALClose(d);
+        throw std::runtime_error("cannot read RGBA image " + png.string());
+    }
+    const int w = d->GetRasterXSize(), h = d->GetRasterYSize();
+    std::vector<uint8_t> px(size_t(w) * size_t(h) * 4);
+    int bands[4] = {1, 2, 3, 4};
+    const CPLErr err = d->RasterIO(GF_Read, 0, 0, w, h, px.data(), w, h, GDT_Byte, 4, bands, 4, 4 * w, 1, nullptr);
+    GDALClose(d);
+    if (err != CE_None) throw std::runtime_error("cannot read " + png.string());
+    return encodeKtx2(px, w, h, 4, true, true, 128, cutoff);
+}
+
 }  // namespace st

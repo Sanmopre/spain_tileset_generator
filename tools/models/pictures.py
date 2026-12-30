@@ -60,6 +60,7 @@ MATERIALS = {
     "cells": _m("solar_panel", (255, 255, 255), .16, .15, "cells", 1.0), "sheet": _m("metal_sheet", (214, 216, 214), .45, .3, "sheet", 1.2),
     "brick": _m("brick", (226, 218, 210), .9, 0, "brick", 1.5), "gravel": _m("gravel", (150, 146, 138), .95),
     "render": _m("plaster", (226, 219, 204), .93, 0, "grain", .9), "render_dark": _m("plaster", (150, 146, 138), .93, 0, "grain", .9), "brass": _m("steel", (170, 140, 80), .35, .9), "conservator": _paint(150, 156, 154), "radome": _plastic(206, 208, 206, rough=.45),
+    "rail_rust": _m("steel", (112, 82, 62), .75, .25, "cast", .5), "sleeper_wood": _m("wood", (92, 80, 68), .92, 0, "timber", 1.0, fibres=True), "sleeper_wood_far": _m("wood", (56, 48, 40), .92),
     "soot": _m("concrete", (30, 28, 27), .95),
 }
 # scans: Poly Haven name, pixels, tone (multiplier, or None), share of its own colour that is kept

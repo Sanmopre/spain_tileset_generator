@@ -85,15 +85,7 @@ void Library::copyTo(const fs::path& assets, const std::set<int>& used) const {
         try {
             if (!Compression::ktx2) { fs::copy_file(from, to, fs::copy_options::overwrite_existing); return; }
             if (from.extension() == ".jpg") { writeFile(fs::path(to).replace_extension(".ktx2"), jpegToKtx2(from, how.normal)); return; }
-            GDALDataset* d = GDALDataset::FromHandle(GDALOpen(from.string().c_str(), GA_ReadOnly));
-            if (!d || d->GetRasterCount() != 4) throw std::runtime_error("cannot read RGBA image " + from.string());
-            const int w = d->GetRasterXSize(), h = d->GetRasterYSize();
-            std::vector<uint8_t> px(size_t(w) * size_t(h) * 4);
-            int bands[4] = {1, 2, 3, 4};
-            const CPLErr err = d->RasterIO(GF_Read, 0, 0, w, h, px.data(), w, h, GDT_Byte, 4, bands, 4, 4 * w, 1, nullptr);
-            GDALClose(d);
-            if (err != CE_None) throw std::runtime_error("cannot read " + from.string());
-            writeFile(fs::path(to).replace_extension(".ktx2"), encodeKtx2(px, w, h, 4, true, true, 128, float(how.cutoff)));
+            writeFile(fs::path(to).replace_extension(".ktx2"), rgbaToKtx2(from, float(how.cutoff)));
         } catch (const std::exception& e) {
             std::lock_guard lk(mtx);
             error = e.what();

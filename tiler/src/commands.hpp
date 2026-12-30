@@ -233,8 +233,10 @@ int runPower(const PowerOptions& o);
 struct ObjectLayerOptions {
     std::filesystem::path ws, out;
     std::filesystem::path assets = "assets/models";  // models.json (tools/make_model_assets.py)
+    std::filesystem::path textures = "assets/textures";  // plots/ and roads/; "" = plain colours
     int contentLevel = 15;
     double viewError = 80.0;  // per-tile parents: the layer loads within ~29x this (m)
+    double detailError = 5.0;  // copings, wires, fastenings, hoops within ~29x this (layers that have such a level)
     unsigned threads = 0;
 };
 int runRail(const ObjectLayerOptions& o);

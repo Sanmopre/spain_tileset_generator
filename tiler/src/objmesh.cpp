@@ -219,6 +219,13 @@ json gltfMaterial(const std::string& name) {
         pbr["roughnessFactor"] = 0.6;
         m["alphaMode"] = "BLEND";
         m["doubleSided"] = true;
+        if (name.find('#') != std::string::npos) {  // with a picture of its wires
+            pbr["baseColorFactor"] = {1, 1, 1, 1};
+            pbr["metallicFactor"] = 0.0;
+        }
+    } else if (name == "vegetation#sprig") {
+        m["alphaMode"] = "MASK";
+        m["alphaCutoff"] = 0.4;
     } else if (id == "water") {  // clear water over a floor (pools); seas and lakes are the layer water
         pbr["baseColorFactor"] = {0.02, 0.25, 0.34, 0.40};
         pbr["roughnessFactor"] = 0.03;
@@ -478,8 +485,10 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
             if (file.empty()) continue;
             const fs::path to = out / "assets" / assetName(file);
             fs::create_directories(to.parent_path());
-            if (Compression::ktx2) writeFile(to, jpegToKtx2(spec.textureDir / file, file == t.normalFile));
-            else fs::copy_file(spec.textureDir / file, to, fs::copy_options::overwrite_existing);
+            const fs::path from = spec.textureDir / file;
+            if (Compression::ktx2)
+                writeFile(to, from.extension() == ".png" ? rgbaToKtx2(from, float(gltfMaterial(id).value("alphaCutoff", 0.0))) : jpegToKtx2(from, file == t.normalFile));
+            else fs::copy_file(from, to, fs::copy_options::overwrite_existing);
         }
 
     std::vector<TileOut> results(jobs.size()), details(jobs.size());

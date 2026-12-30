@@ -180,23 +180,26 @@ int main(int argc, char** argv) {
     power->add_option("--threads", pwo.threads);
 
     // Procedural OSM object layers, all with the same options.
-    struct ObjCmd { const char* name; const char* help; double viewError; int (*run)(const ObjectLayerOptions&); };
+    struct ObjCmd { const char* name; const char* help; double viewError; int level; int (*run)(const ObjectLayerOptions&); };
     static const ObjCmd kObj[] = {
-        {"rail", "OSM railways: ballast, sleepers, rails, overhead lines, bridges and tunnel portals", 120.0, runRail},
-        {"barriers", "OSM walls, fences, hedges and guard rails", 40.0, runBarriers},
-        {"greenhouses", "OSM greenhouses and greenhouse farmland (plastic tunnels)", 120.0, runGreenhouses},
-        {"energy", "OSM solar fields, wind turbines and substations", 200.0, runEnergy},
-        {"masts", "OSM communication masts and towers, chimneys and water towers; warning lights of tall buildings", 200.0, runMasts},
-        {"structures", "road bridge piers and parapets, road tunnel portals (OSM bridge=* / tunnel=*)", 120.0, runStructures}};
+        {"rail", "OSM railways: ballast, sleepers, rails, overhead lines, bridges and tunnel portals", 120.0, 16, runRail},
+        {"barriers", "OSM walls, fences, hedges and guard rails", 40.0, 17, runBarriers},
+        {"greenhouses", "OSM greenhouses and greenhouse farmland (plastic tunnels)", 120.0, 16, runGreenhouses},
+        {"energy", "OSM solar fields, wind turbines and substations", 200.0, 15, runEnergy},
+        {"masts", "OSM communication masts and towers, chimneys and water towers; warning lights of tall buildings", 200.0, 15, runMasts},
+        {"structures", "road bridge piers and parapets, road tunnel portals (OSM bridge=* / tunnel=*)", 120.0, 15, runStructures}};
     std::vector<std::pair<CLI::App*, ObjectLayerOptions>> objCmds;
     objCmds.reserve(std::size(kObj));
     for (const ObjCmd& c : kObj) {
         objCmds.push_back({app.add_subcommand(c.name, c.help), ObjectLayerOptions{}});
         auto& [cmd, opt] = objCmds.back();
         opt.viewError = c.viewError;
+        opt.contentLevel = c.level;
         cmd->add_option("--ws", opt.ws, "workspace directory")->required();
         cmd->add_option("--out", opt.out, "output tileset directory")->required();
         cmd->add_option("--assets", opt.assets, "folder with models.json")->capture_default_str();
+        cmd->add_option("--textures", opt.textures, "texture folder with plots/ and roads/ (\"\" for plain colours)")->capture_default_str();
+        cmd->add_option("--detail-error", opt.detailError, "copings, wires, fastenings and hoops within ~29x this (m)")->capture_default_str();
         cmd->add_option("--view-error", opt.viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")
             ->capture_default_str();
         cmd->add_option("--threads", opt.threads);

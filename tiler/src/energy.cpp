@@ -17,8 +17,10 @@
 #include <ogrsf_frmts.h>
 
 #include "commands.hpp"
+#include "fences.hpp"
 #include "lights.hpp"
 #include "objmesh.hpp"
+#include "plots.hpp"
 
 namespace st {
 
@@ -29,7 +31,7 @@ using obj::Rgb;
 using obj::V3;
 using Ring = std::vector<Pt>;
 
-const Rgb kGravel = {0.48f, 0.47f, 0.44f}, kFence = {0.32f, 0.34f, 0.33f};
+const Rgb kGravel = {0.86f, 0.84f, 0.79f}, kFence = {0.32f, 0.34f, 0.33f};
 
 struct Area {
     std::string osmId, power, source, substation, name, op;
@@ -120,27 +122,11 @@ std::vector<std::vector<Ring>> polysOf(const OGRGeometry* g) {
 }
 
 void fence(obj::Mesh& m, DemCache& dem, const Ring& r) {
+    fences::Line l;
+    l.height = 2.2;
     std::vector<Pt> loop(r.begin(), r.end());
     loop.push_back(r.front());
-    std::vector<Pt> line;
-    for (size_t i = 0; i + 1 < loop.size(); ++i) {
-        const double d = std::hypot(loop[i + 1][0] - loop[i][0], loop[i + 1][1] - loop[i][1]);
-        const int k = std::max(1, int(std::ceil(d / 3.0)));
-        for (int j = 0; j < k; ++j)
-            line.push_back({loop[i][0] + (loop[i + 1][0] - loop[i][0]) * j / k, loop[i][1] + (loop[i + 1][1] - loop[i][1]) * j / k});
-    }
-    line.push_back(loop.back());
-    std::vector<double> lo, hi;
-    for (const Pt& p : line) {
-        double z = dem.ell(p[0], p[1]);
-        if (!std::isfinite(z)) z = lo.empty() ? 0 : lo.back() + 0.05;
-        lo.push_back(z + 0.05);
-        hi.push_back(z + 2.2);
-    }
-    if (std::any_of(lo.begin(), lo.end(), [](double z) { return z == 0.05; })) return;
-    m.wall("wire_mesh", line, lo, hi, 0.005, kFence);
-    for (size_t i = 0; i < line.size(); i += 1)
-        m.beam("steel", {line[i][0], line[i][1], lo[i] - 0.3}, {line[i][0], line[i][1], hi[i]}, 0.03, 0.03, kFence);
+    if (fences::survey(l, loop, 3.0, dem)) fences::chainLink(m, l, 0, l.length(), kFence, true);
 }
 
 void solar(obj::Mesh& m, DemCache& dem, const Area& a) {
@@ -363,6 +349,8 @@ int runEnergy(const ObjectLayerOptions& o) {
     spec.threads = o.threads;
     const models::Library library = models::Library::load(o.assets / "models.json");
     spec.library = &library;
+    spec.textureDir = o.textures;
+    spec.textures = plots::textures(o.textures, {"wire_mesh#chain", "gravel"});
     spec.items = nA + turbines.size();
     const lights::Obstacles obstacles(ws);
     for (const Turbine& t : turbines)

@@ -51,6 +51,16 @@
    "texture": "paint.jpg",
    "normal": "paint_n.jpg"
   },
+  "brass": {
+   "surface": "steel",
+   "factor": [
+    0.402,
+    0.2623,
+    0.0802
+   ],
+   "roughness": 0.35,
+   "metallic": 0.9
+  },
   "brick": {
    "surface": "brick",
    "factor": [
@@ -510,6 +520,18 @@
    "texture": "grain.jpg",
    "normal": "grain_n.jpg"
   },
+  "rail_rust": {
+   "surface": "steel",
+   "factor": [
+    0.162,
+    0.0844,
+    0.0482
+   ],
+   "roughness": 0.75,
+   "metallic": 0.25,
+   "texture": "cast.jpg",
+   "normal": "cast_n.jpg"
+  },
   "red": {
    "surface": "painted_metal",
    "factor": [
@@ -546,6 +568,18 @@
    "texture": "grain.jpg",
    "normal": "grain_n.jpg"
   },
+  "rubber": {
+   "surface": "rubber",
+   "factor": [
+    0.013,
+    0.013,
+    0.0137
+   ],
+   "roughness": 0.85,
+   "metallic": 0,
+   "texture": "grain.jpg",
+   "normal": "grain_n.jpg"
+  },
   "screen": {
    "surface": "glass",
    "factor": [
@@ -568,6 +602,28 @@
    "metallic": 0,
    "texture": "timber.jpg",
    "normal": "timber_n.jpg"
+  },
+  "sleeper_wood": {
+   "surface": "wood",
+   "factor": [
+    0.107,
+    0.0802,
+    0.0578
+   ],
+   "roughness": 0.92,
+   "metallic": 0,
+   "texture": "timber.jpg",
+   "normal": "timber_n.jpg"
+  },
+  "sleeper_wood_far": {
+   "surface": "wood",
+   "factor": [
+    0.0395,
+    0.0296,
+    0.0212
+   ],
+   "roughness": 0.92,
+   "metallic": 0.0
   },
   "soot": {
    "surface": "concrete",
@@ -14055,7 +14111,7 @@
    "levels": [
     {
      "file": "models/tower_hv_1_0.bin",
-     "byte_length": 765808,
+     "byte_length": 767316,
      "primitives": [
       {
        "material": "concrete",
@@ -14063,14 +14119,14 @@
        "index_count": 1104,
        "index_type": 5123,
        "min": [
-        -4.400000095367432,
+        -4.377999782562256,
         -2.5,
-        -4.400000095367432
+        -4.377999782562256
        ],
        "max": [
-        4.400000095367432,
+        4.377999782562256,
         0.3199999928474426,
-        4.400000095367432
+        4.377999782562256
        ],
        "offsets": {
         "POSITION": 0,
@@ -14083,33 +14139,33 @@
       },
       {
        "material": "steel",
-       "vertex_count": 13188,
+       "vertex_count": 13217,
        "index_count": 22272,
        "index_type": 5123,
        "min": [
         -6.909999847412109,
-        -0.06443464756011963,
-        -4.049699306488037
+        -0.0642392560839653,
+        -4.027697563171387
        ],
        "max": [
         6.909999847412109,
-        36.03208541870117,
-        4.049699306488037
+        36.031517028808594,
+        4.027697563171387
        ],
        "offsets": {
         "POSITION": 35488,
-        "NORMAL": 193744,
-        "TEXCOORD_0": 352000,
-        "TANGENT": 457504,
-        "COLOR_0": 668512,
-        "indices": 721264
+        "NORMAL": 194092,
+        "TEXCOORD_0": 352696,
+        "TANGENT": 458432,
+        "COLOR_0": 669904,
+        "indices": 722772
        }
       }
      ]
     },
     {
      "file": "models/tower_hv_1_1.bin",
-     "byte_length": 222876,
+     "byte_length": 223812,
      "primitives": [
       {
        "material": "concrete",
@@ -14117,14 +14173,14 @@
        "index_count": 336,
        "index_type": 5123,
        "min": [
-        -4.400000095367432,
+        -4.377999782562256,
         -2.5,
-        -4.400000095367432
+        -4.377999782562256
        ],
        "max": [
-        4.400000095367432,
+        4.377999782562256,
         0.3199999928474426,
-        4.400000095367432
+        4.377999782562256
        ],
        "offsets": {
         "POSITION": 0,
@@ -14136,25 +14192,25 @@
       },
       {
        "material": "steel",
-       "vertex_count": 5459,
+       "vertex_count": 5485,
        "index_count": 9384,
        "index_type": 5123,
        "min": [
         -6.909999847412109,
-        -0.06443464756011963,
-        -4.049699306488037
+        -0.0642392560839653,
+        -4.027697563171387
        ],
        "max": [
         6.909999847412109,
-        36.03208541870117,
-        4.049699306488037
+        36.031517028808594,
+        4.027697563171387
        ],
        "offsets": {
         "POSITION": 7584,
-        "NORMAL": 73092,
-        "TEXCOORD_0": 138600,
-        "COLOR_0": 182272,
-        "indices": 204108
+        "NORMAL": 73404,
+        "TEXCOORD_0": 139224,
+        "COLOR_0": 183104,
+        "indices": 205044
        }
       }
      ]
@@ -14169,14 +14225,14 @@
        "index_count": 144,
        "index_type": 5123,
        "min": [
-        -4.400000095367432,
+        -4.377999782562256,
         -2.5,
-        -4.400000095367432
+        -4.377999782562256
        ],
        "max": [
-        4.400000095367432,
+        4.377999782562256,
         0.3199999928474426,
-        4.400000095367432
+        4.377999782562256
        ],
        "offsets": {
         "POSITION": 0,
@@ -14193,12 +14249,12 @@
        "index_type": 5123,
        "min": [
         -6.851035118103027,
-        -0.024573203176259995,
+        -0.024459809064865112,
         -4.0593180656433105
        ],
        "max": [
         6.851035118103027,
-        36.01604080200195,
+        36.0157585144043,
         4.0593180656433105
        ],
        "offsets": {
@@ -14225,7 +14281,7 @@
    "levels": [
     {
      "file": "models/tower_hv_2_0.bin",
-     "byte_length": 949592,
+     "byte_length": 951568,
      "primitives": [
       {
        "material": "concrete",
@@ -14233,14 +14289,14 @@
        "index_count": 1104,
        "index_type": 5123,
        "min": [
-        -4.400000095367432,
+        -4.377999782562256,
         -2.5,
-        -4.400000095367432
+        -4.377999782562256
        ],
        "max": [
-        4.400000095367432,
+        4.377999782562256,
         0.3199999928474426,
-        4.400000095367432
+        4.377999782562256
        ],
        "offsets": {
         "POSITION": 0,
@@ -14253,33 +14309,33 @@
       },
       {
        "material": "steel",
-       "vertex_count": 16504,
+       "vertex_count": 16542,
        "index_count": 27948,
        "index_type": 5123,
        "min": [
         -7.935999870300293,
-        -0.06362661719322205,
-        -4.049541473388672
+        -0.06342349946498871,
+        -4.027538776397705
        ],
        "max": [
         7.935999870300293,
-        36.03208541870117,
-        4.049541473388672
+        36.031517028808594,
+        4.027538776397705
        ],
        "offsets": {
         "POSITION": 35488,
-        "NORMAL": 233536,
-        "TEXCOORD_0": 431584,
-        "TANGENT": 563616,
-        "COLOR_0": 827680,
-        "indices": 893696
+        "NORMAL": 233992,
+        "TEXCOORD_0": 432496,
+        "TANGENT": 564832,
+        "COLOR_0": 829504,
+        "indices": 895672
        }
       }
      ]
     },
     {
      "file": "models/tower_hv_2_1.bin",
-     "byte_length": 287184,
+     "byte_length": 288336,
      "primitives": [
       {
        "material": "concrete",
@@ -14287,14 +14343,14 @@
        "index_count": 336,
        "index_type": 5123,
        "min": [
-        -4.400000095367432,
+        -4.377999782562256,
         -2.5,
-        -4.400000095367432
+        -4.377999782562256
        ],
        "max": [
-        4.400000095367432,
+        4.377999782562256,
         0.3199999928474426,
-        4.400000095367432
+        4.377999782562256
        ],
        "offsets": {
         "POSITION": 0,
@@ -14306,25 +14362,25 @@
       },
       {
        "material": "steel",
-       "vertex_count": 7090,
+       "vertex_count": 7122,
        "index_count": 12180,
        "index_type": 5123,
        "min": [
         -7.935999870300293,
-        -0.06362661719322205,
-        -4.049541473388672
+        -0.06342349946498871,
+        -4.027538776397705
        ],
        "max": [
         7.935999870300293,
-        36.03208541870117,
-        4.049541473388672
+        36.031517028808594,
+        4.027538776397705
        ],
        "offsets": {
         "POSITION": 7584,
-        "NORMAL": 92664,
-        "TEXCOORD_0": 177744,
-        "COLOR_0": 234464,
-        "indices": 262824
+        "NORMAL": 93048,
+        "TEXCOORD_0": 178512,
+        "COLOR_0": 235488,
+        "indices": 263976
        }
       }
      ]
@@ -14339,14 +14395,14 @@
        "index_count": 144,
        "index_type": 5123,
        "min": [
-        -4.400000095367432,
+        -4.377999782562256,
         -2.5,
-        -4.400000095367432
+        -4.377999782562256
        ],
        "max": [
-        4.400000095367432,
+        4.377999782562256,
         0.3199999928474426,
-        4.400000095367432
+        4.377999782562256
        ],
        "offsets": {
         "POSITION": 0,
@@ -14363,12 +14419,12 @@
        "index_type": 5123,
        "min": [
         -7.8754472732543945,
-        -0.023876428604125977,
+        -0.02375897392630577,
         -4.05898904800415
        ],
        "max": [
         7.8754472732543945,
-        36.01604080200195,
+        36.0157585144043,
         4.05898904800415
        ],
        "offsets": {
@@ -14395,7 +14451,7 @@
    "levels": [
     {
      "file": "models/tower_mv_1_0.bin",
-     "byte_length": 541136,
+     "byte_length": 542644,
      "primitives": [
       {
        "material": "concrete",
@@ -14403,14 +14459,14 @@
        "index_count": 1104,
        "index_type": 5123,
        "min": [
-        -2.4639999866485596,
+        -2.441999912261963,
         -2.5,
-        -2.4639999866485596
+        -2.441999912261963
        ],
        "max": [
-        2.4639999866485596,
+        2.441999912261963,
         0.3199999928474426,
-        2.4639999866485596
+        2.441999912261963
        ],
        "offsets": {
         "POSITION": 0,
@@ -14423,33 +14479,33 @@
       },
       {
        "material": "steel",
-       "vertex_count": 9130,
+       "vertex_count": 9159,
        "index_count": 15444,
        "index_type": 5123,
        "min": [
         -3.809999942779541,
-        -0.04314497858285904,
-        -2.259831428527832
+        -0.04291287809610367,
+        -2.2378294467926025
        ],
        "max": [
         3.809999942779541,
         22.030000686645508,
-        2.259831428527832
+        2.2378294467926025
        ],
        "offsets": {
         "POSITION": 35488,
-        "NORMAL": 145048,
-        "TEXCOORD_0": 254608,
-        "TANGENT": 327648,
-        "COLOR_0": 473728,
-        "indices": 510248
+        "NORMAL": 145396,
+        "TEXCOORD_0": 255304,
+        "TANGENT": 328576,
+        "COLOR_0": 475120,
+        "indices": 511756
        }
       }
      ]
     },
     {
      "file": "models/tower_mv_1_1.bin",
-     "byte_length": 211548,
+     "byte_length": 212484,
      "primitives": [
       {
        "material": "concrete",
@@ -14457,14 +14513,14 @@
        "index_count": 336,
        "index_type": 5123,
        "min": [
-        -2.4639999866485596,
+        -2.441999912261963,
         -2.5,
-        -2.4639999866485596
+        -2.441999912261963
        ],
        "max": [
-        2.4639999866485596,
+        2.441999912261963,
         0.3199999928474426,
-        2.4639999866485596
+        2.441999912261963
        ],
        "offsets": {
         "POSITION": 0,
@@ -14476,25 +14532,25 @@
       },
       {
        "material": "steel",
-       "vertex_count": 5171,
+       "vertex_count": 5197,
        "index_count": 8904,
        "index_type": 5123,
        "min": [
         -3.809999942779541,
-        -0.04314497858285904,
-        -2.259831428527832
+        -0.04291287809610367,
+        -2.2378294467926025
        ],
        "max": [
         3.809999942779541,
         22.030000686645508,
-        2.259831428527832
+        2.2378294467926025
        ],
        "offsets": {
         "POSITION": 7584,
-        "NORMAL": 69636,
-        "TEXCOORD_0": 131688,
-        "COLOR_0": 173056,
-        "indices": 193740
+        "NORMAL": 69948,
+        "TEXCOORD_0": 132312,
+        "COLOR_0": 173888,
+        "indices": 194676
        }
       }
      ]
@@ -14509,14 +14565,14 @@
        "index_count": 144,
        "index_type": 5123,
        "min": [
-        -2.4639999866485596,
+        -2.441999912261963,
         -2.5,
-        -2.4639999866485596
+        -2.441999912261963
        ],
        "max": [
-        2.4639999866485596,
+        2.441999912261963,
         0.3199999928474426,
-        2.4639999866485596
+        2.441999912261963
        ],
        "offsets": {
         "POSITION": 0,
@@ -14533,12 +14589,12 @@
        "index_type": 5123,
        "min": [
         -3.7515451908111572,
-        -0.01654510386288166,
+        -0.01641044020652771,
         -2.259652614593506
        ],
        "max": [
         3.7515451908111572,
-        22.012502670288086,
+        22.01215171813965,
         2.259652614593506
        ],
        "offsets": {
@@ -14565,7 +14621,7 @@
    "levels": [
     {
      "file": "models/tower_mv_2_0.bin",
-     "byte_length": 641656,
+     "byte_length": 643632,
      "primitives": [
       {
        "material": "concrete",
@@ -14573,14 +14629,14 @@
        "index_count": 1104,
        "index_type": 5123,
        "min": [
-        -2.4639999866485596,
+        -2.441999912261963,
         -2.5,
-        -2.4639999866485596
+        -2.441999912261963
        ],
        "max": [
-        2.4639999866485596,
+        2.441999912261963,
         0.3199999928474426,
-        2.4639999866485596
+        2.441999912261963
        ],
        "offsets": {
         "POSITION": 0,
@@ -14593,33 +14649,33 @@
       },
       {
        "material": "steel",
-       "vertex_count": 10944,
+       "vertex_count": 10982,
        "index_count": 18540,
        "index_type": 5123,
        "min": [
         -4.370999813079834,
-        -0.042622022330760956,
-        -2.2597365379333496
+        -0.04238087683916092,
+        -2.2377336025238037
        ],
        "max": [
         4.370999813079834,
         22.030000686645508,
-        2.2597365379333496
+        2.2377336025238037
        ],
        "offsets": {
         "POSITION": 35488,
-        "NORMAL": 166816,
-        "TEXCOORD_0": 298144,
-        "TANGENT": 385696,
-        "COLOR_0": 560800,
-        "indices": 604576
+        "NORMAL": 167272,
+        "TEXCOORD_0": 299056,
+        "TANGENT": 386912,
+        "COLOR_0": 562624,
+        "indices": 606552
        }
       }
      ]
     },
     {
      "file": "models/tower_mv_2_1.bin",
-     "byte_length": 275856,
+     "byte_length": 277008,
      "primitives": [
       {
        "material": "concrete",
@@ -14627,14 +14683,14 @@
        "index_count": 336,
        "index_type": 5123,
        "min": [
-        -2.4639999866485596,
+        -2.441999912261963,
         -2.5,
-        -2.4639999866485596
+        -2.441999912261963
        ],
        "max": [
-        2.4639999866485596,
+        2.441999912261963,
         0.3199999928474426,
-        2.4639999866485596
+        2.441999912261963
        ],
        "offsets": {
         "POSITION": 0,
@@ -14646,25 +14702,25 @@
       },
       {
        "material": "steel",
-       "vertex_count": 6802,
+       "vertex_count": 6834,
        "index_count": 11700,
        "index_type": 5123,
        "min": [
         -4.370999813079834,
-        -0.042622022330760956,
-        -2.2597365379333496
+        -0.04238087683916092,
+        -2.2377336025238037
        ],
        "max": [
         4.370999813079834,
         22.030000686645508,
-        2.2597365379333496
+        2.2377336025238037
        ],
        "offsets": {
         "POSITION": 7584,
-        "NORMAL": 89208,
-        "TEXCOORD_0": 170832,
-        "COLOR_0": 225248,
-        "indices": 252456
+        "NORMAL": 89592,
+        "TEXCOORD_0": 171600,
+        "COLOR_0": 226272,
+        "indices": 253608
        }
       }
      ]
@@ -14679,14 +14735,14 @@
        "index_count": 144,
        "index_type": 5123,
        "min": [
-        -2.4639999866485596,
+        -2.441999912261963,
         -2.5,
-        -2.4639999866485596
+        -2.441999912261963
        ],
        "max": [
-        2.4639999866485596,
+        2.441999912261963,
         0.3199999928474426,
-        2.4639999866485596
+        2.441999912261963
        ],
        "offsets": {
         "POSITION": 0,
@@ -14703,12 +14759,12 @@
        "index_type": 5123,
        "min": [
         -4.31093168258667,
-        -0.016093570739030838,
+        -0.015954138711094856,
         -2.259471893310547
        ],
        "max": [
         4.31093168258667,
-        22.012502670288086,
+        22.01215171813965,
         2.259471893310547
        ],
        "offsets": {
@@ -27541,6 +27597,1175 @@
         "TEXCOORD_0": 14112,
         "COLOR_0": 18816,
         "indices": 21168
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "sleeper_concrete_iberian": {
+   "height_m": 0.037,
+   "width_m": 2.6,
+   "half_extent_m": 1.3,
+   "triangles": [
+    414,
+    70,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/sleeper_concrete_iberian_0.bin",
+     "byte_length": 39924,
+     "primitives": [
+      {
+       "material": "concrete",
+       "vertex_count": 92,
+       "index_count": 138,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.20000000298023224,
+        -0.14499999582767487
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.012000000104308128,
+        0.14499999582767487
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1104,
+        "TEXCOORD_0": 2208,
+        "TANGENT": 2944,
+        "COLOR_0": 4416,
+        "indices": 4784
+       }
+      },
+      {
+       "material": "rail_rust",
+       "vertex_count": 580,
+       "index_count": 1032,
+       "index_type": 5123,
+       "min": [
+        -1.027500033378601,
+        -0.012000000104308128,
+        -0.062350813299417496
+       ],
+       "max": [
+        1.0260676145553589,
+        0.03726598620414734,
+        0.062462352216243744
+       ],
+       "offsets": {
+        "POSITION": 5060,
+        "NORMAL": 12020,
+        "TEXCOORD_0": 18980,
+        "TANGENT": 23620,
+        "COLOR_0": 32900,
+        "indices": 35220
+       }
+      },
+      {
+       "material": "rubber",
+       "vertex_count": 48,
+       "index_count": 72,
+       "index_type": 5123,
+       "min": [
+        -0.9480000138282776,
+        -0.012000000104308128,
+        -0.09000000357627869
+       ],
+       "max": [
+        0.9480000138282776,
+        0.0,
+        0.09000000357627869
+       ],
+       "offsets": {
+        "POSITION": 37284,
+        "NORMAL": 37860,
+        "TEXCOORD_0": 38436,
+        "TANGENT": 38820,
+        "COLOR_0": 39588,
+        "indices": 39780
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/sleeper_concrete_iberian_1.bin",
+     "byte_length": 5460,
+     "primitives": [
+      {
+       "material": "concrete",
+       "vertex_count": 92,
+       "index_count": 138,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.20000000298023224,
+        -0.14499999582767487
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.012000000104308128,
+        0.14499999582767487
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1104,
+        "TEXCOORD_0": 2208,
+        "COLOR_0": 2944,
+        "indices": 3312
+       }
+      },
+      {
+       "material": "rail_rust",
+       "vertex_count": 48,
+       "index_count": 72,
+       "index_type": 5123,
+       "min": [
+        -1.0199999809265137,
+        -0.012000000104308128,
+        -0.05000000074505806
+       ],
+       "max": [
+        1.0199999809265137,
+        0.02199999988079071,
+        0.05000000074505806
+       ],
+       "offsets": {
+        "POSITION": 3588,
+        "NORMAL": 4164,
+        "TEXCOORD_0": 4740,
+        "COLOR_0": 5124,
+        "indices": 5316
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/sleeper_concrete_iberian_2.bin",
+     "byte_length": 936,
+     "primitives": [
+      {
+       "material": "concrete_far",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.15000000596046448,
+        -0.14000000059604645
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.012000000104308128,
+        0.14000000059604645
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 288,
+        "TEXCOORD_0": 576,
+        "COLOR_0": 768,
+        "indices": 864
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "sleeper_timber_iberian": {
+   "height_m": 0.037,
+   "width_m": 2.6,
+   "half_extent_m": 1.3,
+   "triangles": [
+    500,
+    36,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/sleeper_timber_iberian_0.bin",
+     "byte_length": 49800,
+     "primitives": [
+      {
+       "material": "rail_rust",
+       "vertex_count": 772,
+       "index_count": 1296,
+       "index_type": 5123,
+       "min": [
+        -1.0399999618530273,
+        -0.01600000075995922,
+        -0.07500000298023224
+       ],
+       "max": [
+        1.0399999618530273,
+        0.03726598620414734,
+        0.07500000298023224
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 9264,
+        "TEXCOORD_0": 18528,
+        "TANGENT": 24704,
+        "COLOR_0": 37056,
+        "indices": 40144
+       }
+      },
+      {
+       "material": "sleeper_wood",
+       "vertex_count": 80,
+       "index_count": 132,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.17000000178813934,
+        -0.125
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.004000000189989805,
+        0.125
+       ],
+       "offsets": {
+        "POSITION": 42736,
+        "NORMAL": 43696,
+        "TEXCOORD_0": 44656,
+        "TANGENT": 45296,
+        "COLOR_0": 46576,
+        "indices": 46896
+       }
+      },
+      {
+       "material": "steel_dark",
+       "vertex_count": 48,
+       "index_count": 72,
+       "index_type": 5123,
+       "min": [
+        -0.9480000138282776,
+        -0.012000000104308128,
+        -0.09000000357627869
+       ],
+       "max": [
+        0.9480000138282776,
+        0.0,
+        0.09000000357627869
+       ],
+       "offsets": {
+        "POSITION": 47160,
+        "NORMAL": 47736,
+        "TEXCOORD_0": 48312,
+        "TANGENT": 48696,
+        "COLOR_0": 49464,
+        "indices": 49656
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/sleeper_timber_iberian_1.bin",
+     "byte_length": 2808,
+     "primitives": [
+      {
+       "material": "rail_rust",
+       "vertex_count": 48,
+       "index_count": 72,
+       "index_type": 5123,
+       "min": [
+        -1.0199999809265137,
+        -0.012000000104308128,
+        -0.05000000074505806
+       ],
+       "max": [
+        1.0199999809265137,
+        0.02199999988079071,
+        0.05000000074505806
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 576,
+        "TEXCOORD_0": 1152,
+        "COLOR_0": 1536,
+        "indices": 1728
+       }
+      },
+      {
+       "material": "sleeper_wood",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.17000000178813934,
+        -0.125
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.004000000189989805,
+        0.125
+       ],
+       "offsets": {
+        "POSITION": 1872,
+        "NORMAL": 2160,
+        "TEXCOORD_0": 2448,
+        "COLOR_0": 2640,
+        "indices": 2736
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/sleeper_timber_iberian_2.bin",
+     "byte_length": 936,
+     "primitives": [
+      {
+       "material": "sleeper_wood_far",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.15000000596046448,
+        -0.125
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.004000000189989805,
+        0.125
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 288,
+        "TEXCOORD_0": 576,
+        "COLOR_0": 768,
+        "indices": 864
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "sleeper_concrete_standard": {
+   "height_m": 0.037,
+   "width_m": 2.6,
+   "half_extent_m": 1.3,
+   "triangles": [
+    414,
+    70,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/sleeper_concrete_standard_0.bin",
+     "byte_length": 39924,
+     "primitives": [
+      {
+       "material": "concrete",
+       "vertex_count": 92,
+       "index_count": 138,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.20000000298023224,
+        -0.14499999582767487
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.012000000104308128,
+        0.14499999582767487
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1104,
+        "TEXCOORD_0": 2208,
+        "TANGENT": 2944,
+        "COLOR_0": 4416,
+        "indices": 4784
+       }
+      },
+      {
+       "material": "rail_rust",
+       "vertex_count": 580,
+       "index_count": 1032,
+       "index_type": 5123,
+       "min": [
+        -0.9110000133514404,
+        -0.012000000104308128,
+        -0.062350813299417496
+       ],
+       "max": [
+        0.909567654132843,
+        0.03726598620414734,
+        0.062462352216243744
+       ],
+       "offsets": {
+        "POSITION": 5060,
+        "NORMAL": 12020,
+        "TEXCOORD_0": 18980,
+        "TANGENT": 23620,
+        "COLOR_0": 32900,
+        "indices": 35220
+       }
+      },
+      {
+       "material": "rubber",
+       "vertex_count": 48,
+       "index_count": 72,
+       "index_type": 5123,
+       "min": [
+        -0.8314999938011169,
+        -0.012000000104308128,
+        -0.09000000357627869
+       ],
+       "max": [
+        0.8314999938011169,
+        0.0,
+        0.09000000357627869
+       ],
+       "offsets": {
+        "POSITION": 37284,
+        "NORMAL": 37860,
+        "TEXCOORD_0": 38436,
+        "TANGENT": 38820,
+        "COLOR_0": 39588,
+        "indices": 39780
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/sleeper_concrete_standard_1.bin",
+     "byte_length": 5460,
+     "primitives": [
+      {
+       "material": "concrete",
+       "vertex_count": 92,
+       "index_count": 138,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.20000000298023224,
+        -0.14499999582767487
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.012000000104308128,
+        0.14499999582767487
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1104,
+        "TEXCOORD_0": 2208,
+        "COLOR_0": 2944,
+        "indices": 3312
+       }
+      },
+      {
+       "material": "rail_rust",
+       "vertex_count": 48,
+       "index_count": 72,
+       "index_type": 5123,
+       "min": [
+        -0.9035000205039978,
+        -0.012000000104308128,
+        -0.05000000074505806
+       ],
+       "max": [
+        0.9035000205039978,
+        0.02199999988079071,
+        0.05000000074505806
+       ],
+       "offsets": {
+        "POSITION": 3588,
+        "NORMAL": 4164,
+        "TEXCOORD_0": 4740,
+        "COLOR_0": 5124,
+        "indices": 5316
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/sleeper_concrete_standard_2.bin",
+     "byte_length": 936,
+     "primitives": [
+      {
+       "material": "concrete_far",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.15000000596046448,
+        -0.14000000059604645
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.012000000104308128,
+        0.14000000059604645
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 288,
+        "TEXCOORD_0": 576,
+        "COLOR_0": 768,
+        "indices": 864
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "sleeper_timber_standard": {
+   "height_m": 0.037,
+   "width_m": 2.6,
+   "half_extent_m": 1.3,
+   "triangles": [
+    500,
+    36,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/sleeper_timber_standard_0.bin",
+     "byte_length": 49800,
+     "primitives": [
+      {
+       "material": "rail_rust",
+       "vertex_count": 772,
+       "index_count": 1296,
+       "index_type": 5123,
+       "min": [
+        -0.9235000014305115,
+        -0.01600000075995922,
+        -0.07500000298023224
+       ],
+       "max": [
+        0.9235000014305115,
+        0.03726598620414734,
+        0.07500000298023224
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 9264,
+        "TEXCOORD_0": 18528,
+        "TANGENT": 24704,
+        "COLOR_0": 37056,
+        "indices": 40144
+       }
+      },
+      {
+       "material": "sleeper_wood",
+       "vertex_count": 80,
+       "index_count": 132,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.17000000178813934,
+        -0.125
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.004000000189989805,
+        0.125
+       ],
+       "offsets": {
+        "POSITION": 42736,
+        "NORMAL": 43696,
+        "TEXCOORD_0": 44656,
+        "TANGENT": 45296,
+        "COLOR_0": 46576,
+        "indices": 46896
+       }
+      },
+      {
+       "material": "steel_dark",
+       "vertex_count": 48,
+       "index_count": 72,
+       "index_type": 5123,
+       "min": [
+        -0.8314999938011169,
+        -0.012000000104308128,
+        -0.09000000357627869
+       ],
+       "max": [
+        0.8314999938011169,
+        0.0,
+        0.09000000357627869
+       ],
+       "offsets": {
+        "POSITION": 47160,
+        "NORMAL": 47736,
+        "TEXCOORD_0": 48312,
+        "TANGENT": 48696,
+        "COLOR_0": 49464,
+        "indices": 49656
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/sleeper_timber_standard_1.bin",
+     "byte_length": 2808,
+     "primitives": [
+      {
+       "material": "rail_rust",
+       "vertex_count": 48,
+       "index_count": 72,
+       "index_type": 5123,
+       "min": [
+        -0.9035000205039978,
+        -0.012000000104308128,
+        -0.05000000074505806
+       ],
+       "max": [
+        0.9035000205039978,
+        0.02199999988079071,
+        0.05000000074505806
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 576,
+        "TEXCOORD_0": 1152,
+        "COLOR_0": 1536,
+        "indices": 1728
+       }
+      },
+      {
+       "material": "sleeper_wood",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.17000000178813934,
+        -0.125
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.004000000189989805,
+        0.125
+       ],
+       "offsets": {
+        "POSITION": 1872,
+        "NORMAL": 2160,
+        "TEXCOORD_0": 2448,
+        "COLOR_0": 2640,
+        "indices": 2736
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/sleeper_timber_standard_2.bin",
+     "byte_length": 936,
+     "primitives": [
+      {
+       "material": "sleeper_wood_far",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -1.2999999523162842,
+        -0.15000000596046448,
+        -0.125
+       ],
+       "max": [
+        1.2999999523162842,
+        -0.004000000189989805,
+        0.125
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 288,
+        "TEXCOORD_0": 576,
+        "COLOR_0": 768,
+        "indices": 864
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "catenary_mast": {
+   "height_m": 7.81,
+   "width_m": 0.7,
+   "half_extent_m": 0.35,
+   "triangles": [
+    552,
+    228,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/catenary_mast_0.bin",
+     "byte_length": 59472,
+     "primitives": [
+      {
+       "material": "concrete",
+       "vertex_count": 96,
+       "index_count": 132,
+       "index_type": 5123,
+       "min": [
+        -0.3499999940395355,
+        -0.8999999761581421,
+        -0.3499999940395355
+       ],
+       "max": [
+        0.3499999940395355,
+        -0.3199999928474426,
+        0.3499999940395355
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1152,
+        "TEXCOORD_0": 2304,
+        "TANGENT": 3072,
+        "COLOR_0": 4608,
+        "indices": 4992
+       }
+      },
+      {
+       "material": "steel",
+       "vertex_count": 984,
+       "index_count": 1524,
+       "index_type": 5123,
+       "min": [
+        -0.2538564205169678,
+        -0.400274395942688,
+        -0.19599999487400055
+       ],
+       "max": [
+        0.2538564205169678,
+        7.809999942779541,
+        0.19599999487400055
+       ],
+       "offsets": {
+        "POSITION": 5256,
+        "NORMAL": 17064,
+        "TEXCOORD_0": 28872,
+        "TANGENT": 36744,
+        "COLOR_0": 52488,
+        "indices": 56424
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/catenary_mast_1.bin",
+     "byte_length": 17784,
+     "primitives": [
+      {
+       "material": "concrete",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -0.3499999940395355,
+        -0.8999999761581421,
+        -0.3499999940395355
+       ],
+       "max": [
+        0.3499999940395355,
+        -0.3199999928474426,
+        0.3499999940395355
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 288,
+        "TEXCOORD_0": 576,
+        "COLOR_0": 768,
+        "indices": 864
+       }
+      },
+      {
+       "material": "steel",
+       "vertex_count": 432,
+       "index_count": 648,
+       "index_type": 5123,
+       "min": [
+        -0.1799992471933365,
+        -0.400274395942688,
+        -0.05999999865889549
+       ],
+       "max": [
+        0.1799992471933365,
+        7.809999942779541,
+        0.05999999865889549
+       ],
+       "offsets": {
+        "POSITION": 936,
+        "NORMAL": 6120,
+        "TEXCOORD_0": 11304,
+        "COLOR_0": 14760,
+        "indices": 16488
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/catenary_mast_2.bin",
+     "byte_length": 936,
+     "primitives": [
+      {
+       "material": "steel_far",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -0.14000000059604645,
+        -0.6000000238418579,
+        -0.10000000149011612
+       ],
+       "max": [
+        0.14000000059604645,
+        7.800000190734863,
+        0.10000000149011612
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 288,
+        "TEXCOORD_0": 576,
+        "COLOR_0": 768,
+        "indices": 864
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "catenary_arm": {
+   "height_m": 6.832,
+   "width_m": 0.24,
+   "half_extent_m": 3.751,
+   "triangles": [
+    1632,
+    124,
+    24
+   ],
+   "levels": [
+    {
+     "file": "models/catenary_arm_0.bin",
+     "byte_length": 82704,
+     "primitives": [
+      {
+       "material": "alu",
+       "vertex_count": 64,
+       "index_count": 132,
+       "index_type": 5123,
+       "min": [
+        -0.012000000104308128,
+        5.304901123046875,
+        2.9975473880767822
+       ],
+       "max": [
+        0.012000000104308128,
+        5.860000133514404,
+        3.7103922367095947
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 768,
+        "TEXCOORD_0": 1536,
+        "COLOR_0": 2048,
+        "indices": 2304
+       }
+      },
+      {
+       "material": "brass",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -0.019999999552965164,
+        5.300000190734863,
+        2.9800000190734863
+       ],
+       "max": [
+        0.019999999552965164,
+        5.340000152587891,
+        3.0199999809265137
+       ],
+       "offsets": {
+        "POSITION": 2568,
+        "NORMAL": 2856,
+        "TEXCOORD_0": 3144,
+        "COLOR_0": 3336,
+        "indices": 3432
+       }
+      },
+      {
+       "material": "porcelain",
+       "vertex_count": 1556,
+       "index_count": 4296,
+       "index_type": 5123,
+       "min": [
+        -0.052000001072883606,
+        5.580406665802002,
+        0.0938461571931839
+       ],
+       "max": [
+        0.052000001072883606,
+        6.831999778747559,
+        0.5199999809265137
+       ],
+       "offsets": {
+        "POSITION": 3504,
+        "NORMAL": 22176,
+        "TEXCOORD_0": 40848,
+        "COLOR_0": 53296,
+        "indices": 59520
+       }
+      },
+      {
+       "material": "steel",
+       "vertex_count": 264,
+       "index_count": 432,
+       "index_type": 5123,
+       "min": [
+        -0.11999999731779099,
+        5.570000171661377,
+        0.05000000074505806
+       ],
+       "max": [
+        0.11999999731779099,
+        6.829999923706055,
+        3.7508704662323
+       ],
+       "offsets": {
+        "POSITION": 68112,
+        "NORMAL": 71280,
+        "TEXCOORD_0": 74448,
+        "TANGENT": 76560,
+        "COLOR_0": 80784,
+        "indices": 81840
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/catenary_arm_1.bin",
+     "byte_length": 9888,
+     "primitives": [
+      {
+       "material": "alu",
+       "vertex_count": 32,
+       "index_count": 60,
+       "index_type": 5123,
+       "min": [
+        -0.010392304509878159,
+        5.303339004516602,
+        2.998584032058716
+       ],
+       "max": [
+        0.010392304509878159,
+        5.860000133514404,
+        3.7119998931884766
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 384,
+        "TEXCOORD_0": 768,
+        "COLOR_0": 1024,
+        "indices": 1152
+       }
+      },
+      {
+       "material": "brass",
+       "vertex_count": 24,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -0.019999999552965164,
+        5.300000190734863,
+        2.9800000190734863
+       ],
+       "max": [
+        0.019999999552965164,
+        5.340000152587891,
+        3.0199999809265137
+       ],
+       "offsets": {
+        "POSITION": 1272,
+        "NORMAL": 1560,
+        "TEXCOORD_0": 1848,
+        "COLOR_0": 2040,
+        "indices": 2136
+       }
+      },
+      {
+       "material": "porcelain",
+       "vertex_count": 36,
+       "index_count": 48,
+       "index_type": 5123,
+       "min": [
+        -0.019999999552965164,
+        5.588023662567139,
+        0.08667653053998947
+       ],
+       "max": [
+        0.03999999910593033,
+        6.814640998840332,
+        0.5199999809265137
+       ],
+       "offsets": {
+        "POSITION": 2208,
+        "NORMAL": 2640,
+        "TEXCOORD_0": 3072,
+        "COLOR_0": 3360,
+        "indices": 3504
+       }
+      },
+      {
+       "material": "steel",
+       "vertex_count": 162,
+       "index_count": 228,
+       "index_type": 5123,
+       "min": [
+        -0.11999999731779099,
+        5.570000171661377,
+        0.05000000074505806
+       ],
+       "max": [
+        0.11999999731779099,
+        6.829999923706055,
+        3.7508158683776855
+       ],
+       "offsets": {
+        "POSITION": 3600,
+        "NORMAL": 5544,
+        "TEXCOORD_0": 7488,
+        "COLOR_0": 8784,
+        "indices": 9432
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/catenary_arm_2.bin",
+     "byte_length": 2088,
+     "primitives": [
+      {
+       "material": "steel_far",
+       "vertex_count": 54,
+       "index_count": 72,
+       "index_type": 5123,
+       "min": [
+        -0.019999999552965164,
+        5.716939449310303,
+        0.0896553099155426
+       ],
+       "max": [
+        0.03999999910593033,
+        6.7759809494018555,
+        3.4000000953674316
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 648,
+        "TEXCOORD_0": 1296,
+        "COLOR_0": 1728,
+        "indices": 1944
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "guard_post": {
+   "height_m": 0.73,
+   "width_m": 0.07,
+   "half_extent_m": 0.122,
+   "triangles": [
+    104,
+    32,
+    10
+   ],
+   "levels": [
+    {
+     "file": "models/guard_post_0.bin",
+     "byte_length": 10140,
+     "primitives": [
+      {
+       "material": "steel",
+       "vertex_count": 183,
+       "index_count": 312,
+       "index_type": 5123,
+       "min": [
+        -0.03500000014901161,
+        -0.30000001192092896,
+        -0.05999999865889549
+       ],
+       "max": [
+        0.03500000014901161,
+        0.7300000190734863,
+        0.12200000137090683
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 2196,
+        "TEXCOORD_0": 4392,
+        "TANGENT": 5856,
+        "COLOR_0": 8784,
+        "indices": 9516
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/guard_post_1.bin",
+     "byte_length": 2352,
+     "primitives": [
+      {
+       "material": "steel",
+       "vertex_count": 60,
+       "index_count": 96,
+       "index_type": 5123,
+       "min": [
+        -0.03500000014901161,
+        -0.30000001192092896,
+        -0.05999999865889549
+       ],
+       "max": [
+        0.03500000014901161,
+        0.7300000190734863,
+        0.10000000149011612
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 720,
+        "TEXCOORD_0": 1440,
+        "COLOR_0": 1920,
+        "indices": 2160
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/guard_post_2.bin",
+     "byte_length": 780,
+     "primitives": [
+      {
+       "material": "steel_far",
+       "vertex_count": 20,
+       "index_count": 30,
+       "index_type": 5123,
+       "min": [
+        -0.029999999329447746,
+        -0.30000001192092896,
+        -0.05999999865889549
+       ],
+       "max": [
+        0.029999999329447746,
+        0.6800000071525574,
+        0.10000000149011612
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "COLOR_0": 640,
+        "indices": 720
        }
       }
      ]
