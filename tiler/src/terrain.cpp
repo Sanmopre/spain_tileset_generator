@@ -608,6 +608,7 @@ int runTerrain(const TerrainOptions& o) {
     TileJournal journal(tdir / "unfinished.txt", journalKey(o, ws), o.resume);
     if (o.resume) std::printf("terrain: continuing, %zu tiles are already there\n", journal.size());
     std::vector<TileResult> results(all.size());
+    std::atomic<size_t> failed{0};
     Progress prog("terrain tiles", all.size());
     parallelFor(all.size(), threads, [&](size_t i, unsigned t) {
         try {
@@ -620,10 +621,15 @@ int runTerrain(const TerrainOptions& o) {
             }
         } catch (const std::exception& e) {
             std::fprintf(stderr, "tile %s failed: %s\n", all[i].path().c_str(), e.what());
+            ++failed;
         }
         prog.tick();
     });
     samplers.clear();
+    // A failed tile would be a hole in the ground. The list of finished tiles stays, so --resume makes only the missing ones.
+    if (failed)
+        throw std::runtime_error(std::to_string(failed.load()) + " of " + std::to_string(all.size()) +
+                                 " terrain tiles failed (above); --resume tries only those again");
 
     std::map<TileId, TileResult> done;
     size_t verts = 0, tris = 0, bytes = 0;
