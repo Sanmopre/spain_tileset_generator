@@ -258,6 +258,17 @@ struct WaterworksOptions {
 };
 int runWaterworks(const WaterworksOptions& o);
 
+// Ports and industry: tanks, silos, cranes, container stacks, pipes.
+struct IndustryOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path textures = "assets/textures";  // industry/, waterworks/ and roads/; "" = plain colours
+    int contentLevel = 16;
+    double viewError = 300.0;    // per-tile parents: the layer loads within ~29x this (m): cranes are seen from far away
+    double detailError = 18.0;   // stairs, railings, wheels, pipes and the frames of containers within ~29x this
+    unsigned threads = 0;
+};
+int runIndustry(const IndustryOptions& o);
+
 struct LandmarksOptions {
     std::filesystem::path ws, out;
     std::filesystem::path clip;                  // keep landmarks anchored inside (default: the buffered AOI)

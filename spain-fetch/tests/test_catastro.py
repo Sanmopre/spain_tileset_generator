@@ -130,5 +130,5 @@ def test_parcels_in_the_form_of_the_official_example(tmp_path):
 <cp:referencePoint><gml:Point gml:id="P" srsName="{crs}"><gml:pos>{x + 15} {y + 15}</gml:pos></gml:Point></cp:referencePoint></cp:CadastralParcel></member></FeatureCollection>"""
     with ZipFile(tmp_path / "28079.zip", "w") as z:
         z.writestr("A.ES.SDGC.CP.28079.cadastralparcel.gml", gml)
-    (plot,) = C.read_parcels(tmp_path / "28079.zip", (x - 50, y - 50, x + 80, y + 80))
+    (plot,) = read_parcels(tmp_path / "28079.zip", (x - 50, y - 50, x + 80, y + 80))
     assert plot["ref"] == ref and abs(plot["geom"].area - 900) < 0.01 and abs(plot["geom"].bounds[0] - x) < 0.01

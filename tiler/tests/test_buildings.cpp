@@ -138,6 +138,14 @@ TEST(BuildingProfiles, SharedOutline) {
     EXPECT_NEAR(sharedOutline(idx, 2, {c}), 0.0, 1e-9);
 }
 
+TEST(BuildingDetails, MiddleOfASmallFootprintFarFromTheOrigin) {
+    bdetail::Ring silo;  // the footprint of a silo, in map coordinates
+    for (int i = 0; i <= 24; ++i) silo.push_back({856202.36 + 0.9 * std::cos(i * 0.2617993878), 4558718.91 + 0.9 * std::sin(i * 0.2617993878)});
+    const auto c = bdetail::centroidOf({&silo});
+    EXPECT_NEAR(c[0], 856202.36, 1e-3);
+    EXPECT_NEAR(c[1], 4558718.91, 1e-3);
+}
+
 TEST(BuildingDetails, Fits) {
     // L shape: 20 x 20 with the north-east 10 x 10 quarter missing
     const std::vector<Ring> l{{{0, 0}, {20, 0}, {20, 10}, {10, 10}, {10, 20}, {0, 20}}};

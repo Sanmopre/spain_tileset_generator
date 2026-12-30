@@ -1,0 +1,38 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "algeciras_port"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -5.447,
+       36.126
+      ],
+      [
+       -5.42,
+       36.126
+      ],
+      [
+       -5.42,
+       36.15
+      ],
+      [
+       -5.447,
+       36.15
+      ],
+      [
+       -5.447,
+       36.126
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

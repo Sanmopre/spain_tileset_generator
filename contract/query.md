@@ -17,7 +17,7 @@ wrongly.
 | `areas` | only in the index of a world (`tiler world`): the `index.json` of each area, relative to this one, instead of `surfaces` and `tiles` |
 
 `class`: 0 ground (terrain, roads, airports), 1 water, 2 building (also greenhouses and landmarks), 3 object (barriers,
-railways, power, energy, masts, bridge parts, dams and piers), 4 tree (trunks and branches that are triangles).
+railways, power, energy, masts, bridge parts, dams and piers, tanks, silos and cranes), 4 tree (trunks and branches that are triangles).
 
 ## A tile
 

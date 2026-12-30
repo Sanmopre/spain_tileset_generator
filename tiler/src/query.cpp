@@ -463,7 +463,7 @@ struct Layer {
 };
 constexpr Layer kLayers[] = {{"terrain", kGround, 0.02f},     {"roads", kGround, 0.02f},     {"airport", kGround, 0.02f},    {"water", kWater, 0.02f},
                              {"buildings", kBuilding, 0.05f}, {"greenhouses", kBuilding, 0.05f}, {"landmarks", kBuilding, 0.05f}, {"rail", kObject, 0.03f},
-                             {"barriers", kObject, 0.03f}, {"plots", kObject, 0.03f}, {"pools", kGround, 0.02f},    {"structures", kObject, 0.03f}, {"waterworks", kObject, 0.03f}, {"power", kObject, 0.03f},
+                             {"barriers", kObject, 0.03f}, {"plots", kObject, 0.03f}, {"pools", kGround, 0.02f},    {"structures", kObject, 0.03f}, {"waterworks", kObject, 0.03f}, {"industry", kObject, 0.03f}, {"power", kObject, 0.03f},
                              {"energy", kObject, 0.03f},      {"masts", kObject, 0.03f},
                              {"trees", kTree, 0.f},           {"district", kGround, 0.02f}};
 

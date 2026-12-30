@@ -78,8 +78,14 @@ LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::stri
             if (drop.find("," + layer + ",") == std::string::npos) continue;
             eachPolygon(f->GetGeometryRef(), [&](auto rings) { out.add(std::move(rings)); });
         }
-    GDALClose(db);
     if (out.size() > before) std::printf("%s: leaving out what lies in %zu landmark footprint(s)\n", layer.c_str(), out.size() - before);
+    const size_t placed = out.size();
+    if (OGRLayer* l = db->GetLayerByName("industry_areas"))  // tanks, silos, container stacks and yards (tiler industry)
+        for (auto& f : *l)
+            if (("," + text(f.get(), "drop") + ",").find("," + layer + ",") != std::string::npos)
+                eachPolygon(f->GetGeometryRef(), [&](auto rings) { out.add(std::move(rings)); });
+    GDALClose(db);
+    if (out.size() > placed) std::printf("%s: leaving out what lies in %zu place(s) of ports and industry\n", layer.c_str(), out.size() - placed);
     return out;
 }
 

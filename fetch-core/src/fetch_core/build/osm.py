@@ -201,6 +201,27 @@ def mast_row(tags: dict):
             "name": tags.get("name") or "", "operator": tags.get("operator") or ""}
 
 
+# Ports and industry: tanks, silos, cranes, conveyors, pipelines above ground. The build step industry (build/industry.py)
+# decides what each one looks like and the tiler's industry layer draws it.
+INDUSTRY = {("man_made", "storage_tank"): "storage_tank", ("building", "storage_tank"): "storage_tank",
+            ("man_made", "silo"): "silo", ("building", "silo"): "silo", ("man_made", "gasometer"): "gasometer",
+            ("man_made", "crane"): "crane", ("man_made", "goods_conveyor"): "conveyor", ("man_made", "pipeline"): "pipeline",
+            ("tower:type", "cooling"): "cooling_tower", ("building", "cooling_tower"): "cooling_tower",
+            ("tower:type", "lighting"): "light_mast"}
+ABANDONED = ("abandoned", "demolished", "removed", "razed")
+
+
+def industry_kind(tags: dict):
+    """What a feature is in a port or a works, or None. Pipelines only where they are said to run above the ground."""
+    kind = next((w for (k, v), w in INDUSTRY.items() if tags.get(k) == v), None)
+    location = tags.get("location", "")
+    if kind is None or location in ("underground", "underwater", "indoor", "roof") or any(tags.get(k) == "yes" for k in ABANDONED):
+        return None
+    if kind == "pipeline" and (location not in ("overground", "overhead") or tags.get("tunnel", "no") != "no"):
+        return None
+    return kind
+
+
 # Dams, weirs, piers, breakwaters, groynes and quays: lines and areas, drawn by the tiler's waterworks layer.
 WATERWORKS = {("waterway", "dam"): "dam", ("man_made", "dam"): "dam", ("waterway", "weir"): "weir",
               ("man_made", "pier"): "pier", ("waterway", "pontoon"): "pier", ("man_made", "breakwater"): "breakwater",
@@ -351,6 +372,15 @@ def run(ws, log) -> dict:
         for k, v in row.items():
             cols[k].append(v)
 
+    industry = {t: ([], {k: [] for k in ("osm_id", "kind", "tags")}) for t in ("MultiPolygon", "LineString", "Point")}
+
+    def add_industry(table, g, oid, kind, tags):
+        geoms, cols = industry[table]
+        geoms.append(shapely.to_wkb(g))
+        cols["osm_id"].append(oid)
+        cols["kind"].append(kind)
+        cols["tags"].append(tags_json(tags))
+
     ma_geom, ma = [], {k: [] for k in ("osm_id", "kind", "height", "construction", "name", "operator")}
 
     def add_mast(g, oid, row):
@@ -399,6 +429,8 @@ def run(ws, log) -> dict:
         mrow = mast_row(tags)
         if mrow:
             add_mast(shapely.centroid(g), oid, mrow)
+        if ikind := industry_kind(tags):  # (one that is a building too stays one: the tiler draws only the tank)
+            add_industry("MultiPolygon", g, oid, ikind, tags)
         brow = barrier_row(tags)
         if brow:  # a closed wall / hedge mapped as an area: its outline
             add_barrier(shapely.boundary(g), oid, brow)
@@ -490,6 +522,17 @@ def run(ws, log) -> dict:
                 add_waterworks(wa_geom, wa, shapely.union_all(parts), oid, wrow)
             else:
                 add_waterworks(wl_geom, wl, g, oid, wrow)
+        ikind = industry_kind(tags) if g.geom_type == "LineString" else None
+        if ikind in ("pipeline", "conveyor"):
+            add_industry("LineString", g, oid, ikind, tags)
+            continue
+        if ikind:  # a closed way that GDAL keeps as a line, or a crane as the line of its rails or its bridge
+            poly = shapely.make_valid(shapely.Polygon(g.coords)) if g.is_closed and len(g.coords) >= 4 else None
+            if poly is not None and poly.geom_type in ("Polygon", "MultiPolygon"):
+                add_industry("MultiPolygon", poly, oid, ikind, tags)
+            else:
+                add_industry("LineString", g, oid, ikind, tags)
+            continue
         brow = barrier_row(tags)
         if brow and g.geom_type == "LineString":
             add_barrier(g, oid, brow)
@@ -598,6 +641,12 @@ def run(ws, log) -> dict:
                     ep[k].append(v)
                 ep["hub_height"].append(_f(parse_length(tags.get("hub_height") or tags.get("height:hub"))))
             continue
+        ikind = industry_kind(tags)
+        if ikind:
+            g = project(wkb)
+            if g is not None:
+                add_industry("Point", g, f"n{tags.get('osm_id')}", ikind, tags)
+            continue
         mrow = mast_row(tags)
         if mrow:
             g = project(wkb)
@@ -678,6 +727,9 @@ def run(ws, log) -> dict:
     write_layer(db, "osm_pools", sp_geom, {k: np.array(v, dtype=object) for k, v in sp.items()}, "MultiPolygon", ws.crs)
     write_layer(db, "osm_barriers", ba_geom,
                 {k: np.array(v, dtype=float if k == "height" else object) for k, v in ba.items()}, "MultiLineString", ws.crs)
+    for gtype, layer in (("MultiPolygon", "osm_industry_areas"), ("LineString", "osm_industry_lines"), ("Point", "osm_industry_points")):
+        geoms, cols = industry[gtype]
+        write_layer(db, layer, geoms, {k: np.array(v, dtype=object) for k, v in cols.items()}, gtype, ws.crs)
     for layer, geoms, cols, gtype in (("osm_waterworks", wl_geom, wl, "LineString"),
                                       ("osm_waterworks_areas", wa_geom, wa, "MultiPolygon")):
         write_layer(db, layer, geoms, {k: np.array(v, dtype=float if k in ("height", "width", "crest_m") else object)
@@ -689,6 +741,7 @@ def run(ws, log) -> dict:
               "aeroway_points": len(ap_geom), "power_lines": len(pw_geom), "power_supports": len(ps_geom),
               "turn_restrictions": len(tr), "railways": len(rl_geom), "barriers": len(ba_geom), "pools": len(sp_geom), "greenhouses": len(gh_geom),
               "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom),
-              "waterworks": len(wl_geom) + len(wa_geom)}
+              "waterworks": len(wl_geom) + len(wa_geom),
+              "industry": sum(len(g) for g, _ in industry.values())}
     log(f"  OSM -> {db.name}: {counts}")
     return {"pbf": source, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}
