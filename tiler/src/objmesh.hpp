@@ -4,6 +4,7 @@
 // whose geometric error sets the view distance, grouped by spatialTree.
 #pragma once
 #include <array>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <string>
@@ -72,8 +73,9 @@ public:
     void box(const std::string& mat, const V3& o, const Pt& ax, double hl, double hw, double h, const Rgb& c,
              bool bottom = false);
     // Vertical wall strip along a polyline: bottom heights z0[i], top z1[i], half thickness t (both faces and the top).
+    // `along`: metres along the line at its start, for pictures that run with it (NaN: as seen along the main axis).
     void wall(const std::string& mat, const std::vector<Pt>& line, const std::vector<double>& z0,
-              const std::vector<double>& z1, double t, const Rgb& c);
+              const std::vector<double>& z1, double t, const Rgb& c, double along = NAN);
 
 private:
     std::map<std::string, Part> parts_;

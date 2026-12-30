@@ -1,8 +1,10 @@
+from zipfile import ZipFile
+
 import numpy as np
 from shapely.geometry import box
 
-from spain_fetch.build.catastro import cat_type, merge, year_of
-from spain_fetch.fetchers.catastro import municipality_code, parse_feed
+from spain_fetch.build.catastro import cat_type, merge, read_parcels, read_pools, year_of
+from spain_fetch.fetchers.catastro import municipality_code, parse_feed, town_name
 
 
 def _osm(*rows):
@@ -73,3 +75,60 @@ def test_parse_feed():
     (e,) = parse_feed(xml)
     assert e["title"].startswith("21004") and e["bbox"] == (-6.9, 37.7, -6.6, 37.9)
     assert e["updated"].startswith("2026")
+
+
+def _gml(body: str) -> str:
+    """the shape of the files of the service (namespaces and geometry of the real ones)"""
+    return f"""<?xml version="1.0" encoding="ISO-8859-1"?>
+<gml:FeatureCollection xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:base="urn:x-inspire:specification:gmlas:BaseTypes:3.2"
+  xmlns:bu-ext2d="http://inspire.jrc.ec.europa.eu/schemas/bu-ext2d/2.0" xmlns:bu-core2d="http://inspire.jrc.ec.europa.eu/schemas/bu-core2d/2.0"
+  xmlns:cp="urn:x-inspire:specification:gmlas:CadastralParcels:3.0" gml:id="ES.SDGC">{body}</gml:FeatureCollection>"""
+
+
+def _surface(x, y, w, h) -> str:
+    pos = f"{x} {y} {x} {y + h} {x + w} {y + h} {x + w} {y} {x} {y}"
+    return (f"<gml:Surface gml:id='S{x}' srsName='urn:ogc:def:crs:EPSG::25830'><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing>"
+            f"<gml:posList srsDimension='2' count='5'>{pos}</gml:posList></gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface>")
+
+
+def test_pools_and_plots_from_the_zips(tmp_path):
+    x, y = 426000.0, 4508000.0
+    pool = "".join(f"""<gml:featureMember><bu-ext2d:OtherConstruction gml:id="ES.SDGC.BU.9{n}_PI.1">
+      <bu-core2d:inspireId><base:Identifier><base:localId>9872023VH5797S_PI.{n}</base:localId><base:namespace>ES.SDGC.BU</base:namespace></base:Identifier></bu-core2d:inspireId>
+      <bu-ext2d:constructionNature>{kind}</bu-ext2d:constructionNature><bu-ext2d:geometry>{_surface(x + 20 * n, y, 8, 4)}</bu-ext2d:geometry>
+      </bu-ext2d:OtherConstruction></gml:featureMember>""" for n, kind in ((1, "openAirPool"), (2, "retainingWall")))
+    plot = f"""<gml:featureMember><cp:CadastralParcel gml:id="ES.SDGC.CP.9872023VH5797S"><cp:areaValue uom="m2">900</cp:areaValue><cp:geometry>{_surface(x, y, 30, 30)}</cp:geometry>
+      <cp:inspireId><base:Identifier><base:localId>9872023VH5797S</base:localId><base:namespace>ES.SDGC.CP</base:namespace></base:Identifier></cp:inspireId>
+      <cp:label>23</cp:label><cp:nationalCadastralReference>9872023VH5797S</cp:nationalCadastralReference></cp:CadastralParcel></gml:featureMember>"""
+    for name, kind, body in (("bu.zip", "BU.28085.otherconstruction", pool), ("cp.zip", "CP.28085.cadastralparcel", plot)):
+        with ZipFile(tmp_path / name, "w") as z:
+            z.writestr(f"A.ES.SDGC.{kind}.gml", _gml(body))
+    bounds = (x - 100, y - 100, x + 200, y + 200)
+    pools = read_pools(tmp_path / "bu.zip", bounds)
+    assert [(p["id"], p["ref"], round(p["geom"].area)) for p in pools] == [("9872023VH5797S_PI.1", "9872023VH5797S", 32)]
+    plots = read_parcels(tmp_path / "cp.zip", bounds)
+    assert [(p["ref"], round(p["geom"].area)) for p in plots] == [("9872023VH5797S", 900)]
+    assert read_parcels(tmp_path / "bu.zip", bounds) == [] and read_pools(tmp_path / "cp.zip", bounds) == []
+
+
+def test_names_of_the_parcels_feed():
+    assert municipality_code("http://x/28085/A.ES.SDGC.CP.28085.zip") == "28085"
+    assert town_name("28085-MANZANARES EL REAL Cadastral Parcels") == town_name("28085-MANZANARES EL REAL buildings") == "28085-MANZANARES EL REAL"
+
+
+def test_parcels_in_the_form_of_the_official_example(tmp_path):
+    """INSPIRE CP 4.0 as Catastro documents it: a multi-surface, a second geometry (reference point), an unprefixed identifier."""
+    x, y, ref, crs = 441847.16, 4480557.08, "1907401VK4810H", "http://www.opengis.net/def/crs/EPSG/0/25830"
+    ring = f"{x} {y} {x} {y + 30} {x + 30} {y + 30} {x + 30} {y} {x} {y}"
+    gml = f"""<?xml version="1.0" encoding="ISO-8859-1"?>
+<FeatureCollection xmlns="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:cp="http://inspire.ec.europa.eu/schemas/cp/4.0"><member>
+<cp:CadastralParcel gml:id="ES.SDGC.CP.{ref}"><cp:areaValue uom="m2">900</cp:areaValue><cp:geometry><gml:MultiSurface gml:id="M" srsName="{crs}"><gml:surfaceMember>
+<gml:Surface gml:id="S" srsName="{crs}"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList srsDimension="2" count="5">{ring}</gml:posList>
+</gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></gml:surfaceMember></gml:MultiSurface></cp:geometry>
+<cp:inspireId><Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3"><localId>{ref}</localId><namespace>ES.SDGC.CP</namespace></Identifier></cp:inspireId>
+<cp:label>01</cp:label><cp:nationalCadastralReference>{ref}</cp:nationalCadastralReference>
+<cp:referencePoint><gml:Point gml:id="P" srsName="{crs}"><gml:pos>{x + 15} {y + 15}</gml:pos></gml:Point></cp:referencePoint></cp:CadastralParcel></member></FeatureCollection>"""
+    with ZipFile(tmp_path / "28079.zip", "w") as z:
+        z.writestr("A.ES.SDGC.CP.28079.cadastralparcel.gml", gml)
+    (plot,) = read_parcels(tmp_path / "28079.zip", (x - 50, y - 50, x + 80, y + 80))
+    assert plot["ref"] == ref and abs(plot["geom"].area - 900) < 0.01 and abs(plot["geom"].bounds[0] - x) < 0.01

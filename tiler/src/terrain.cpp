@@ -13,6 +13,7 @@
 #include "ktx2.hpp"
 #include "materials.hpp"
 #include "mask.hpp"
+#include "plots.hpp"
 #include "rtin.hpp"
 #include "tile_journal.hpp"
 #include "industry.hpp"
@@ -185,6 +186,35 @@ std::vector<Sunk> sunkGround(const Workspace& ws) {
     return out;
 }
 
+// Swimming pools: where the terrain is cut out (lon / lat).
+struct Pit {
+    MultiPolygon hole;
+    GeoRect box;
+};
+std::vector<Pit> poolPits(const Workspace& ws) {
+    std::vector<Pit> out;
+    Sampler sampler(ws);
+    DemCache dem(sampler);
+    Projector proj(ws);
+    for (const plots::Polygon& p : plots::Pools::load(ws, dem).holes) {
+        Pit pit{{}, {1e300, 1e300, -1e300, -1e300}};
+        std::vector<std::vector<std::array<double, 2>>> rings;
+        for (const plots::Ring& r : p) {
+            rings.emplace_back();
+            for (plots::Pt q : r) {
+                proj.toGeo(q[0], q[1]);
+                rings.back().push_back(q);
+                pit.box.west = std::min(pit.box.west, q[0]); pit.box.east = std::max(pit.box.east, q[0]);
+                pit.box.south = std::min(pit.box.south, q[1]); pit.box.north = std::max(pit.box.north, q[1]);
+            }
+        }
+        for (auto& r : rings) r.push_back(r.front());  // (closed, like the rings of a GeoJSON file)
+        pit.hole.polys.push_back({rings});
+        out.push_back(std::move(pit));
+    }
+    return out;
+}
+
 // Paved yards (tiler industry): the paving lies on the DEM, the ground under it kYardDepth lower, or the simplified mesh would
 // show through. `level` is not used.
 constexpr float kYardDepth = 0.5f;
@@ -215,7 +245,7 @@ std::vector<uint8_t> inYard(const std::vector<Sunk>& yards, const GeoRect& r, in
 }
 
 TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler,
-                     std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const std::vector<Sunk>& sunk, const std::vector<Sunk>& yards,
+                     std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const std::vector<Sunk>& sunk, const std::vector<Sunk>& yards, const std::vector<Pit>& pits,
                      const fs::path& outDir, int roadClass) {
     TileResult res;
     const GeoRect r = tileRect(t);
@@ -261,6 +291,23 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
             for (size_t i = 0; i < yard.size(); ++i) if (yard[i]) upScale[i] = scale;
         }
     }
+    // Pools: only in the tiles that are shown near enough for the layer pools to be there. The ground beside one stays low.
+    AreaMask pitMask;
+    if (!pits.empty() && (t.z == o.leafLevel || geometricError(t.z - 1, o.geomLevel, o.meshError, o.tex, (r.south + r.north) / 2, o.texelError) <= o.poolMaxError)) {
+        const double cellX = r.width() / (n - 1), cellY = r.height() / (n - 1);
+        for (const Pit& p : pits) {
+            if (p.box.west > r.east + cellX || p.box.east < r.west - cellX || p.box.south > r.north + cellY || p.box.north < r.south - cellY) continue;
+            pitMask.drop.push_back(p.hole);
+            if (upScale.empty()) upScale.assign(size_t(n) * n, 1.f);
+            const double mx = cellX + 3e-5, my = cellY + 3e-5;  // (the terrace: some 3 m)
+            for (int j = 0; j < n; ++j)
+                for (int i = 0; i < n; ++i) {
+                    const double lon = r.west + i * cellX, lat = r.north - j * cellY;
+                    if (lon > p.box.west - mx && lon < p.box.east + mx && lat > p.box.south - my && lat < p.box.north + my)
+                        upScale[size_t(j) * n + i] = std::max(upScale[size_t(j) * n + i], float(maxErr / 0.05));
+                }
+        }
+    }
     const Rtin::Mesh mesh = it->second.build(h, float(maxErr), upScale.empty() ? nullptr : &upScale);
 
     // Keep triangles whose three vertices are valid samples.
@@ -289,6 +336,12 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     if (!segs.empty()) {
         clipMesh(mask, segs, vs, tris);
         if (tris.empty()) return res;
+    }
+    if (!pitMask.drop.empty()) {
+        const std::vector<MaskSeg> edge = pitMask.edgesNear(r);
+        clipMesh(pitMask, edge, vs, tris);
+        if (tris.empty()) return res;
+        segs.insert(segs.end(), edge.begin(), edge.end());  // skirts, behind the walls of the basin
     }
     // Detailed districts bring their own ground. The terrain stays under it, deep enough to never show through, so
     // there is no hole while the district loads. Its edge gets skirts, like any other seam.
@@ -454,7 +507,7 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
 std::string journalKey(const TerrainOptions& o, const Workspace& ws) {
     const json manifest = readJsonFile(o.ws / "manifest.json");
     json k = {o.leafLevel, o.geomLevel, o.meshError, o.minLevel, o.tex, o.classTex, o.jpegQuality, o.unlit, o.metadata,
-              o.ktx2 || Compression::ktx2, o.meshopt || Compression::meshopt, o.normalPx, o.roadClearance, o.roadMaxError,
+              o.ktx2 || Compression::ktx2, o.meshopt || Compression::meshopt, o.normalPx, o.roadClearance, o.roadMaxError, o.poolMaxError,
               fs::absolute(o.ws).generic_string(), o.clip.generic_string(), manifest.value("build", json::object()),
               manifest.value("chunks", json::array())};
     for (auto& e : o.exclude) k.push_back(e.generic_string());
@@ -493,6 +546,8 @@ int runTerrain(const TerrainOptions& o) {
     const std::vector<Sunk> sunk = sunkGround(ws);
     if (!sunk.empty()) std::printf("terrain: lowered under the water in front of %zu dam%s\n", sunk.size(), sunk.size() == 1 ? "" : "s");
 
+    const std::vector<Pit> pits = poolPits(ws);
+    if (!pits.empty()) std::printf("terrain: cut out over %zu swimming pools\n", pits.size());
     const std::vector<Sunk> yards = yardGround(ws);
 
     // Root level: the deepest level at which the AOI is covered by at most 4 tiles.
@@ -550,7 +605,7 @@ int runTerrain(const TerrainOptions& o) {
             if (const auto* e = journal.find(path, tdir / (path + ".glb"))) {
                 results[i] = {e->bytes > 0, e->region, e->vertices, e->triangles, e->bytes};
             } else {
-                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, sunk, yards, tdir, roadClass);
+                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, sunk, yards, pits, tdir, roadClass);
                 journal.add(path, {r.region, r.vertices, r.triangles, r.bytes});
             }
         } catch (const std::exception& e) {
