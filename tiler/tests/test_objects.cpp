@@ -4,8 +4,10 @@
 #include <gtest/gtest.h>
 #include <meshoptimizer.h>
 
+#include "fences.hpp"
 #include "gltf.hpp"
 #include "materials.hpp"
+#include "models.hpp"
 #include "objmesh.hpp"
 #include "structures.hpp"
 
@@ -243,4 +245,71 @@ TEST(Materials, DistrictsNameTheirOwn) {
     EXPECT_EQ(g["materials"][1]["extras"]["thermal_emissivity"], 0.90);
     EXPECT_EQ(g["materials"][2]["extras"]["surface_material"], "brick");
     for (const auto& [id, p] : materials::catalogue().items()) EXPECT_TRUE(p.contains("thermal_backing")) << id;
+}
+
+namespace {
+// Every face looks where the normals of its corners do.
+void expectFacing(const obj::Mesh& m) {
+    for (const auto& [name, p] : m.parts())
+        for (size_t i = 0; i < p.idx.size(); i += 3) {
+            const auto &a = p.pos[p.idx[i]], &b = p.pos[p.idx[i + 1]], &c = p.pos[p.idx[i + 2]];
+            const obj::V3 n = obj::cross(obj::sub(b, a), obj::sub(c, a));
+            double d = 0;
+            for (int k = 0; k < 3; ++k) d += n[k] * (p.nrm[p.idx[i]][k] + p.nrm[p.idx[i + 1]][k] + p.nrm[p.idx[i + 2]][k]);
+            if (std::hypot(n[0], n[1], n[2]) > 1e-9) EXPECT_GT(d, 0) << name << " triangle " << i / 3;
+        }
+}
+}  // namespace
+
+TEST(Structures, PortalAndPierFaceOutwards) {
+    for (const bool close : {false, true})
+        for (const double a : {0.0, 0.7, 2.0, 4.0}) {
+            obj::Mesh m;
+            structures::portal(m, {{10, 20}, {std::cos(a), std::sin(a)}, 5, 6, 3}, close);
+            expectFacing(m);
+            obj::Mesh p;
+            structures::pier(p, {10, 20}, {std::cos(a), std::sin(a)}, 4.5, 0, 9, close);
+            expectFacing(p);
+            EXPECT_LT(m.triangles(), close ? 450u : 220u);
+        }
+    EXPECT_EQ(structures::columnsOf(1.2).size(), 1u);
+    const auto wide = structures::columnsOf(9);
+    EXPECT_GE(wide.size(), 4u);
+    EXPECT_NEAR(wide.front(), -wide.back(), 1e-9);
+    EXPECT_LT(wide.back(), 9);
+}
+
+TEST(Structures, PiersKeepClearOfTheStreetBelow) {
+    structures::Under u;
+    u.add({{0, -100}, {0, 100}}, 3.5);
+    EXPECT_FALSE(u.clear({4.5, 10}, 1.4));
+    EXPECT_FALSE(u.clear({-4.5, -90}, 1.4));
+    EXPECT_TRUE(u.clear({5.1, 10}, 1.4));
+    EXPECT_TRUE(u.clear({0, 107}, 1.4));
+    EXPECT_TRUE(u.clear({500, 500}, 1.4));
+}
+
+TEST(Fences, SweepFacesOutwardsAlongABend) {
+    const auto path = fences::path({{0, 0}, {10, 0}, {14, 8}, {30, 8}}, {0, 0.5, 1, 1});
+    obj::Mesh m;
+    fences::sweep(m, "concrete", path, {{0.2, 0}, {0.2, 1}, {-0.2, 1}, {-0.2, 0}, {0.2, 0}}, {1, 1, 1});
+    expectFacing(m);
+    EXPECT_EQ(m.triangles(), 3u * 4 * 2 + 2 * 2);
+    const auto cut = fences::cut(path, 5, 12);
+    EXPECT_NEAR(cut.s.front(), 5, 1e-9);
+    EXPECT_NEAR(cut.s.back(), 12, 1e-9);
+    EXPECT_NEAR(cut.c.front()[0], 5, 1e-9);
+}
+
+// The models that ship with the tiler: three levels, each lighter than the one before.
+TEST(Models, EveryLevelIsLighter) {
+    for (const char* set : {"models/models.json", "trees/trees.json"}) {
+        const auto lib = models::Library::load(std::filesystem::path(ASSETS_DIR) / set);
+        EXPECT_GT(lib.models.size(), 20u);
+        for (const auto& m : lib.models) {
+            EXPECT_GE(m.levels[0].triangles(), m.levels[1].triangles()) << m.name;
+            EXPECT_GE(m.levels[1].triangles(), m.levels[2].triangles()) << m.name;
+            EXPECT_GT(m.levels[2].triangles(), 0u) << m.name;
+        }
+    }
 }

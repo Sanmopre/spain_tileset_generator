@@ -668,7 +668,9 @@ struct Yard {  // the walls of a building and how to put things on them
             const Wall& w = walls[i];
             if (!open[i] || over(w.a) > 0.05 || over(w.b) > 0.05 || over(add(w.a, w.d, w.len / 2)) > 0.05) continue;
             const double z = r.eave - r.drop, d = r.overhang;
-            out.solid.box({add(on(w, w.len / 2, 0), w.n, d + 0.055), w.d, w.len / 2 + d * 0.9, 0.055}, z - 0.12, z - 0.01, c, Mesh::All & ~Mesh::PosV);
+            // on round free corners as far as the eaves do, not past a neighbour's wall
+            const double s0 = r.open(on(w, -d - 0.3, 0.3)) ? -d * 0.9 : 0.05, s1 = w.len + (r.open(on(w, w.len + d + 0.3, 0.3)) ? d * 0.9 : -0.05);
+            out.solid.box({on(w, (s0 + s1) / 2, d + 0.055), w.d, (s1 - s0) / 2, 0.055}, z - 0.12, z - 0.01, c, Mesh::All & ~Mesh::PosV);
             const double s = x.h(210, int64_t(i), 0) % 2 ? 0.25 : w.len - 0.25;
             const Pt foot = on(w, s, 0.07), top = on(w, s, d + 0.05);
             const double g = x.terrain(foot);

@@ -353,7 +353,7 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
     auto attributes = [&](const std::string& mat, const Part& p, const std::vector<float>& pos, const std::vector<float>& nr) {
         std::vector<float> col;
         for (auto& c : p.col) col.insert(col.end(), c.begin(), c.end());
-        json a = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nr, false)}, {"COLOR_0", g.addVec3(col, false)}};
+        json a = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nr, false)}, {"COLOR_0", g.addColor(col)}};
         if (auto t = spec.textures.find(mat); t != spec.textures.end()) {
             const std::vector<float> uv = textureCoordinates(p, t->second.size);
             a["TEXCOORD_0"] = g.addVec2(uv);

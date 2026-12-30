@@ -43,6 +43,8 @@ Library Library::load(const fs::path& manifest) {
             if (!fs::exists(l.dir / to.file)) throw std::runtime_error("model missing: " + (l.dir / to.file).string());
             for (const json& p : lv.at("primitives")) {
                 Prim q{p.at("material"), p.at("vertex_count"), p.at("index_count"), p.at("index_type"), p.at("min"), p.at("max"), {}};
+                for (json* b : {&q.min, &q.max})
+                    for (auto& v : *b) v = brief(v.get<float>());
                 for (const auto& [k, v] : p.at("offsets").items()) q.at[k] = v.get<size_t>();
                 if (!l.materials.contains(q.material)) throw std::runtime_error(manifest.string() + ": unknown material " + q.material);
                 to.prims.push_back(std::move(q));
@@ -166,18 +168,26 @@ std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int 
         const Level& lod = m.levels[size_t(lv)];
         const int buffer = g.addExternalBuffer(prefix + lod.file, lod.bytes);
         json prims = json::array();
+        // one view of the file for all parts with the same stride: far fewer lines in every tile
+        std::map<size_t, int> views;
+        auto read = [&](const Prim& p, const std::string& k, size_t stride, int type, size_t count, const char* shape, const json& mn = nullptr, const json& mx = nullptr) {
+            const bool index = k == "indices";
+            const auto [it, fresh] = views.try_emplace(index ? 0 : stride, 0);
+            if (fresh) it->second = g.addExternalBufferView(buffer, 0, lod.bytes, index ? gl::ELEMENT_ARRAY_BUFFER : gl::ARRAY_BUFFER, index ? 0 : stride);
+            const int a = g.addAccessor(it->second, type, count, shape, mn, mx, type == gl::UNSIGNED_BYTE);
+            if (p.at.at(k)) g.offset(a, p.at.at(k));
+            return a;
+        };
         for (const Prim& p : lod.prims) {
             if (shadowOnly && lib.materials.at(p.material).contains("alpha")) continue;
-            auto view = [&](const std::string& k, size_t bytes, int target) { return g.addExternalBufferView(buffer, p.at.at(k), bytes, target); };
             const size_t v = p.vertices;
-            json a = {{"POSITION", g.addAccessor(view("POSITION", v * 12, gl::ARRAY_BUFFER), gl::FLOAT, v, "VEC3", p.min, p.max)},
-                      {"NORMAL", g.addAccessor(view("NORMAL", v * 12, gl::ARRAY_BUFFER), gl::FLOAT, v, "VEC3")}};
+            json a = {{"POSITION", read(p, "POSITION", 12, gl::FLOAT, v, "VEC3", p.min, p.max)},
+                      {"NORMAL", read(p, "NORMAL", 12, gl::FLOAT, v, "VEC3")}};
             const json& mat = lib.materials.at(p.material);
-            if (mat.contains("texture")) a["TEXCOORD_0"] = g.addAccessor(view("TEXCOORD_0", v * 8, gl::ARRAY_BUFFER), gl::FLOAT, v, "VEC2");
-            if (p.at.contains("TANGENT") && mat.contains("normal") && lv == 0 && !shadowOnly) a["TANGENT"] = g.addAccessor(view("TANGENT", v * 16, gl::ARRAY_BUFFER), gl::FLOAT, v, "VEC4");
-            if (p.at.contains("COLOR_0") && !shadowOnly) a["COLOR_0"] = g.addAccessor(view("COLOR_0", v * 4, gl::ARRAY_BUFFER), gl::UNSIGNED_BYTE, v, "VEC4", nullptr, nullptr, true);
-            const size_t isz = p.indexType == gl::UNSIGNED_SHORT ? 2 : 4;
-            const int idx = g.addAccessor(view("indices", p.indices * isz, gl::ELEMENT_ARRAY_BUFFER), p.indexType, p.indices, "SCALAR");
+            if (mat.contains("texture")) a["TEXCOORD_0"] = read(p, "TEXCOORD_0", 8, gl::FLOAT, v, "VEC2");
+            if (p.at.contains("TANGENT") && mat.contains("normal") && lv == 0 && !shadowOnly) a["TANGENT"] = read(p, "TANGENT", 16, gl::FLOAT, v, "VEC4");
+            if (p.at.contains("COLOR_0") && !shadowOnly) a["COLOR_0"] = read(p, "COLOR_0", 4, gl::UNSIGNED_BYTE, v, "VEC4");
+            const int idx = read(p, "indices", 0, p.indexType, p.indices, "SCALAR");
             prims.push_back({{"attributes", a}, {"indices", idx}, {"material", material(p.material, shadowOnly)}});
         }
         if (prims.empty()) return;

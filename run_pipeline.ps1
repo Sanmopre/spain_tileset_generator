@@ -2,7 +2,7 @@
 # / rail / structures / waterworks / industry / barriers / plots / pools / greenhouses / energy / masts -> query layer -> assemble + validate.
 # Usage: .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
 #                           [-LowRes [-Exclude manzanares,huelva]] [-BuildingProfile metropolis] [-Only terrain,buildings]
-#                           [-Compress] [-Trees ez] [-Resume]
+#                           [-Compress] [-Resume]
 # -Country: the fetcher (<country>-fetch, e.g. es -> spain-fetch) and the regional inputs (regions\<country>\: example
 #           AOIs, building zones and profiles, landmarks, overrides). The tiler is the same for every country.
 # -Only: run just these steps (init, upgrade, fetch, status, build, blender, terrain, water, buildings, trees, roads, furniture, power,
@@ -12,9 +12,6 @@
 #           Smaller downloads and GPU memory; the client must support both extensions (CesiumJS and cesium-native do).
 # -Sidewalks: raised sidewalks with a kerb along town streets (roads --sidewalks): on each side with buildings near
 #           the road, left out at junctions. Off by default.
-# -Trees ez: realistic trees generated with EZ-Tree (assets\trees_ez: ~2,500 triangles, photographed leaf cards;
-#           made by tools\import_ez_trees.py on first use, Node.js required), drawn as textured models close up
-#           (trees --textured). Default "lowpoly": the stylized assets\trees set, as low-poly proxies only.
 # -Resume: continue a run that was stopped: the first of the steps (give the remaining ones with -Only) picks up where it
 #           was. fetch always does; build goes on with its unfinished part, terrain keeps the tiles it wrote; every other
 #           layer starts over. The atlas app uses it.
@@ -50,8 +47,7 @@ param(
     [ValidateSet("simple", "blender")][string]$Buildings = "simple",
     [string[]]$District = @(),
     [string]$Blender = "",
-    [switch]$PinnedGenerator,
-    [ValidateSet("lowpoly", "ez")][string]$Trees = "lowpoly"
+    [switch]$PinnedGenerator
 )
 $ErrorActionPreference = "Stop"
 # lists passed as one "a,b" string (powershell -File, the atlas app) are split here
@@ -140,32 +136,24 @@ Step "terrain"   { & $tiler @comp terrain --ws $ws --out $out --leaf-level $Leaf
 Step "water"     { & $tiler @comp water --ws $ws --out $out @mask }   # sea (from the OSM coastline); in full runs the fused OSM / national / satellite water of the build step hydro
 if (-not $LowRes) {
     Step "buildings" { & $tiler @comp buildings --ws $ws --out $out --textures (Join-Path $root "assets\textures") @profiles }
-    $treeArgs = @("--assets", (Join-Path $root "assets\trees"))
-    if ($Trees -eq "ez" -and (-not $Only.Count -or "trees" -in $Only)) {
-        $treeArgs = @("--assets", (Join-Path $root "assets\trees_ez"), "--textured")
-        if (-not (Test-Path (Join-Path $root "assets\trees_ez\trees.json"))) {
-            & $python (Join-Path $root "tools\import_ez_trees.py")
-            if ($LASTEXITCODE -ne 0) { throw "import_ez_trees failed ($LASTEXITCODE)" }
-        }
-    }
-    Step "trees"     { & $tiler @comp trees --ws $ws --out $out @treeArgs }
+    Step "trees"     { & $tiler @comp trees --ws $ws --out $out --assets (Join-Path $root "assets\trees") }
     Step "crops"     { & $tiler @comp crops --ws $ws --out $out --assets (Join-Path $root "assets\crops") }   # olive groves, vineyards, orchards, arable fields; nothing written without farmland
     $sw = @()
     if ($Sidewalks) { $sw += "--sidewalks" }
     Step "roads"     { & $tiler @comp roads --ws $ws --out $out --textures (Join-Path $root "assets\textures") @sw }
-    Step "furniture" { & $tiler @comp furniture --ws $ws --out $out --assets (Join-Path $root "assets\furniture") }
-    Step "power"     { & $tiler @comp power --ws $ws --out $out }   # nothing written without OSM power lines
+    Step "furniture" { & $tiler @comp furniture --ws $ws --out $out --assets (Join-Path $root "assets\models") }
+    Step "power"     { & $tiler @comp power --ws $ws --out $out --assets (Join-Path $root "assets\models") }   # nothing written without OSM power lines
     Step "airport"   { & $tiler @comp airport --ws $ws --out $out --textures (Join-Path $root "assets\textures") }   # nothing written without OSM aeroways
-    Step "rail"        { & $tiler @comp rail --ws $ws --out $out }          # OSM railways: track, overhead line, bridges, portals
-    Step "structures"  { & $tiler @comp structures --ws $ws --out $out }    # road bridge piers / parapets, tunnel portals
+    Step "rail"        { & $tiler @comp rail --ws $ws --out $out --assets (Join-Path $root "assets\models") --textures (Join-Path $root "assets\textures") }          # OSM railways: track, overhead line, bridges, portals
+    Step "structures"  { & $tiler @comp structures --ws $ws --out $out --textures (Join-Path $root "assets\textures") }    # road bridge piers / parapets, tunnel portals
     Step "waterworks"  { & $tiler @comp waterworks --ws $ws --out $out --textures (Join-Path $root "assets\textures") }   # dams, weirs, piers, breakwaters
     Step "industry"    { & $tiler @comp industry --ws $ws --out $out --textures (Join-Path $root "assets\textures") }   # tanks, silos, cranes, container yards
-    Step "barriers"    { & $tiler @comp barriers --ws $ws --out $out }      # walls, fences, hedges, guard rails
+    Step "barriers"    { & $tiler @comp barriers --ws $ws --out $out --assets (Join-Path $root "assets\models") --textures (Join-Path $root "assets\textures") }      # walls, fences, hedges, guard rails
     Step "plots"       { & $tiler @comp plots --ws $ws --out $out --textures (Join-Path $root "assets\textures") }   # walls, fences, hedges and gates along plot lines
     Step "pools"       { & $tiler @comp pools --ws $ws --out $out --textures (Join-Path $root "assets\textures") }   # swimming pools
-    Step "greenhouses" { & $tiler @comp greenhouses --ws $ws --out $out }   # greenhouses and plastic-tunnel farmland
-    Step "energy"      { & $tiler @comp energy --ws $ws --out $out }        # solar fields, wind turbines, substations
-    Step "masts"       { & $tiler @comp masts --ws $ws --out $out }         # communication masts, chimneys; warning lights of tall buildings
+    Step "greenhouses" { & $tiler @comp greenhouses --ws $ws --out $out --assets (Join-Path $root "assets\models") --textures (Join-Path $root "assets\textures") }   # greenhouses and plastic-tunnel farmland
+    Step "energy"      { & $tiler @comp energy --ws $ws --out $out --assets (Join-Path $root "assets\models") --textures (Join-Path $root "assets\textures") }        # solar fields, wind turbines, substations
+    Step "masts"       { & $tiler @comp masts --ws $ws --out $out --assets (Join-Path $root "assets\models") --textures (Join-Path $root "assets\textures") }         # communication masts, chimneys; warning lights of tall buildings
 }
 if ($Buildings -eq "blender") {
     # its few hundred pictures always stay compressed on the graphics card: four times less memory

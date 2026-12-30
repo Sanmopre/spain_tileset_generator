@@ -865,7 +865,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
         }
         json attrs = {{"POSITION", g.addVec3(m.pos, true)},
                       {"NORMAL", g.addVec3(m.nrm, false)},
-                      {"COLOR_0", g.addVec3(m.col, false)},
+                      {"COLOR_0", g.addColor(m.col)},
                       {"_FEATURE_ID_0", g.addScalarF(m.fid)}};
         if (key >= 0 || key == -4) attrs["TEXCOORD_0"] = g.addVec2(m.uv);
         if (key >= 0 && !(key >= 1000 ? tex->roofs[key - 1000] : tex->facades[key]).normalFile.empty())
@@ -1047,7 +1047,7 @@ std::vector<uint8_t> buildMassGlb(const std::vector<const Building*>& bs, double
     const json mat = {{"name", "building_mass"},
                       {"pbrMetallicRoughness", {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.9}}}};
     json prim = {{"attributes", {{"POSITION", g.addVec3(m.pos, true)}, {"NORMAL", g.addVec3(m.nrm, false)},
-                                 {"COLOR_0", g.addVec3(m.col, false)}}},
+                                 {"COLOR_0", g.addColor(m.col)}}},
                  {"indices", g.addIndices(m.idx, uint32_t(m.pos.size() / 3))},
                  {"material", g.addMaterial(mat)},
                  {"mode", 4}};

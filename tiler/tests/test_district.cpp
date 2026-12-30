@@ -23,7 +23,7 @@ struct Names {  // --detail for the length of a test
 
 st::Workspace workspaceWith(const json& district) {
     st::Workspace ws;
-    ws.root = fs::temp_directory_path() / "tiler_test_district";
+    ws.root = fs::temp_directory_path() / (std::string("tiler_test_district_") + testing::UnitTest::GetInstance()->current_test_info()->name());
     ws.crs = "EPSG:25830";
     fs::remove_all(ws.root);
     fs::create_directories(ws.root / "detail" / "latina");

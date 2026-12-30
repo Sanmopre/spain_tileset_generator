@@ -25,6 +25,7 @@
 
 #include <ogrsf_frmts.h>
 
+#include "building_profiles.hpp"  // hash64
 #include "commands.hpp"
 #include "common.hpp"
 #include "crops.hpp"
@@ -137,15 +138,24 @@ int runTrees(const TreesOptions& o) {
     const models::Shadows kNone = models::Shadows::None, kOwn = models::Shadows::Own;
 
     // Picks a model of a group and its scale. height, crown (m): NaN when unknown. The common ones come more often, and those
-    // whose own size and proportions are close to what was measured: a scaled tree has leaves of the wrong size.
-    auto choose = [&](int group, double height, double crown, std::mt19937& rng) -> std::pair<int, float> {
+    // whose own size and proportions are close to what was measured: a scaled tree has leaves of the wrong size. Neighbours are
+    // mostly of the same few kinds, as in a wood or along a street, which also makes the tiles lighter to draw.
+    auto stand = [&](double x, double y, std::mt19937& rng) -> std::array<int64_t, 2> {  // of about 120 m, with ragged borders
+        std::normal_distribution<double> N(0, 12);
+        return {int64_t(std::floor((x + N(rng)) / 120)), int64_t(std::floor((y + N(rng)) / 120))};
+    };
+    auto choose = [&](int group, double height, double crown, double x, double y, std::mt19937& rng) -> std::pair<int, float> {
         std::uniform_real_distribution<double> U(0, 1);
+        const auto cell = stand(x, y, rng);
         const auto& list = byGroup[group];
         std::vector<double> w;
         double sum = 0;
+        std::vector<std::pair<double, int>> order;  // the kinds of this stand: two of the group, the common ones more often
+        for (int m : list) order.push_back({-std::log(double(hash64(cell[0], cell[1], 7000 + uint64_t(m)) >> 11) * 0x1p-53 + 1e-12) / lib.models[size_t(m)].share, m});
+        std::sort(order.begin(), order.end());
         for (int m : list) {
             const models::Model& t = lib.models[size_t(m)];
-            double v = t.share;
+            double v = t.share * (m == order[0].second || (order.size() > 1 && m == order[1].second) ? 1 : 0.004);
             if (height > 0) v *= std::exp(-3.0 * std::pow(std::log(height / t.height), 2)) + 1e-9;
             if (height > 0 && crown > 0) v *= std::exp(-8.0 * std::pow(std::log(2.0 * t.extent / t.height * height / crown), 2)) + 1e-9;
             w.push_back(v);
@@ -203,6 +213,7 @@ int runTrees(const TreesOptions& o) {
                     if (!p || wkbFlatten(p->getGeometryType()) != wkbPoint) continue;
                     double x = p->toPoint()->getX(), y = p->toPoint()->getY();
                     if (replaced.covers({x, y}) || taken.covers({x, y}) || crops.covers(x, y)) continue;
+                    const double east = x, north = y;
                     proj.toGeo(x, y);
                     if (!ws.aoiBuffered.contains(x, y)) continue;  // (measured trees fill the chunks, the terrain ends before)
                     const std::string leaf = f->GetFieldAsString("leaf_type");
@@ -210,7 +221,7 @@ int runTrees(const TreesOptions& o) {
                     const int cd = f->GetFieldIndex("crown_diameter");
                     const double crown = cd >= 0 && f->IsFieldSetAndNotNull(cd) ? f->GetFieldAsDouble(cd) : NAN;
                     const auto [m, s] = choose(leaf == "needleleaved" ? Conifer : Broadleaf,
-                                                       (std::isfinite(ht) && ht > 0) ? ht : NAN, crown, rng);
+                                                       (std::isfinite(ht) && ht > 0) ? ht : NAN, crown, east, north, rng);
                     osmTrees[tileAt(o.contentLevel, x, y)].push_back({x, y, 0, U(rng) * 6.2832f, s, m, U(rng)});
                 }
             }
@@ -317,18 +328,20 @@ int runTrees(const TreesOptions& o) {
                 proj.toGeo(lon, lat);
                 if (!gr.contains(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
                 int group;
+                const auto cell = stand(x, y, rng);
+                const float conifers = (hash64(cell[0], cell[1], 6999) & 0xffff) / 65536.f < 0.5f ? 0.12f : 0.88f;
                 if (sp > 0 && (fromCanopy || cls != roles.shrub)) {
                     group = species[sp].group;
                     if (!std::isfinite(height)) height = species[sp].h0 + (species[sp].h1 - species[sp].h0) * U(rng);
                     ++speciesTrees;
                 } else if (fromCanopy) {
-                    group = height < 6 && cls == roles.shrub ? Shrub : (U(rng) < 0.5f ? Conifer : Broadleaf);
+                    group = height < 6 && cls == roles.shrub ? Shrub : (U(rng) < conifers ? Conifer : Broadleaf);
                 } else {
-                    group = cls == roles.shrub ? (U(rng) < 0.85f ? Shrub : Broadleaf) : (U(rng) < 0.5f ? Conifer : Broadleaf);
+                    group = cls == roles.shrub ? (U(rng) < 0.85f ? Shrub : Broadleaf) : (U(rng) < conifers ? Conifer : Broadleaf);
                 }
                 if (group == Shrub) height = NAN;
                 if (fromCanopy) ++canopyTrees;
-                const auto [m, s] = choose(group, height, NAN, rng);
+                const auto [m, s] = choose(group, height, NAN, x, y, rng);
                 inst.push_back({lon, lat, 0, U(rng) * 6.2832f, s, m, U(rng)});
             }
         }

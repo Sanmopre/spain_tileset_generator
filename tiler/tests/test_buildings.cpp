@@ -209,3 +209,43 @@ TEST(BuildingDetails, SimplifyRingKeepsCornersDropsNoise) {
     EXPECT_EQ(st::bdetail::simplifyRing(l, 0.1).size(), 11u);  // nothing within 0.1 m: all points stay
     EXPECT_TRUE(st::bdetail::simplifyRing({{0, 0}, {10, 0}, {20, 0.1}}, 1.0).empty());  // collapses to a line
 }
+
+// Houses, sheds, halls and churches: the parts keep off party walls and near the walls, and every face looks where its normal does.
+TEST(BuildingDetails, TrimOfEveryKind) {
+    bdetail::Request r;
+    r.rings = {rect(0, 0, 24, 14)};
+    r.ground = 0;
+    r.eave = 9;
+    r.floorM = 3;
+    r.bayM = 4;
+    r.overhang = 0.42;
+    r.drop = 0.2;
+    r.roof = [](Pt p) { return std::max(0.0, 0.5 * std::min(p[1], 14 - p[1])); };
+    r.open = [](Pt p) { return !(p[0] > 24 && p[0] < 40 && p[1] > -5 && p[1] < 19); };
+    for (const auto kind : {bdetail::Trim::House, bdetail::Trim::Shed, bdetail::Trim::Hall, bdetail::Trim::Church})
+        for (uint64_t seed = 0; seed < 30; ++seed) {
+            r.seed = seed;
+            bdetail::Parts parts;
+            bdetail::trimParts(r, kind, parts);
+            EXPECT_GT(parts.solid.triangles(), 20u);
+            EXPECT_LT(parts.solid.triangles() + parts.thin.triangles(), 2500u);
+            for (const bdetail::Mesh* m : {&parts.solid, &parts.thin})
+                for (size_t i = 0; i < m->pos.size(); i += 3) {
+                    EXPECT_LE(m->pos[i], 24 + 1e-6) << "kind " << int(kind) << " seed " << seed;
+                    EXPECT_GE(m->pos[i], -1.3);
+                    EXPECT_GE(m->pos[i + 1], -1.3);
+                    EXPECT_LE(m->pos[i + 1], 15.3);
+                    EXPECT_LE(m->pos[i + 2], 9 + 3.5 + bdetail::kMaxRise);
+                }
+            const bdetail::Mesh& m = parts.solid;
+            for (size_t i = 0; i + 2 < m.idx.size(); i += 3) {
+                double p[3][3];
+                for (int k = 0; k < 3; ++k)
+                    for (int c = 0; c < 3; ++c) p[k][c] = m.pos[3 * m.idx[i + k] + c];
+                const double u[3] = {p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]}, v[3] = {p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]};
+                const double n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+                const float* q = &m.nrm[3 * m.idx[i]];
+                EXPECT_GT(n[0] * q[0] + n[1] * q[1] + n[2] * q[2], 0) << "kind " << int(kind) << " seed " << seed;
+            }
+        }
+}

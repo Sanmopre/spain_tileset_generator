@@ -269,12 +269,12 @@ spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetch
 tiler terrain   --ws ws/manzanares --out tiles/manzanares --leaf-level 17 --tex 256 [--unlit]
 tiler buildings --ws ws/manzanares --out tiles/manzanares [--textures assets/textures]
                       [--profiles regions/es/zones/profiles.json --zones regions/es/zones/zones.geojson] [--profile metropolis]
-tiler trees     --ws ws/manzanares --out tiles/manzanares [--assets assets/trees] [--textured] [--no-instancing]
+tiler trees     --ws ws/manzanares --out tiles/manzanares [--assets assets/trees]
 tiler crops     --ws ws/manzanares --out tiles/manzanares [--assets assets/crops] [--no-fields]
 tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river canal stream] [--surface-offset 0.3]
                       [--seasonal] [--max-level-raise 10]
 tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
-tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/furniture] [--view-error 20]
+tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/models] [--view-error 20]
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
 tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler plots     --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--view-error 50] [--detail-error 5]
@@ -425,16 +425,16 @@ supports (472 mapped), 579 spans, 0.67 M triangles in 129 tiles, in 0.5 s.
 
 The osm build step also writes `osm_railways`, `osm_barriers`, `osm_greenhouses`, `osm_energy` (plant, generator and
 substation areas, closed ways included) and `osm_energy_points` (generators such as wind turbines, and transformers).
-A building tagged `building=greenhouse` now goes to `osm_greenhouses` only. Each layer has its own command. All of
-them are procedural meshes with one property-table row per OSM way or area, plus the material tagging below.
+A building tagged `building=greenhouse` now goes to `osm_greenhouses` only. Each layer has its own command. Every
+tile has a simple version for afar and a full one that replaces it within about 220 m (`--detail-error 5`). They are procedural meshes, with copies of `assets/models` for what repeats, with one property-table row per OSM way or area, plus the material tagging below.
 
 | command | draws |
 |---|---|
-| `rail` | ballast bed, concrete sleepers every 0.6 m and steel rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
-| `structures` | road bridges: concrete parapets on both edges and piers every ~30 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Road tunnels: a concrete headwall with splayed wing walls and a dark arched mouth. |
+| `rail` | ballast bed, concrete or timber sleepers every 0.6 m with their fastenings, and steel rails with their real profile; tram tracks lie in paving; rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
+| `structures` | road bridges: a cornice and a concrete barrier with a steel rail (railings on footbridges), beams under the deck where there is 5 m of room, end walls, and round piers under a cross beam about every 28 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Piers move up to 11 m along the bridge, or are left out, to keep clear of the streets and tracks below. Road tunnels: a headwall with coping, wing walls and an arched bore that gets dark. |
 | `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
 | `industry` | ports and industry: storage tanks, silos, cooling towers, cranes, container yards, conveyors and pipes above the ground, see below |
-| `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges, fences (posts every 2.5 m and wire mesh, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
+| `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges with leaves, fences (diamond mesh on posts, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
 
@@ -552,27 +552,19 @@ the shapes trees have on farms, the vines and field crops there. Leaf and bark s
 A 5 km2 area near Montilla (Córdoba, `regions/es/examples/montilla_aoi.geojson`) has 115,000 olive trees, 50,000 bush vines, 485 km
 of vine rows and hedges, and 640 arable fields: 190 MB, 12 seconds of tiling after 4 minutes of reading the photo.
 
-### Realistic trees from EZ-Tree (test)
+### The shared models: street furniture, trees, power, energy, masts, rail
 
-`run_pipeline.ps1 -Trees ez` draws the trees close up with models generated by
-[EZ-Tree](https://github.com/dgreenheck/ez-tree) (MIT) instead of the stylized set: real branching, bark textures
-and photographed leaf cards. `tools/import_ez_trees.py` makes them, once, into `assets/trees_ez` (same
-`trees.json` format as `assets/trees`, so the tiler needs nothing new; Node.js and `cd tools && npm install` first):
+`assets/models` (99 models) and `assets/trees` (21 trees and shrubs) are written by scripts, with every model at three levels of
+detail. Level 0 is for a few tens of metres, level 1 keeps the outline, level 2 is a handful of faces. Faces that can never be
+seen are left out, and small parts cast no shadow.
 
-* `tools/ez_trees/species.json` lists the models: an EZ-Tree preset, overrides (seed, where the branches start,
-  leaf type) and a leaf tint. Now 3 pines, 2 oaks, 1 ash and 1 bush.
-* Each model is cut to a triangle budget (2,500; 900 for bushes) by a search over cylinder detail, twig count and
-  leaf cards per twig. The leaf area of the full preset is kept (fewer, larger cards), and the variant with the
-  most cards wins. The presets themselves have about 3,500–22,000 triangles.
-* Leaf cards are written once per side with normals pointing out of the crown, so a crown shades as one volume;
-  COLOR_0 adds the tint and a simple occlusion (inner and lower leaves darker).
-* Further out nothing changes: the low-poly proxies and billboards take their size and colours from these models.
-
-Manzanares (437,251 trees): the trees layer is 103 MB, 64 MB of it the 2,514 level-17 tiles of textured models
-(within about 350 m, `--asset-error 12`). Close up this costs about 2,500 triangles per tree, against 110 for the
-proxies: in dense forest (400 trees/ha) that is tens of millions of triangles within 350 m, so lower
-`--asset-error` (e.g. 6, about 175 m) if the frame rate suffers. The Godot extension flattens instanced meshes (see
-below), so the textured trees are slower there than in CesiumJS.
+* `tools/make_model_assets.py [--only street,rail]` (35 s) draws them with the parts in `tools/models/`: `street.py`, `power.py`,
+  `energy.py`, `masts.py` and `rail.py`. `assets/models/furniture.json` says which model stands for which OSM tags, and how large it is.
+* `tools/make_tree_assets.py` grows the trees: branches with sprays of scanned leaves, then coarser sprays, then two crossed pictures.
+* A tile names the model and where its copies stand (`EXT_mesh_gpu_instancing`), so a model is stored and loaded once per layer.
+  `tiler/src/models.hpp` reads the sets, `tiler/src/objmesh.hpp` puts the copies in the tiles.
+* `tools/import_plot_textures.py` and `tools/import_textures.py` write the surfaces (scans of Poly Haven and ambientCG, CC0), with relief
+  and, for walls, how shiny each part is.
 
 ### Compression, terrain normal maps and sensor materials
 
@@ -722,7 +714,7 @@ built as before.
 | profile | untagged buildings | details |
 |---|---|---|
 | `rural` | 1-2 floors (sheds, barns, farm buildings 1) | none |
-| `town` | 6 m, as before | none |
+| `town` | 6 m, as before | the same on blocks of flats, shops, offices and hotels of two floors and more, with fewer shops and AC units |
 | `metropolis` | 5-8 floors (similar within a block); offices, hotels, hospitals 6-10; free-standing houses under 220 m², `house`, `terrace` 2-3; schools, stations and malls 2-4; kiosks and sheds 1 | flat roofs with a parapet and coping, cornices, stair and lift housings, solar panels; balconies (4 patterns, 4 railing styles), an entrance with portal, door, canopy and step, shopfronts with awnings or signs, AC units, water tanks and antennas |
 
 A zone can also carry a `style`, a type of town drawn in atlas under "Area types". The detailed Blender buildings use the style
@@ -732,6 +724,11 @@ itself; the simple ones of this layer use the profile that `styles` in `profiles
 in `tiler/src/building_profiles.cpp`, `tools/atlas/style_zones.js` and `scripts/style_map.py` of the generator, and the shared cases in
 `tools/atlas/tests/style_map_vectors.json` test it in each (`node --test tools/atlas/style_zones.test.js`, `ctest`).
 Zones with only a `profile` keep their hard border, as before.
+
+Every other building gets the parts of its kind close up. Houses: a door between the windows, sometimes a small roof over it, chimneys, an
+aerial. Halls: roller doors, a side door, a concrete foot, rooflights and vents. Churches: a portal with steps, a round window, buttresses,
+narrow windows and a bell gable. All have gutters and downpipes. Pitched roofs stand out 0.4 m over the walls, except where another
+building touches them.
 
 Floors come from the first matching rule (OSM type, footprint area, free-standing or not). OSM `height` and
 `building:levels` always win, and the metadata says which was used (`height_source`, `profile`). Balconies, doors
@@ -933,15 +930,10 @@ The area has to be in peninsular Spain or the Balearics (the IGN services used h
 * build: about 60 s. Geoid N is 52.2 to 53.1 m, and the PROJ cross-check differs by 0.4 mm. WorldCover fallback share is 0 %, because SIOSE AR covers the whole area.
 * terrain: 3,867 tiles (levels 12 to 17) in about 47 s on 8 threads, 171 MB.
 * buildings: 358 footprints, textured within about 3 km with 7 facade and 3 roof sets (`assets/textures`, CC0 ambientCG
-  materials with windows drawn by `tools/import_textures.py`). Facades and roofs are chosen per building from
+  materials then, Poly Haven scans now, with windows drawn by `tools/import_textures.py`). Facades and roofs are chosen per building from
   the OSM type and area. Roofs are pitched: 208 gabled and 99 hipped clay roofs, and 51 flat (apartments, and footprints
   that aren't rectangular enough). The layer is 3.3 MB.
-* trees: about 258,000 instances as low-poly proxies shaped and sized after the CC0 models in `assets/trees` (Quaternius
-  Stylized Nature MegaKit) within about 800 m, and textured billboards (crossed quads, 12 triangles, from an atlas
-  drawn by the tiler in `trees/billboards.png`) further out, thinned with distance; levels 11, 13, 14 and 15. `--textured` adds the textured models within
-  about 350 m (1,392 level-17 tiles, 45 MB). It is off by default: the Godot extension flattens instanced meshes, so the
-  textured trees lag there until the plan in the extension's `multimesh.md` is done. To re-import or change the models,
-  see `tools/import_tree_assets.py`.
+* trees: about 258,000 instances of the models in `assets/trees`, as pictures further out, thinned with distance.
 * View distances (terrain imagery, building detail, tree density) are tuned for the default screen-space error of 16.
 * roads: 707 OSM ways (18 bridges) as textured ribbons draped on the DEM: asphalt 516, dirt tracks 166, setts 13,
   concrete 12, with painted edge and centre lines on secondary roads. 185k triangles in 307 level-16 tiles (7.3 MB), loaded
@@ -963,8 +955,7 @@ The area has to be in peninsular Spain or the Balearics (the IGN services used h
   `roads/kerb.jpg`. Manzanares: 27.3 km of sidewalk, +47k triangles (186k → 233k).
 * furniture: 190 street objects from OSM nodes: STOP and give-way signs, bus stops and shelters, recycling and waste
   containers (Spanish colour code), benches, bins, post boxes, fountains, farm gates and lift gates across tracks, guideposts,
-  power poles, street lamps... 30 models in `assets/furniture` (`tools/import_furniture.py`: 3 Poly Haven CC0 models, the
-  rest built from simple shapes), instanced, with OSM tags as metadata. Loaded within about 600 m.
+  street lamps... The models are in `assets/models` (`tools/make_model_assets.py`), instanced, with OSM tags as metadata. Loaded within about 600 m.
 * water: 21 standing bodies (Embalse de Santillana at its IGN level, the IGN reservoir of La Garganta, ponds) and 4 river lines, 55,631 triangles in 65 tiles, 0.3 s (before the hydro step: 22 standing, 4 river lines).
 * `3d-tiles-validator`: **0 errors, 0 warnings**. The 4 infos say the validator cannot check `EXT_mesh_gpu_instancing`, `EXT_mesh_features` and `EXT_structural_metadata`.
 
@@ -1019,11 +1010,8 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | PNOA-LiDAR, first survey, as grids (MDT02, MDSnE, MDSnV) | ground, building heights, trees, bridge decks | IGN, WCS `servicios.idee.es` and `wcs-mds.idee.es` | CC BY 4.0 | © Instituto Geográfico Nacional de España, scne.es | yes, with attribution |
 | PNOA-LiDAR, third survey | ground, building heights and roofs, trees, bridge decks (when files are in `data/lidar/`) | IGN, manual download | CC BY 4.0 | © Instituto Geográfico Nacional de España, scne.es | yes, with attribution |
 | Mapa Forestal de España 1:25.000 (MFE25) | tree species and cover (when files are in `data/mfe25/`) | MITECO, manual download | CC BY 4.0 | © MITECO, Mapa Forestal de España 1:25.000 | yes, with attribution |
-| ambientCG materials | facade, roof, road, sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
-| Poly Haven materials | concrete, rock and timber of dams, breakwaters and piers (`assets/textures/waterworks`); plaster, stone and blockwork of plot walls (`assets/textures/plots`) | polyhaven.com | CC0 1.0 | none required | yes |
-| Poly Haven models | street lamp, picnic table, utility box (`assets/furniture`) | polyhaven.com | CC0 1.0 | none required | yes |
-| Stylized Nature MegaKit (Quaternius) | tree models (`assets/trees`) | quaternius.com | CC0 1.0 | none required | yes |
-| EZ-Tree (Daniel Greenheck) | realistic tree models with `-Trees ez` (`assets/trees_ez`), generated by `tools/import_ez_trees.py`; bark textures from TextureCan and Poly Haven, leaf cards from the package | npm `@dgreenheck/ez-tree` | MIT (bark textures CC0) | keep the MIT notice (copied to `assets/trees_ez/LICENSE.txt`) | yes |
+| ambientCG materials | road and sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
+| Poly Haven materials | concrete, rock and timber of dams, breakwaters and piers (`assets/textures/waterworks`); plaster, stone and blockwork, brick, wood, gravel of walls and fences (`assets/textures/plots`); facades and roofs; surfaces of `assets/models`; bark and leaves of `assets/trees` | polyhaven.com | CC0 1.0 | none required | yes |
 | Hand-drawn overrides (`regions/es/overrides/`) | land cover and aeroway fixes | this project | project's own | – | yes |
 | Landmark models (`landmarks/`) | placed 3D models, per entry | per entry in `landmarks.yaml` | per entry (the Bernabéu placeholder: "Camp Nou Stadium" by farhad.Guli, Sketchfab, CC BY 4.0) | per entry, written to `ATTRIBUTION.txt` | depends on the model; see below |
 
