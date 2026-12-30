@@ -701,7 +701,7 @@ def _ships(ws, db, fleet, water, roads, rails, quays, landuse, yards, features) 
     seen = fleet.look(ws, water.buffer(-1.0).difference(solid.buffer(1.5)), shapely.union_all([water.envelope.buffer(100).difference(water), solid]))
     ports = [g for g, t in landuse if "port" in (t.get("industrial"), t.get("landuse")) or t.get("landuse") == "harbour"] + yards
     found = [] if seen or not (quays or ports) else berths(union(ports + [q.buffer(20) for q in quays]).buffer(40), floats, quays, 40.0)
-    return fleet.make(seen, floats, solid, sea, h, found, piers, marinas)
+    return fleet.make(seen, floats, solid, sea, h, found, piers, marinas, fleet.busy(ws, piers) if seen else ())
 
 
 def run(ws, log) -> dict:

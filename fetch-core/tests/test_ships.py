@@ -139,3 +139,18 @@ def test_fill_leaves_piers_alone():
     pier = shapely.LineString([(100, 0), (100, 300)])
     out = fill([], [(pier, 10.0)], [], BASIN.difference(pier.buffer(5)), Harbour(oil=shapely.box(0, -100, 300, 0)))
     assert out and all(abs(s["x"] - 100) > 5 + s["beam"] / 2 for s in out)
+
+
+def test_boats_along_a_mapped_jetty(tmp_path):
+    import rasterio
+    from types import SimpleNamespace
+    from fetch_core.build.ships import busy
+    im = np.full((3, 400, 800), 60, np.uint8)                                  # 0.25 m
+    for k in range(12):
+        im[:, 206:236, 100 + 13 * k:108 + 13 * k] = 230                          # boats south of the first jetty
+    im[:, 206:236, 500:700] = 170                                              # sand south of the second
+    with rasterio.open(tmp_path / "ortho.tif", "w", driver="GTiff", width=800, height=400, count=3, dtype="uint8", transform=rasterio.Affine(0.25, 0, 0, 0, -0.25, 100)) as d:
+        d.write(im)
+    ws = SimpleNamespace(norm=lambda name: tmp_path / name)
+    jetties = [(shapely.LineString([(25, 50), (64, 50)]), 2.0), (shapely.LineString([(125, 50), (174, 50)]), 2.0)]
+    assert busy(ws, jetties) == jetties[:1]

@@ -157,6 +157,13 @@ def _search(im, tr, water, small: bool) -> list[Seen]:
             if 1.7 <= length / width <= 5.5 and SMALL <= length <= BIG:
                 seen(c, length, width, head)
             elif 5.0 <= width <= 14.0 and length > 1.2 * width and full > 0.55:          # boats beside each other, seen as one
+                # light and dark follow each other along the row; a strip of sand or a bare jetty is as bright all along
+                rows, cols = np.nonzero(m)
+                along = np.column_stack([(s[1].start + cols) * tr.a + tr.c - c[0], (s[0].start + rows) * tr.e + tr.f - c[1]]) @ u
+                bins = np.round((along - along.min()) / 0.5).astype(int)
+                line = (np.bincount(bins, grey) / np.maximum(np.bincount(bins), 1))[1:-1]
+                if (line - nd.uniform_filter1d(line, 9)).std() < (14 if width < 6.5 and length > 25 else 7):
+                    continue
                 n = max(2, round(length / (0.30 * width + 0.9)))
                 for k in range(n):
                     p = c + u * ((k + 0.5) / n - 0.5) * length
@@ -313,6 +320,30 @@ def superstructure(s: dict) -> list:
 LENGTHS = {"container": (180, 330), "tanker": (110, 245), "ferry": (120, 185), "car_carrier": (150, 200), "bulk": (120, 220), "cargo": (75, 135), "trawler": (18, 30), "tug": (24, 32)}
 
 
+def busy(ws, piers: list) -> list:
+    """Of the piers of the map those with boats along them in the photo: the sides are white and dark by turns"""
+    path = ws.norm("ortho.tif")
+    if not path.exists():
+        return []
+    out = []
+    with rasterio.open(path) as ds:
+        for line, width in piers:
+            if width > 8 or not 12 <= line.length <= 250:
+                continue
+            t = np.arange(1.0, line.length - 1, 0.5)
+            p = np.array([line.interpolate(d).coords[0] for d in t])
+            u = np.gradient(p, axis=0)
+            v = np.column_stack([u[:, 1], -u[:, 0]]) / np.hypot(*u.T)[:, None]
+            share = []
+            for side in (-1, 1):
+                a = np.array([[q.min() for q in ds.sample(p + v * side * w)] for w in np.arange(3.0, 7.5, 1.0)], float)
+                row = a.mean(0)
+                share.append(0.2 < (a > 160).mean() < 0.9 and (row - nd.uniform_filter1d(row, 15)).std() > 14)
+            if any(share):
+                out.append((line, width))
+    return out
+
+
 def fill(quays: list, piers: list, marinas: list, water, h: Harbour) -> list[dict]:
     """Made-up ships for the berths of the map. quays: (start, unit vector along, unit vector to the water, length) as industry.berths()
     gives them; piers: (line, width); marinas: polygons"""
@@ -396,8 +427,8 @@ def oil_jetties(solid, oil):
     return shapely.union_all([g for g in shapely.get_parts(solid.buffer(15)) if g.distance(oil) < 60]).intersection(oil.buffer(2500))
 
 
-def make(seen: list[Seen] | None, water, solid, sea, harbour: Harbour, quays=(), piers=(), marinas=()) -> list[dict]:
-    """water: where ships float (without piers); solid: piers, breakwaters, bridges"""
+def make(seen: list[Seen] | None, water, solid, sea, harbour: Harbour, quays=(), piers=(), marinas=(), boats=()) -> list[dict]:
+    """water: where ships float (without piers); solid: piers, breakwaters, bridges; boats: the piers of `busy`"""
     if seen:
         small = [s for s in seen if s.small]
         rows = []
@@ -425,6 +456,10 @@ def make(seen: list[Seen] | None, water, solid, sea, harbour: Harbour, quays=(),
         big = [s for s in big if s.length < 60 or s.length > 2.6 * s.beam]
         ships = [{"design": kind_of(s, harbour, anchored(s)), "x": s.x, "y": s.y, "length": min(s.length, 400.0), "beam": s.beam, "heading": s.heading, "estimated": 0} for s in big + small]
         ships += [b for s, _ in rows for b in pontoon(s)]
+        if boats:
+            beside = shapely.union_all([g.buffer(14) for g, _ in boats])
+            ships = [s for s in ships if s["length"] >= BIG or not beside.contains(shapely.Point(s["x"], s["y"]))]
+            ships += [s for s in fill([], list(boats), [beside], water, harbour) if not taken.intersects(shapely.Point(s["x"], s["y"]))]
     else:
         ships = fill(list(quays), list(piers), list(marinas), water, harbour)
     ships = moor(ships, water, solid)
