@@ -277,7 +277,9 @@ struct IndustryOptions {
     std::filesystem::path textures = "assets/textures";  // industry/, waterworks/ and roads/; "" = plain colours
     int contentLevel = 16;
     double viewError = 300.0;    // per-tile parents: the layer loads within ~29x this (m): cranes are seen from far away
-    double detailError = 18.0;   // stairs, railings, wheels, pipes and the frames of containers within ~29x this
+    int farLevel = 14;           // beyond the detail distance the tiles in one of this level are drawn as one
+    double detailError = 18.0;   // wheels, pipes, machinery, lettering within ~29x this
+    double closeError = 6.0;     // railings, stairs, ladders, the frames of containers, fittings within ~29x this
     unsigned threads = 0;
 };
 int runIndustry(const IndustryOptions& o);

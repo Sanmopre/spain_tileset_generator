@@ -65,8 +65,15 @@ tile has a simple version for afar and a full one that replaces it within about 
 * Tanks: cone, dome or floating roof, gas spheres, lying gas tanks, LNG, stainless steel, concrete, open basins, gas holders,
   digesters. Silos: corrugated steel (flat or on a hopper) and batteries of concrete cells with their head house. Cranes:
   ship-to-shore (some with the boom up), yard gantries on tyres, portal jib cranes, mobile harbour cranes, shipyard gantries,
-  travel lifts, tower and pillar cranes. Containers are instances of 18 boxes, without the marks of real companies.
-* Close up a second mesh adds stairs, ladders, railings, wheels, valves and the frames and doors of the containers.
+  travel lifts, tower and pillar cranes. Containers are instances of 18 boxes whose sides, doors and roofs have
+  their places in one picture (`container_box.jpg`), with the names of three shipping lines that do not exist. Boxes inside a pile,
+  which nobody can see, are left out.
+* Levels of detail: the shapes; within about 800 m (`--detail-error`, 1080 lines) wheels, machinery, pipes and lettering; within
+  about 260 m (`--close-error`) railings, stairs, ladders, cabin frames, valves and the corner posts of containers. Far away the
+  shapes of four tiles are drawn as one (`--far-level`). In code: a detail mesh with `Mesh::close` set sends its small parts there
+  (`Pen::fine()`; railings, stairs and ladders do so by themselves).
+* Numbers and letters on cranes, tanks and containers are cut out of `marks.png`; `tools/make_industry_textures.py` draws it and
+  knows the places (`BOX`, `MARKS`), which `industry_pen.hpp` and `industry_models.cpp` repeat.
 * The floodlights of high masts (light group `port/apron`: clients light the ground under groups that end in `apron`) and the
   lamps of cranes (`port/cranes`, which only glow) are lit at night. `tiler terrain` lies 0.5 m lower under the paving, so that it never shows through. What is over 100 m, or near a runway, gets red warning lights.
 * `buildings`, `trees` and `furniture` leave the places of `industry_areas` empty (their `drop` column). In container yards that

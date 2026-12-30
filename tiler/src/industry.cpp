@@ -120,6 +120,7 @@ constexpr double kBlock = 100, kCell = 5, kPaving = 0.17;  // the paving lies un
 void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by) {
     obj::Part& p = m.part(kYard);
     const double a = y.heading * std::numbers::pi / 180, c = std::cos(a), s = std::sin(a);
+    std::map<std::pair<long long, long long>, uint32_t> seen;
     for (int i = 0; i < int(kBlock / kCell); ++i)
         for (int j = 0; j < int(kBlock / kCell); ++j) {
             const double x0 = double(bx) * kBlock + i * kCell, y0 = double(by) * kBlock + j * kCell;
@@ -139,7 +140,9 @@ void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by
                     // large patches of older and newer concrete
                     const double patch = std::sin(q[0] * 0.071 + 1.3 * std::sin(q[1] * 0.043)) * std::sin(q[1] * 0.059 + 1.7 * std::sin(q[0] * 0.031));
                     const float t = float(0.62 + 0.07 * patch);
-                    at.push_back(m.vert(p, {q[0], q[1], (std::isfinite(z) ? z : 0) + kPaving}, n, {t, t * 0.985f, t * 0.95f}, {q[0] * c - q[1] * s, -(q[0] * s + q[1] * c)}));
+                    auto [known, fresh] = seen.try_emplace({std::llround(q[0] * 1000), std::llround(q[1] * 1000)}, 0u);  // cells share their corners
+                    if (fresh) known->second = m.vert(p, {q[0], q[1], (std::isfinite(z) ? z : 0) + kPaving}, n, {t, t * 0.985f, t * 0.95f}, {q[0] * c - q[1] * s, -(q[0] * s + q[1] * c)});
+                    at.push_back(known->second);
                 }
             for (Ring& r : rings) for (Pt& q : r) q = {q[0] - x0, q[1] - y0};
             const auto tri = mapbox::earcut<uint32_t>(rings);
@@ -251,6 +254,8 @@ int runIndustry(const IndustryOptions& o) {
     spec.contentLevel = o.contentLevel;
     spec.viewError = o.viewError;
     spec.detailError = o.detailError;
+    spec.closeError = o.closeError;
+    spec.farLevel = o.farLevel;
     spec.threads = o.threads;
     spec.items = items.size();
     spec.anchor = [&](size_t i) { return items[i].anchor; };
@@ -263,8 +268,9 @@ int runIndustry(const IndustryOptions& o) {
     spec.textures[kFlame] = {"", "", 1.0, 1.0};  // no picture, but its coordinates: once round, and from the burner (0) to the tip (1)
     if (!o.textures.empty() && fs::exists(o.textures / "industry" / "industry.json")) {
         spec.textureDir = o.textures;
+        setPictures(spec, o.textures);
         const json made = readJsonFile(o.textures / "industry" / "industry.json").at("materials");
-        for (const auto& [id, name] : {std::pair{kContainer, "container"}, {kCorrugated, "silo"}, {kTank, "tank"}, {kClad, "tank"}, {kPaint, "paint"}}) {
+        for (const auto& [id, name] : {std::pair{kContainer, "container"}, {kCorrugated, "silo"}, {kTank, "tank"}, {kClad, "tank"}, {kPaint, "paint"}, {kShell, "shell"}}) {
             const json& t = made.at(name);
             spec.textures[id] = {"industry/" + t.at("file").get<std::string>(), "industry/" + t.at("normal_file").get<std::string>(),
                                  t.at("size_m").get<double>(), t.at("roughness").get<double>()};
@@ -272,9 +278,9 @@ int runIndustry(const IndustryOptions& o) {
         if (fs::exists(o.textures / "waterworks" / "concrete.jpg")) spec.textures["concrete"] = {"waterworks/concrete.jpg", "waterworks/concrete_n.jpg", 2.0, 0.9};
         if (fs::exists(o.textures / "roads" / "concrete.jpg")) {
             spec.textures[kYard] = {"roads/concrete.jpg", "roads/concrete_n.jpg", 8.0, 0.9};
-            spec.textures[kShell] = {"roads/concrete.jpg", "roads/concrete_n.jpg", 5.0, 0.9};
         }
     } else {
+        setPictures(spec, {});
         std::printf("industry: no pictures in %s (tools/make_industry_textures.py): plain colours\n", (o.textures / "industry").string().c_str());
     }
     spec.classProps = {{"osm_id", {{"type", "STRING"}}},

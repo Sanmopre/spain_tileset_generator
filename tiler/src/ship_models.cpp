@@ -350,9 +350,12 @@ void containerShip(Pen far, Pen near, const Ship& s) {
                 const int own = int(hashOf(s.group, 5 + nr / 3) % 9), model = q % 10 < 5 ? own : int((q >> 8) % 9);
                 const double h = (yaw + ((q & 16) ? kPi : 0)) / 2;
                 const V3 at = far.at((k + 0.5 - n / 2.0) * 2.52, y, base + z * 2.6);
-                far.m.placed[model].push_back({at, {0, 0, std::sin(h), std::cos(h)}, {1, 1, 1}, far.m.feature});
-                if (k == 0 || k == n - 1 || z == high[size_t(k)] - 1 || high[size_t(k - 1)] <= z || high[size_t(k + 1)] <= z)
-                    near.m.placed[model + 18].push_back({at, {0, 0, std::sin(h), std::cos(h)}, {1, 1, 1}, near.m.feature});
+                const obj::Placed box{at, {0, 0, std::sin(h), std::cos(h)}, {1, 1, 1}, far.m.feature};
+                far.m.placed[model].push_back(box);
+                if (k == 0 || k == n - 1 || z == high[size_t(k)] - 1 || high[size_t(k - 1)] <= z || high[size_t(k + 1)] <= z) {
+                    near.m.placed[industry::containerLettering(model)].push_back(box);
+                    near.fine().m.placed[model + 18].push_back(box);
+                }
             }
     }
     moor(far, near, l, s, hy + depth / 2);

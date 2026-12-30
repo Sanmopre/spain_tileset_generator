@@ -233,6 +233,10 @@ json gltfMaterial(const std::string& name) {
             pbr["baseColorFactor"] = {1, 1, 1, 1};
             pbr["metallicFactor"] = 0.0;
         }
+    } else if (name == "painted_metal#marks") {  // lettering: painted on the thing behind it
+        pbr["roughnessFactor"] = 0.6;
+        m["alphaMode"] = "MASK";
+        m["alphaCutoff"] = 0.5;
     } else if (name == "vegetation#sprig") {
         m["alphaMode"] = "MASK";
         m["alphaCutoff"] = 0.4;
@@ -457,7 +461,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
     // geometry, one thread (layers may sample the DEM in emit)
     struct Job {
         TileId id;
-        Mesh mesh, detail;
+        Mesh mesh, detail, close;
         std::vector<int> rows;
     };
     std::vector<Job> jobs;
@@ -478,16 +482,20 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
     std::map<TileId, std::vector<size_t>> wide;  // tiles of the far level: which jobs
     std::vector<Job> wideJobs;
     for (auto& [id, items] : byTile) {
-        Job j{id, {}, {}, {}};
+        Job j{id, {}, {}, {}, {}};
         std::map<int, int> rowOf;
         for (size_t it : items) {
             const int key = spec.featureOf(it);
             auto [r, fresh] = rowOf.try_emplace(key, int(j.rows.size()));
             if (fresh) j.rows.push_back(key);
-            j.mesh.feature = j.detail.feature = float(r->second);
+            j.mesh.feature = j.detail.feature = j.close.feature = float(r->second);
             spec.emit(it, j.mesh);
             takeModels(j.mesh, key);
-            if (spec.emitDetail) spec.emitDetail(it, j.detail);
+            if (spec.emitDetail) {
+                j.detail.close = spec.closeError > 0 ? &j.close : nullptr;
+                spec.emitDetail(it, j.detail);
+                j.detail.close = nullptr;
+            }
         }
         if (j.mesh.empty()) continue;
         if (spec.farLevel > 0 && spec.farLevel < spec.contentLevel && spec.emitDetail) wide[id.ancestor(spec.farLevel)].push_back(jobs.size());
@@ -495,7 +503,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
     }
     std::erase_if(wide, [](const auto& w) { return w.second.size() < 2; });
     for (const auto& [id, list] : wide) {
-        Job j{id, {}, {}, {}};
+        Job j{id, {}, {}, {}, {}};
         std::map<int, int> rowOf;
         for (size_t ji : list)
             for (size_t it : byTile.at(jobs[ji].id)) {
@@ -520,7 +528,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
             else fs::copy_file(from, to, fs::copy_options::overwrite_existing);
         }
 
-    std::vector<TileOut> results(jobs.size()), details(jobs.size());
+    std::vector<TileOut> results(jobs.size()), details(jobs.size()), closes(jobs.size());
     const unsigned threads = spec.threads ? spec.threads : defaultThreads();
     std::vector<std::unique_ptr<Projector>> projs;
     for (unsigned t = 0; t < threads; ++t) projs.push_back(std::make_unique<Projector>(ws));
@@ -528,6 +536,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         const Job& j = jobs[ji];
         results[ji] = buildTile(*projs[t], spec, j.mesh, j.rows);
         if (!j.detail.empty()) details[ji] = buildTile(*projs[t], spec, j.detail, j.rows);
+        if (!j.close.empty()) closes[ji] = buildTile(*projs[t], spec, j.close, j.rows);
     });
 
     std::vector<TileOut> wides(wideJobs.size());
@@ -538,7 +547,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
     std::map<TileId, std::pair<Region, json>> under;  // of the tiles of the far level
     for (size_t i = 0; i < jobs.size(); ++i) {
         TileOut& r = results[i];
-        TileOut& d = details[i];
+        TileOut &d = details[i], &c = closes[i];
         const std::string name = jobs[i].id.path();
         writeFile(out / (name + ".glb"), r.glb);
         Region all = r.region;
@@ -546,15 +555,32 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
             writeFile(out / (name + "_detail.glb"), d.glb);
             all.add(d.region);
         }
+        if (!c.glb.empty()) {
+            writeFile(out / (name + "_close.glb"), c.glb);
+            all.add(c.region);
+        }
         total.add(all);
-        res.triangles += r.tris + d.tris;
-        res.tiles += 1 + !d.glb.empty();
+        res.triangles += r.tris + d.tris + c.tris;
+        res.tiles += 1 + !d.glb.empty() + !c.glb.empty();
         json leaf = {{"boundingVolume", all.toJson()}, {"geometricError", 0.0}, {"content", {{"uri", name + ".glb"}}}};
+        json closest;
+        if (!c.glb.empty()) closest = {{"boundingVolume", c.region.toJson()}, {"geometricError", 0.0}, {"content", {{"uri", name + "_close.glb"}}}};
         if (!d.glb.empty()) {
             leaf["geometricError"] = spec.detailError;
             leaf["refine"] = spec.detailReplaces ? "REPLACE" : "ADD";
             leaf["children"] = json::array({{{"boundingVolume", d.region.toJson()}, {"geometricError", 0.0},
                                              {"content", {{"uri", name + "_detail.glb"}}}}});
+            if (!closest.is_null()) {
+                json& next = leaf["children"][0];
+                next["boundingVolume"] = all.toJson();
+                next["geometricError"] = spec.closeError;
+                next["refine"] = "ADD";
+                next["children"] = json::array({closest});
+            }
+        } else if (!closest.is_null()) {
+            leaf["geometricError"] = spec.closeError;
+            leaf["refine"] = "ADD";
+            leaf["children"] = json::array({closest});
         }
         if (const TileId w = jobs[i].id.ancestor(spec.farLevel > 0 ? spec.farLevel : jobs[i].id.z); wide.contains(w)) {
             auto& [region, kids] = under[w];
