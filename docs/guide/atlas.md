@@ -20,8 +20,8 @@ base map) that shows what the project holds:
 
 The look of the page, and of the tileset's 3D viewer, is [talos-style](https://github.com/Sanmopre/talos-style), the submodule
 `external/talos-style`; nothing of it is copied into this repository. atlas and the
-pipeline use the version recorded in this repository (one with changes of your own is left alone); new versions arrive with
-`git pull`, once they passed the checks (`.github/workflows/style.yml`). The pipeline gives it to `tiler assemble --style`.
+pipeline use the version recorded in this repository (one with changes of your own is left alone); a new
+release that fits our pages arrives as a pull request from the branch `style-update` (`.github/workflows/style.yml`). The pipeline gives it to `tiler assemble --style`.
 
 Draw a rectangle or a polygon (or load a GeoJSON), name it and pick the profile (full, or lowres with the full areas
 to cut out): atlas estimates the buffered area, the chunks and the download size (from the MB per chunk of the

@@ -31,7 +31,6 @@
 #include <set>
 
 #include <mapbox/earcut.hpp>
-#include <ogrsf_frmts.h>
 
 #include "airport_layout.hpp"
 #include "airport_lights.hpp"
@@ -40,14 +39,15 @@
 #include "gltf.hpp"
 #include "district.hpp"
 #include "lights.hpp"
+#include "vectors.hpp"
 #include "workspace.hpp"
 
 namespace st {
 
 namespace {
 
-using Pt = std::array<double, 2>;  // workspace CRS
-using Line = std::vector<Pt>;
+using Pt = Pt2;  // workspace CRS
+using Line = Ring2;
 namespace ap = airport;
 using lights::Light;
 
@@ -88,23 +88,6 @@ struct APoint {
     std::string osmId, aeroway, ref, kind, colour;
     Pt p;
 };
-
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i < 0 || !f->IsFieldSetAndNotNull(i) ? std::string() : std::string(f->GetFieldAsString(i));
-}
-double field(OGRFeature* f, const char* name, double fallback) {
-    const int i = f->GetFieldIndex(name);
-    if (i < 0 || !f->IsFieldSetAndNotNull(i)) return fallback;
-    const double v = f->GetFieldAsDouble(i);
-    return std::isfinite(v) ? v : fallback;
-}
-Line ringOf(const OGRLinearRing* r) {
-    Line out;
-    for (int i = 0; i < r->getNumPoints(); ++i) out.push_back({r->getX(i), r->getY(i)});
-    if (out.size() > 1 && out.front() == out.back()) out.pop_back();
-    return out;
-}
 
 // --- polylines ----------------------------------------------------------------------------------------------------
 // Arc-length parametrised polyline: at(s, t) is the point s along it and t to its left.
@@ -789,22 +772,6 @@ size_t fillets(Builder& b, const std::vector<Strip>& strips, std::vector<FilletA
     return made;
 }
 
-// Point-in-polygon (even-odd over all rings).
-bool inside(const std::vector<Line>& rings, Pt p) {
-    bool in = false;
-    for (const Line& r : rings)
-        for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
-            if ((r[i][1] > p[1]) != (r[j][1] > p[1]) &&
-                p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
-                in = !in;
-    return in;
-}
-double signedArea(const Line& r) {
-    double a = 0;
-    for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++) a += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]);
-    return a / 2;
-}
-
 // Roads, railways and buildings: what is worked out keeps clear of them.
 struct Obstacles {
     std::map<std::pair<int, int>, std::vector<std::array<double, 5>>> cells;  // segments with half width
@@ -827,35 +794,24 @@ struct Obstacles {
     }
     static Obstacles load(const Workspace& ws) {
         Obstacles o;
-        GDALDataset* db = GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
-        if (!db) return o;
-        // the largest roads first in the table do not matter: every segment near the airport counts
+        const VectorFile db(ws.db());
         OGREnvelope box;
-        bool any = false;
-        if (OGRLayer* l = db->GetLayerByName("osm_aeroways")) any = l->GetExtent(&box) == OGRERR_NONE;
-        if (any) {
-            for (const char* name : {"osm_roads", "osm_railways", "osm_paths", "osm_buildings"}) {
-                OGRLayer* l = db->GetLayerByName(name);
-                if (!l) continue;
-                l->SetSpatialFilterRect(box.MinX - 1000, box.MinY - 1000, box.MaxX + 1000, box.MaxY + 1000);
-                for (auto& f : *l) {
-                    const OGRGeometry* g = f->GetGeometryRef();
-                    if (!g) continue;
-                    const double half = std::string(name) == "osm_roads" ? field(f.get(), "width", 7) / 2 : 1.5;
-                    std::function<void(const OGRGeometry*)> walk = [&](const OGRGeometry* q) {
-                        const auto type = wkbFlatten(q->getGeometryType());
-                        if (type == wkbLineString || type == wkbLinearRing) {
-                            const OGRSimpleCurve* c = q->toSimpleCurve();
-                            for (int i = 0; i + 1 < c->getNumPoints(); ++i) o.add({c->getX(i), c->getY(i)}, {c->getX(i + 1), c->getY(i + 1)}, half);
-                        } else if (type == wkbPolygon) walk(q->toPolygon()->getExteriorRing());
-                        else if (OGR_GT_IsSubClassOf(type, wkbGeometryCollection))
-                            for (const OGRGeometry* part : *q->toGeometryCollection()) walk(part);
-                    };
-                    walk(g);
-                }
-            }
+        OGRLayer* ways = db.table("osm_aeroways");
+        if (!ways || ways->GetExtent(&box) != OGRERR_NONE) return o;
+        for (const char* name : {"osm_roads", "osm_railways", "osm_paths", "osm_buildings"}) {
+            OGRLayer* l = db.table(name);
+            if (!l) continue;
+            l->SetSpatialFilterRect(box.MinX - 1000, box.MinY - 1000, box.MaxX + 1000, box.MaxY + 1000);
+            const bool road = std::string(name) == "osm_roads";
+            VectorFile::each(l, [&](const OGRFeature* f, const OGRGeometry* g) {
+                const double half = road ? number(f, "width", 7) / 2 : 1.5;
+                auto along = [&](const OGRSimpleCurve* c) {
+                    for (int i = 0; i + 1 < c->getNumPoints(); ++i) o.add({c->getX(i), c->getY(i)}, {c->getX(i + 1), c->getY(i + 1)}, half);
+                };
+                eachLine(g, along);
+                eachPolygon(g, [&](const OGRPolygon* p) { if (p->getExteriorRing()) along(p->getExteriorRing()); });
+            });
         }
-        GDALClose(db);
         return o;
     }
 };
@@ -899,11 +855,11 @@ size_t leaveOut(Builder& b, const std::vector<std::vector<Pt>>& footprints) {
                 for (size_t i = 0, j = z.ring->size() - 1; i < z.ring->size() && !cut; j = i++) {
                     const Pt c = (*z.ring)[j], d = (*z.ring)[i];
                     if (std::max(c[0], d[0]) < x0 || std::min(c[0], d[0]) > x1 || std::max(c[1], d[1]) < y0 || std::min(c[1], d[1]) > y1) continue;
-                    cut = crosses(p[0], p[1], c, d) || crosses(p[1], p[2], c, d) || crosses(p[2], p[0], c, d) || inside({{p[0], p[1], p[2]}}, d);
+                    cut = crosses(p[0], p[1], c, d) || crosses(p[1], p[2], c, d) || crosses(p[2], p[0], c, d) || inRing({p[0], p[1], p[2]}, d[0], d[1]);
                 }
                 const double area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[1][1] - p[0][1]) * (p[2][0] - p[0][0]);
                 if (!cut || std::fabs(area) < 1e-4) {  // whole (standing faces too: they go or stay by their middle)
-                    if (inside({*z.ring}, mid)) ++dropped;
+                    if (inRing(*z.ring, mid[0], mid[1])) ++dropped;
                     else next.push_back(q);
                     continue;
                 }
@@ -928,8 +884,7 @@ size_t leaveOut(Builder& b, const std::vector<std::vector<Pt>>& footprints) {
                 };
                 auto addPoly = [&](const OGRPolygon* poly) {
                     if (!poly->getExteriorRing() || poly->get_Area() < 1e-3) return;
-                    std::vector<Line> rings{ringOf(poly->getExteriorRing())};
-                    for (int i = 0; i < poly->getNumInteriorRings(); ++i) rings.push_back(ringOf(poly->getInteriorRing(i)));
+                    std::vector<Line> rings = ringsOf(poly);
                     std::vector<uint32_t> id;
                     std::vector<Pt> flat;
                     for (Line& l : rings) for (Pt& e : l) { id.push_back(corner(e)); flat.push_back(e); e = e - p[0]; }
@@ -941,10 +896,7 @@ size_t leaveOut(Builder& b, const std::vector<std::vector<Pt>>& footprints) {
                         next.push_back(n);
                     }
                 };
-                if (wkbFlatten(rest->getGeometryType()) == wkbPolygon) addPoly(rest->toPolygon());
-                else if (OGR_GT_IsSubClassOf(wkbFlatten(rest->getGeometryType()), wkbGeometryCollection))
-                    for (const OGRGeometry* part : *rest->toGeometryCollection())
-                        if (wkbFlatten(part->getGeometryType()) == wkbPolygon) addPoly(part->toPolygon());
+                eachPolygon(rest.get(), addPoly);
             }
             parts = std::move(next);
         }
@@ -969,7 +921,7 @@ void areaSurface(Builder& b, const AArea& a, double lift, int mat) {
     for (size_t k = 0; k < a.rings.size(); ++k) {
         Line r = a.rings[k];
         // exterior counter-clockwise, holes clockwise: the outside of the pavement is then on the right
-        const bool ccw = signedArea(r) > 0;
+        const bool ccw = ringArea(r) > 0;
         if ((k == 0) != ccw) std::reverse(r.begin(), r.end());
         for (size_t i = 0; i < r.size(); ++i) {
             const Pt p0 = r[i], p1 = r[(i + 1) % r.size()];
@@ -1190,7 +1142,7 @@ public:
         const AArea* named = nullptr;
         for (const AArea& a : areas_) {
             if (a.aeroway != "aerodrome") continue;
-            if (inside(a.rings, p)) return "airport/" + (a.ref.empty() ? std::string("airport") : a.ref);
+            if (inRings(a.rings, p)) return "airport/" + (a.ref.empty() ? std::string("airport") : a.ref);
             if (!named && !a.ref.empty()) named = &a;
         }
         return "airport/" + (named ? named->ref : std::string("airport"));
@@ -1314,64 +1266,100 @@ private:
     std::function<double(Pt)> raised_;
 };
 
-}  // namespace
+// --- the layer ------------------------------------------------------------------------------------------------------
+// The steps draw into one builder, in the order of runAirport: what is drawn later asks where earlier pavement lies.
+class Airport {
+public:
+    Airport(const Workspace& w, const AirportOptions& options) : ws(w), o(options), sampler(w), dem(sampler), b(dem) {}
+    Airport(const Airport&) = delete;
 
-int runAirport(const AirportOptions& o) {
-    Timer timer;
-    const Workspace ws = Workspace::load(o.ws);
-    const fs::path out = fs::absolute(o.out) / "airport";
-    fs::remove_all(out);
+    void read();
+    bool empty() const { return lines.empty() && areas.empty(); }
+    void loadTextures();
+    // coarse
+    void drawAprons();
+    void drawTaxiways();
+    void drawRunways();
+    void drawFillets();
+    // fine
+    void drawCentrelines();
+    void drawTaxiwayEdges();
+    void drawWear();
+    void workOutPoints();
+    void drawHoldingPositions();
+    void drawDirectionSigns();
+    void drawLights();
+    void leaveOutDistricts();
+    void drawWorkedOutPapis();
+    void write(const fs::path& out, const Timer& timer);
 
-    // Read the aeroway tables.
+private:
+    static double taxiWidth(const ALine* l) { return l->width > 0 ? l->width : (l->aeroway == "taxiway" ? 23.0 : 15.0); }
+    const Runway* onRunway(Pt p, double margin) const;
+    bool onTaxiway(Pt p, double margin, double atLeast = 0) const;  // (margin: or within so many metres of its edge)
+    bool onFillet(Pt p) const;
+    bool onApron(Pt p) const;
+    bool paved(Pt p) const { return onRunway(p, 0) || onTaxiway(p, 0) || onFillet(p) || onApron(p); }
+    double shoulderLift(Pt p) const;  // of the lower, paved shoulders; 0 elsewhere
+    double surfaceLift(Pt p) const;
+    const Runway* nearestRunway(Pt p) const;
+
+    void edgeLine(const Line& run, double shift);
+    bool signAt(Pt c, Pt dir, Pt outward, const std::vector<ap::SignPanel>& panels);
+    void holdSigns(const APoint& p, const ALine& way, Pt dir, double hw);
+    void windsock(const APoint& p);
+    void papiBars(std::vector<const APoint*> papis);
+    void copyTextures(const fs::path& out) const;
+
+    const Workspace& ws;
+    const AirportOptions& o;
+    Sampler sampler;
+    DemCache dem;
+    Builder b;
+    std::map<std::string, size_t> counts;
+
     std::vector<ALine> lines;
     std::vector<AArea> areas;
-    std::vector<APoint> points;
-    {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
-        if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        if (OGRLayer* l = db->GetLayerByName("osm_aeroways"))
-            for (auto& f : *l) {
-                OGRGeometry* g = f->GetGeometryRef();
-                if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString) continue;
-                ALine a{text(f.get(), "osm_id"), text(f.get(), "aeroway"), text(f.get(), "ref"), text(f.get(), "name"),
-                        text(f.get(), "surface"), text(f.get(), "runway"), field(f.get(), "width", 0), {}};
-                const OGRLineString* ls = g->toLineString();
-                for (int i = 0; i < ls->getNumPoints(); ++i) a.line.push_back({ls->getX(i), ls->getY(i)});
-                lines.push_back(std::move(a));
-            }
-        if (OGRLayer* l = db->GetLayerByName("osm_aeroway_areas"))
-            for (auto& f : *l) {
-                OGRGeometry* g = f->GetGeometryRef();
-                if (!g) continue;
-                auto addPoly = [&](const OGRPolygon* p) {
-                    AArea a{text(f.get(), "osm_id"), text(f.get(), "aeroway"), text(f.get(), "ref"), text(f.get(), "name"), {}};
-                    a.rings.push_back(ringOf(p->getExteriorRing()));
-                    for (int i = 0; i < p->getNumInteriorRings(); ++i) a.rings.push_back(ringOf(p->getInteriorRing(i)));
-                    areas.push_back(std::move(a));
-                };
-                if (wkbFlatten(g->getGeometryType()) == wkbPolygon) addPoly(g->toPolygon());
-                else if (wkbFlatten(g->getGeometryType()) == wkbMultiPolygon)
-                    for (const OGRPolygon* p : *g->toMultiPolygon()) addPoly(p);
-            }
-        if (OGRLayer* l = db->GetLayerByName("osm_aeroway_points"))
-            for (auto& f : *l) {
-                OGRGeometry* g = f->GetGeometryRef();
-                if (!g || wkbFlatten(g->getGeometryType()) != wkbPoint) continue;
-                points.push_back({text(f.get(), "osm_id"), text(f.get(), "aeroway"), text(f.get(), "ref"), text(f.get(), "kind"),
-                                  text(f.get(), "colour"), {g->toPoint()->getX(), g->toPoint()->getY()}});
-            }
-        GDALClose(db);
-    }
-    if (lines.empty() && areas.empty()) {
-        std::printf("airport: no aeroway features in the workspace (re-run the fetcher's build step osm if it has an "
-                    "airport), layer not written\n");
-        return 0;
-    }
-
-    // Textures: the road set's asphalt and concrete (assets/textures/textures.json road_surfaces).
+    std::vector<APoint> points;  // mapped, and after workOutPoints the ones the map does not have
     std::map<int, TexInfo> tex;
     fs::path texDir;
+    bool worn = false;  // there are pictures of wear
+
+    struct Box { double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300; };
+    std::vector<const ALine*> taxi;
+    std::vector<Box> taxiBox;
+    std::vector<Runway> runways;
+    std::vector<Strip> strips;
+    std::vector<FilletArea> filletAreas;
+    std::vector<std::pair<Pt, Pt>> edgeSpots;  // every kEdgeLight metres, a little outside the edge line; and the way along
+    std::vector<const Runway*> bars;           // runways without a PAPI in the map
+    std::vector<Pt> signs;
+    Obstacles obstacles;
+    LightPlacer placer{b, areas, [this](Pt p) { return shoulderLift(p); }};
+};
+
+void Airport::read() {
+    const VectorFile db(ws.db());
+    if (!db) throw std::runtime_error("cannot open " + ws.db().string());
+    db.each("osm_aeroways", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (wkbFlatten(g->getGeometryType()) != wkbLineString) return;
+        lines.push_back({text(f, "osm_id"), text(f, "aeroway"), text(f, "ref"), text(f, "name"), text(f, "surface"), text(f, "runway"),
+                         number(f, "width", 0), pointsOf(g->toLineString())});
+    });
+    db.each("osm_aeroway_areas", [&](const OGRFeature* f, const OGRGeometry* g) {
+        eachPolygon(g, [&](const OGRPolygon* p) {
+            areas.push_back({text(f, "osm_id"), text(f, "aeroway"), text(f, "ref"), text(f, "name"), ringsOf(p)});
+        });
+    });
+    db.each("osm_aeroway_points", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
+        points.push_back({text(f, "osm_id"), text(f, "aeroway"), text(f, "ref"), text(f, "kind"), text(f, "colour"),
+                          {g->toPoint()->getX(), g->toPoint()->getY()}});
+    });
+}
+
+// Textures: the road set's asphalt and concrete (assets/textures/textures.json road_surfaces).
+void Airport::loadTextures() {
     if (!o.textures.empty() && fs::exists(o.textures / "textures.json")) {
         const json j = readJsonFile(o.textures / "textures.json");
         for (auto [mat, name] : {std::pair{int(MAsphalt), "asphalt"}, std::pair{int(MConcrete), "concrete"}}) {
@@ -1395,17 +1383,13 @@ int runAirport(const AirportOptions& o) {
         }
         texDir = o.textures;
     }
-    const bool worn = tex.count(MTyres0) && tex.count(MTyres1) && tex.count(MTyres2) && tex.count(MOil) && tex.count(MSeal0) && tex.count(MSeal1);
+    worn = tex.count(MTyres0) && tex.count(MTyres1) && tex.count(MTyres2) && tex.count(MOil) && tex.count(MSeal0) && tex.count(MSeal1);
     if (!tex.count(MAsphalt)) tex[MAsphalt] = {"", "", 4, {0.06f, 0.06f, 0.06f}};
     if (!tex.count(MConcrete)) tex[MConcrete] = {"", "", 4, {0.38f, 0.38f, 0.38f}};
     tex[MShoulder] = tex[MAsphalt];
+}
 
-    Sampler sampler(ws);
-    DemCache dem(sampler);
-    Builder b(dem);
-    std::map<std::string, size_t> counts;
-
-    // Aprons and helipads (coarse).
+void Airport::drawAprons() {
     b.lod = 0;
     for (const AArea& a : areas) {
         if (a.aeroway != "apron" && a.aeroway != "helipad") continue;
@@ -1421,13 +1405,12 @@ int runAirport(const AirportOptions& o) {
                          kLiftApron + 0.05, MPaintWhite);
         }
     }
+}
 
-    // Taxiway pavement (coarse).
-    std::vector<const ALine*> taxi;
-    std::vector<Strip> strips;
+void Airport::drawTaxiways() {
     for (const ALine& l : lines)
         if ((l.aeroway == "taxiway" || l.aeroway == "taxilane") && l.line.size() >= 2) {
-            const double w = l.width > 0 ? l.width : (l.aeroway == "taxiway" ? 23.0 : 15.0);
+            const double w = taxiWidth(&l);
             b.feat = b.addFeature({l.osmId, l.aeroway, l.ref, l.aeroway, l.name, w});
             const int mat = l.surface == "concrete" ? MConcrete : MAsphalt;
             ribbon(b, l.line, w, kLiftTaxiway, mat);
@@ -1436,9 +1419,15 @@ int runAirport(const AirportOptions& o) {
             taxi.push_back(&l);
             ++counts["taxiway"];
         }
+    for (const ALine* l : taxi) {
+        Box q;
+        for (const Pt& p : l->line) { q.x0 = std::min(q.x0, p[0]); q.y0 = std::min(q.y0, p[1]); q.x1 = std::max(q.x1, p[0]); q.y1 = std::max(q.y1, p[1]); }
+        taxiBox.push_back(q);
+    }
+}
 
-    // Runways: pavement and markings (coarse).
-    std::vector<Runway> runways = buildRunways(lines, points);
+void Airport::drawRunways() {
+    runways = buildRunways(lines, points);
     for (Runway& r : runways) {
         r.feature = b.feat = b.addFeature({r.osmId, "runway", r.ref, "runway", "", r.width});
         RunwayPainter rp(b, r);
@@ -1449,7 +1438,10 @@ int runAirport(const AirportOptions& o) {
                     r.c.length(), r.width, r.thr[0], r.thr[1], r.des[0] ? r.des[0]->text().c_str() : "?",
                     r.des[1] ? r.des[1]->text().c_str() : "?");
     }
-    // Fillets where taxiways meet taxiways or runways (a runway way takes its runway's width).
+}
+
+// Fillets where taxiways meet taxiways or runways (a runway way takes its runway's width).
+void Airport::drawFillets() {
     for (const ALine& l : lines) {
         if ((l.aeroway != "runway" && l.aeroway != "stopway") || l.line.size() < 2) continue;
         for (const Runway& r : runways)
@@ -1458,68 +1450,75 @@ int runAirport(const AirportOptions& o) {
                 break;
             }
     }
-    std::vector<FilletArea> filletAreas;
-    counts["fillet"] = fillets(b, strips, filletAreas);
-    auto onRunway = [&](Pt p, double margin) {
-        for (const Runway& r : runways) {
-            const auto [s, t, d] = r.c.project(p);
-            if (std::fabs(t) <= r.width / 2 + margin && s > 0 && s < r.c.length()) return &r;
-        }
-        return (const Runway*)nullptr;
-    };
-    struct Box { double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300; };
-    std::vector<Box> taxiBox;
-    for (const ALine* l : taxi) {
-        Box q;
-        for (const Pt& p : l->line) { q.x0 = std::min(q.x0, p[0]); q.y0 = std::min(q.y0, p[1]); q.x1 = std::max(q.x1, p[0]); q.y1 = std::max(q.y1, p[1]); }
-        taxiBox.push_back(q);
-    }
-    auto taxiWidth = [](const ALine* l) { return l->width > 0 ? l->width : (l->aeroway == "taxiway" ? 23.0 : 15.0); };
-    // on a taxiway, a fillet, or (margin) within so many metres of a taxiway's edge
-    auto onTaxiway = [&](Pt p, double margin, double atLeast = 0) {
-        for (size_t k = 0; k < taxi.size(); ++k) {
-            const ALine* l = taxi[k];
-            if (taxiWidth(l) < atLeast) continue;
-            const double hw = taxiWidth(l) / 2 + margin;
-            const Box& q = taxiBox[k];
-            if (p[0] < q.x0 - hw || p[0] > q.x1 + hw || p[1] < q.y0 - hw || p[1] > q.y1 + hw) continue;
-            for (size_t i = 0; i + 1 < l->line.size(); ++i) {
-                const Pt a = l->line[i], d = l->line[i + 1] - a;
-                const double ll = dot2(d, d);
-                if (ll < 1e-9) continue;
-                const double u = std::clamp(dot2(p - a, d) / ll, 0.0, 1.0);
-                if (len2(p - (a + d * u)) <= hw) return true;
-            }
-        }
-        return false;
-    };
-    auto onFillet = [&](Pt p) {
-        for (const FilletArea& f : filletAreas)
-            if (len2(p - f.ring[0]) < 150 && inside({f.ring}, p)) return true;
-        return false;
-    };
-    auto onApron = [&](Pt p) {
-        for (const AArea& a : areas)
-            if ((a.aeroway == "apron" || a.aeroway == "helipad") && inside(a.rings, p)) return true;
-        return false;
-    };
-    auto paved = [&](Pt p) { return onRunway(p, 0) || onTaxiway(p, 0) || onFillet(p) || onApron(p); };
-    // the lower, paved shoulders
-    auto shoulderLift = [&](Pt p) {
-        if (paved(p)) return 0.0;
-        const Runway* r = onRunway(p, kShoulder);
-        if (r && r->width >= 40) return kLiftShoulder;
-        return onTaxiway(p, kShoulder, 22) ? kLiftShoulder : 0.0;
-    };
-    auto surfaceLift = [&](Pt p) {
-        if (onRunway(p, 0)) return kLiftRunway;
-        for (const AArea& a : areas)
-            if ((a.aeroway == "apron" || a.aeroway == "helipad") && inside(a.rings, p)) return kLiftApron;
-        if (onTaxiway(p, 0) || onFillet(p)) return kLiftTaxiway;
-        return 0.0;
-    };
+    counts["fillet"] = st::fillets(b, strips, filletAreas);
+}
 
-    // --- detail (fine): taxiway centrelines, stand lines, holding positions, signs, lights, windsocks ---
+const Runway* Airport::onRunway(Pt p, double margin) const {
+    for (const Runway& r : runways) {
+        const auto [s, t, d] = r.c.project(p);
+        if (std::fabs(t) <= r.width / 2 + margin && s > 0 && s < r.c.length()) return &r;
+    }
+    return nullptr;
+}
+
+bool Airport::onTaxiway(Pt p, double margin, double atLeast) const {
+    for (size_t k = 0; k < taxi.size(); ++k) {
+        const ALine* l = taxi[k];
+        if (taxiWidth(l) < atLeast) continue;
+        const double hw = taxiWidth(l) / 2 + margin;
+        const Box& q = taxiBox[k];
+        if (p[0] < q.x0 - hw || p[0] > q.x1 + hw || p[1] < q.y0 - hw || p[1] > q.y1 + hw) continue;
+        for (size_t i = 0; i + 1 < l->line.size(); ++i) {
+            const Pt a = l->line[i], d = l->line[i + 1] - a;
+            const double ll = dot2(d, d);
+            if (ll < 1e-9) continue;
+            const double u = std::clamp(dot2(p - a, d) / ll, 0.0, 1.0);
+            if (len2(p - (a + d * u)) <= hw) return true;
+        }
+    }
+    return false;
+}
+
+bool Airport::onFillet(Pt p) const {
+    for (const FilletArea& f : filletAreas)
+        if (len2(p - f.ring[0]) < 150 && inRing(f.ring, p[0], p[1])) return true;
+    return false;
+}
+
+bool Airport::onApron(Pt p) const {
+    for (const AArea& a : areas)
+        if ((a.aeroway == "apron" || a.aeroway == "helipad") && inRings(a.rings, p)) return true;
+    return false;
+}
+
+double Airport::shoulderLift(Pt p) const {
+    if (paved(p)) return 0.0;
+    const Runway* r = onRunway(p, kShoulder);
+    if (r && r->width >= 40) return kLiftShoulder;
+    return onTaxiway(p, kShoulder, 22) ? kLiftShoulder : 0.0;
+}
+
+double Airport::surfaceLift(Pt p) const {
+    if (onRunway(p, 0)) return kLiftRunway;
+    if (onApron(p)) return kLiftApron;
+    if (onTaxiway(p, 0) || onFillet(p)) return kLiftTaxiway;
+    return 0.0;
+}
+
+const Runway* Airport::nearestRunway(Pt p) const {
+    const Runway* best = nullptr;
+    double bd = 1500.0;
+    for (const Runway& r : runways) {
+        // beyond the ends too: the approach lights
+        const Pt e0 = r.c.p.front(), e1 = r.c.p.back(), d = unit(e1 - e0);
+        const double along = dot2(p - e0, d), across = std::fabs(dot2(p - e0, leftOf(d)));
+        const double dist = std::hypot(across * 3, std::max({0.0, -along, along - len2(e1 - e0)}));
+        if (dist < bd) { bd = dist; best = &r; }
+    }
+    return best;
+}
+
+void Airport::drawCentrelines() {
     b.lod = 1;
     for (const ALine* l : taxi) {
         b.feat = b.addFeature({l->osmId, l->aeroway, l->ref, "taxiway_centreline", l->name, 0});
@@ -1543,25 +1542,28 @@ int runAirport(const AirportOptions& o) {
             b.polyline(l.line, kYellowWidth, kLiftPaint, MPaintYellow);
             ++counts["stand_lines"];
         }
+}
 
-    // Edges of the taxiways: a double yellow line along the free ones, going round the fillets.
-    std::vector<std::pair<Pt, Pt>> edgeSpots;  // every kEdgeLight metres, a little outside the line; and the way along
-    auto edgeLine = [&](const Line& run, double shift) {  // shift: the pavement is on the left (+) or on the right (-)
-        if (run.size() < 2) return;
-        Line inner;
-        double walked = kEdgeLight / 2;
-        for (size_t i = 0; i < run.size(); ++i) {
-            const Pt d = unit(i + 1 < run.size() ? run[i + 1] - run[i] : run[i] - run[i - 1]);
-            inner.push_back(run[i] + leftOf(d) * (shift > 0 ? 0.32 : -0.32));
-            if (i) walked += len2(run[i] - run[i - 1]);
-            if (walked >= kEdgeLight) {
-                walked = 0;
-                edgeSpots.push_back({run[i] - leftOf(d) * (shift > 0 ? 1.8 : -1.8), d});
-            }
+// shift: the pavement is on the left (+) or on the right (-) of the run.
+void Airport::edgeLine(const Line& run, double shift) {
+    if (run.size() < 2) return;
+    Line inner;
+    double walked = kEdgeLight / 2;
+    for (size_t i = 0; i < run.size(); ++i) {
+        const Pt d = unit(i + 1 < run.size() ? run[i + 1] - run[i] : run[i] - run[i - 1]);
+        inner.push_back(run[i] + leftOf(d) * (shift > 0 ? 0.32 : -0.32));
+        if (i) walked += len2(run[i] - run[i - 1]);
+        if (walked >= kEdgeLight) {
+            walked = 0;
+            edgeSpots.push_back({run[i] - leftOf(d) * (shift > 0 ? 1.8 : -1.8), d});
         }
-        b.polyline(run, 0.15, kLiftPaint, MPaintYellow);
-        b.polyline(inner, 0.15, kLiftPaint, MPaintYellow);
-    };
+    }
+    b.polyline(run, 0.15, kLiftPaint, MPaintYellow);
+    b.polyline(inner, 0.15, kLiftPaint, MPaintYellow);
+}
+
+// Edges of the taxiways: a double yellow line along the free ones, going round the fillets.
+void Airport::drawTaxiwayEdges() {
     for (const ALine* l : taxi) {
         const double hw = taxiWidth(l) / 2;
         if (hw < 7) continue;
@@ -1594,139 +1596,161 @@ int runAirport(const AirportOptions& o) {
         }
         edgeLine(run, turn > 0 ? -1 : 1);
     }
-    if (worn) {  // tyre tracks and oil along the taxiways
-        std::mt19937 rng(7);
-        std::uniform_real_distribution<double> u(0, 1);
-        b.lod = 0;
-        for (const ALine* l : taxi) {
-            Chain c{l->line, {}};
-            c.init();
-            const double L = c.length(), hw = taxiWidth(l) / 2;
-            b.feat = b.addFeature({l->osmId, l->aeroway, l->ref, "wear", l->name, 0});
-            for (int i = 0, n = int(L / 16); i < n; ++i) {
-                const double at = L * u(rng);
-                const bool seal = u(rng) < 0.3, oil = !seal && u(rng) < 0.12;
-                const double hl = seal ? 3 + 3 * u(rng) : oil ? 0.8 + u(rng) : 7 + 9 * u(rng), half = seal || oil ? hl : 0.9 + 1.4 * u(rng);
-                const double t = seal ? (2 * u(rng) - 1) * std::max(0.0, hw - hl - 0.5) : oil ? u(rng) - 0.5 : (u(rng) < 0.5 ? -1 : 1) * (2.2 + 1.8 * u(rng));
-                if (at < hl || at > L - hl || half + std::fabs(t) > hw - 0.4) continue;
-                if (len2(c.at(at + hl, 0) - c.at(at - hl, 0)) < 1.985 * hl) continue;  // a bend
-                if (onRunway(c.at(at, 0), hl)) continue;
-                b.picture(c.at(at, t), c.dir(at), hl, half, kLiftWear, seal ? MSeal0 + int(2 * u(rng)) : oil ? int(MOil) : MTyres0 + int(3 * u(rng)),
-                          seal ? 0.5 + 0.4 * u(rng) : 0.2 + 0.35 * u(rng));
-            }
-        }
-        b.lod = 1;
-    }
+}
 
-    // What the map does not have is worked out: lights, holding positions, windsocks (airport_lights.hpp).
-    const Obstacles obstacles = Obstacles::load(ws);
-    size_t worked = 0;
-    std::vector<const Runway*> bars;  // without a PAPI in the map
-    {
-        std::vector<APoint> more;
-        for (const Runway& r : runways) {
-            ap::RunwayFrame f{r.usableStart, r.usableEnd, {r.thr[0], r.thr[1]}, r.width};
-            std::set<std::string> have;
-            for (const APoint& p : points) {
-                const auto [at, t, dist] = r.c.project(p.p);
-                if (dist < 1000 && std::fabs(t) < 200) have.insert(p.aeroway == "papi" ? "papi" : p.aeroway == "windsock" ? "windsock" : p.kind);
+// Tyre tracks and oil along the taxiways.
+void Airport::drawWear() {
+    if (!worn) return;
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<double> u(0, 1);
+    b.lod = 0;
+    for (const ALine* l : taxi) {
+        Chain c{l->line, {}};
+        c.init();
+        const double L = c.length(), hw = taxiWidth(l) / 2;
+        b.feat = b.addFeature({l->osmId, l->aeroway, l->ref, "wear", l->name, 0});
+        for (int i = 0, n = int(L / 16); i < n; ++i) {
+            const double at = L * u(rng);
+            const bool seal = u(rng) < 0.3, oil = !seal && u(rng) < 0.12;
+            const double hl = seal ? 3 + 3 * u(rng) : oil ? 0.8 + u(rng) : 7 + 9 * u(rng), half = seal || oil ? hl : 0.9 + 1.4 * u(rng);
+            const double t = seal ? (2 * u(rng) - 1) * std::max(0.0, hw - hl - 0.5) : oil ? u(rng) - 0.5 : (u(rng) < 0.5 ? -1 : 1) * (2.2 + 1.8 * u(rng));
+            if (at < hl || at > L - hl || half + std::fabs(t) > hw - 0.4) continue;
+            if (len2(c.at(at + hl, 0) - c.at(at - hl, 0)) < 1.985 * hl) continue;  // a bend
+            if (onRunway(c.at(at, 0), hl)) continue;
+            b.picture(c.at(at, t), c.dir(at), hl, half, kLiftWear, seal ? MSeal0 + int(2 * u(rng)) : oil ? int(MOil) : MTyres0 + int(3 * u(rng)),
+                      seal ? 0.5 + 0.4 * u(rng) : 0.2 + 0.35 * u(rng));
+        }
+    }
+    b.lod = 1;
+}
+
+// What the map does not have is worked out: lights, holding positions, windsocks (airport_lights.hpp).
+void Airport::workOutPoints() {
+    obstacles = Obstacles::load(ws);
+    std::vector<APoint> more;
+    for (const Runway& r : runways) {
+        ap::RunwayFrame f{r.usableStart, r.usableEnd, {r.thr[0], r.thr[1]}, r.width};
+        std::set<std::string> have;
+        for (const APoint& p : points) {
+            const auto [at, t, dist] = r.c.project(p.p);
+            if (dist < 1000 && std::fabs(t) < 200) have.insert(p.aeroway == "papi" ? "papi" : p.aeroway == "windsock" ? "windsock" : p.kind);
+        }
+        if (f.length() >= 700)
+            for (const ap::Lamp& q : ap::runwayLights(f)) {
+                if (have.count(std::string(q.kind) == "rwb" ? "rwt" : q.kind)) continue;
+                // (the chain ends at the stopways: approach lights go on straight)
+                const double at = std::clamp(q.s, 0.0, r.c.length() - 1e-6);
+                const Pt d = r.c.dir(at), p = r.c.at(at, q.t) + d * (q.s - at);
+                if (std::string(q.kind) == "als" && obstacles.near(p, 2.5)) continue;
+                more.push_back({"", "navigationaid", r.ref, q.kind, "", p});
             }
-            if (f.length() >= 700)
-                for (const ap::Lamp& q : ap::runwayLights(f)) {
-                    if (have.count(std::string(q.kind) == "rwb" ? "rwt" : q.kind)) continue;
-                    // (the chain ends at the stopways: approach lights go on straight)
-                    const double at = std::clamp(q.s, 0.0, r.c.length() - 1e-6);
-                    const Pt d = r.c.dir(at), p = r.c.at(at, q.t) + d * (q.s - at);
-                    if (std::string(q.kind) == "als" && obstacles.near(p, 2.5)) continue;
-                    more.push_back({"", "navigationaid", r.ref, q.kind, "", p});
-                }
-            if (f.length() >= 700 && r.width >= 29 && !have.count("papi")) bars.push_back(&r);
-            // aircraft wait before the runway: where a taxiway comes nearer than the holding distance
-            if (r.width >= 18) {
-                std::vector<std::pair<Pt, const ALine*>> best;
-                double full = ap::holdDistance(f);
-                for (double hold : {full, full * 0.83, full * 0.67, full * 0.5}) {
-                    std::vector<std::pair<Pt, const ALine*>> found;
-                    for (const ALine* l : taxi) {
-                        Chain c{l->line, {}};
-                        c.init();
-                        double before = std::get<2>(r.c.project(l->line.front()));
-                        for (double at = 1; at < c.length(); at += 1) {
-                            const Pt p = c.at(at, 0);
-                            const double now = std::get<2>(r.c.project(p));
-                            if ((before < hold) != (now < hold) && std::fabs(std::get<1>(r.c.project(p))) > hold * 0.9) found.push_back({p, l});
-                            before = now;
-                        }
-                    }
-                    if (found.size() > best.size()) best = found;
-                }
-                for (auto& [p, l] : best) {
-                    bool mapped = false;
-                    for (const APoint& q : points) mapped |= q.aeroway == "holding_position" && q.kind.find("runway") != std::string::npos && len2(q.p - p) < 80;
-                    for (const APoint& q : more) mapped |= q.aeroway == "holding_position" && len2(q.p - p) < 20;
-                    if (!mapped) more.push_back({"", "holding_position", l->ref, "runway", "", p});
-                }
-            }
-            if (!have.count("windsock"))
-                for (int end = 0; end < 2; ++end) {
-                    const int dir = end == 0 ? 1 : -1;
-                    for (int side : {1, -1}) {
-                        const Pt p = r.c.at(std::clamp(r.thr[end] + dir * 330.0, 0.0, r.c.length() - 1e-6), dir * side * (r.width / 2 + 60));
-                        if (paved(p) || shoulderLift(p) > 0 || onTaxiway(p, 15) || obstacles.near(p, 8)) continue;
-                        more.push_back({"", "windsock", "", "windsock", "", p});
-                        break;
+        if (f.length() >= 700 && r.width >= 29 && !have.count("papi")) bars.push_back(&r);
+        // aircraft wait before the runway: where a taxiway comes nearer than the holding distance
+        if (r.width >= 18) {
+            std::vector<std::pair<Pt, const ALine*>> best;
+            double full = ap::holdDistance(f);
+            for (double hold : {full, full * 0.83, full * 0.67, full * 0.5}) {
+                std::vector<std::pair<Pt, const ALine*>> found;
+                for (const ALine* l : taxi) {
+                    Chain c{l->line, {}};
+                    c.init();
+                    double before = std::get<2>(r.c.project(l->line.front()));
+                    for (double at = 1; at < c.length(); at += 1) {
+                        const Pt p = c.at(at, 0);
+                        const double now = std::get<2>(r.c.project(p));
+                        if ((before < hold) != (now < hold) && std::fabs(std::get<1>(r.c.project(p))) > hold * 0.9) found.push_back({p, l});
+                        before = now;
                     }
                 }
-        }
-        bool blue = false;
-        for (const APoint& p : points) blue |= p.kind == "txe" || p.kind == "txc";
-        if (!blue)
-            for (auto& [p, d] : edgeSpots)
-                if (!paved(p) && !onRunway(p, 6)) more.push_back({"", "navigationaid", "", "txe", "blue", p});
-        worked = more.size();
-        points.insert(points.end(), more.begin(), more.end());
-    }
-    counts["worked_out"] = worked;
-
-    // A sign: a row of lit panels on short legs, read by a pilot moving along `dir`. It is moved outwards while it
-    // would stand on pavement.
-    std::vector<Pt> signs;
-    auto signAt = [&](Pt c, Pt dir, Pt outward, const std::vector<ap::SignPanel>& panels) {
-        const double gh = 0.62, gw = 0.36, gap = 0.14, pad = 0.26;
-        double len = 0;
-        for (const auto& q : panels) len += q.text.size() * (gw + gap) - gap + 2 * pad;
-        c = c + outward * (len / 2);
-        auto blocked = [&](Pt q) {
-            for (double t : {-len / 2 - 0.5, 0.0, len / 2 + 0.5}) if (paved(q + leftOf(dir) * t) || shoulderLift(q + leftOf(dir) * t) > 0) return true;
-            return false;
-        };
-        for (int k = 0; k < 4 && blocked(c); ++k) c = c + outward * 6.0;
-        if (blocked(c) || obstacles.near(c, 4)) return false;
-        for (const Pt& q : signs) if (len2(q - c) < 14) return false;
-        signs.push_back(c);
-        const Pt across = leftOf(dir);
-        const double g = b.ground(c), h0 = g + 0.35, h1 = h0 + 1.05;
-        b.box(c + dir * 0.02, across, len / 2 + 0.05, 0.13, h0 - 0.05, h1 + 0.05, MMetal);
-        for (double t : {-len / 2 + 0.3, len / 2 - 0.3}) b.prism(c + across * t, g - 0.2, h0, 0.05, 6, MMetal);
-        const Pt right = across * -1.0, back = dir * -1.0;
-        double x = -len / 2;
-        for (const auto& q : panels) {
-            const double w = q.text.size() * (gw + gap) - gap + 2 * pad;
-            const Pt m = c + right * (x + w / 2);
-            const int plate = q.look == 'M' ? MSignRed : q.look == 'L' ? MSignBlack : MSignYellow;
-            b.box(m - dir * 0.12, across, w / 2 - 0.012, 0.02, h0, h1, plate);
-            const int ink = q.look == 'M' ? MSignWhiteText : q.look == 'L' ? MSignYellowText : MSignBlackText;
-            b.faceText(q.text, m - dir * 0.146, back, h0 + (1.05 - gh) / 2, gh, gw, 0.085, gap, ink);
-            if (q.look == 'L') {  // a thin frame
-                for (double e : {0.07, 1.05 - 0.07}) b.face(m - dir * 0.145, back, -w / 2 + 0.07, w / 2 - 0.07, h0 + e - 0.015, h0 + e + 0.015, ink);
-                for (double e : {-w / 2 + 0.07, w / 2 - 0.07}) b.face(m - dir * 0.145, back, e - 0.015, e + 0.015, h0 + 0.07, h0 + 0.98, ink);
+                if (found.size() > best.size()) best = found;
             }
-            x += w;
+            for (auto& [p, l] : best) {
+                bool mapped = false;
+                for (const APoint& q : points) mapped |= q.aeroway == "holding_position" && q.kind.find("runway") != std::string::npos && len2(q.p - p) < 80;
+                for (const APoint& q : more) mapped |= q.aeroway == "holding_position" && len2(q.p - p) < 20;
+                if (!mapped) more.push_back({"", "holding_position", l->ref, "runway", "", p});
+            }
         }
-        return true;
+        if (!have.count("windsock"))
+            for (int end = 0; end < 2; ++end) {
+                const int dir = end == 0 ? 1 : -1;
+                for (int side : {1, -1}) {
+                    const Pt p = r.c.at(std::clamp(r.thr[end] + dir * 330.0, 0.0, r.c.length() - 1e-6), dir * side * (r.width / 2 + 60));
+                    if (paved(p) || shoulderLift(p) > 0 || onTaxiway(p, 15) || obstacles.near(p, 8)) continue;
+                    more.push_back({"", "windsock", "", "windsock", "", p});
+                    break;
+                }
+            }
+    }
+    bool blue = false;
+    for (const APoint& p : points) blue |= p.kind == "txe" || p.kind == "txc";
+    if (!blue)
+        for (auto& [p, d] : edgeSpots)
+            if (!paved(p) && !onRunway(p, 6)) more.push_back({"", "navigationaid", "", "txe", "blue", p});
+    counts["worked_out"] = more.size();
+    points.insert(points.end(), more.begin(), more.end());
+}
+
+// A sign: a row of lit panels on short legs, read by a pilot moving along `dir`. It is moved outwards while it
+// would stand on pavement.
+bool Airport::signAt(Pt c, Pt dir, Pt outward, const std::vector<ap::SignPanel>& panels) {
+    const double gh = 0.62, gw = 0.36, gap = 0.14, pad = 0.26;
+    double len = 0;
+    for (const auto& q : panels) len += q.text.size() * (gw + gap) - gap + 2 * pad;
+    c = c + outward * (len / 2);
+    auto blocked = [&](Pt q) {
+        for (double t : {-len / 2 - 0.5, 0.0, len / 2 + 0.5}) if (paved(q + leftOf(dir) * t) || shoulderLift(q + leftOf(dir) * t) > 0) return true;
+        return false;
     };
+    for (int k = 0; k < 4 && blocked(c); ++k) c = c + outward * 6.0;
+    if (blocked(c) || obstacles.near(c, 4)) return false;
+    for (const Pt& q : signs) if (len2(q - c) < 14) return false;
+    signs.push_back(c);
+    const Pt across = leftOf(dir);
+    const double g = b.ground(c), h0 = g + 0.35, h1 = h0 + 1.05;
+    b.box(c + dir * 0.02, across, len / 2 + 0.05, 0.13, h0 - 0.05, h1 + 0.05, MMetal);
+    for (double t : {-len / 2 + 0.3, len / 2 - 0.3}) b.prism(c + across * t, g - 0.2, h0, 0.05, 6, MMetal);
+    const Pt right = across * -1.0, back = dir * -1.0;
+    double x = -len / 2;
+    for (const auto& q : panels) {
+        const double w = q.text.size() * (gw + gap) - gap + 2 * pad;
+        const Pt m = c + right * (x + w / 2);
+        const int plate = q.look == 'M' ? MSignRed : q.look == 'L' ? MSignBlack : MSignYellow;
+        b.box(m - dir * 0.12, across, w / 2 - 0.012, 0.02, h0, h1, plate);
+        const int ink = q.look == 'M' ? MSignWhiteText : q.look == 'L' ? MSignYellowText : MSignBlackText;
+        b.faceText(q.text, m - dir * 0.146, back, h0 + (1.05 - gh) / 2, gh, gw, 0.085, gap, ink);
+        if (q.look == 'L') {  // a thin frame
+            for (double e : {0.07, 1.05 - 0.07}) b.face(m - dir * 0.145, back, -w / 2 + 0.07, w / 2 - 0.07, h0 + e - 0.015, h0 + e + 0.015, ink);
+            for (double e : {-w / 2 + 0.07, w / 2 - 0.07}) b.face(m - dir * 0.145, back, e - 0.015, e + 0.015, h0 + 0.07, h0 + 0.98, ink);
+        }
+        x += w;
+    }
+    return true;
+}
 
-    // Holding positions on the nearest taxiway.
+// The mandatory sign (red, white designators) on both sides of a runway hold.
+void Airport::holdSigns(const APoint& p, const ALine& way, Pt dir, double hw) {
+    const Runway* rw = nullptr;
+    double rd = 1e300;
+    for (const Runway& r : runways) { const double d = std::get<2>(r.c.project(p.p)); if (d < rd) { rd = d; rw = &r; } }
+    if (!rw || !rw->des[0] || !rw->des[1] || rd >= 600) return;
+    // designators in the order the pilot sees the runway ends: left one first
+    const Pt left = leftOf(dir), across = left;
+    const Pt e0 = rw->c.at(rw->thr[0], 0), e1 = rw->c.at(rw->thr[1], 0);
+    const bool firstIs0 = dot2(e0 - p.p, left) > dot2(e1 - p.p, left);
+    const std::string label = (firstIs0 ? rw->des[0] : rw->des[1])->text() + "-" + (firstIs0 ? rw->des[1] : rw->des[0])->text();
+    b.feat = b.addFeature({p.osmId, "holding_position", label, "sign", "", 0});
+    for (int side : {-1, 1}) {
+        // the taxiway's own name stands outside of the runway's
+        std::vector<ap::SignPanel> panels{{label, 'M'}};
+        if (!way.ref.empty()) panels.insert(side > 0 ? panels.begin() : panels.end(), {way.ref, 'L'});
+        signAt(p.p + across * (side * (hw + kShoulder + 3)) - dir * 1.0, dir, across * double(side), panels);
+    }
+    ++counts["signs"];
+}
+
+// Holding positions on the nearest taxiway.
+void Airport::drawHoldingPositions() {
     for (const APoint& p : points) {
         if (p.aeroway != "holding_position") continue;
         const ALine* best = nullptr;
@@ -1774,135 +1798,85 @@ int runAirport(const AirportOptions& o) {
             bar(0, true, kYellowWidth);
         }
         ++counts["holding_" + type];
-        // mandatory sign (red, white designators) on both sides of a runway hold
-        if (runwayHold && !runways.empty()) {
-            const Runway* rw = nullptr;
-            double rd = 1e300;
-            for (const Runway& r : runways) { const double d = std::get<2>(r.c.project(p.p)); if (d < rd) { rd = d; rw = &r; } }
-            if (rw && rw->des[0] && rw->des[1] && rd < 600) {
-                // designators in the order the pilot sees the runway ends: left one first
-                const Pt left = leftOf(dir);
-                const Pt e0 = rw->c.at(rw->thr[0], 0), e1 = rw->c.at(rw->thr[1], 0);
-                const bool firstIs0 = dot2(e0 - p.p, left) > dot2(e1 - p.p, left);
-                const std::string label = (firstIs0 ? rw->des[0] : rw->des[1])->text() + "-" + (firstIs0 ? rw->des[1] : rw->des[0])->text();
-                b.feat = b.addFeature({p.osmId, "holding_position", label, "sign", "", 0});
-                for (int side : {-1, 1}) {
-                    // the taxiway's own name stands outside of the runway's
-                    std::vector<ap::SignPanel> panels{{label, 'M'}};
-                    if (!best->ref.empty()) panels.insert(side > 0 ? panels.begin() : panels.end(), {best->ref, 'L'});
-                    signAt(p.p + across * (side * (hw + kShoulder + 3)) - dir * 1.0, dir, across * double(side), panels);
-                }
-                ++counts["signs"];
-            }
-        }
+        if (runwayHold) holdSigns(p, *best, dir, hw);
     }
+}
 
-    // Direction signs before the junctions of taxiways that have names.
-    {
-        struct Arm { const ALine* l; size_t i; int step; Pt d; double reach; };
-        std::map<std::pair<long long, long long>, std::vector<Arm>> nodes;
-        for (const ALine* l : taxi) {
-            if (l->ref.empty() || l->ref.size() > 4) continue;
-            for (size_t i = 0; i < l->line.size(); ++i)
-                for (int step : {-1, 1}) {
-                    if ((step < 0 && i == 0) || (step > 0 && i + 1 == l->line.size())) continue;
-                    double reach = 0;
-                    for (size_t k = i; k + step < l->line.size(); k += step) reach += len2(l->line[k + step] - l->line[k]);
-                    nodes[{std::llround(l->line[i][0] * 100), std::llround(l->line[i][1] * 100)}].push_back({l, i, step, unit(l->line[i + step] - l->line[i]), reach});
-                }
-        }
-        for (auto& [key, arms] : nodes) {
-            std::set<std::string> refs;
-            for (const Arm& a : arms) refs.insert(a.l->ref);
-            const Pt node{key.first / 100.0, key.second / 100.0};
-            if (refs.size() < 2 || onRunway(node, 60)) continue;
-            for (const Arm& a : arms) {
-                double widest = 0;
-                for (const Arm& o : arms) if (&o != &a) widest = std::max(widest, taxiWidth(o.l) / 2);
-                const double back = std::min(widest + 32, a.reach - 1);
-                if (back < widest + 6) continue;
-                Line own;
-                for (size_t k = a.i; k < a.l->line.size(); k += a.step) own.push_back(a.l->line[k]);
-                Chain c{own, {}};
-                c.init();
-                const Pt dir = c.dir(back) * -1.0;  // toward the junction
-                std::vector<std::pair<std::string, double>> others;
-                for (const Arm& o : arms) {
-                    if (&o == &a || o.l->ref == a.l->ref) continue;
-                    others.push_back({o.l->ref, std::atan2(dir[0] * o.d[1] - dir[1] * o.d[0], dot2(dir, o.d))});
-                }
-                const Pt p = c.at(back, 0);
-                if (onRunway(p, 60)) continue;
-                b.feat = b.addFeature({"", "taxiway", a.l->ref, "sign", "", 0});
-                if (signAt(p + leftOf(dir) * (taxiWidth(a.l) / 2 + kShoulder + 2.5), dir, leftOf(dir), ap::directionSign(a.l->ref, others))) ++counts["direction_signs"];
+// Direction signs before the junctions of taxiways that have names.
+void Airport::drawDirectionSigns() {
+    struct Arm { const ALine* l; size_t i; int step; Pt d; double reach; };
+    std::map<std::pair<long long, long long>, std::vector<Arm>> nodes;
+    for (const ALine* l : taxi) {
+        if (l->ref.empty() || l->ref.size() > 4) continue;
+        for (size_t i = 0; i < l->line.size(); ++i)
+            for (int step : {-1, 1}) {
+                if ((step < 0 && i == 0) || (step > 0 && i + 1 == l->line.size())) continue;
+                double reach = 0;
+                for (size_t k = i; k + step < l->line.size(); k += step) reach += len2(l->line[k + step] - l->line[k]);
+                nodes[{std::llround(l->line[i][0] * 100), std::llround(l->line[i][1] * 100)}].push_back({l, i, step, unit(l->line[i + step] - l->line[i]), reach});
             }
+    }
+    for (auto& [key, arms] : nodes) {
+        std::set<std::string> refs;
+        for (const Arm& a : arms) refs.insert(a.l->ref);
+        const Pt node{key.first / 100.0, key.second / 100.0};
+        if (refs.size() < 2 || onRunway(node, 60)) continue;
+        for (const Arm& a : arms) {
+            double widest = 0;
+            for (const Arm& o : arms) if (&o != &a) widest = std::max(widest, taxiWidth(o.l) / 2);
+            const double back = std::min(widest + 32, a.reach - 1);
+            if (back < widest + 6) continue;
+            Line own;
+            for (size_t k = a.i; k < a.l->line.size(); k += a.step) own.push_back(a.l->line[k]);
+            Chain c{own, {}};
+            c.init();
+            const Pt dir = c.dir(back) * -1.0;  // toward the junction
+            std::vector<std::pair<std::string, double>> others;
+            for (const Arm& o : arms) {
+                if (&o == &a || o.l->ref == a.l->ref) continue;
+                others.push_back({o.l->ref, std::atan2(dir[0] * o.d[1] - dir[1] * o.d[0], dot2(dir, o.d))});
+            }
+            const Pt p = c.at(back, 0);
+            if (onRunway(p, 60)) continue;
+            b.feat = b.addFeature({"", "taxiway", a.l->ref, "sign", "", 0});
+            if (signAt(p + leftOf(dir) * (taxiWidth(a.l) / 2 + kShoulder + 2.5), dir, leftOf(dir), ap::directionSign(a.l->ref, others))) ++counts["direction_signs"];
         }
     }
+}
 
-    // Lights and windsocks.
-    LightPlacer placer(b, areas, shoulderLift);
-    auto nearestRunway = [&](Pt p) {
-        const Runway* best = nullptr;
-        double bd = 1500.0;
-        for (const Runway& r : runways) {
-            // beyond the ends too: the approach lights
-            const Pt e0 = r.c.p.front(), e1 = r.c.p.back(), d = unit(e1 - e0);
-            const double along = dot2(p - e0, d), across = std::fabs(dot2(p - e0, leftOf(d)));
-            const double dist = std::hypot(across * 3, std::max({0.0, -along, along - len2(e1 - e0)}));
-            if (dist < bd) { bd = dist; best = &r; }
-        }
-        return best;
-    };
-    std::vector<const APoint*> papis;
-    for (const APoint& p : points) {
-        if (p.aeroway == "windsock") {
-            b.feat = b.addFeature({p.osmId, "windsock", p.ref, "windsock", "", 0});
-            const double g = b.ground(p.p);
-            b.prism(p.p, g, g + 6, 0.06, 6, MMetal);
-            // sock: a tapered tube from the mast top, toward the north-east
-            const Pt d = unit(Pt{1, 1});
-            const Pt n = leftOf(d);
-            const int sides = 12;
-            const double len = 3.6, r0 = 0.45, r1 = 0.2, h = g + 5.7;
-            // five bands, orange and white, the end hanging a little
-            for (int band = 0; band < 5; ++band) {
-                std::vector<uint32_t> a, c;
-                auto ring = [&](std::vector<uint32_t>& to, double u) {
-                    const double r = r0 + (r1 - r0) * u;
-                    for (int i = 0; i <= sides; ++i) {
-                        const double ang = 2 * std::numbers::pi * i / sides, cs = std::cos(ang), sn = std::sin(ang);
-                        to.push_back(b.vert(p.p + d * (0.1 + len * u) + n * (r * cs), h - 0.7 * u * u + r * sn, {float(n[0] * cs), float(n[1] * cs), float(sn)}));
-                    }
-                };
-                ring(a, band / 5.0);
-                ring(c, (band + 1) / 5.0);
-                const int mat = band % 2 ? MPaintWhite : MWindsock;
-                for (int i = 0; i < sides; ++i) {
-                    b.tri(a[i], c[i], c[i + 1], mat);
-                    b.tri(a[i], c[i + 1], a[i + 1], mat);
-                    b.tri(a[i], c[i + 1], c[i], mat);  // inside, so the open tube reads from every side
-                    b.tri(a[i], a[i + 1], c[i + 1], mat);
-                }
+void Airport::windsock(const APoint& p) {
+    b.feat = b.addFeature({p.osmId, "windsock", p.ref, "windsock", "", 0});
+    const double g = b.ground(p.p);
+    b.prism(p.p, g, g + 6, 0.06, 6, MMetal);
+    // sock: a tapered tube from the mast top, toward the north-east
+    const Pt d = unit(Pt{1, 1});
+    const Pt n = leftOf(d);
+    const int sides = 12;
+    const double len = 3.6, r0 = 0.45, r1 = 0.2, h = g + 5.7;
+    // five bands, orange and white, the end hanging a little
+    for (int band = 0; band < 5; ++band) {
+        std::vector<uint32_t> a, c;
+        auto ring = [&](std::vector<uint32_t>& to, double u) {
+            const double r = r0 + (r1 - r0) * u;
+            for (int i = 0; i <= sides; ++i) {
+                const double ang = 2 * std::numbers::pi * i / sides, cs = std::cos(ang), sn = std::sin(ang);
+                to.push_back(b.vert(p.p + d * (0.1 + len * u) + n * (r * cs), h - 0.7 * u * u + r * sn, {float(n[0] * cs), float(n[1] * cs), float(sn)}));
             }
-            ++counts["windsocks"];
-            continue;
+        };
+        ring(a, band / 5.0);
+        ring(c, (band + 1) / 5.0);
+        const int mat = band % 2 ? MPaintWhite : MWindsock;
+        for (int i = 0; i < sides; ++i) {
+            b.tri(a[i], c[i], c[i + 1], mat);
+            b.tri(a[i], c[i + 1], a[i + 1], mat);
+            b.tri(a[i], c[i + 1], c[i], mat);  // inside, so the open tube reads from every side
+            b.tri(a[i], a[i + 1], c[i + 1], mat);
         }
-        if (p.aeroway != "navigationaid" && p.aeroway != "papi") continue;
-        const std::string kind = p.aeroway == "papi" ? "papi" : p.kind;
-        b.feat = b.addFeature({p.osmId, p.aeroway, p.ref, "light:" + kind, "", 0});
-        const double lift = surfaceLift(p.p);
-        const Runway* r = nearestRunway(p.p);
-        if (kind == "papi" && r) { papis.push_back(&p); continue; }  // drawn below, a bar at a time
-        if (kind == "rwe" && r) placer.edge(*r, p.p, lift);
-        else if (kind == "rwc" && r) placer.centreline(*r, p.p, lift);
-        else if (kind == "rwt" && r) placer.threshold(*r, p.p, lift);
-        else if (kind == "als" && r) placer.approach(*r, p.p, lift, lightColour(p.colour, kind));
-        else if (kind == "rwb" && r) placer.wingBar(*r, p.p, lift);
-        else if (kind == "tdz" && r) placer.touchdown(*r, p.p, lift);
-        else placer.around(p.p, lift, lightColour(p.colour, kind), placer.airportGroup(p.p) + (kind.starts_with("tx") ? "/taxiway" : "/other"));
-        ++counts["light_" + kind];
     }
-    // PAPI: mapped as one point for the bar or as one for each unit
+}
+
+// PAPI: mapped as one point for the bar or as one for each unit.
+void Airport::papiBars(std::vector<const APoint*> papis) {
     while (!papis.empty()) {
         const APoint& first = *papis.front();
         const Runway& r = *nearestRunway(first.p);
@@ -1921,13 +1895,43 @@ int runAirport(const AirportOptions& o) {
         placer.papi(r, std::fabs(s - r.thr[0]) < std::fabs(s - r.thr[1]) ? 0 : 1, s, side, bar);
         ++counts["papi"];
     }
+}
 
-    // The detailed districts bring their own pavement, paint and signs.
+void Airport::drawLights() {
+    std::vector<const APoint*> papis;
+    for (const APoint& p : points) {
+        if (p.aeroway == "windsock") {
+            windsock(p);
+            ++counts["windsocks"];
+            continue;
+        }
+        if (p.aeroway != "navigationaid" && p.aeroway != "papi") continue;
+        const std::string kind = p.aeroway == "papi" ? "papi" : p.kind;
+        b.feat = b.addFeature({p.osmId, p.aeroway, p.ref, "light:" + kind, "", 0});
+        const double lift = surfaceLift(p.p);
+        const Runway* r = nearestRunway(p.p);
+        if (kind == "papi" && r) { papis.push_back(&p); continue; }  // drawn below, a bar at a time
+        if (kind == "rwe" && r) placer.edge(*r, p.p, lift);
+        else if (kind == "rwc" && r) placer.centreline(*r, p.p, lift);
+        else if (kind == "rwt" && r) placer.threshold(*r, p.p, lift);
+        else if (kind == "als" && r) placer.approach(*r, p.p, lift, lightColour(p.colour, kind));
+        else if (kind == "rwb" && r) placer.wingBar(*r, p.p, lift);
+        else if (kind == "tdz" && r) placer.touchdown(*r, p.p, lift);
+        else placer.around(p.p, lift, lightColour(p.colour, kind), placer.airportGroup(p.p) + (kind.starts_with("tx") ? "/taxiway" : "/other"));
+        ++counts["light_" + kind];
+    }
+    papiBars(std::move(papis));
+}
+
+// The detailed districts bring their own pavement, paint and signs.
+void Airport::leaveOutDistricts() {
     std::vector<std::vector<Pt>> footprints;
     for (const District& d : loadDistricts(ws)) footprints.insert(footprints.end(), d.footprints.begin(), d.footprints.end());
     if (!footprints.empty()) std::printf("airport: leaving out what lies in the detailed districts, %zu triangles\n", leaveOut(b, footprints));
+}
 
-    // PAPI where the map has none: left of the runway at the aiming point, else on the right.
+// PAPI where the map has none: left of the runway at the aiming point, else on the right.
+void Airport::drawWorkedOutPapis() {
     for (const Runway* r : bars)
         for (int end : {0, 1}) {
             const int dir = end == 0 ? 1 : -1;
@@ -1945,8 +1949,21 @@ int runAirport(const AirportOptions& o) {
                 break;
             }
         }
+}
 
-    // --- tiles ---
+void Airport::copyTextures(const fs::path& out) const {
+    if (texDir.empty()) return;
+    fs::create_directories(out / "assets" / "roads");
+    for (const auto& [m, ti] : tex)
+        for (const std::string& f : {ti.file, ti.normal}) {
+            if (f.empty()) continue;
+            fs::create_directories((out / "assets" / f).parent_path());
+            fs::copy_file(texDir / f, out / "assets" / f, fs::copy_options::overwrite_existing);
+        }
+    if (fs::exists(texDir / "LICENSE.txt")) fs::copy_file(texDir / "LICENSE.txt", out / "assets" / "LICENSE.txt");
+}
+
+void Airport::write(const fs::path& out, const Timer& timer) {
     Projector proj(ws);
     std::vector<std::array<double, 2>> geo(b.v.size());
     for (size_t i = 0; i < b.v.size(); ++i) {
@@ -1963,19 +1980,10 @@ int runAirport(const AirportOptions& o) {
     }
     if (tiles.empty()) {
         std::printf("airport: nothing inside the AOI, layer not written\n");
-        return 0;
+        return;
     }
     fs::create_directories(out);
-    if (!texDir.empty()) {
-        fs::create_directories(out / "assets" / "roads");
-        for (auto& [m, ti] : tex)
-            for (const std::string& f : {ti.file, ti.normal}) {
-                if (f.empty()) continue;
-                fs::create_directories((out / "assets" / f).parent_path());
-                fs::copy_file(texDir / f, out / "assets" / f, fs::copy_options::overwrite_existing);
-            }
-        if (fs::exists(texDir / "LICENSE.txt")) fs::copy_file(texDir / "LICENSE.txt", out / "assets" / "LICENSE.txt");
-    }
+    copyTextures(out);
     std::vector<std::pair<std::pair<int, TileId>, std::vector<uint32_t>>> jobs(tiles.begin(), tiles.end());
     std::vector<Region> regions(jobs.size());
     const unsigned threads = o.threads ? o.threads : defaultThreads();
@@ -2029,6 +2037,38 @@ int runAirport(const AirportOptions& o) {
     for (auto& [k, n] : counts)
         if (k != "taxiway") std::printf(" %s %zu;", k.c_str(), n);
     std::printf(" %zu triangles in %zu tiles, %.1fs\n", b.t.size(), jobs.size(), timer.seconds());
+}
+
+}  // namespace
+
+int runAirport(const AirportOptions& o) {
+    Timer timer;
+    const Workspace ws = Workspace::load(o.ws);
+    const fs::path out = fs::absolute(o.out) / "airport";
+    fs::remove_all(out);
+
+    Airport a(ws, o);
+    a.read();
+    if (a.empty()) {
+        std::printf("airport: no aeroway features in the workspace (re-run the fetcher's build step osm if it has an "
+                    "airport), layer not written\n");
+        return 0;
+    }
+    a.loadTextures();
+    a.drawAprons();
+    a.drawTaxiways();
+    a.drawRunways();
+    a.drawFillets();
+    a.drawCentrelines();
+    a.drawTaxiwayEdges();
+    a.drawWear();
+    a.workOutPoints();
+    a.drawHoldingPositions();
+    a.drawDirectionSigns();
+    a.drawLights();
+    a.leaveOutDistricts();
+    a.drawWorkedOutPapis();
+    a.write(out, timer);
     return 0;
 }
 

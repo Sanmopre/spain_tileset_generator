@@ -251,10 +251,11 @@ def pave_turns(net: Net, houses):
     for j in net.junctions.values():
         if j.outline is None:
             continue
-        ways = shapely.union_all([shapely.LineString(t.line) for t in j.turns if t.turn != "uturn" and geom.length(t.line) > 0.3])
-        if ways.is_empty or ways.difference(j.outline).length < 0.3:
+        ways = [shapely.LineString(t.line) for t in j.turns if t.turn != "uturn" and geom.length(t.line) > 0.3]
+        if shapely.union_all(ways).difference(j.outline).length < 0.3:
             continue
-        more = shapely.union_all([j.outline, ways.buffer(1.5)])
+        # each way by itself: the buffer of all of them at once takes minutes where hundreds of ways almost coincide
+        more = shapely.union_all([j.outline, *shapely.buffer(ways, 1.5, quad_segs=16)])
         more = more.buffer(2.0, 8).buffer(-2.0, 8)
         if houses is not None and len(near := houses.query(more)):
             more = more.difference(shapely.union_all(houses.geometries[near]).buffer(0.4)).union(j.outline)

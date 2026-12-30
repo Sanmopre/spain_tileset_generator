@@ -14,7 +14,7 @@ of a large airport (without them the whole aerodrome that lies in the workspace)
 (default 0.5; 0 leaves every stand empty for your own traffic); lettering, the name on the terminal (default: from the map); look (roof:
 wave, arch, flat, shed or gable; frame, base: colours). Everything else comes from the map, or is worked out where the map has nothing.
 
-The two sides talk through request.json, described in the generator's scripts/airport.py, with one number (CONTRACT), and through the
+The two sides talk through request.json, described in the generator's scripts/airport.py, with one number (contract/generator.json), and through the
 district.json of tools/district.py.
 """
 import argparse, json, os, pathlib, re, subprocess, sys
@@ -25,7 +25,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import district
 from district import GENERATOR, plain, points, polygons, read_streets, rows, tags_of  # noqa: F401
 
-CONTRACT = 1
+CONTRACT = json.loads((district.ROOT / "contract" / "generator.json").read_text(encoding="utf-8"))["airport"]
 MARGIN = 260                    # metres around the aprons and terminals that are read: roads and car parks
 AIR = {"terminal", "hangar", "airport", "aircraft_hangar", "control_tower"}
 

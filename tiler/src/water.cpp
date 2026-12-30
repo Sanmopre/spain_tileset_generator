@@ -31,13 +31,13 @@
 #include <tuple>
 
 #include <mapbox/earcut.hpp>
-#include <ogrsf_frmts.h>
 
 #include "commands.hpp"
 #include "common.hpp"
 #include "gltf.hpp"
 #include "mask.hpp"
 #include "water_level.hpp"
+#include "vectors.hpp"
 #include "waterworks.hpp"
 #include "workspace.hpp"
 
@@ -81,23 +81,6 @@ struct Vtx {
 struct Tri {
     uint32_t a, b, c;
 };
-
-double field(OGRFeature* f, const char* name, double fallback) {
-    const int i = f->GetFieldIndex(name);
-    if (i < 0 || !f->IsFieldSetAndNotNull(i)) return fallback;
-    const double v = f->GetFieldAsDouble(i);
-    return std::isfinite(v) ? v : fallback;
-}
-
-bool pointInRings(const std::vector<Ring>& rings, double x, double y) {
-    bool in = false;
-    for (auto& r : rings)
-        for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
-            if ((r[i][1] > y) != (r[j][1] > y) &&
-                x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
-                in = !in;
-    return in;
-}
 
 // Geoid undulation from the workspace's geoid grid (norm/geoid.tif, lon/lat degrees), bilinear. Over the open sea
 // there is no DEM pair to take N from, so the grid is read directly.
@@ -281,7 +264,7 @@ void buildFlowing(MeshBuilder& mb, Body& b, int bodyIdx, DemCache& dem, double s
             const Body& s = bodies[si];
             if (x < s.x0 || x > s.x1 || y < s.y0 || y > s.y1) continue;
             for (auto& poly : s.polys)
-                if (pointInRings(poly, x, y)) return true;
+                if (inRings(poly, x, y)) return true;
         }
         return false;
     };
@@ -475,6 +458,223 @@ double defaultWidth(const std::string& waterway) {
     return 2.0;
 }
 
+// The water of the workspace. hidden: how many are mostly not there (draw = 0) and left out; fused: from the tables of the
+// build step hydro, not from plain OSM.
+std::vector<Body> readBodies(const Workspace& ws, const WaterOptions& o, size_t& hidden, bool& fused) {
+    std::vector<Body> bodies;
+    const VectorFile db(ws.db());  // (none in low-resolution workspaces, which have no OSM extract: only the sea then)
+    auto addPolys = [&](Body b, const OGRGeometry* g) {
+        eachPolygon(g, [&](const OGRPolygon* p) {
+            std::vector<Ring> rings = ringsOf(p);
+            if (rings.empty()) return;
+            for (auto& pt : rings[0]) b.extend(pt);
+            b.polys.push_back(std::move(rings));
+        });
+        if (!b.polys.empty()) bodies.push_back(std::move(b));
+    };
+    // Standing water: the fused water_bodies of the build step hydro, else OSM land polygons in the water group.
+    const bool riverLevels = fs::exists(ws.water());
+    fused = db.table("water_bodies") != nullptr;
+    if (fused)
+        db.each("water_bodies", [&](const OGRFeature* f, const OGRGeometry* g) {
+            if (number(f, "draw", 1) == 0 && !o.seasonal) { ++hidden; return; }
+            Body b;
+            b.osmId = text(f, "id");
+            b.source = text(f, "source");
+            b.persistence = text(f, "persistence");
+            b.mappedLevel = number(f, "mapped_level");
+            b.damCrest = number(f, "dam_crest");
+            b.occurrence = number(f, "occurrence_pct");
+            b.flowing = number(f, "river", 0) == 1 && riverLevels;
+            b.depthMax = number(f, "depth_max");
+            b.depthSource = text(f, "depth_source");
+            b.name = text(f, "name");
+            b.area = number(f, "area_m2", 0);
+            addPolys(std::move(b), g);
+        });
+    else
+        db.each("osm_land", [&](const OGRFeature* f, const OGRGeometry* g) {
+            const int cls = int(number(f, "class_id", -1));
+            if (text(f, "grp") != "water" || std::none_of(ws.classes.begin(), ws.classes.end(), [&](auto& c) { return c.isWater && c.id == cls; })) return;
+            Body b;
+            b.osmId = text(f, "osm_id");
+            b.name = text(f, "name");
+            b.area = number(f, "area_m2", 0);
+            addPolys(std::move(b), g);
+        });
+    // The sea: polygons closed from the OSM coastline by the build step sea, at 0 m.
+    VectorFile(ws.root / "norm" / "sea.gpkg").each("sea", [&](const OGRFeature* f, const OGRGeometry* g) {
+        Body b;
+        b.sea = true;
+        b.osmId = b.source = "coastline";
+        b.persistence = "permanent";
+        b.levelSource = b.name = "sea";
+        b.level = 0.0;
+        b.area = number(f, "area_m2", 0);
+        addPolys(std::move(b), g);
+    });
+    // Flowing water: the fused water_courses (OSM waterways and national permanent watercourses), else OSM waterways;
+    // only the selected kinds.
+    const bool fusedCourses = db.table("water_courses") != nullptr;
+    db.each(fusedCourses ? "water_courses" : "osm_waterways", [&](const OGRFeature* f, const OGRGeometry* g) {
+        const std::string kind = text(f, "waterway");
+        if (wkbFlatten(g->getGeometryType()) != wkbLineString || std::find(o.waterways.begin(), o.waterways.end(), kind) == o.waterways.end()) return;
+        Body b;
+        if (fusedCourses) {
+            if (number(f, "draw", 1) == 0 && !o.seasonal) { ++hidden; return; }
+            b.source = text(f, "source");
+            b.persistence = text(f, "persistence");
+        }
+        b.osmId = text(f, fusedCourses ? "id" : "osm_id");
+        b.flowing = true;
+        b.levelSource = "channel";
+        b.name = text(f, "name");
+        b.waterway = kind;
+        b.width = number(f, "width", defaultWidth(kind));
+        if (!(b.width > 0)) b.width = defaultWidth(kind);
+        b.line = pointsOf(g->toLineString());
+        for (const Pt& p : b.line) b.extend(p);
+        if (b.line.size() >= 2) bodies.push_back(std::move(b));
+    });
+    return bodies;
+}
+
+// The undulation where the DEM pair gives none: the geoid grid at the middle of the area, else the mean under the water.
+double undulationThere(const Workspace& ws, const GeoidGrid& geoid, const std::vector<Body>& bodies, DemCache& dem) {
+    double fallbackN = 0;
+    if (const GeoRect ar = ws.aoiBuffered.bounds(); std::isfinite(geoid.at((ar.west + ar.east) / 2, (ar.south + ar.north) / 2))) {
+        fallbackN = geoid.at((ar.west + ar.east) / 2, (ar.south + ar.north) / 2);
+    } else {
+        int n = 0;
+        for (const Body& b : bodies) {
+            const double u = dem.undulation(0.5 * (b.x0 + b.x1), 0.5 * (b.y0 + b.y1));
+            if (std::isfinite(u)) { fallbackN += u; ++n; }
+        }
+        if (n == 0) throw std::runtime_error("water: no orthometric DEM (norm/dem_orthometric.tif) under the water features");
+        fallbackN /= n;
+    }
+    return fallbackN;
+}
+
+// The level of a lake, reservoir or pond; false when there is no DEM under it.
+bool findLevel(Body& b, Sampler& sampler, DemCache& dem, double maxRaise, const std::string& mappedId) {
+    b.level = medianLevel(sampler, b.polys, b.x0, b.y0, b.x1, b.y1);
+    if (!std::isfinite(b.level)) {
+        // too small to cover a DEM cell centre: lowest vertex
+        for (auto& r : b.polys)
+            for (auto& p : r[0]) {
+                const double h = dem.ortho(p[0], p[1]);
+                if (std::isfinite(h) && !(h >= b.level)) b.level = h;
+            }
+    }
+    if (!std::isfinite(b.level)) return false;
+    b.levelSource = "dem";
+    // The mapped level, when it is above the LiDAR-time level by a plausible amount and below the dam.
+    if (useMappedLevel(b.level, b.mappedLevel, b.damCrest, maxRaise)) {
+        b.level = b.mappedLevel;
+        b.levelSource = mappedId;
+    }
+    return true;
+}
+// The water up to the face of its dams.
+void fillToDams(Body& b, const std::vector<waterworks::Dam>& dams, DemCache& dem) {
+    std::vector<Ring> fill;
+    for (auto& d : dams) {
+        const Pt& m = d.c[d.c.size() / 2];
+        const double N = dem.undulation(m[0], m[1]);
+        if (!(std::abs(d.water - N - b.level) < 0.1) || m[0] < b.x0 - 60 || m[0] > b.x1 + 60 || m[1] < b.y0 - 60 || m[1] > b.y1 + 60) continue;
+        for (auto& r : waterworks::waterAtDam(d)) fill.push_back(r);
+    }
+    for (auto& r : fill) b.polys.push_back({r});
+}
+
+// Standing water and the sea are cut exactly along the edge of the area (so a neighbouring area's sea continues without
+// overlap); rivers keep the triangles whose centre is inside.
+void cutToArea(MeshBuilder& mb, const std::vector<Body>& bodies, const AreaMask& mask, const Projector& proj) {
+    std::vector<Vtx> nv;
+    std::vector<Tri> nt;
+    std::map<uint32_t, uint32_t> copied;
+    auto copy = [&](uint32_t vi) {
+        auto [it, fresh] = copied.try_emplace(vi, uint32_t(nv.size()));
+        if (fresh) nv.push_back(mb.v[vi]);
+        return it->second;
+    };
+    std::map<int, std::vector<uint32_t>> byBody;
+    for (uint32_t i = 0; i < mb.t.size(); ++i) byBody[mb.v[mb.t[i].a].body].push_back(i);
+    for (auto& [bi, tis] : byBody) {
+        if (bodies[bi].ribbon()) {
+            for (uint32_t ti : tis) {
+                const Tri& t = mb.t[ti];
+                const double lon = (mb.v[t.a].lon + mb.v[t.b].lon + mb.v[t.c].lon) / 3;
+                const double lat = (mb.v[t.a].lat + mb.v[t.b].lat + mb.v[t.c].lat) / 3;
+                if (mask.kept(lon, lat)) nt.push_back({copy(t.a), copy(t.b), copy(t.c)});
+            }
+            continue;
+        }
+        std::vector<MaskVertex> mv;
+        std::vector<uint32_t> mt;
+        std::map<uint32_t, uint32_t> local;
+        GeoRect r{1e9, 1e9, -1e9, -1e9};
+        for (uint32_t ti : tis)
+            for (uint32_t vi : {mb.t[ti].a, mb.t[ti].b, mb.t[ti].c}) {
+                auto [it, fresh] = local.try_emplace(vi, uint32_t(mv.size()));
+                if (fresh) {
+                    const Vtx& x = mb.v[vi];
+                    mv.push_back({x.lon, x.lat, x.h});
+                    r = {std::min(r.west, x.lon), std::min(r.south, x.lat), std::max(r.east, x.lon), std::max(r.north, x.lat)};
+                }
+                mt.push_back(it->second);
+            }
+        const auto segs = mask.edgesNear(r);
+        if (segs.empty()) {  // the whole body is inside or outside
+            if (!mask.kept(mv[0].lon, mv[0].lat) && !mask.kept((r.west + r.east) / 2, (r.south + r.north) / 2)) continue;
+            bool any = false;
+            for (size_t k = 0; k < mt.size(); k += 3) {
+                const double lon = (mv[mt[k]].lon + mv[mt[k + 1]].lon + mv[mt[k + 2]].lon) / 3;
+                const double lat = (mv[mt[k]].lat + mv[mt[k + 1]].lat + mv[mt[k + 2]].lat) / 3;
+                if (mask.kept(lon, lat)) { any = true; break; }
+            }
+            if (!any) continue;
+            for (uint32_t ti : tis) nt.push_back({copy(mb.t[ti].a), copy(mb.t[ti].b), copy(mb.t[ti].c)});
+            continue;
+        }
+        clipMesh(mask, segs, mv, mt);
+        const uint32_t base = uint32_t(nv.size());
+        for (auto& m : mv) {
+            double e = m.lon, n = m.lat;
+            proj.toUtm(e, n);
+            nv.push_back({e, n, m.lon, m.lat, m.h, 0.f, 0.f, bi});
+        }
+        for (size_t k = 0; k + 2 < mt.size(); k += 3) {
+            Tri t{base + mt[k], base + mt[k + 1], base + mt[k + 2]};
+            // keep counter-clockwise from above (front face up)
+            const Vtx &A = nv[t.a], &B = nv[t.b], &C = nv[t.c];
+            if ((B.e - A.e) * (C.n - A.n) - (B.n - A.n) * (C.e - A.e) < 0) std::swap(t.b, t.c);
+            nt.push_back(t);
+        }
+    }
+    mb.v = std::move(nv);
+    mb.t = std::move(nt);
+}
+
+// The flow of rivers mapped as areas, and how much of the bed shows.
+void addFlowAndDepth(MeshBuilder& mb, const std::vector<Body>& bodies, DemCache& dem) {
+    for (Vtx& x : mb.v) {
+        const Body& b = bodies[size_t(x.body)];
+        if (b.sea || b.ribbon()) continue;
+        if (b.flowing) {
+            const auto f = dem.flow(x.e, x.n);
+            const double l = std::hypot(f[0], f[1]);
+            if (l > 1e-6) x.fe = float(f[0] * std::max(1.0, 1 / l)), x.fn = float(f[1] * std::max(1.0, 1 / l));
+        }
+        if (b.depthSource.empty()) continue;
+        const double floor = dem.bed(x.e, x.n), N = dem.undulation(x.e, x.n);
+        if (!std::isfinite(floor) || !std::isfinite(N)) continue;
+        const double depth = std::max(0.0, mb.levelAt(x.e, x.n, b) + N - floor);
+        x.cover = float(std::min(kCoverMost, 1.0 - std::exp(-kCover * depth)));
+    }
+}
+
 }  // namespace
 
 int runWater(const WaterOptions& o) {
@@ -483,133 +683,9 @@ int runWater(const WaterOptions& o) {
     const fs::path out = fs::absolute(o.out) / "water";
     fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
     fs::create_directories(out);
-    // The OSM database is missing in low-resolution workspaces (no OSM extract): only the sea then.
-    GDALDataset* db = fs::exists(ws.db()) ? GDALDataset::FromHandle(GDALOpenEx(
-        ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr)) : nullptr;
-
-    std::vector<int> waterClasses;
-    for (auto& c : ws.classes)
-        if (c.isWater) waterClasses.push_back(c.id);
-
-    std::vector<Body> bodies;
-    auto conv = [](const OGRLinearRing* lr) {
-        Ring r;
-        for (int i = 0; i < lr->getNumPoints(); ++i) r.push_back({lr->getX(i), lr->getY(i)});
-        if (r.size() > 1 && r.front() == r.back()) r.pop_back();
-        return r;
-    };
-    // Standing water: the fused water_bodies of the build step hydro, else OSM land polygons in the water group.
-    OGRLayer* fusedBodies = db ? db->GetLayerByName("water_bodies") : nullptr;
-    OGRLayer* fusedCourses = db ? db->GetLayerByName("water_courses") : nullptr;
-    const bool fused = fusedBodies != nullptr;
-    const bool riverLevels = fs::exists(ws.water());
-    size_t hidden = 0;  // draw = 0 (mostly not there) and left out
-    auto text = [](OGRFeature* f, const char* name) {
-        const int i = f->GetFieldIndex(name);
-        return i >= 0 && f->IsFieldSetAndNotNull(i) ? std::string(f->GetFieldAsString(i)) : std::string();
-    };
-    if (OGRLayer* land = fusedBodies ? fusedBodies : db ? db->GetLayerByName("osm_land") : nullptr) {
-        for (auto& f : *land) {
-            OGRGeometry* geom = f->GetGeometryRef();
-            if (!geom) continue;
-            Body b;
-            if (fusedBodies) {
-                if (field(f.get(), "draw", 1) == 0 && !o.seasonal) { ++hidden; continue; }
-                b.osmId = text(f.get(), "id");
-                b.source = text(f.get(), "source");
-                b.persistence = text(f.get(), "persistence");
-                b.mappedLevel = field(f.get(), "mapped_level", NAN);
-                b.damCrest = field(f.get(), "dam_crest", NAN);
-                b.occurrence = field(f.get(), "occurrence_pct", NAN);
-                b.flowing = field(f.get(), "river", 0) == 1 && riverLevels;
-                b.depthMax = field(f.get(), "depth_max", NAN);
-                b.depthSource = text(f.get(), "depth_source");
-            } else {
-                if (std::string(f->GetFieldAsString("grp")) != "water") continue;
-                const int cls = int(field(f.get(), "class_id", -1));
-                if (std::find(waterClasses.begin(), waterClasses.end(), cls) == waterClasses.end()) continue;
-                b.osmId = f->GetFieldAsString("osm_id");
-            }
-            b.name = text(f.get(), "name");
-            b.area = field(f.get(), "area_m2", 0);
-            auto addPoly = [&](const OGRPolygon* p) {
-                std::vector<Ring> rings{conv(p->getExteriorRing())};
-                for (int i = 0; i < p->getNumInteriorRings(); ++i) rings.push_back(conv(p->getInteriorRing(i)));
-                for (auto& pt : rings[0]) b.extend(pt);
-                b.polys.push_back(rings);
-            };
-            const auto gt = wkbFlatten(geom->getGeometryType());
-            if (gt == wkbPolygon) addPoly(geom->toPolygon());
-            else if (gt == wkbMultiPolygon)
-                for (auto* p : *geom->toMultiPolygon()) addPoly(p);
-            if (!b.polys.empty()) bodies.push_back(std::move(b));
-        }
-    }
-    // The sea: polygons closed from the OSM coastline by the build step sea (norm/sea.gpkg), at 0 m.
-    const fs::path seaPath = ws.root / "norm" / "sea.gpkg";
-    if (GDALDataset* sdb = fs::exists(seaPath) ? GDALDataset::FromHandle(GDALOpenEx(
-            seaPath.string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr)) : nullptr) {
-        if (OGRLayer* sl = sdb->GetLayerByName("sea"))
-            for (auto& f : *sl) {
-                OGRGeometry* geom = f->GetGeometryRef();
-                if (!geom) continue;
-                Body b;
-                b.sea = true;
-                b.osmId = "coastline";
-                b.source = "coastline";
-                b.persistence = "permanent";
-                b.levelSource = "sea";
-                b.name = "sea";
-                b.level = 0.0;
-                b.area = field(f.get(), "area_m2", 0);
-                auto addPoly = [&](const OGRPolygon* p) {
-                    std::vector<Ring> rings{conv(p->getExteriorRing())};
-                    for (int i = 0; i < p->getNumInteriorRings(); ++i) rings.push_back(conv(p->getInteriorRing(i)));
-                    for (auto& pt : rings[0]) b.extend(pt);
-                    b.polys.push_back(rings);
-                };
-                const auto gt = wkbFlatten(geom->getGeometryType());
-                if (gt == wkbPolygon) addPoly(geom->toPolygon());
-                else if (gt == wkbMultiPolygon)
-                    for (auto* p : *geom->toMultiPolygon()) addPoly(p);
-                if (!b.polys.empty()) bodies.push_back(std::move(b));
-            }
-        GDALClose(sdb);
-    }
-    std::vector<int> standing;
-    for (size_t i = 0; i < bodies.size(); ++i) standing.push_back(int(i));
-    // Flowing water: the fused water_courses (OSM waterways and national permanent watercourses), else OSM waterways;
-    // only the selected kinds.
-    if (OGRLayer* ways = fusedCourses ? fusedCourses : db ? db->GetLayerByName("osm_waterways") : nullptr) {
-        for (auto& f : *ways) {
-            OGRGeometry* geom = f->GetGeometryRef();
-            if (!geom || wkbFlatten(geom->getGeometryType()) != wkbLineString) continue;
-            const std::string kind = f->GetFieldAsString("waterway");
-            if (std::find(o.waterways.begin(), o.waterways.end(), kind) == o.waterways.end()) continue;
-            Body b;
-            if (fusedCourses) {
-                if (field(f.get(), "draw", 1) == 0 && !o.seasonal) { ++hidden; continue; }
-                b.osmId = text(f.get(), "id");
-                b.source = text(f.get(), "source");
-                b.persistence = text(f.get(), "persistence");
-            } else {
-                b.osmId = f->GetFieldAsString("osm_id");
-            }
-            b.flowing = true;
-            b.levelSource = "channel";
-            b.name = text(f.get(), "name");
-            b.waterway = kind;
-            b.width = field(f.get(), "width", defaultWidth(kind));
-            if (!(b.width > 0)) b.width = defaultWidth(kind);
-            const OGRLineString* ls = geom->toLineString();
-            for (int i = 0; i < ls->getNumPoints(); ++i) {
-                b.line.push_back({ls->getX(i), ls->getY(i)});
-                b.extend(b.line.back());
-            }
-            if (b.line.size() >= 2) bodies.push_back(std::move(b));
-        }
-    }
-    if (db) GDALClose(db);
+    size_t hidden = 0;
+    bool fused = false;
+    std::vector<Body> bodies = readBodies(ws, o, hidden, fused);
     if (bodies.empty()) {
         std::printf("water: no water features in the workspace, layer not written\n");
         fs::remove_all(out);
@@ -625,22 +701,14 @@ int runWater(const WaterOptions& o) {
     if (!geoid.valid())
         std::printf("water: WARNING no geoid grid (%s): the sea level falls back to the DEM pair's undulation\n",
                     ws.geoid().string().c_str());
-    double fallbackN = 0;
-    if (const GeoRect ar = ws.aoiBuffered.bounds(); std::isfinite(geoid.at((ar.west + ar.east) / 2, (ar.south + ar.north) / 2))) {
-        fallbackN = geoid.at((ar.west + ar.east) / 2, (ar.south + ar.north) / 2);
-    } else {
-        int n = 0;
-        for (auto& b : bodies) {
-            const double u = dem.undulation(0.5 * (b.x0 + b.x1), 0.5 * (b.y0 + b.y1));
-            if (std::isfinite(u)) { fallbackN += u; ++n; }
-        }
-        if (n == 0) throw std::runtime_error("water: no orthometric DEM (norm/dem_orthometric.tif) under the water features");
-        fallbackN /= n;
-    }
+    const double fallbackN = undulationThere(ws, geoid, bodies, dem);
 
     MeshBuilder mb(proj, dem, geoid, o.surfaceOffset, o.maxEdge);
     size_t skipped = 0;
     const std::vector<waterworks::Dam> dams = waterworks::loadDams(ws, sampler, dem);
+    std::vector<int> standing;
+    for (size_t i = 0; i < bodies.size(); ++i)
+        if (!bodies[i].ribbon()) standing.push_back(int(i));
     for (size_t i = 0; i < bodies.size(); ++i) {
         Body& b = bodies[i];
         const size_t before = mb.t.size();
@@ -655,30 +723,8 @@ int runWater(const WaterOptions& o) {
             mb.setMaxEdge(std::min(o.maxEdge, 25.0));  // (it bends with the river's levels)
             buildStanding(mb, b, int(i), fallbackN);
         } else if (!b.flowing) {
-            b.level = medianLevel(sampler, b.polys, b.x0, b.y0, b.x1, b.y1);
-            if (!std::isfinite(b.level)) {
-                // too small to cover a DEM cell centre: lowest vertex
-                for (auto& r : b.polys)
-                    for (auto& p : r[0]) {
-                        const double h = dem.ortho(p[0], p[1]);
-                        if (std::isfinite(h) && !(h >= b.level)) b.level = h;
-                    }
-            }
-            if (!std::isfinite(b.level)) { ++skipped; continue; }
-            b.levelSource = "dem";
-            // The mapped level, when it is above the LiDAR-time level by a plausible amount and below the dam.
-            if (useMappedLevel(b.level, b.mappedLevel, b.damCrest, o.maxLevelRaise)) {
-                b.level = b.mappedLevel;
-                b.levelSource = mappedId;
-            }
-            std::vector<Ring> fill;  // up to the face of its dam
-            for (auto& d : dams) {
-                const Pt& m = d.c[d.c.size() / 2];
-                const double N = dem.undulation(m[0], m[1]);
-                if (!(std::abs(d.water - N - b.level) < 0.1) || m[0] < b.x0 - 60 || m[0] > b.x1 + 60 || m[1] < b.y0 - 60 || m[1] > b.y1 + 60) continue;
-                for (auto& r : waterworks::waterAtDam(d)) fill.push_back(r);
-            }
-            for (auto& r : fill) b.polys.push_back({r});
+            if (!findLevel(b, sampler, dem, o.maxLevelRaise, mappedId)) { ++skipped; continue; }
+            fillToDams(b, dams, dem);
             buildStanding(mb, b, int(i), fallbackN);
         } else {
             buildFlowing(mb, b, int(i), dem, o.step, bodies, standing, fallbackN);
@@ -686,94 +732,12 @@ int runWater(const WaterOptions& o) {
         if (mb.t.size() == before) ++skipped;
     }
 
-    // Area: the buffered AOI (or --clip) minus --exclude, the same polygons as the terrain. Standing water and the
-    // sea are cut exactly along them (so a neighbouring area's sea continues without overlap); rivers keep the
-    // triangles whose centre is inside.
+    // The area: the buffered AOI (or --clip) minus --exclude, the same polygons as the terrain.
     AreaMask mask;
     mask.keep = o.clip.empty() ? ws.aoiBuffered : readMaskPolygons(o.clip);
     for (auto& e : o.exclude) mask.drop.push_back(readMaskPolygons(e));
-    {
-        std::vector<Vtx> nv;
-        std::vector<Tri> nt;
-        std::map<uint32_t, uint32_t> copied;
-        auto copy = [&](uint32_t vi) {
-            auto [it, fresh] = copied.try_emplace(vi, uint32_t(nv.size()));
-            if (fresh) nv.push_back(mb.v[vi]);
-            return it->second;
-        };
-        std::map<int, std::vector<uint32_t>> byBody;
-        for (uint32_t i = 0; i < mb.t.size(); ++i) byBody[mb.v[mb.t[i].a].body].push_back(i);
-        for (auto& [bi, tis] : byBody) {
-            if (bodies[bi].ribbon()) {
-                for (uint32_t ti : tis) {
-                    const Tri& t = mb.t[ti];
-                    const double lon = (mb.v[t.a].lon + mb.v[t.b].lon + mb.v[t.c].lon) / 3;
-                    const double lat = (mb.v[t.a].lat + mb.v[t.b].lat + mb.v[t.c].lat) / 3;
-                    if (mask.kept(lon, lat)) nt.push_back({copy(t.a), copy(t.b), copy(t.c)});
-                }
-                continue;
-            }
-            std::vector<MaskVertex> mv;
-            std::vector<uint32_t> mt;
-            std::map<uint32_t, uint32_t> local;
-            GeoRect r{1e9, 1e9, -1e9, -1e9};
-            for (uint32_t ti : tis)
-                for (uint32_t vi : {mb.t[ti].a, mb.t[ti].b, mb.t[ti].c}) {
-                    auto [it, fresh] = local.try_emplace(vi, uint32_t(mv.size()));
-                    if (fresh) {
-                        const Vtx& x = mb.v[vi];
-                        mv.push_back({x.lon, x.lat, x.h});
-                        r = {std::min(r.west, x.lon), std::min(r.south, x.lat), std::max(r.east, x.lon), std::max(r.north, x.lat)};
-                    }
-                    mt.push_back(it->second);
-                }
-            const auto segs = mask.edgesNear(r);
-            if (segs.empty()) {  // the whole body is inside or outside
-                if (!mask.kept(mv[0].lon, mv[0].lat) && !mask.kept((r.west + r.east) / 2, (r.south + r.north) / 2)) continue;
-                bool any = false;
-                for (size_t k = 0; k < mt.size(); k += 3) {
-                    const double lon = (mv[mt[k]].lon + mv[mt[k + 1]].lon + mv[mt[k + 2]].lon) / 3;
-                    const double lat = (mv[mt[k]].lat + mv[mt[k + 1]].lat + mv[mt[k + 2]].lat) / 3;
-                    if (mask.kept(lon, lat)) { any = true; break; }
-                }
-                if (!any) continue;
-                for (uint32_t ti : tis) nt.push_back({copy(mb.t[ti].a), copy(mb.t[ti].b), copy(mb.t[ti].c)});
-                continue;
-            }
-            clipMesh(mask, segs, mv, mt);
-            const uint32_t base = uint32_t(nv.size());
-            for (auto& m : mv) {
-                double e = m.lon, n = m.lat;
-                proj.toUtm(e, n);
-                nv.push_back({e, n, m.lon, m.lat, m.h, 0.f, 0.f, bi});
-            }
-            for (size_t k = 0; k + 2 < mt.size(); k += 3) {
-                Tri t{base + mt[k], base + mt[k + 1], base + mt[k + 2]};
-                // keep counter-clockwise from above (front face up)
-                const Vtx &A = nv[t.a], &B = nv[t.b], &C = nv[t.c];
-                if ((B.e - A.e) * (C.n - A.n) - (B.n - A.n) * (C.e - A.e) < 0) std::swap(t.b, t.c);
-                nt.push_back(t);
-            }
-        }
-        mb.v = std::move(nv);
-        mb.t = std::move(nt);
-    }
-    // The flow of rivers mapped as areas, and how much of the bed shows.
-    if (sampler.hasWater())
-        for (Vtx& x : mb.v) {
-            const Body& b = bodies[size_t(x.body)];
-            if (b.sea || b.ribbon()) continue;
-            if (b.flowing) {
-                const auto f = dem.flow(x.e, x.n);
-                const double l = std::hypot(f[0], f[1]);
-                if (l > 1e-6) x.fe = float(f[0] * std::max(1.0, 1 / l)), x.fn = float(f[1] * std::max(1.0, 1 / l));
-            }
-            if (b.depthSource.empty()) continue;
-            const double floor = dem.bed(x.e, x.n), N = dem.undulation(x.e, x.n);
-            if (!std::isfinite(floor) || !std::isfinite(N)) continue;
-            const double depth = std::max(0.0, mb.levelAt(x.e, x.n, b) + N - floor);
-            x.cover = float(std::min(kCoverMost, 1.0 - std::exp(-kCover * depth)));
-        }
+    cutToArea(mb, bodies, mask, proj);
+    if (sampler.hasWater()) addFlowAndDepth(mb, bodies, dem);
     // Count what is left inside the area (bodies in the chunk margin outside it are gone), by source.
     std::map<std::string, size_t> bySource;
     size_t nStanding = 0, nFlowing = 0, raised = 0;

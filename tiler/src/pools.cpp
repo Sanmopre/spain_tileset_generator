@@ -8,86 +8,52 @@
 #include <cstdio>
 
 #include <mapbox/earcut.hpp>
-#include <ogrsf_frmts.h>
 
 #include "commands.hpp"
 #include "landmarks.hpp"
 #include "plots.hpp"
+#include "vectors.hpp"
 
 namespace st {
 namespace plots {
 namespace {
 
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
-double number(OGRFeature* f, const char* name, double fallback = 0) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsDouble(i) : fallback;
-}
-Ring ringOf(const OGRLinearRing* r) {
-    Ring out;
-    for (int i = 0; i + 1 < r->getNumPoints(); ++i) out.push_back({r->getX(i), r->getY(i)});
-    return out;
-}
 std::vector<Polygon> polygonsOf(const OGRGeometry* g) {
     std::vector<Polygon> out;
-    auto one = [&](const OGRPolygon* p) {
-        if (!p->getExteriorRing()) return;
-        Polygon q{ringOf(p->getExteriorRing())};
-        for (int i = 0; i < p->getNumInteriorRings(); ++i) q.push_back(ringOf(p->getInteriorRing(i)));
-        out.push_back(std::move(q));
-    };
-    if (!g) return out;
-    if (wkbFlatten(g->getGeometryType()) == wkbPolygon) one(g->toPolygon());
-    else if (wkbFlatten(g->getGeometryType()) == wkbMultiPolygon)
-        for (const OGRPolygon* p : *g->toMultiPolygon()) one(p);
+    eachPolygon(g, [&](const OGRPolygon* p) {
+        if (Polygon q = ringsOf(p); !q.empty()) out.push_back(std::move(q));
+    });
     return out;
-}
-double areaOf(const Ring& r) {
-    double a = 0;
-    for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1];
-    return a / 2;
-}
-GDALDataset* openDb(const Workspace& ws) {
-    if (!fs::exists(ws.db())) return nullptr;
-    return GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
 }
 
 }  // namespace
 
 Pools Pools::load(const Workspace& ws, DemCache& dem) {
     Pools out;
-    GDALDataset* db = openDb(ws);
-    if (!db) return out;
-    OGRLayer *pools = db->GetLayerByName("pools"), *ground = db->GetLayerByName("pool_ground"), *items = db->GetLayerByName("pool_items");
-    if (!pools || !ground) {
-        GDALClose(db);
-        return out;
-    }
+    const VectorFile db(ws.db());
+    if (!db.table("pools") || !db.table("pool_ground")) return out;
     const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "pools");
     std::map<int, bool> gone;
-    for (auto& f : *pools) {
-        const auto polys = polygonsOf(f->GetGeometryRef());
-        if (polys.empty() || polys[0][0].size() < 3) continue;
+    db.each("pools", [&](const OGRFeature* f, const OGRGeometry* g) {
+        const auto polys = polygonsOf(g);
+        if (polys.empty() || polys[0][0].size() < 3) return;
         Pool p;
-        p.id = text(f.get(), "id"); p.ref = text(f.get(), "ref"); p.access = text(f.get(), "access"); p.source = text(f.get(), "source");
-        p.ground = int(number(f.get(), "ground"));
-        p.area = number(f.get(), "area_m2"); p.depth0 = number(f.get(), "depth0", 1); p.depth1 = number(f.get(), "depth1", 1.6);
-        p.axis = number(f.get(), "axis"); p.tint = number(f.get(), "tint");
+        p.id = text(f, "id"); p.ref = text(f, "ref"); p.access = text(f, "access"); p.source = text(f, "source");
+        p.ground = int(number(f, "ground", 0));
+        p.area = number(f, "area_m2", 0); p.depth0 = number(f, "depth0", 1); p.depth1 = number(f, "depth1", 1.6);
+        p.axis = number(f, "axis", 0); p.tint = number(f, "tint", 0);
         p.basin = polys[0][0];
-        if (areaOf(p.basin) < 0) std::reverse(p.basin.begin(), p.basin.end());
+        if (ringArea(p.basin) < 0) std::reverse(p.basin.begin(), p.basin.end());
         for (const Pt& q : p.basin)
             if (replaced.covers(q)) gone[p.ground] = true;
         out.pools.push_back(std::move(p));
-    }
+    });
     std::map<int, std::vector<Polygon>> holes;
-    for (auto& f : *ground) {
-        const int k = int(number(f.get(), "ground"));
-        const std::string part = text(f.get(), "part");
+    db.each("pool_ground", [&](const OGRFeature* f, const OGRGeometry* geom) {
+        const int k = int(number(f, "ground", 0));
+        const std::string part = text(f, "part");
         Ground& g = out.grounds[k];
-        for (Polygon& p : polygonsOf(f->GetGeometryRef())) {
+        for (Polygon& p : polygonsOf(geom)) {
             for (const Ring& r : p)
                 for (size_t i = 0; i < r.size(); ++i) {
                     const Pt &a = r[i], &b = r[(i + 1) % r.size()];
@@ -100,16 +66,12 @@ Pools Pools::load(const Workspace& ws, DemCache& dem) {
                 }
             (part == "hole" ? holes[k] : part == "coping" ? g.coping : g.terrace).push_back(std::move(p));
         }
-    }
-    if (items)
-        for (auto& f : *items) {
-            const OGRGeometry* g = f->GetGeometryRef();
-            if (!g || wkbFlatten(g->getGeometryType()) != wkbPoint) continue;
-            PoolItem it{text(f.get(), "kind"), text(f.get(), "pool"), int(number(f.get(), "ground")), number(f.get(), "heading"),
-                        {g->toPoint()->getX(), g->toPoint()->getY()}};
-            if (!gone.contains(it.ground)) out.items.push_back(std::move(it));
-        }
-    GDALClose(db);
+    });
+    db.each("pool_items", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
+        PoolItem it{text(f, "kind"), text(f, "pool"), int(number(f, "ground", 0)), number(f, "heading", 0), {g->toPoint()->getX(), g->toPoint()->getY()}};
+        if (!gone.contains(it.ground)) out.items.push_back(std::move(it));
+    });
     std::erase_if(out.pools, [&](const Pool& p) { return gone.contains(p.ground) || !out.grounds.contains(p.ground); });
     for (auto& [k, no] : gone) out.grounds.erase(k), holes.erase(k);
     for (auto& [k, g] : out.grounds) g.level += 0.10;  // (the terrain may rise a little above its samples)
@@ -143,33 +105,25 @@ bool KeepOut::covers(const Pt& p) const {
             const double t = l > 0 ? std::clamp(((p[0] - s.a[0]) * dx + (p[1] - s.a[1]) * dy) / l, 0.0, 1.0) : 0;
             if (std::hypot(p[0] - s.a[0] - t * dx, p[1] - s.a[1] - t * dy) < s.r) return true;
         } else {
-            const Ring& r = rings_[size_t(what)];
-            bool in = false;
-            for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
-                if ((r[i][1] > p[1]) != (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) in = !in;
-            if (in) return true;
+            if (inRing(rings_[size_t(what)], p[0], p[1])) return true;
         }
     }
     return false;
 }
 KeepOut KeepOut::load(const Workspace& ws, double margin) {
     KeepOut out;
-    GDALDataset* db = openDb(ws);
-    if (!db) return out;
-    if (OGRLayer* l = db->GetLayerByName("pool_ground"))
-        for (auto& f : *l)
-            for (const Polygon& p : polygonsOf(f->GetGeometryRef())) {
-                out.add(p[0]);  // (the basin inside a ring of edge stones too)
-                for (size_t i = 0; i < p[0].size(); ++i) out.add(p[0][i], p[0][(i + 1) % p[0].size()], margin);
-            }
-    if (OGRLayer* l = db->GetLayerByName("plot_borders"))
-        for (auto& f : *l) {
-            const OGRGeometry* g = f->GetGeometryRef();
-            if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString) continue;
-            const OGRLineString* s = g->toLineString();
-            for (int i = 0; i + 1 < s->getNumPoints(); ++i) out.add({s->getX(i), s->getY(i)}, {s->getX(i + 1), s->getY(i + 1)}, margin);
+    const VectorFile db(ws.db());
+    db.each("pool_ground", [&](const OGRFeature*, const OGRGeometry* g) {
+        for (const Polygon& p : polygonsOf(g)) {
+            out.add(p[0]);  // (the basin inside a ring of edge stones too)
+            for (size_t i = 0; i < p[0].size(); ++i) out.add(p[0][i], p[0][(i + 1) % p[0].size()], margin);
         }
-    GDALClose(db);
+    });
+    db.each("plot_borders", [&](const OGRFeature*, const OGRGeometry* g) {
+        eachLine(g, [&](const OGRLineString* s) {
+            for (int i = 0; i + 1 < s->getNumPoints(); ++i) out.add({s->getX(i), s->getY(i)}, {s->getX(i + 1), s->getY(i + 1)}, margin);
+        });
+    });
     return out;
 }
 
@@ -218,7 +172,7 @@ Rgb mix(const Rgb& a, const Rgb& b, float t) { return {a[0] + (b[0] - a[0]) * t,
 void band(Mesh& m, const std::string& mat, const Ring& r, const std::function<double(const Pt&)>& lo, double hi, bool inward,
           const std::function<Rgb(const Pt&)>& colourLow, const Rgb& colourHigh) {
     obj::Part& p = m.part(mat);
-    const bool ccw = areaOf(r) > 0;
+    const bool ccw = ringArea(r) > 0;
     double s = 0;
     for (size_t i = 0; i < r.size(); ++i) {
         const Pt &a = r[i], &b = r[(i + 1) % r.size()];

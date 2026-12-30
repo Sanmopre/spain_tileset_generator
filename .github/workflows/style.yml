@@ -1,7 +1,8 @@
-# Takes over new versions of the style (external/talos-style, https://github.com/Sanmopre/talos-style): with the new version in
-# place it runs the tests of the pages that use it and makes the PDF of the plan. Only if all of that works are the new version
-# and the PDF recorded in main; otherwise the run fails, main stays as it is, and GitHub writes to the owner of the repository.
-# atlas and the pipeline use the recorded version (tools/submodule.py).
+# Takes over new releases of the style (external/talos-style, https://github.com/Sanmopre/talos-style): with the new release in
+# place it runs the tests of the pages that use it and makes the PDF of the plan. If all of that works, the new release and the
+# PDF go to the branch style-update, with a pull request; main only changes when somebody merges it. Otherwise the run fails and
+# GitHub writes to the owner of the repository. A release that removed names (a higher first number) is not taken by itself.
+# Pull requests need the setting "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General).
 name: style
 
 on:
@@ -11,6 +12,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: style
@@ -25,21 +27,33 @@ jobs:
           ref: main
       - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
-      - name: Newest style
+      - name: Newest release
         id: newest
         run: |
-          git submodule update --init --remote external/talos-style
-          if git diff --quiet -- external/talos-style; then echo "already the newest"; else echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+          git submodule update --init external/talos-style
+          said=$(python external/talos-style/tools/update.py)
+          echo "$said" | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! git diff --quiet -- external/talos-style; then echo "said=$said" >> "$GITHUB_OUTPUT"; fi
       - name: Does it fit
-        if: steps.newest.outputs.new
+        if: steps.newest.outputs.said
         run: |
           pip install -q typst -e "fetch-core[test]" -e "spain-fetch[test]"
           python -m pytest -q tools/tests/test_style.py tools/atlas/tests
           tools/make_plan_pdf.sh
-      - name: Record it
-        if: steps.newest.outputs.new
+      - name: Pull request
+        if: steps.newest.outputs.said
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAID: ${{ steps.newest.outputs.said }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Style: talos-style $(git -C external/talos-style log -1 --format='%h %s')" -- external/talos-style '*.pdf'
-          git push origin HEAD:main
+          git switch -c style-update
+          git commit -m "Style: $SAID" -- external/talos-style '*.pdf'
+          git push --force origin style-update
+          if [ "$(gh pr list --head style-update --state open --json number --jq length)" = 0 ]; then
+            gh pr create --head style-update --base main --title "Style: $SAID" \
+              --body "A new release of the style. The tests of the pages that use it passed with it ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          else
+            gh pr edit style-update --title "Style: $SAID"
+          fi
