@@ -64,7 +64,18 @@ int GltfBuilder::addColor(const std::vector<float>& rgb) {
     return addAccessor(addBufferView(c.data(), c.size(), gl::ARRAY_BUFFER), gl::UNSIGNED_BYTE, c.size() / 4, "VEC4", nullptr, nullptr, true);
 }
 
-int GltfBuilder::addVec3(const std::vector<float>& xyz, bool withBounds, std::optional<int> target) {
+namespace {
+// Fewer digits than anyone can see, where the views are packed: then they pack to a third.
+std::vector<float> rounded(const std::vector<float>& v, float parts) {
+    if (!Compression::meshopt) return v;
+    std::vector<float> o(v.size());
+    for (size_t i = 0; i < v.size(); ++i) o[i] = std::abs(v[i]) < 8192 ? std::round(v[i] * parts) / parts + 0.0f : v[i];
+    return o;
+}
+}  // namespace
+
+int GltfBuilder::addVec3(const std::vector<float>& given, bool withBounds, std::optional<int> target) {
+    const std::vector<float> xyz = rounded(given, withBounds ? 2048.f : 512.f);  // positions (m) or directions
     const size_t n = xyz.size() / 3;
     json mn = nullptr, mx = nullptr;
     if (withBounds && n) {
@@ -131,10 +142,12 @@ std::vector<float> computeTangents(const std::vector<float>& pos, const std::vec
     return out;
 }
 
-int GltfBuilder::addVec2(const std::vector<float>& xy) {
+int GltfBuilder::addVec2(const std::vector<float>& given) {
+    const std::vector<float> xy = rounded(given, 8192.f);
     return addAccessor(addBufferView(xy.data(), xy.size() * 4, gl::ARRAY_BUFFER), gl::FLOAT, xy.size() / 2, "VEC2");
 }
-int GltfBuilder::addVec4(const std::vector<float>& v) {
+int GltfBuilder::addVec4(const std::vector<float>& given) {
+    const std::vector<float> v = rounded(given, 512.f);
     return addAccessor(addBufferView(v.data(), v.size() * 4, gl::ARRAY_BUFFER), gl::FLOAT, v.size() / 4, "VEC4");
 }
 int GltfBuilder::addScalarF(const std::vector<float>& v) {

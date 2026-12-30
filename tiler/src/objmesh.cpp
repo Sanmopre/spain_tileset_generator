@@ -465,6 +465,8 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         }
         m.library.clear();
     };
+    std::map<TileId, std::vector<size_t>> wide;  // tiles of the far level: which jobs
+    std::vector<Job> wideJobs;
     for (auto& [id, items] : byTile) {
         Job j{id, {}, {}, {}};
         std::map<int, int> rowOf;
@@ -477,7 +479,24 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
             takeModels(j.mesh, key);
             if (spec.emitDetail) spec.emitDetail(it, j.detail);
         }
-        if (!j.mesh.empty()) jobs.push_back(std::move(j));
+        if (j.mesh.empty()) continue;
+        if (spec.farLevel > 0 && spec.farLevel < spec.contentLevel && spec.emitDetail) wide[id.ancestor(spec.farLevel)].push_back(jobs.size());
+        jobs.push_back(std::move(j));
+    }
+    std::erase_if(wide, [](const auto& w) { return w.second.size() < 2; });
+    for (const auto& [id, list] : wide) {
+        Job j{id, {}, {}, {}};
+        std::map<int, int> rowOf;
+        for (size_t ji : list)
+            for (size_t it : byTile.at(jobs[ji].id)) {
+                const int key = spec.featureOf(it);
+                const auto [r, fresh] = rowOf.try_emplace(key, int(j.rows.size()));
+                if (fresh) j.rows.push_back(key);
+                j.mesh.feature = float(r->second);
+                spec.emit(it, j.mesh);
+                j.mesh.library.clear();  // (taken already)
+            }
+        wideJobs.push_back(std::move(j));
     }
     if (jobs.empty() && spec.lamps.empty() && copies.empty()) return res;
     for (auto& [id, t] : spec.textures)
@@ -503,8 +522,12 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         if (any) details[ji] = buildTile(*projs[t], spec, j.detail, j.rows);
     });
 
+    std::vector<TileOut> wides(wideJobs.size());
+    parallelFor(wideJobs.size(), threads, [&](size_t i, unsigned t) { wides[i] = buildTile(*projs[t], spec, wideJobs[i].mesh, wideJobs[i].rows); });
+
     Region total;
     json children = json::array();
+    std::map<TileId, std::pair<Region, json>> under;  // of the tiles of the far level
     for (size_t i = 0; i < jobs.size(); ++i) {
         TileOut& r = results[i];
         TileOut& d = details[i];
@@ -525,8 +548,25 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
             leaf["children"] = json::array({{{"boundingVolume", d.region.toJson()}, {"geometricError", 0.0},
                                              {"content", {{"uri", name + "_detail.glb"}}}}});
         }
+        if (const TileId w = jobs[i].id.ancestor(spec.farLevel > 0 ? spec.farLevel : jobs[i].id.z); wide.contains(w)) {
+            auto& [region, kids] = under[w];
+            region.add(all);
+            kids.push_back(leaf);
+            continue;
+        }
         children.push_back({{"boundingVolume", all.toJson()}, {"geometricError", spec.viewError},
                             {"refine", "REPLACE"}, {"children", json::array({leaf})}});
+    }
+    for (size_t i = 0; i < wideJobs.size(); ++i) {
+        const std::string name = wideJobs[i].id.path() + "_far.glb";
+        writeFile(out / name, wides[i].glb);
+        ++res.tiles;
+        auto& [region, kids] = under.at(wideJobs[i].id);
+        region.add(wides[i].region);
+        const json bounds = region.toJson();
+        children.push_back({{"boundingVolume", bounds}, {"geometricError", spec.viewError}, {"refine", "REPLACE"},
+                            {"children", json::array({{{"boundingVolume", bounds}, {"geometricError", spec.detailError}, {"refine", "REPLACE"},
+                                                       {"content", {{"uri", name}}}, {"children", kids}}})}});
     }
     if (!copies.empty()) {
         const models::Features features{spec.label, [&](GltfBuilder& g, const std::vector<int>& rows) { addTable(g, spec, rows); }};

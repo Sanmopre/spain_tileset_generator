@@ -116,7 +116,7 @@ TEST(Gltf, MeshoptRoundTrip) {
     std::vector<float> dec(pos.size());
     ASSERT_EQ(meshopt_decodeVertexBuffer(dec.data(), 400, 12, bin + pe["byteOffset"].get<size_t>(),
                                          pe["byteLength"].get<size_t>()), 0);
-    EXPECT_EQ(dec, pos);
+    for (size_t i = 0; i < pos.size(); ++i) EXPECT_NEAR(dec[i], pos[i], 1.0 / 4096);  // rounded to half a millimetre
 
     const json& iv = doc["bufferViews"][doc["accessors"][ia]["bufferView"].get<int>()];
     const json& ie = iv["extensions"]["EXT_meshopt_compression"];
@@ -312,4 +312,31 @@ TEST(Models, EveryLevelIsLighter) {
             EXPECT_GT(m.levels[2].triangles(), 0u) << m.name;
         }
     }
+}
+
+TEST(Models, FarAwaySeveralTilesAreDrawnAsOne) {
+    const auto lib = models::Library::load(std::filesystem::path(ASSETS_DIR) / "models/models.json");
+    const auto dir = std::filesystem::temp_directory_path() / "tiler_models_wide";
+    std::filesystem::remove_all(dir);
+    const TileId t = tileAt(15, -4.0, 40.6);
+    std::vector<models::Copy> copies;
+    for (const TileId& k : t.children()) {
+        const GeoRect r = tileRect(k);
+        copies.push_back({(r.west + r.east) / 2, (r.south + r.north) / 2, 900, {0, 0, 0, 1}, {1, 1, 1}, lib.at("bench"), 0});
+    }
+    const auto made = models::writeTiles(dir, lib, copies, {"", 1.0, 1}, nullptr);
+    ASSERT_EQ(made.nodes.size(), 1u);
+    const json& far = made.nodes[0]["children"][0];
+    ASSERT_EQ(far["children"].size(), 4u);
+    EXPECT_EQ(far["refine"], "REPLACE");
+    EXPECT_EQ(far["geometricError"], far["children"][0]["geometricError"]);  // each quarter goes on by its own distance
+    std::function<void(const json&)> there = [&](const json& n) {
+        if (n.contains("content")) EXPECT_TRUE(std::filesystem::exists(dir / n["content"]["uri"].get<std::string>()));
+        for (const json& c : n.value("children", json::array())) {
+            EXPECT_LE(c["geometricError"], n["geometricError"]);
+            there(c);
+        }
+    };
+    there(made.nodes[0]);
+    std::filesystem::remove_all(dir);
 }

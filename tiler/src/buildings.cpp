@@ -851,7 +851,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
             const int t = g.addTexture(g.addImageUri(assetPrefix + tex->railing), sampler);
             mat = {{"name", "building_railing"}, {"doubleSided", true}, {"alphaMode", "BLEND"},
                    {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", t}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.5}}},
-                   {"extras", {{"surface_material", "painted_metal"}}}};
+                   {"extras", {{"surface_material", "painted_metal"}, {"cast_shadows", false}}}};
         } else {
             const TexSet& ts = key >= 1000 ? tex->roofs[key - 1000] : tex->facades[key];
             const int t = g.addTexture(g.addImageUri(assetPrefix + ts.file), sampler);
@@ -878,6 +878,14 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
                           {{"EXT_mesh_features",
                             {{"featureIds", json::array({{{"featureCount", bs.size()}, {"attribute", 0}, {"propertyTable", 0},
                                                           {"label", "building"}}})}}}}}});
+        if (key == -4) {  // the same bars once more, cut out: what is see-through has no depth, so infrared would miss it, and no shadow
+            mat["name"] = "building_railing_bars";
+            mat["alphaMode"] = "MASK";
+            mat["extras"]["cast_shadows"] = true;
+            json bars = prims.back();
+            bars["material"] = g.addMaterial(mat);
+            prims.push_back(bars);
+        }
     }
     if (triangles) *triangles = tris;
     if (prims.empty()) return {};

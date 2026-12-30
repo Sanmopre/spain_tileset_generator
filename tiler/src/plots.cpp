@@ -265,6 +265,7 @@ int runPlots(const PlotsOptions& o) {
     spec.className = "plot_border";
     spec.label = "plot_border";
     spec.contentLevel = o.contentLevel;
+    spec.farLevel = 15;
     spec.viewError = o.viewError;
     spec.detailError = o.detailError;
     spec.threads = o.threads;

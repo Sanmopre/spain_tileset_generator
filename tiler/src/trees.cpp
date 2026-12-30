@@ -119,6 +119,43 @@ std::vector<models::Copy> copies(const std::vector<Instance>& list, float grow =
     return out;
 }
 
+// Far away: one of the two shapes of a species, and only the commonest kinds of the tile; a card more or less like another is
+// not seen there, and each kind is a thing to draw. The others become the kept kind of their group with the likest proportions,
+// at the height they had.
+std::vector<Instance> fewerKinds(const models::Library& lib, const std::vector<Instance>& list, size_t perGroup) {
+    std::vector<int> base(lib.models.size());
+    for (size_t i = 0; i < base.size(); ++i) {
+        std::string n = lib.models[i].name;
+        base[i] = int(i);
+        if (n.ends_with("_b")) if (const auto a = lib.byName.find(n.replace(n.size() - 1, 1, "a")); a != lib.byName.end()) base[i] = a->second;
+    }
+    std::map<std::string, std::map<int, size_t>> count;
+    for (const Instance& i : list) ++count[lib.models[size_t(i.model)].group][base[size_t(i.model)]];
+    std::map<int, int> to;
+    for (const auto& [group, kinds] : count) {
+        std::vector<std::pair<size_t, int>> order;
+        for (const auto& [m, n] : kinds) order.push_back({n, m});
+        std::sort(order.rbegin(), order.rend());
+        const auto shape = [&](int m) { return std::log(lib.models[size_t(m)].extent / lib.models[size_t(m)].height); };
+        for (size_t k = 0; k < order.size(); ++k) {
+            int best = order[k].second;
+            if (k >= perGroup) {
+                best = order[0].second;
+                for (size_t q = 1; q < perGroup; ++q)
+                    if (std::abs(shape(order[q].second) - shape(order[k].second)) < std::abs(shape(best) - shape(order[k].second))) best = order[q].second;
+            }
+            to[order[k].second] = best;
+        }
+    }
+    std::vector<Instance> out = list;
+    for (Instance& i : out) {
+        const int m = to.at(base[size_t(i.model)]);
+        i.scale *= float(lib.models[size_t(i.model)].height / lib.models[size_t(m)].height);
+        i.model = m;
+    }
+    return out;
+}
+
 }  // namespace
 
 int runTrees(const TreesOptions& o) {
@@ -156,7 +193,7 @@ int runTrees(const TreesOptions& o) {
         std::sort(order.begin(), order.end());
         for (int m : list) {
             const models::Model& t = lib.models[size_t(m)];
-            double v = t.share * (m == order[0].second || (order.size() > 1 && m == order[1].second) ? 1 : 0.004);
+            double v = t.share * (m == order[0].second || (order.size() > 1 && m == order[1].second) ? 1 : 0.0005);
             if (height > 0) v *= std::exp(-3.0 * std::pow(std::log(height / t.height), 2)) + 1e-9;
             if (height > 0 && crown > 0) v *= std::exp(-8.0 * std::pow(std::log(2.0 * t.extent / t.height * height / crown), 2)) + 1e-9;
             w.push_back(v);
@@ -396,7 +433,7 @@ int runTrees(const TreesOptions& o) {
         float share = 1;
         for (size_t l = 0; l < o.lodLevels.size(); ++l)
             if (o.lodLevels[l] == id.z) share = cumShare[l];
-        const auto c = copies(*list, std::pow(1.f / share, 0.2f));  // 1/16 -> 1.74, 1/4 -> 1.32, all -> 1
+        const auto c = copies(fewerKinds(lib, *list, id.z >= 16 ? 4 : 3), std::pow(1.f / share, 0.2f));  // 1/16 -> 1.74, 1/4 -> 1.32, all -> 1
         writeFile(out / (id.path() + ".glb"), models::glb(lib, c, 2, "../../assets/", int(id.z) >= o.shadowMinLevel ? kOwn : kNone));
         record(id, models::region(lib, c), list->size());
     });
@@ -413,7 +450,7 @@ int runTrees(const TreesOptions& o) {
         const float farGrow = coarseGrow * std::sqrt(cumShare[0] / o.farShare);
         parallelFor(farJobs.size(), threads, [&](size_t i, unsigned) {
             const auto& [id, list] = farJobs[i];
-            const auto c = copies(*list, farGrow);
+            const auto c = copies(fewerKinds(lib, *list, 2), farGrow);
             writeFile(out / "far" / (id.path() + ".glb"), models::glb(lib, c, 2, "../../../assets/", kNone));
             std::lock_guard lk(mtx);
             farWritten[id] = models::region(lib, c);

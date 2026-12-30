@@ -117,6 +117,7 @@ struct LayerSpec {
     std::string schemaId, className, label;
     json classProps;     // EXT_structural_metadata class properties
     int contentLevel = 15;
+    int farLevel = 0;    // beyond detailError the first meshes of all tiles in one of this level are drawn as one (0: tile by tile)
     double viewError = 80;
     unsigned threads = 0;
     size_t items = 0;

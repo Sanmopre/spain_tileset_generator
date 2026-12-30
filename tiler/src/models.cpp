@@ -278,7 +278,10 @@ Result writeTiles(const fs::path& layer, const Library& lib, const std::vector<C
     const std::string prefix = o.folder.empty() ? "../../assets/" : "../../../assets/";
     std::vector<std::pair<std::pair<size_t, TileId>, const std::map<TileId, std::vector<Copy>>*>> jobs;
     for (const auto& [id, near] : tiles) jobs.push_back({id, &near});
-    res.nodes.resize(jobs.size());
+    // beyond the distance of the middle level, four far tiles are drawn as one
+    std::map<std::pair<size_t, TileId>, std::vector<size_t>> wide;
+    for (size_t i = 0; i < jobs.size(); ++i) wide[{jobs[i].first.first, jobs[i].first.second.ancestor(jobs[i].first.second.z - 1)}].push_back(i);
+    std::vector<json> middle(jobs.size());
     std::vector<Region> regions(jobs.size());
     std::mutex mtx;
     parallelFor(jobs.size(), o.threads ? o.threads : defaultThreads(), [&](size_t i, unsigned) {
@@ -300,11 +303,33 @@ Result writeTiles(const fs::path& layer, const Library& lib, const std::vector<C
         writeFile(layer / name, glb(lib, all, 2, prefix, Shadows::Own, features));
         regions[i] = region(lib, all);
         const json bounds = regions[i].toJson();
-        // contentless parent: from beyond its distance nothing is drawn
-        res.nodes[i] = {{"boundingVolume", bounds}, {"geometricError", o.viewScale * c.seen / kSse}, {"refine", "REPLACE"},
-                        {"children", json::array({{{"boundingVolume", bounds}, {"geometricError", c.mid / kSse}, {"refine", "REPLACE"}, {"content", {{"uri", name}}}, {"children", kids}}})}};
+        middle[i] = {{"boundingVolume", bounds}, {"geometricError", c.mid / kSse}, {"refine", "REPLACE"}, {"content", {{"uri", name}}}, {"children", kids}};
         std::lock_guard lk(mtx);
         res.tiles += 1 + 2 * near->size();
+    });
+    const std::vector<std::pair<std::pair<size_t, TileId>, std::vector<size_t>>> groups(wide.begin(), wide.end());
+    res.nodes.resize(groups.size());
+    parallelFor(groups.size(), o.threads ? o.threads : defaultThreads(), [&](size_t g, unsigned) {
+        const auto& [key, members] = groups[g];
+        const Class& c = kClasses[key.first];
+        json top = middle[members[0]];
+        Region r = regions[members[0]];
+        if (members.size() > 1) {
+            std::vector<Copy> all;
+            json kids = json::array();
+            for (size_t i : members) {
+                r.add(regions[i]);
+                kids.push_back(middle[i]);
+                for (const auto& [id, list] : *jobs[i].second) all.insert(all.end(), list.begin(), list.end());
+            }
+            const std::string name = o.folder + key.second.path() + "_" + std::string(1, char('a' + key.first)) + "3.glb";
+            writeFile(layer / name, glb(lib, all, 2, prefix, Shadows::Own, features));
+            top = {{"boundingVolume", r.toJson()}, {"geometricError", c.mid / kSse}, {"refine", "REPLACE"}, {"content", {{"uri", name}}}, {"children", kids}};
+            std::lock_guard lk(mtx);
+            ++res.tiles;
+        }
+        // contentless parent: from beyond its distance nothing is drawn
+        res.nodes[g] = {{"boundingVolume", r.toJson()}, {"geometricError", o.viewScale * c.seen / kSse}, {"refine", "REPLACE"}, {"children", json::array({top})}};
     });
     for (const Region& r : regions) res.region.add(r);
     return res;

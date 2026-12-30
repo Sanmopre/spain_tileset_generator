@@ -2,14 +2,15 @@
 # / rail / structures / waterworks / industry / barriers / plots / pools / greenhouses / energy / masts -> query layer -> assemble + validate.
 # Usage: .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
 #                           [-LowRes [-Exclude manzanares,huelva]] [-BuildingProfile metropolis] [-Only terrain,buildings]
-#                           [-Compress] [-Resume]
+#                           [-Compress] [-NoPack] [-Resume]
 # -Country: the fetcher (<country>-fetch, e.g. es -> spain-fetch) and the regional inputs (regions\<country>\: example
 #           AOIs, building zones and profiles, landmarks, overrides). The tiler is the same for every country.
 # -Only: run just these steps (init, upgrade, fetch, status, build, blender, terrain, water, buildings, trees, roads, furniture, power,
 #           airport, rail, structures, waterworks, industry, barriers, plots, pools, greenhouses, energy, masts, district, landmarks, query, assemble), e.g. to rebuild some layers
 #           of a workspace that is already fetched.
-# -Compress: every layer with EXT_meshopt_compression and the terrain imagery as KTX2 / Basis (KHR_texture_basisu).
-#           Smaller downloads and GPU memory; the client must support both extensions (CesiumJS and cesium-native do).
+# -Compress: pictures as KTX2 / Basis (KHR_texture_basisu): much less memory on the graphics card.
+# -NoPack: geometry as plain numbers. Without it every layer has EXT_meshopt_compression, which makes the tiles about half the
+#           size; the client must support it (Iris, CesiumJS and cesium-native do).
 # -Sidewalks: raised sidewalks with a kerb along town streets (roads --sidewalks): on each side with buildings near
 #           the road, left out at junctions. Off by default.
 # -Resume: continue a run that was stopped: the first of the steps (give the remaining ones with -Only) picks up where it
@@ -42,6 +43,7 @@ param(
     [string]$BuildingProfile = "",
     [string[]]$Only = @(),
     [switch]$Compress,
+    [switch]$NoPack,
     [switch]$Sidewalks,
     [switch]$Resume,
     [ValidateSet("simple", "blender")][string]$Buildings = "simple",
@@ -66,7 +68,7 @@ $region = Join-Path $root "regions\$Country"
 if (-not $Aoi) { $Aoi = "regions\$Country\examples\test_aoi.geojson" }
 $tiler = Join-Path $root $(if ($IsLinux) { "tiler/build/linux/tiler" } else { "tiler\build\release\tiler.exe" })
 $again = @(if ($Resume) { "--resume" })
-$comp = if ($Compress) { @("--meshopt", "--ktx2") } else { @() }
+$comp = @(if (-not $NoPack) { "--meshopt" }; if ($Compress) { "--ktx2" })
 if ($LowRes) { $Buildings = "simple" }
 if ($Buildings -eq "blender") { $comp += @("--detail", "all") }   # every layer leaves the districts' ground free
 $validator = Join-Path $root "tools\node_modules\.bin\3d-tiles-validator$(if (-not $IsLinux) { ".cmd" })"

@@ -573,15 +573,17 @@ seen are left out, and small parts cast no shadow.
 
 ### Compression, terrain normal maps and sensor materials
 
-- **`--meshopt`** (global option, before the command; `run_pipeline.ps1 -Compress` passes it to every step).
-  Every vertex and index buffer is written with `EXT_meshopt_compression`, which is lossless and a required
-  extension. Barriers in Bernabéu went from 55 MB to 20 MB.
-- **`--ktx2`** (same; terrain also has its own `--ktx2`). The baked terrain imagery is written as KTX2 / Basis
+- **`--meshopt`** (global option, before the command; `run_pipeline.ps1` passes it to every step unless `-NoPack` is given).
+  Every vertex and index buffer is written with `EXT_meshopt_compression`, a required extension. Positions are rounded to half a
+  millimetre and directions to a tenth of a degree first, which is what lets them pack well.
+- **`--ktx2`** (global option too, `run_pipeline.ps1 -Compress`; terrain also has its own `--ktx2`). The baked terrain imagery is written as KTX2 / Basis
   Universal ETC1S with a full mip chain (`KHR_texture_basisu`, required), and the normal maps as UASTC + zstd. The
   files are about the size of the JPEGs, but they stay compressed on the GPU (about 6× less video memory). The
   class map stays PNG, since it holds ids. 3d-tiles-validator reports `image/ktx2` as an unknown image type, as a
   warning: its glTF checker predates the extension.
-- CesiumJS and cesium-native read both extensions. Godot is untested, so both stay opt-in.
+- CesiumJS, cesium-native and Iris read both extensions.
+- Far from the camera the layers of lines (fences, rail, plot walls) and of shared models draw several tiles as one, and tree tiles
+  keep only the commonest kinds: fewer things to draw, the same picture.
 
 **Normal maps (default on; `--normal-px 0` turns them off, `--unlit` leaves them out).** Every terrain tile gets a
 128 px tangent-space normal map baked from the DEM (JPEG), and a TANGENT attribute pointing east. Slopes then shade

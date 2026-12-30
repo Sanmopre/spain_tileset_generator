@@ -409,6 +409,7 @@ int runRail(const ObjectLayerOptions& o) {
     spec.className = "railway";
     spec.label = "railway";
     spec.contentLevel = o.contentLevel;
+    spec.farLevel = 15;
     spec.viewError = o.viewError;
     spec.threads = o.threads;
     spec.items = items.size();

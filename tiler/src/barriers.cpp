@@ -302,6 +302,7 @@ int runBarriers(const ObjectLayerOptions& o) {
     spec.className = "barrier";
     spec.label = "barrier";
     spec.contentLevel = o.contentLevel;
+    spec.farLevel = 15;
     spec.viewError = o.viewError;
     spec.threads = o.threads;
     spec.items = items.size();
