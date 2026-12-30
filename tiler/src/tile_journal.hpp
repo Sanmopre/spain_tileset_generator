@@ -61,6 +61,7 @@ public:
         out_ << path << ' ' << e.bytes << ' ' << e.vertices << ' ' << e.triangles << ' ' << r.w << ' ' << r.s << ' ' << r.e << ' ' << r.n
              << ' ' << r.lo << ' ' << r.hi << " ;\n";
         out_.flush();
+        if (!out_) throw std::runtime_error("cannot write " + file_.string() + " (is the disk full?)");
     }
 
     void finish() {

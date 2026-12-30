@@ -136,7 +136,8 @@ json Workspace::landcoverClassesJson() const {
 
 json Workspace::manifestSummary() const {
     json files = json::object();
-    for (auto& [k, v] : manifest["files"].items()) {
+    const json listed = manifest.value("files", json::object());
+    for (auto& [k, v] : listed.items()) {
         const std::string s = v.value("source", "?");
         files[s] = files.value(s, 0) + 1;
     }
@@ -338,9 +339,14 @@ static std::vector<uint8_t> encode(const char* driver, const std::vector<uint8_t
     GDALDriver* drv = GetGDALDriverManager()->GetDriverByName(driver);
     if (!mem || !drv) throw std::runtime_error(std::string("GDAL driver missing: ") + driver);
     GDALDataset* ds = mem->Create("", w, h, bands, GDT_Byte, nullptr);
+    if (!ds) throw std::runtime_error("cannot make a picture of " + std::to_string(w) + " x " + std::to_string(h));
     int bandMap[4] = {1, 2, 3, 4};
-    ds->RasterIO(GF_Write, 0, 0, w, h, const_cast<uint8_t*>(px.data()), w, h, GDT_Byte, bands, bandMap, bands,
-                 GSpacing(bands) * w, 1, nullptr);
+    const CPLErr filled = ds->RasterIO(GF_Write, 0, 0, w, h, const_cast<uint8_t*>(px.data()), w, h, GDT_Byte, bands, bandMap,
+                                       bands, GSpacing(bands) * w, 1, nullptr);
+    if (filled != CE_None) {
+        GDALClose(ds);
+        throw std::runtime_error(std::string("encode failed: ") + driver);
+    }
     const std::string path = "/vsimem/st_" + std::to_string(gMemCounter++) + (bands == 3 ? ".jpg" : ".png");
     GDALDataset* out = drv->CreateCopy(path.c_str(), ds, FALSE, const_cast<char**>(options), nullptr, nullptr);
     GDALClose(ds);
