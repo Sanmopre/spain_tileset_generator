@@ -2,7 +2,7 @@
 
 Reads the tanks, silos, cranes, conveyors and pipelines of the map (osm_industry_*), decides what each one looks like, and adds
 what goes with them and the map leaves out (rows with estimated = 1): the cranes and stacks of a container terminal, dykes around
-tanks, walkways from tank to tank, conveyors over a row of silos. Nothing it adds stands on a street, a railway, a building
+tanks, walkways from tank to tank, conveyors over a row of silos, the process units of a refinery (refinery.py). Ships: ships.py. Nothing it adds stands on a street, a railway, a building
 or on something else it added.
 
   industry_objects   points: tanks, silos, cranes, container blocks, light masts; sizes in metres, heading in degrees (clockwise
@@ -24,7 +24,7 @@ from ..classes import parse_length
 from .osm import write_layer
 from .roadnet import _rows, drop
 
-LAYERS = ("industry_objects", "industry_lines", "industry_areas")
+LAYERS = ("industry_objects", "industry_lines", "industry_areas", "ships")
 
 # container stacks: a bay is one 40 ft container, a block 6 rows and the lane for lorries under the yard crane
 BAY, ROW, ROWS, PITCH, CROSS_LANE = 12.65, 2.79, 6, 27.0, 18.0
@@ -243,7 +243,7 @@ def round_things(plan: Plan, features: list, industrial):
             if not is_round(g):
                 # a long one on its side; other outlines stay the buildings they are
                 if kind != "silo" and kind != "cooling_tower" and w > 1.0 and 1.8 <= l / w <= 14 and w <= 7 and g.area > 0.8 * l * w and not tags.get("content") in WATERY:
-                    plan.add("storage_tank", "bullet", *c, radius=w / 2, length=l, height=w + 1.2, heading=head, **{k: v for k, v in item.items() if k != "tags"})
+                    plan.add("storage_tank", "bullet", *c, grp=f"tank_{oid}", radius=w / 2, length=l, height=w + 1.2, heading=head, **{k: v for k, v in item.items() if k != "tags"})
                 continue
             c = shapely.get_coordinates(shapely.centroid(g))[0]
             item.update(x=float(c[0]), y=float(c[1]), radius=math.sqrt(g.area / math.pi))
@@ -582,8 +582,9 @@ def lines(plan: Plan, features, roads):
 
 
 # --- the step ----------------------------------------------------------------------------------------------------------------
-def make(features, yards, ports, industrial, water, quays, solid, roads, photo=None, rails=(), log=lambda *_: None) -> Plan:
-    """features: (geometry, osm_id, kind, tags); yards: (polygon, osm_id, tags); ports: (polygon, osm_id); solid: what stands there already"""
+def make(features, yards, ports, industrial, water, quays, solid, roads, photo=None, rails=(), log=lambda *_: None, ships=(), works=None) -> Plan:
+    """features: (geometry, osm_id, kind, tags); yards: (polygon, osm_id, tags); ports: (polygon, osm_id); solid: what stands there already;
+    ships: those at the quays, which the cranes work on; works: function (plan, ground taken) that adds the units of refineries"""
     plan = Plan()
     shapely.prepare(water)
     round_things(plan, features, industrial)
@@ -611,7 +612,32 @@ def make(features, yards, ports, industrial, water, quays, solid, roads, photo=N
     for yard, oid, tags in yards:
         container_yard(plan, yard, oid, tags, water, quays, busy, roads, photo, [(o["x"], o["y"]) for o in cranes], rails, log)
     cargo_cranes(plan, ports, water, quays, shapely.union_all([busy, no_road]))
+    over_ships(plan, ships)
+    for g, oid, k, tags in features:
+        if k == "flare":
+            c = shapely.centroid(g)
+            plan.add("flare", "flare", c.x, c.y, height=tagged_height(tags, 90.0, 20, 200), heading=0.0, osm_id=oid, grp=f"flare_{oid}")
+    if works:
+        works(plan, shapely.union_all([busy, no_road, water, *[a.buffer(3.0) for a, m in plan.areas], *[shapely.Point(o["x"], o["y"]).buffer(16) for o in plan.objects if o["kind"] == "flare"]]))
     return plan
+
+
+def over_ships(plan: Plan, ships):
+    """The boom of a quay crane is up beside a bridge or a funnel; over the boxes its spreader hangs higher than they do (`radius`)"""
+    from .ships import superstructure
+    for o in plan.objects:
+        if o["design"] != "ship_to_shore":
+            continue
+        n = unit(o["heading"])
+        c = np.array([o["x"], o["y"]])
+        boom = shapely.LineString([c + 6 * n, c + 66 * n]).buffer(7.0, cap_style="flat")
+        under = [s for s in ships if rect(s["x"], s["y"], s["heading"], s["length"], s["beam"]).intersects(boom)]
+        if not under:
+            o["pose"] = 80.0                 # no ship to work on
+        elif any(s["design"] != "container" and s["length"] > 60 for s in under) or any(b.intersects(boom) for s in under for b in superstructure(s)):
+            o["pose"] = 80.0
+        else:
+            o["pose"], o["radius"] = 0.0, 32.0
 
 
 def _photo(ws):
@@ -649,17 +675,51 @@ def under(houses: list, footprints: list, share=0.3) -> list:
     return [g for g in houses if g.area > 0 and taken.intersects(g) and taken.intersection(g).area > share * g.area]
 
 
+def _ships(ws, db, fleet, water, roads, rails, quays, landuse, yards, features) -> list:
+    """The ships of the workspace, from its photo or for its berths (ships.py)"""
+    if water.is_empty:
+        return []
+    from .sea import load_sea
+    sea = shapely.union_all([shapely.make_valid(g) for g in load_sea(ws)] or [shapely.Polygon()])
+    union = lambda v: shapely.union_all(v) if v else shapely.Polygon()
+    piers, works = [], []
+    for g, r in _rows(db, "osm_waterworks", ["kind", "width"]):
+        if r["kind"] == "quay":
+            continue
+        w = r["width"] if r["width"] == r["width"] else 6.0 if r["kind"] != "breakwater" else 14.0
+        works.append(g.buffer(w / 2))
+        if r["kind"] == "pier":
+            piers += [(p, w) for p in shapely.get_parts(g)]
+    works += [shapely.make_valid(g) for g, r in _rows(db, "osm_waterworks_areas", ["kind"]) if r["kind"] != "quay"]
+    solid = union([w for w in works if w.intersects(water)] + [roads.intersection(water)] + [r.buffer(4.0) for r in rails if r.intersects(water)])
+    marinas = [shapely.make_valid(g) for g, r in _rows(db, "osm_land", ["tags"]) if json.loads(r["tags"] or "{}").get("leisure") == "marina"]
+    ferries = [g for g, _, k, _ in features if k == "ferry_terminal"]
+    has = lambda *words: union([g for g, t in landuse if any(w in (t.get("cargo", ""), t.get("industrial", ""), t.get("port:category", "")) for w in words)])
+    h = fleet.Harbour(containers=union(yards), oil=has("liquid_bulk", "oil", "gas", "fuel", "refinery"), cars=has("vehicle", "vehicles"),
+                      ferries=union(ferries + [has("passengers", "passenger", "ferry")]), boats=union(marinas))
+    floats = water.difference(solid)
+    seen = fleet.look(ws, water.buffer(-1.0).difference(solid.buffer(1.5)), shapely.union_all([water.envelope.buffer(100).difference(water), solid]))
+    ports = [g for g, t in landuse if "port" in (t.get("industrial"), t.get("landuse")) or t.get("landuse") == "harbour"] + yards
+    found = [] if seen or not (quays or ports) else berths(union(ports + [q.buffer(20) for q in quays]).buffer(40), floats, quays, 40.0)
+    return fleet.make(seen, floats, solid, sea, h, found, piers, marinas, fleet.busy(ws, piers) if seen else ())
+
+
 def run(ws, log) -> dict:
+    from . import refinery, ships as fleet
     db = ws.db_path
     features = [(g if g.geom_type != "MultiPolygon" else shapely.make_valid(g), r["osm_id"], r["kind"], json.loads(r["tags"] or "{}"))
                 for t in ("areas", "lines", "points") for g, r in _rows(db, f"osm_industry_{t}", ["osm_id", "kind", "tags"])]
-    works, yards, ports = [], [], []
+    works, yards, ports, plants, landuse = [], [], [], [], []
     for g, r in _rows(db, "osm_land", ["osm_id", "tags"]):
         t = json.loads(r["tags"] or "{}")
         if t.get("landuse") not in ("industrial", "port", "harbour") and not is_container_yard(t):
             continue
         g = shapely.make_valid(g)
         works.append(g)
+        landuse.append((g, t))
+        kind = t.get("industrial", "")
+        if kind in ("refinery", "oil_refinery", "chemical", "petrochemical") and g.area > 20000:
+            plants.append((g, r["osm_id"], "refinery" in kind or "petro" in kind))
         if is_container_yard(t):
             yards += [(p, r["osm_id"], t) for p in shapely.get_parts(g) if p.geom_type == "Polygon" and p.area > 15000]
         elif "port" in (t.get("industrial"), t.get("landuse")) and t.get("cargo", "") not in ("liquid_bulk", "vehicle", "vehicles", "passengers", "gas", "oil", "fuel"):
@@ -672,7 +732,13 @@ def run(ws, log) -> dict:
     water = shapely.union_all([shapely.make_valid(g) for g in load_sea(ws)] + wet)
     quays = [g for g, r in _rows(db, "osm_waterworks", ["kind"]) if r["kind"] == "quay"] + \
             [shapely.boundary(g) for g, r in _rows(db, "osm_waterworks_areas", ["kind"]) if r["kind"] == "quay"]
-    solid, mistaken, houses = [], [], []
+    plants.sort(key=lambda p: not p[2])
+    units = []
+    if plants:
+        around = shapely.union_all([p[0] for p in plants])
+        units = refinery.in_units([shapely.make_valid(g) for g, r in _rows(db, "osm_buildings", ["building"]) if r["building"] in ("yes", "industrial", "") and not is_round(g)], ws, around)
+    is_unit = {shapely.to_wkb(g) for g in units}
+    solid, mistaken, houses = [], list(units), []
     grounds = shapely.union_all([y for y, _, _ in yards]) if yards else shapely.Polygon()
     shapely.prepare(grounds)
     for g, r in _rows(db, "osm_buildings", ["osm_id", "building", "height"]):
@@ -681,18 +747,24 @@ def run(ws, log) -> dict:
         if str(r["osm_id"]).lstrip("nwr").startswith("ov") and g.area < 600 and grounds.contains(shapely.centroid(g)):
             mistaken.append(g)
             continue
+        if shapely.to_wkb(g) in is_unit:
+            continue
         solid.append(g)
         houses.append(g)
         # many tanks are on the map as plain buildings: a round one in a works or a port is a tank
         if r["building"] in ("yes", "industrial", "service", "") and g.area > 12 and is_round(g) and works.contains(shapely.centroid(g)):
             features.append((g, r["osm_id"], "storage_tank", {"height": str(r["height"])} if r["height"] == r["height"] else {}))
     solid += list(_solid_lines(db))
-    if not features and not yards:
-        return {"objects": 0}
     roads = shapely.union_all([g.buffer((r["width"] if r["width"] == r["width"] else 6.0) / 2 + 1.0, cap_style="flat")
                                for g, r in _rows(db, "osm_roads", ["width", "tunnel"]) if not r["tunnel"]] or [shapely.Polygon()])
-    plan = make(features, yards, ports, lambda x, y: works.intersects(shapely.Point(x, y)), water, quays, solid, roads, _photo(ws),
-                [p for g, r in _rows(db, "osm_railways", ["tunnel"]) if not r["tunnel"] for p in shapely.get_parts(g)], log)
+    rails = [p for g, r in _rows(db, "osm_railways", ["tunnel"]) if not r["tunnel"] for p in shapely.get_parts(g)]
+    at_sea = _ships(ws, db, fleet, water, roads, rails, quays, landuse, [y for y, _, _ in yards], features)
+    streets = [g for g, r in _rows(db, "osm_roads", ["tunnel"]) if not r["tunnel"]]
+    tall = [g for g, r in _rows(db, "osm_masts", ["kind"]) if r["kind"] == "chimney"]
+    plan = make(features, yards, ports, lambda x, y: works.intersects(shapely.Point(x, y)), water, quays, solid, roads, _photo(ws), rails, log, at_sea,
+                (lambda p, taken: refinery.place(p, ws, plants, taken, streets, tall, log)) if plants else None)
+    if not plan.objects and not plan.lines and not at_sea:
+        return {"objects": 0}
     mistaken += under(houses, [g for g, m in plan.areas if "buildings" in m["drop"]])
     # (a building goes when its middle is covered, and that of an L lies outside its walls)
     plan.areas += [(shapely.union(g, shapely.centroid(g).buffer(0.5)), {"kind": "no_building", "drop": "buildings"}) for g in mistaken]
@@ -707,9 +779,17 @@ def run(ws, log) -> dict:
                 table([m for _, m in plan.lines], ("osm_id", "kind", "name", "content", "grp", "width", "height", "estimated")), "LineString", ws.crs)
     write_layer(db, "industry_areas", [shapely.to_wkb(g) for g, _ in plan.areas],
                 table([m for _, m in plan.areas], ("kind", "drop", "grp", "heading", "estimated")), "MultiPolygon", ws.crs)
+    if at_sea:
+        write_layer(db, "ships", [shapely.to_wkb(shapely.Point(s["x"], s["y"])) for s in at_sea],
+                    {k: np.array([s[k] for s in at_sea], dtype=t) for k, t in (("design", object), ("grp", object), ("length", float), ("beam", float), ("heading", float),
+                     ("side", float), ("gap", float), ("tiers", float), ("sea", np.int32), ("estimated", np.int32))}, "Point", ws.crs)
+        kinds = {}
+        for s in at_sea:
+            kinds[s["design"]] = kinds.get(s["design"], 0) + 1
+        log(f"  ships: {kinds}")
     counts = {}
     for o in plan.objects:
         counts[o["design"]] = counts.get(o["design"], 0) + 1
     log(f"  industry: {counts}")
-    return {"objects": len(plan.objects), "estimated": sum(o.get("estimated", 0) for o in plan.objects), "designs": counts,
-            "outputs": [f"{ws.rel(db)}#{n}" for n in LAYERS]}
+    return {"objects": len(plan.objects), "ships": len(at_sea), "estimated": sum(o.get("estimated", 0) for o in plan.objects), "designs": counts,
+            "outputs": [f"{ws.rel(db)}#{n}" for n in LAYERS if n != "ships" or at_sea]}

@@ -281,6 +281,7 @@ struct IndustryOptions {
     unsigned threads = 0;
 };
 int runIndustry(const IndustryOptions& o);
+int runShips(const IndustryOptions& o);  // the ships at their quays, at anchor and in marinas
 
 struct LandmarksOptions {
     std::filesystem::path ws, out;

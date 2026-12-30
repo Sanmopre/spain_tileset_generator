@@ -110,6 +110,8 @@ double groundOf(DemCache& dem, const Thing& t) {
     else if (t.kind == "container_block" || t.design == "bullet" || t.design == "gantry" || t.design == "travel_lift" || t.design == "yard_gantry")
         w = std::max(1.0, (t.design == "yard_gantry" ? t.length : t.width) / 2), back = front = std::max(1.0, (t.design == "yard_gantry" ? t.width : t.length) / 2);
     else if (t.kind == "crane") w = back = front = 5;
+    else if (t.kind == "process") w = kPlaceX / 2, back = front = kPlaceY / 2;
+    else if (t.design == "cooling_cells") w = 5, back = front = t.length / 2;
     std::vector<double> z;
     for (double i : {-1.0, -0.5, 0.0, 0.5, 1.0})
         for (double j : {0.0, 0.25, 0.5, 0.75, 1.0}) {
@@ -293,12 +295,13 @@ int runIndustry(const IndustryOptions& o) {
     spec.emit = [&](size_t i, obj::Mesh& m) { obj::Mesh rest; rest.feature = m.feature; items[i].make(m, rest); };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { obj::Mesh rest; rest.feature = m.feature; items[i].make(rest, m); };
     spec.models = containerModels();
-    spec.materials[kFlood] = lampMaterial(true);
-    spec.materials[kCraneLamp] = lampMaterial(false);
+    for (const std::string& lamp : {kFlood, kCraneLamp, kPlantLamp, kPlantFlood}) spec.materials[lamp] = lampMaterial(lamp);
+    spec.materials[kFlame] = flameMaterial();
+    spec.textures[kFlame] = {"", "", 1.0, 1.0};  // no picture, but its coordinates: once round, and from the burner (0) to the tip (1)
     if (!o.textures.empty() && fs::exists(o.textures / "industry" / "industry.json")) {
         spec.textureDir = o.textures;
         const json made = readJsonFile(o.textures / "industry" / "industry.json").at("materials");
-        for (const auto& [id, name] : {std::pair{kContainer, "container"}, {kCorrugated, "silo"}, {kTank, "tank"}, {kPaint, "paint"}}) {
+        for (const auto& [id, name] : {std::pair{kContainer, "container"}, {kCorrugated, "silo"}, {kTank, "tank"}, {kClad, "tank"}, {kPaint, "paint"}}) {
             const json& t = made.at(name);
             spec.textures[id] = {"industry/" + t.at("file").get<std::string>(), "industry/" + t.at("normal_file").get<std::string>(),
                                  t.at("size_m").get<double>(), t.at("roughness").get<double>()};

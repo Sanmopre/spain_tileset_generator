@@ -96,6 +96,7 @@ tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] 
 tiler plots     --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--view-error 50] [--detail-error 5]
 tiler pools     --ws ws/huelva --out tiles/huelva [--textures assets/textures]   (then terrain: it is cut out over the pools)
 tiler industry --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
+tiler ships    --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
 tiler masts     --ws ws/huelva --out tiles/huelva [--view-error 200]
 tiler landmarks --ws ws/bernabeu --out tiles/bernabeu [--clip <polygon>] [--exclude <polygon or ws>]
