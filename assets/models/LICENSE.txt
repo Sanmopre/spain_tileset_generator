@@ -1,0 +1,2 @@
+Street furniture, power, energy, mast and rail models for the tiler, made by tools/make_model_assets.py (CC0 1.0).
+Scans of wood, concrete, tiles and sheet metal: Poly Haven (https://polyhaven.com), CC0 1.0 Universal.

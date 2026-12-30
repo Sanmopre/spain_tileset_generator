@@ -481,7 +481,8 @@ public:
         if (is("trees")) {  // the level of the plain models holds every tree once
             const json extras = t["asset"].value("extras", json::object());
             for (const json& l : extras.value("lod", json::array()))
-                if (l.value("models", "") == "low-poly proxies" && l.value("share", 0.0) >= 1.0) treeLevel_ = std::to_string(l.value("level", 0)) + "/";
+                if (l.value("query", false) || (l.value("models", "") == "low-poly proxies" && l.value("share", 0.0) >= 1.0))  // (older tilesets)
+                    treeLevel_ = std::to_string(l.value("level", 0)) + "/";
         }
         node(t.at("root"), file.parent_path(), up, "REPLACE");
     }

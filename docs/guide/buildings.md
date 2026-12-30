@@ -37,7 +37,7 @@ built as before.
 | profile | untagged buildings | details |
 |---|---|---|
 | `rural` | 1-2 floors (sheds, barns, farm buildings 1) | none |
-| `town` | 6 m, as before | none |
+| `town` | 6 m, as before | the same on blocks of flats, shops, offices and hotels of two floors and more, with fewer shops and AC units |
 | `metropolis` | 5-8 floors (similar within a block); offices, hotels, hospitals 6-10; free-standing houses under 220 m², `house`, `terrace` 2-3; schools, stations and malls 2-4; kiosks and sheds 1 | flat roofs with a parapet and coping, cornices, stair and lift housings, solar panels; balconies (4 patterns, 4 railing styles), an entrance with portal, door, canopy and step, shopfronts with awnings or signs, AC units, water tanks and antennas |
 
 A zone can also carry a `style`, a type of town drawn in atlas under "Area types". The detailed Blender buildings use the style
@@ -48,13 +48,18 @@ in `tiler/src/building_profiles.cpp`, `tools/atlas/style_zones.js` and `scripts/
 `tools/atlas/tests/style_map_vectors.json` test it in each (`node --test tools/atlas/style_zones.test.js`, `ctest`).
 Zones with only a `profile` keep their hard border, as before.
 
+Every other building gets the parts of its kind close up. Houses: a door between the windows, sometimes a small roof over it, chimneys, an
+aerial. Halls: roller doors, a side door, a concrete foot, rooflights and vents. Churches: a portal with steps, a round window, buttresses,
+narrow windows and a bell gable. All have gutters and downpipes. Pitched roofs stand out 0.4 m over the walls, except where another
+building touches them.
+
 Floors come from the first matching rule (OSM type, footprint area, free-standing or not). OSM `height` and
 `building:levels` always win, and the metadata says which was used (`height_source`, `profile`). Balconies, doors
 and shops go only on walls with no building in front of them (no balconies on party walls), centred on the
 facade texture's windows. Facades and roofs per profile: the `profiles` key of the rules in
 `assets/textures/textures.json` (metropolis: brick and plaster blocks of flats with flat roofs, even when large).
 The rooftop parts seen from afar are in the building tiles. Balconies and the other small parts are in level-16
-detail tiles, added within about 600 m (`--details-error 20`): 9.4 M triangles for the 16,500 detailed buildings
+detail tiles, added within about 440 m at 1080 px (`--details-error 10`): 9.4 M triangles for the 16,500 detailed buildings
 around the Bernabéu, about 1 M loaded at a time.
 
 ![Madrid, Chamberí, with the metropolis profile: a render of the generated building tiles](../images/madrid_metropolis.jpg)

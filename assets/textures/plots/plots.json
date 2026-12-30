@@ -1,5 +1,5 @@
 {
- "source": "Poly Haven (polyhaven.com), CC0 1.0; mosaic, foliage and ripples computed by tools/import_plot_textures.py",
+ "source": "Poly Haven (polyhaven.com), CC0 1.0; nets, sprig, sheet, film, mosaic, foliage and ripples computed by tools/import_plot_textures.py",
  "materials": {
   "plaster": {
    "file": "plaster.jpg",
@@ -24,6 +24,60 @@
    "roughness": 0.92,
    "asset": "concrete_block_wall",
    "url": "https://polyhaven.com/a/concrete_block_wall"
+  },
+  "brick": {
+   "file": "brick.jpg",
+   "normal_file": "brick_n.jpg",
+   "size_m": 1.0,
+   "roughness": 0.92,
+   "asset": "red_brick_03",
+   "url": "https://polyhaven.com/a/red_brick_03"
+  },
+  "wood": {
+   "file": "wood.jpg",
+   "normal_file": "wood_n.jpg",
+   "size_m": 1.0,
+   "roughness": 0.88,
+   "asset": "brown_planks_03",
+   "url": "https://polyhaven.com/a/brown_planks_03"
+  },
+  "gravel": {
+   "file": "gravel.jpg",
+   "normal_file": "gravel_n.jpg",
+   "size_m": 4.5,
+   "roughness": 0.95,
+   "asset": "gravel_floor_02",
+   "url": "https://polyhaven.com/a/gravel_floor_02"
+  },
+  "wire_mesh#chain": {
+   "file": "chain.png",
+   "normal_file": "",
+   "size_m": 0.4,
+   "roughness": 0.7
+  },
+  "wire_mesh#welded": {
+   "file": "welded.png",
+   "normal_file": "",
+   "size_m": 0.4,
+   "roughness": 0.7
+  },
+  "vegetation#sprig": {
+   "file": "sprig.png",
+   "normal_file": "",
+   "size_m": 1.0,
+   "roughness": 0.75
+  },
+  "metal_sheet": {
+   "file": "sheet.jpg",
+   "normal_file": "sheet_n.jpg",
+   "size_m": 1.0,
+   "roughness": 0.5
+  },
+  "plastic_film": {
+   "file": "",
+   "normal_file": "film_n.jpg",
+   "size_m": 3.0,
+   "roughness": 0.3
   },
   "porcelain": {
    "file": "mosaic.jpg",

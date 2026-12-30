@@ -105,7 +105,7 @@ int runShips(const IndustryOptions& o) {
         boxes += after - before;
     };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { obj::Mesh rest; rest.feature = m.feature; emit(rest, m, list[i]); };
-    spec.models = models();
+    spec.models = ships::models();
     spec.materials[kShipLamp] = lampOfShips();
     if (!o.textures.empty() && fs::exists(o.textures / "industry" / "industry.json")) {
         spec.textureDir = o.textures;

@@ -229,6 +229,13 @@ json gltfMaterial(const std::string& name) {
         pbr["roughnessFactor"] = 0.6;
         m["alphaMode"] = "BLEND";
         m["doubleSided"] = true;
+        if (name.find('#') != std::string::npos) {  // with a picture of its wires
+            pbr["baseColorFactor"] = {1, 1, 1, 1};
+            pbr["metallicFactor"] = 0.0;
+        }
+    } else if (name == "vegetation#sprig") {
+        m["alphaMode"] = "MASK";
+        m["alphaCutoff"] = 0.4;
     } else if (id == "water") {  // clear water over a floor (pools); seas and lakes are the layer water
         pbr["baseColorFactor"] = {0.02, 0.25, 0.34, 0.40};
         pbr["roughnessFactor"] = 0.03;
@@ -241,6 +248,14 @@ json gltfMaterial(const std::string& name) {
     m["pbrMetallicRoughness"] = pbr;
     m["extras"] = {{"surface_material", id}};
     return m;
+}
+
+void Mesh::modelAlong(const std::string& name, const V3& p, const V3& up, const V3& front, const std::array<float, 3>& scale) {
+    const V3 y = unit(up), x = unit(cross(y, front));
+    library.push_back({name, p, x, y, cross(x, y), scale});
+}
+void Mesh::model(const std::string& name, const V3& p, const Pt& front, const std::array<float, 3>& scale) {
+    modelAlong(name, p, {0, 0, 1}, {front[0], front[1], 0}, scale);
 }
 
 bool anyText(const std::vector<std::string>& v) {
@@ -281,6 +296,13 @@ std::vector<float> textureCoordinates(const Part& p, double size) {
         uv.push_back(float(p.uv[i][1] / size - std::floor(l[1] / size)));
     }
     return uv;
+}
+
+void addTable(GltfBuilder& g, const LayerSpec& spec, const std::vector<int>& rows) {
+    g.useExtension("EXT_structural_metadata");
+    g.doc()["extensions"]["EXT_structural_metadata"] = {
+        {"schema", {{"id", spec.schemaId}, {"classes", {{spec.className, {{"name", spec.label}, {"properties", spec.classProps}}}}}}},
+        {"propertyTables", json::array({{{"class", spec.className}, {"count", rows.size()}, {"properties", spec.columns(g, rows)}}})}};
 }
 
 // One tile: a primitive per material, and a node of copies per model.
@@ -341,7 +363,7 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
     auto attributes = [&](const std::string& mat, const Part& p, const std::vector<float>& pos, const std::vector<float>& nr) {
         std::vector<float> col;
         for (auto& c : p.col) col.insert(col.end(), c.begin(), c.end());
-        json a = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nr, false)}, {"COLOR_0", g.addVec3(col, false)}};
+        json a = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nr, false)}, {"COLOR_0", g.addColor(col)}};
         if (auto t = spec.textures.find(mat); t != spec.textures.end()) {
             const std::vector<float> uv = textureCoordinates(p, t->second.size);
             a["TEXCOORD_0"] = g.addVec2(uv);
@@ -412,10 +434,7 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
         g.useExtension("EXT_mesh_gpu_instancing", true);
         g.useExtension("EXT_instance_features");
     }
-    g.useExtension("EXT_structural_metadata");
-    g.doc()["extensions"]["EXT_structural_metadata"] = {
-        {"schema", {{"id", spec.schemaId}, {"classes", {{spec.className, {{"name", spec.label}, {"properties", spec.classProps}}}}}}},
-        {"propertyTables", json::array({{{"class", spec.className}, {"count", rows.size()}, {"properties", spec.columns(g, rows)}}})}};
+    addTable(g, spec, rows);
     r.glb = g.toGlb();
     return r;
 }
@@ -442,6 +461,22 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         std::vector<int> rows;
     };
     std::vector<Job> jobs;
+    std::vector<models::Copy> copies;
+    auto takeModels = [&](Mesh& m, int row) {
+        if (!m.library.empty() && !spec.library) throw std::runtime_error(spec.layer + ": no library for its models");
+        for (const FromLibrary& c : m.library) {
+            double lon = c.p[0], lat = c.p[1], e = c.p[0], n = c.p[1] + 10;
+            proj.toGeo(lon, lat);
+            proj.toGeo(e, n);
+            // the grid's north against the true one
+            const double g = std::atan2((e - lon) * std::cos(lat * kDeg), n - lat), cs = std::cos(g), sn = std::sin(g);
+            auto turned = [&](const V3& a) { return Vec3{a[0] * cs + a[1] * sn, a[2], -(a[1] * cs - a[0] * sn)}; };
+            copies.push_back({lon, lat, c.p[2], models::basis(turned(c.x), turned(c.y), turned(c.z)), c.scale, spec.library->at(c.model), row});
+        }
+        m.library.clear();
+    };
+    std::map<TileId, std::vector<size_t>> wide;  // tiles of the far level: which jobs
+    std::vector<Job> wideJobs;
     for (auto& [id, items] : byTile) {
         Job j{id, {}, {}, {}};
         std::map<int, int> rowOf;
@@ -451,18 +486,38 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
             if (fresh) j.rows.push_back(key);
             j.mesh.feature = j.detail.feature = float(r->second);
             spec.emit(it, j.mesh);
+            takeModels(j.mesh, key);
             if (spec.emitDetail) spec.emitDetail(it, j.detail);
         }
-        if (!j.mesh.empty()) jobs.push_back(std::move(j));
+        if (j.mesh.empty()) continue;
+        if (spec.farLevel > 0 && spec.farLevel < spec.contentLevel && spec.emitDetail) wide[id.ancestor(spec.farLevel)].push_back(jobs.size());
+        jobs.push_back(std::move(j));
     }
-    if (jobs.empty() && spec.lamps.empty()) return res;
+    std::erase_if(wide, [](const auto& w) { return w.second.size() < 2; });
+    for (const auto& [id, list] : wide) {
+        Job j{id, {}, {}, {}};
+        std::map<int, int> rowOf;
+        for (size_t ji : list)
+            for (size_t it : byTile.at(jobs[ji].id)) {
+                const int key = spec.featureOf(it);
+                const auto [r, fresh] = rowOf.try_emplace(key, int(j.rows.size()));
+                if (fresh) j.rows.push_back(key);
+                j.mesh.feature = float(r->second);
+                spec.emit(it, j.mesh);
+                j.mesh.library.clear();  // (taken already)
+            }
+        wideJobs.push_back(std::move(j));
+    }
+    if (jobs.empty() && spec.lamps.empty() && copies.empty()) return res;
     for (auto& [id, t] : spec.textures)
         for (const std::string& file : {t.file, t.normalFile}) {
             if (file.empty()) continue;
             const fs::path to = out / "assets" / assetName(file);
             fs::create_directories(to.parent_path());
-            if (Compression::ktx2) writeFile(to, jpegToKtx2(spec.textureDir / file, file == t.normalFile));
-            else fs::copy_file(spec.textureDir / file, to, fs::copy_options::overwrite_existing);
+            const fs::path from = spec.textureDir / file;
+            if (Compression::ktx2)
+                writeFile(to, from.extension() == ".png" ? rgbaToKtx2(from, float(gltfMaterial(id).value("alphaCutoff", 0.0))) : jpegToKtx2(from, file == t.normalFile));
+            else fs::copy_file(from, to, fs::copy_options::overwrite_existing);
         }
 
     std::vector<TileOut> results(jobs.size()), details(jobs.size());
@@ -477,8 +532,12 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         if (any) details[ji] = buildTile(*projs[t], spec, j.detail, j.rows);
     });
 
+    std::vector<TileOut> wides(wideJobs.size());
+    parallelFor(wideJobs.size(), threads, [&](size_t i, unsigned t) { wides[i] = buildTile(*projs[t], spec, wideJobs[i].mesh, wideJobs[i].rows); });
+
     Region total;
     json children = json::array();
+    std::map<TileId, std::pair<Region, json>> under;  // of the tiles of the far level
     for (size_t i = 0; i < jobs.size(); ++i) {
         TileOut& r = results[i];
         TileOut& d = details[i];
@@ -495,12 +554,37 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         json leaf = {{"boundingVolume", all.toJson()}, {"geometricError", 0.0}, {"content", {{"uri", name + ".glb"}}}};
         if (!d.glb.empty()) {
             leaf["geometricError"] = spec.detailError;
-            leaf["refine"] = "ADD";
+            leaf["refine"] = spec.detailReplaces ? "REPLACE" : "ADD";
             leaf["children"] = json::array({{{"boundingVolume", d.region.toJson()}, {"geometricError", 0.0},
                                              {"content", {{"uri", name + "_detail.glb"}}}}});
         }
+        if (const TileId w = jobs[i].id.ancestor(spec.farLevel > 0 ? spec.farLevel : jobs[i].id.z); wide.contains(w)) {
+            auto& [region, kids] = under[w];
+            region.add(all);
+            kids.push_back(leaf);
+            continue;
+        }
         children.push_back({{"boundingVolume", all.toJson()}, {"geometricError", spec.viewError},
                             {"refine", "REPLACE"}, {"children", json::array({leaf})}});
+    }
+    for (size_t i = 0; i < wideJobs.size(); ++i) {
+        const std::string name = wideJobs[i].id.path() + "_far.glb";
+        writeFile(out / name, wides[i].glb);
+        ++res.tiles;
+        auto& [region, kids] = under.at(wideJobs[i].id);
+        region.add(wides[i].region);
+        const json bounds = region.toJson();
+        children.push_back({{"boundingVolume", bounds}, {"geometricError", spec.viewError}, {"refine", "REPLACE"},
+                            {"children", json::array({{{"boundingVolume", bounds}, {"geometricError", spec.detailError}, {"refine", "REPLACE"},
+                                                       {"content", {{"uri", name}}}, {"children", kids}}})}});
+    }
+    if (!copies.empty()) {
+        const models::Features features{spec.label, [&](GltfBuilder& g, const std::vector<int>& rows) { addTable(g, spec, rows); }};
+        models::Result made = models::writeTiles(out, *spec.library, copies, {"models/", 1.0, threads}, &features);
+        for (json& n : made.nodes) children.push_back(std::move(n));
+        total.add(made.region);
+        res.tiles += made.tiles;
+        res.triangles += made.triangles[0];
     }
     std::vector<lights::Lamp> lamps;
     for (const lights::Lamp& l : spec.lamps) {
@@ -513,6 +597,11 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
                  {"children", spatialTree(children, rootErr)}};
     json extras = spec.extras;
+    if (!copies.empty()) {
+        extras["models"] = copies.size();
+        if (!extras.contains("credits")) extras["credits"] = json::array();
+        extras["credits"].push_back("Models: " + spec.library->source.value("name", std::string()) + ", " + spec.library->source.value("license", std::string()));
+    }
     extras["layer"] = spec.layer;
     extras["content_level"] = spec.contentLevel;
     extras["view_error"] = spec.viewError;

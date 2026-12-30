@@ -18,3 +18,4 @@ logs/
 !contract/query.md
 !docs/guide/*.md
 /data/
+tools/models/cache/

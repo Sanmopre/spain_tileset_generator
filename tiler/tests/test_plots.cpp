@@ -56,7 +56,9 @@ void addLayer(GDALDataset* db, const char* name, const std::vector<std::pair<std
 
 class PlotsTest : public testing::Test {
 protected:
-    fs::path ws = fs::temp_directory_path() / "tiler_test_plots", out = fs::temp_directory_path() / "tiler_test_plots_out";
+    // (a folder of its own per test: ctest -j runs them side by side)
+    const std::string own = std::string("tiler_test_plots_") + testing::UnitTest::GetInstance()->current_test_info()->name();
+    fs::path ws = fs::temp_directory_path() / own, out = fs::temp_directory_path() / (own + "_out");
 
     void SetUp() override {
         GDALAllRegister();

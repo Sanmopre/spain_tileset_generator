@@ -230,6 +230,7 @@ void annotate(json& gltf) {
         json& ex = m["extras"];
         if (ex.is_null()) ex = json::object();
         if (!ex.contains("surface_material")) ex["surface_material"] = idForMaterialName(m.value("name", std::string()));
+        if (ex.value("shadow_only", false)) continue;  // no sensor sees it
         const std::string id = ex["surface_material"];
         const json& p = catalogue().contains(id) ? catalogue()[id] : catalogue()["generic"];
         for (auto& [k, v] : p.items())

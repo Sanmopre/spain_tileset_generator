@@ -61,7 +61,7 @@ struct BuildingsOptions {
     std::filesystem::path profiles;
     std::vector<std::filesystem::path> zones;  // GeoJSON polygons with a "profile" property; later ones win
     std::string profile;                       // profile outside every zone (default: the file's default_profile)
-    double detailsError = 20.0;  // content-tile error with details below: balconies etc. within ~600 m (720 px, SSE 16)
+    double detailsError = 10.0;  // content-tile error with details below: balconies etc. within ~290 m (720 px, SSE 16), ~440 m (1080 px)
     // Distant mass model above the boxes (hierarchical LOD): a banded height field of all buildings per massLevel
     // tile, drawn from ~29x massError (boxes) to ~29x the root's 1000 m. 0 = no mass level (boxes up to the root).
     int massLevel = 11;
@@ -76,37 +76,30 @@ struct BuildingsOptions {
 
 struct TreesOptions {
     std::filesystem::path ws, out;
-    int contentLevel = 15;
-    bool instancing = true;
+    int contentLevel = 15;           // trees are placed in tiles of this level
     double densityScale = 1.0;
     bool canopy = true;              // use norm/forest.tif (canopy height, species) when the workspace has it
     double canopyMaxDensity = 400;   // trees per ha under a closed canopy
     unsigned threads = 0;
     unsigned seed = 1;
-    // Distance LOD, coarse to fine, refine REPLACE. Each coarse level holds a nested random share of the trees as
-    // billboards (crossed textured quads, 12 triangles) and is drawn while the camera is within about 44 x the
-    // parent's error (1080 px, 75 deg fov, screen-space error 16; 29 x at 720 px). The content level holds every
-    // tree as the low-poly models (~110 triangles). At 1080 px:
-    //   root error 270:  nothing beyond ~12 km
-    //   level 11, 1/16 of the trees, billboards, error 135: to ~6 km
-    //   level 13, 1/4,                billboards, error 45:  to ~2 km
-    //   level 14, all,                billboards, error 18:  to ~800 m
-    //   content level 15, all trees, models (error 0, or assetError with --textured)
-    std::vector<int> lodLevels{11, 13, 14};
-    std::vector<float> lodShares{1.f / 16, 3.f / 16, 12.f / 16};  // per level; cumulative 1/16, 1/4, 1
-    std::vector<double> lodErrors{135.0, 45.0, 18.0};
-    bool billboards = true;  // false: the coarse levels use the low-poly models too (the old behaviour)
-    std::filesystem::path assets = "assets/trees";       // trees.json from tools/import_tree_assets.py; "" = procedural
-    bool textured = false;  // add the textured asset level close up (heavy in Godot until multimesh.md is done)
-    int assetLevel = 17;
-    double assetError = 12.0;                           // textured models within ~350 m
+    std::filesystem::path assets = "assets/trees";  // trees.json from tools/make_tree_assets.py
+    // Distance LOD, coarse to fine, refine REPLACE. A tile gives way to its children while the camera is within about 44 x its
+    // error (1080 px, 75 deg fov, screen-space error 16; 29 x at 720 px). The coarse levels hold a nested random share.
+    std::vector<int> lodLevels{11, 13, 14, 15, 16};
+    std::vector<float> lodShares{1.f / 16, 3.f / 16, 12.f / 16, 0.f, 0.f};  // per level; cumulative 1/16, 1/4, 1
+    std::vector<double> lodErrors{135.0, 45.0, 18.0, 9.0, 5.0};   // to ~6 km, ~2 km, ~800 m, ~400 m, ~220 m; the last two only
+                                                                  // cut the tiles smaller: fewer things to draw further out
+    int cardLevel = 17;              // all trees as cards, in small tiles
+    double cardError = 2.6;          // to ~115 m
+    int modelLevel = 18;             // the models of level 1, and below them those of level 0
+    double modelError = 0.75;        // level 0 within ~33 m
     double rootError = 270.0;                           // nothing beyond ~12 km at 1080 px (from the area)
-    // Far level above each coarsest tile (billboards only): a sparser nested share of the trees, grown so the forest
-    // keeps the same cover, drawn beyond ~44 x farError and replaced by the coarsest level within it. Without it the
-    // coarsest level reaches the horizon: hundreds of thousands of sub-pixel billboards when inside a large area.
+    // Far level above each coarsest tile: a sparser nested share of the trees, grown so the forest keeps the same cover,
+    // drawn beyond ~44 x farError and replaced by the coarsest level within it. Without it the coarsest level reaches the
+    // horizon: hundreds of thousands of cards smaller than a pixel when inside a large area.
     float farShare = 1.f / 64;  // 0 = no far level
     double farError = 270.0;    // ~12 km at 1080 px
-    // Billboard levels below this one (and the far level) do not cast shadows (material extras.cast_shadows = false):
+    // Levels below this one (and the far level) do not cast shadows (material extras.cast_shadows = false):
     // at 2 km and beyond a tree's shadow is a few shadow-map texels, and they were ~1/3 of the shadow pass.
     int shadowMinLevel = 14;
 };
@@ -211,9 +204,8 @@ int runRoads(const RoadsOptions& o);
 
 struct FurnitureOptions {
     std::filesystem::path ws, out;
-    std::filesystem::path assets = "assets/furniture";  // furniture.json (tools/import_furniture.py)
-    int contentLevel = 16;
-    double viewError = 20.0;     // per-tile parents: objects load within ~29x this (m)
+    std::filesystem::path assets = "assets/models";  // models.json (tools/make_model_assets.py), and furniture.json: what is drawn for which tags
+    double viewError = 20.0;     // per-tile parents: multiplies how far away objects are seen (20: small ones to 450 m)
     double surfaceOffset = 0.25;  // objects standing on a road (gates, bridges) sit on the road surface
     unsigned threads = 0;
 };
@@ -231,7 +223,8 @@ int runAirport(const AirportOptions& o);
 // Placed 3D models from the workspace's landmarks layer (the build step landmarks).
 struct PowerOptions {
     std::filesystem::path ws, out;
-    int contentLevel = 15;
+    std::filesystem::path assets = "assets/models";  // models.json (tools/make_model_assets.py)
+    int contentLevel = 16;
     double viewError = 80.0;  // per-tile parents: towers and wires load within ~29x this (m)
     unsigned threads = 0;
 };
@@ -240,8 +233,11 @@ int runPower(const PowerOptions& o);
 // Procedural object layers from OSM (objmesh.hpp): rail, barriers, greenhouses, energy.
 struct ObjectLayerOptions {
     std::filesystem::path ws, out;
+    std::filesystem::path assets = "assets/models";  // models.json (tools/make_model_assets.py)
+    std::filesystem::path textures = "assets/textures";  // plots/ and roads/; "" = plain colours
     int contentLevel = 15;
     double viewError = 80.0;  // per-tile parents: the layer loads within ~29x this (m)
+    double detailError = 5.0;  // copings, wires, fastenings, hoops within ~29x this (layers that have such a level)
     unsigned threads = 0;
 };
 int runRail(const ObjectLayerOptions& o);

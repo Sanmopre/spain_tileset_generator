@@ -53,6 +53,9 @@ struct PackedMesh {
 PackedMesh packMesh(const std::vector<float>& pos, const std::vector<float>& nrm, const std::vector<float>& uv,
                     const std::vector<uint32_t>& idx, int positionExp, const std::vector<float>& fid = {});
 
+// A float as the shortest number that reads back as the same float: 2.3974671 instead of 2.3974671363830566.
+double brief(float v);
+
 class GltfBuilder {
 public:
     GltfBuilder();
@@ -69,6 +72,8 @@ public:
                     const json& min = nullptr, const json& max = nullptr, bool normalized = false);
 
     // Convenience: float VEC3 accessor with min/max (required for POSITION).
+    // Linear colours, 0 to 1, as four bytes.
+    int addColor(const std::vector<float>& rgb);
     int addVec3(const std::vector<float>& xyz, bool withBounds, std::optional<int> target = gl::ARRAY_BUFFER);
     int addVec2(const std::vector<float>& xy);
     int addVec4(const std::vector<float>& xyzw);
@@ -79,7 +84,9 @@ public:
 
     // External resources, shared between tiles (resolved relative to the .glb, like any glTF URI).
     int addExternalBuffer(const std::string& uri, size_t byteLength);  // returns the buffer index (>= 1)
-    int addExternalBufferView(int buffer, size_t byteOffset, size_t byteLength, std::optional<int> target = std::nullopt);
+    int addExternalBufferView(int buffer, size_t byteOffset, size_t byteLength, std::optional<int> target = std::nullopt, size_t stride = 0);
+    // The accessor of a part of an external view that others share.
+    void offset(int accessor, size_t byteOffset) { doc_["accessors"][accessor]["byteOffset"] = byteOffset; }
     int addPacked(const PackedView& v);                                      // -> accessor; the data goes into this file
     int addPacked(const PackedView& v, int externalBuffer, size_t byteOffset);  // the data lies in an external buffer
     int addImageUri(const std::string& uri);

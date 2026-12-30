@@ -18,7 +18,8 @@ namespace {
 
 class Stage : public testing::Test {
 protected:
-    fs::path root = fs::temp_directory_path() / "tiler_test_stage", ws = root / "ws", out = root / "out";
+    // (one folder per test: they run at the same time)
+    fs::path root = fs::temp_directory_path() / (std::string("tiler_test_stage_") + testing::UnitTest::GetInstance()->current_test_info()->name()), ws = root / "ws", out = root / "out";
     void SetUp() override {
         GDALAllRegister();
         fs::remove_all(root);

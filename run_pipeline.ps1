@@ -2,7 +2,7 @@
 # everything is explained; the steps are in tiler\layers.json.
 #
 # .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
-#                    [-Compress] [-Sidewalks] [-Trees ez] [-BuildingProfile metropolis] [-LeafLevel 17]
+#                    [-Compress] [-NoPack] [-Sidewalks] [-BuildingProfile metropolis] [-LeafLevel 17]
 #                    [-LowRes [-Exclude manzanares,huelva]]                 background terrain for large areas
 #                    [-Buildings blender [-District regions\es\districts\madrid_latina.json] [-Blender blender.exe]
 #                                        [-UpdateGenerator]]                detailed districts; the version of the generator
@@ -21,6 +21,7 @@ param(
     [string]$BuildingProfile = "",
     [string[]]$Only = @(),
     [switch]$Compress,
+    [switch]$NoPack,
     [switch]$Sidewalks,
     [switch]$Resume,
     [ValidateSet("simple", "blender")][string]$Buildings = "simple",
@@ -28,14 +29,13 @@ param(
     [string]$Blender = "",
     [switch]$PinnedGenerator,
     [switch]$UpdateGenerator,
-    [ValidateSet("lowpoly", "ez")][string]$Trees = "lowpoly",
     [int]$Jobs = 0
 )
 $ErrorActionPreference = "Stop"
 # $IsLinux does not exist in Windows PowerShell 5: empty there
 $python = Join-Path $PSScriptRoot $(if ($IsLinux) { ".venv/bin/python" } else { ".venv\Scripts\python.exe" })
 if (-not (Test-Path $python)) { throw "no Python environment in .venv: see docs\getting-started.md" }
-$list = @((Join-Path $PSScriptRoot "tools/pipeline.py"), "--country", $Country, "--name", $Name, "--buildings", $Buildings, "--trees", $Trees)
+$list = @((Join-Path $PSScriptRoot "tools/pipeline.py"), "--country", $Country, "--name", $Name, "--buildings", $Buildings)
 if ($Aoi) { $list += @("--aoi", $Aoi) }
 if ($LeafLevel) { $list += @("--leaf-level", $LeafLevel) }
 if ($BuildingProfile) { $list += @("--building-profile", $BuildingProfile) }
@@ -46,6 +46,7 @@ if ($Only) { $list += @("--only", ($Only -join ",")) }
 if ($District) { $list += @("--district", ($District -join ",")) }
 if ($LowRes) { $list += "--low-res" }
 if ($Compress) { $list += "--compress" }
+if ($NoPack) { $list += "--no-pack" }
 if ($Sidewalks) { $list += "--sidewalks" }
 if ($Resume) { $list += "--resume" }
 if ($UpdateGenerator) { $list += @("--generator", "newest") } elseif ($PinnedGenerator) { $list += @("--generator", "as-is") }
