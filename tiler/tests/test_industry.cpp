@@ -119,12 +119,12 @@ TEST(Industry, ContainersFillTheirBlockAndAllModelsExist) {
 }
 
 TEST(Industry, FloodlightsShineDownAndLightTheGround) {
-    const json m = lampMaterial(true);
+    const json m = lampMaterial(kFlood);
     EXPECT_EQ(m["extras"]["surface_material"], "light");
     EXPECT_EQ(m["extras"]["light_hours"], "night");
     const std::string group = m["extras"]["light_group"];
     EXPECT_TRUE(group.ends_with("/apron")) << group;
-    EXPECT_EQ(lampMaterial(false)["extras"]["light_group"], "port/cranes");  // those only glow
+    EXPECT_EQ(lampMaterial(kCraneLamp)["extras"]["light_group"], "port/cranes");  // those only glow
     obj::Mesh far, near;
     emit(far, near, thing("light_mast", "high_mast", 0.5, 0, 0, 30));
     for (const auto& n : far.parts().at(kFlood).nrm) EXPECT_LT(n[2], -0.5);

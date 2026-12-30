@@ -207,7 +207,7 @@ INDUSTRY = {("man_made", "storage_tank"): "storage_tank", ("building", "storage_
             ("man_made", "silo"): "silo", ("building", "silo"): "silo", ("man_made", "gasometer"): "gasometer",
             ("man_made", "crane"): "crane", ("man_made", "goods_conveyor"): "conveyor", ("man_made", "pipeline"): "pipeline",
             ("tower:type", "cooling"): "cooling_tower", ("building", "cooling_tower"): "cooling_tower",
-            ("tower:type", "lighting"): "light_mast"}
+            ("tower:type", "lighting"): "light_mast", ("man_made", "flare"): "flare", ("amenity", "ferry_terminal"): "ferry_terminal"}
 ABANDONED = ("abandoned", "demolished", "removed", "razed")
 
 

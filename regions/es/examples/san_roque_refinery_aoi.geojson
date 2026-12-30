@@ -1,0 +1,38 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "san_roque_refinery"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       -5.424,
+       36.168
+      ],
+      [
+       -5.376,
+       36.168
+      ],
+      [
+       -5.376,
+       36.197
+      ],
+      [
+       -5.424,
+       36.197
+      ],
+      [
+       -5.424,
+       36.168
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}
