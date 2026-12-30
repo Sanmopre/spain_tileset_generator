@@ -1,7 +1,7 @@
 // Lights in the tiles: how a lamp looks and behaves, as glTF material extras a client can follow (Godot-Digital-Twin
 // does), and the red warning lights of tall structures.
 //
-// A light material has extras.light = true and, where they apply (README, "Lights"):
+// A light material has extras.light = true and, where they apply (docs/guide/infrastructure.md, "Lights"):
 //   light_group      path the client switches lights by, e.g. "airport/SVQ/09-27/papi"
 //   light_beam       [horizontal, vertical] half angles (degrees) at half the light: the lamp is a flat lens that shines
 //                    along its normal; without it a lamp shines to all sides

@@ -7,7 +7,7 @@ run_pipeline.ps1 -Buildings blender -District <airport file> does it all (tools/
 
 usage (the Python of the fetcher): python tools/airport.py --ws ws/sevilla --airport regions/es/districts/sevilla_airport.json
            [--generator external/blender_procedural_generation] [--python <python with bpy>] [--blender <blender executable>]
-           [--jobs 2] [--update] [--request-only]
+           [--jobs 2] [--request-only]
 
 An airport file: kind "airport"; name; optional: center ([E, N] in the CRS of the workspace, or [lon, lat]) and radius (metres), for a part
 of a large airport (without them the whole aerodrome that lies in the workspace); aircraft, the share of the stands with a parked aircraft
@@ -98,7 +98,6 @@ def main(argv=None):
     p.add_argument("--python", default=sys.executable, help="Python that runs the generator (numpy, shapely, Pillow..., and bpy unless --blender is given)")
     p.add_argument("--blender")
     p.add_argument("--jobs", help="blocks built at the same time (default: what the processors and the memory allow)")
-    p.add_argument("--update", action="store_true", help="first take the newest version of the generator (the submodule)")
     p.add_argument("--request-only", action="store_true")
     a = p.parse_args(argv)
     ws = a.ws.resolve()
@@ -107,8 +106,6 @@ def main(argv=None):
             spec = json.load(f)
     else:
         spec = {"name": re.sub(r"\W+", "_", ws.name) + "_airport"}
-    if a.update and a.generator == GENERATOR:
-        district.update(a.python)
     generator = a.generator.resolve()
     if not a.request_only and contract_of(generator, a.python) != str(CONTRACT):
         sys.exit(f"the generator in {generator} makes no airports that this tool understands (contract {contract_of(generator, a.python)}, here {CONTRACT}): update the submodule, or this repository")

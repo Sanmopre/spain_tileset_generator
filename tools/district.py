@@ -4,7 +4,8 @@ the tileset (tiler --detail ...; run_pipeline.ps1 -Buildings blender does all of
 
 usage (the Python of the fetcher): python tools/district.py --ws ws/madrid --district regions/es/districts/madrid_latina.json
            [--generator external/blender_procedural_generation] [--python <python with bpy>] [--blender <blender executable>]
-           [--zones regions/es/zones/zones.geojson] [--jobs 2] [--update] [--request-only]
+           [--zones regions/es/zones/zones.geojson] [--jobs 2] [--request-only]
+       python tools/district.py --take recorded|newest     (the version of the generator)
 
 A district file: name; center [E, N] in the CRS of the workspace, or [lon, lat]; radius in metres (the buildings whose centre is
 this near get the detail, and the ones around their streets), as large as you have time for; middle: so many metres around that
@@ -21,6 +22,9 @@ generator can be used as it comes, until that number changes.
 import argparse, json, math, os, pathlib, re, subprocess, sys
 
 import pyogrio, pyproj, shapely, shapely.geometry
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import submodule
 
 CONTRACT = 2
 MIDDLE_RADIUS = 110              # metres, of the district in the middle of an area that names none: one to two hours of Blender on four cores
@@ -289,30 +293,16 @@ def contract_of(generator, python):
     return r.stdout.strip() if r.returncode == 0 else None
 
 
-def update(python):
-    """the submodule to the newest version of the generator. If that speaks another contract, or there is no network, the version
-    this repository was tested with; a submodule with changes of your own is left alone"""
-    git = lambda *a, cwd=ROOT: subprocess.run(["git", "-C", str(cwd), *a], capture_output=True, text=True)
-    sub = GENERATOR.relative_to(ROOT).as_posix()
-    if not (GENERATOR / "scripts").exists():
-        r = git("submodule", "update", "--init", sub)
-        if r.returncode:
-            sys.exit(f"cannot fetch the generator: {r.stderr.strip()}")
-    head = lambda: git("rev-parse", "--short", "HEAD", cwd=GENERATOR).stdout.strip()
-    if git("status", "--porcelain", "--untracked-files=no", cwd=GENERATOR).stdout.strip():
-        print(f"generator: {head()} with local changes, not updated")
-        return
-    pinned = git("ls-tree", "HEAD", sub).stdout.split()
-    before = head()
-    if git("submodule", "update", "--remote", sub).returncode:
-        print(f"generator: no newer version could be fetched, using {before}")
-        return
-    if contract_of(GENERATOR, python) != str(CONTRACT):
-        new = head()
-        git("checkout", "--quiet", pinned[2] if len(pinned) > 2 else before, cwd=GENERATOR)
-        print(f"generator: {new} needs a newer tools/district.py, back to {head()}")
-    else:
-        print(f"generator: {head()}" + ("" if head() == before else f" (was {before})"))
+def git(*a, cwd=None):
+    return subprocess.run(["git", "-C", str(cwd or ROOT), *a], capture_output=True, text=True)
+
+
+def take(which, python):
+    """the generator at the version recorded in this repository, or at the newest one if that speaks our contract"""
+    good, said = submodule.take(GENERATOR, which, lambda: contract_of(GENERATOR, python) == str(CONTRACT))
+    if not good:
+        sys.exit(f"generator: {said}")
+    print(f"generator: {said}")
 
 
 def check(generator, python):
@@ -325,18 +315,29 @@ def check(generator, python):
     return script
 
 
+def made(a, name):
+    if a.made:
+        with open(a.made, "a", encoding="utf-8") as f:
+            f.write(name + "\n")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--ws", required=True, type=pathlib.Path)
+    p.add_argument("--ws", type=pathlib.Path)
     p.add_argument("--district", type=pathlib.Path, help="default: the middle of the AOI of the workspace")
     p.add_argument("--generator", default=GENERATOR, type=pathlib.Path)
     p.add_argument("--python", default=sys.executable, help="Python that runs the generator (numpy, shapely, Pillow..., and bpy unless --blender is given)")
     p.add_argument("--blender")
     p.add_argument("--zones")
     p.add_argument("--jobs", help="blocks built at the same time (default: what the processors and the memory allow)")
-    p.add_argument("--update", action="store_true", help="first take the newest version of the generator (the submodule)")
+    p.add_argument("--take", choices=["recorded", "newest"], help="only set the generator (the submodule) to this version and stop")
+    p.add_argument("--made", type=pathlib.Path, help="a file that the name of the district is added to when it is complete")
     p.add_argument("--request-only", action="store_true")
     a = p.parse_args()
+    if a.take:
+        return take(a.take, a.python)
+    if not a.ws:
+        p.error("--ws is needed")
     ws = a.ws.resolve()
     if a.district:
         with open(a.district, encoding="utf-8") as f:
@@ -345,11 +346,10 @@ def main():
         spec = middle_of(ws)
     if spec.get("kind") == "airport":       # a whole airport has its own way in, with the same arguments
         import airport
-        return airport.main(["--ws", str(a.ws), "--airport", str(a.district), "--generator", str(a.generator), "--python", a.python]
+        airport.main(["--ws", str(a.ws), "--airport", str(a.district), "--generator", str(a.generator), "--python", a.python]
                             + (["--blender", a.blender] if a.blender else []) + (["--jobs", a.jobs] if a.jobs else [])
-                            + (["--update"] if a.update else []) + (["--request-only"] if a.request_only else []))
-    if a.update and a.generator == GENERATOR:
-        update(a.python)
+                            + (["--request-only"] if a.request_only else []))
+        return made(a, spec["name"])
     script = None if a.request_only else check(a.generator.resolve(), a.python)
     out = ws / "detail" / spec["name"]
     out.mkdir(parents=True, exist_ok=True)
@@ -364,6 +364,7 @@ def main():
     package["replaces"] = replaced(request, package)
     with open(out / "district.json", "w", encoding="utf-8") as f:
         json.dump(package, f, ensure_ascii=False, indent=1)
+    made(a, spec["name"])
     print(f"{len(package['replaces'])} buildings of the map replaced -> {out}")
 
 

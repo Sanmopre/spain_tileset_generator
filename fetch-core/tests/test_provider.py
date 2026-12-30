@@ -108,3 +108,28 @@ def test_a_finished_file_is_in_the_manifest_soon(tmp_path):
     assert not Workspace(tmp_path / "w").is_done(f)
     time.sleep(3.3)   # and nothing else happens
     assert Workspace(tmp_path / "w").is_done(f)
+
+
+def test_fetch_ends_with_the_sources_that_failed(tmp_path):
+    from typer.testing import CliRunner
+
+    from fetch_core.cli import make_app
+
+    async def good(ws, http, log):
+        return {"downloaded": 1, "failed": 0}
+
+    async def some(ws, http, log):
+        return {"downloaded": 1, "failed": 2}
+
+    async def down(ws, http, log):
+        raise ConnectionError("no route")
+    p = provider([])
+    p.sources, p.fetchers = ["dgm", "dop", "osm"], lambda: {"dgm": good, "dop": some, "osm": down}
+    geom = read_aoi(AOI)
+    _, buf_w, buf_geo = buffer_aoi(geom, 500, p.crs)
+    Workspace(tmp_path / "w").create(geojson_fc([({"role": "original"}, geom), ({"role": "buffered"}, buf_geo)]), chunks_for(buf_w), 500, p)
+    r = CliRunner().invoke(make_app(p), ["fetch", "--ws", str(tmp_path / "w"), "--only", "dgm,dop,osm"])
+    assert r.exit_code == 0, r.output
+    last = r.output.strip().splitlines()[-1]
+    assert "2 of 3 sources" in last and "dop (2 failed)" in last and "no route" in last and "dgm" not in last
+    assert "WARNING" not in CliRunner().invoke(make_app(p), ["fetch", "--ws", str(tmp_path / "w"), "--only", "dgm"]).output

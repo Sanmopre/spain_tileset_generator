@@ -1,0 +1,177 @@
+# Infrastructure
+
+Power lines, railways, bridges and tunnels, walls and fences, energy, airports, and the lights of all of them.
+
+## Power lines
+
+The osm build step keeps overhead power lines (`power=line`, `minor_line`, and `cable` tagged overhead) as
+`osm_power_lines` with voltage, cables and circuits, and the tower, pole, portal and terminal nodes on them as
+`osm_power_supports` (those are no longer street furniture). `tiler power` draws them by voltage: lattice
+towers with suspension insulator strings for 110 kV and up (single circuit in a triangle, double circuit with three
+arms a side when `circuits=2` or six cables) and for 30-110 kV lines, concrete poles with a cross-arm and pin
+insulators for distribution lines, and wooden poles with a bundled cable below 1 kV. Towers stand on the mapped
+nodes and the line ends, with `height=*` when tagged (else 28-46 m by voltage, 22 m, 12 m, 8 m). Where the mapping
+leaves gaps longer than the class's span, the line's other vertices and evenly spaced towers fill them. Cross-arms
+bisect bends. Conductors and the earth wire hang as parabolas with each class's sag, kept clear of the ground at
+mid-span. Every triangle carries its line's OSM id, voltage, circuits, name and operator. Huelva: 102 lines, 620
+supports (472 mapped), 579 spans, 0.67 M triangles in 129 tiles, in 0.5 s.
+
+## Railways, bridges and tunnels, barriers, greenhouses, energy
+
+The osm build step also writes `osm_railways`, `osm_barriers`, `osm_greenhouses`, `osm_energy` (plant, generator and
+substation areas, closed ways included) and `osm_energy_points` (generators such as wind turbines, and transformers).
+A building tagged `building=greenhouse` now goes to `osm_greenhouses` only. Each layer has its own command. Every
+tile has a simple version for afar and a full one that replaces it within about 220 m (`--detail-error 5`). They are procedural meshes, with copies of `assets/models` for what repeats, with one property-table row per OSM way or area, plus the material tagging below.
+
+| command | draws |
+|---|---|
+| `rail` | ballast bed, concrete or timber sleepers every 0.6 m with their fastenings, and steel rails with their real profile; tram tracks lie in paving; rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
+| `structures` | road bridges: a cornice and a concrete barrier with a steel rail (railings on footbridges), beams under the deck where there is 5 m of room, end walls, and round piers under a cross beam about every 28 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Piers move up to 11 m along the bridge, or are left out, to keep clear of the streets and tracks below. Road tunnels: a headwall with coping, wing walls and an arched bore that gets dark. |
+| `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
+| `industry` | ports and industry: storage tanks, silos, cooling towers, cranes, container yards, conveyors and pipes above the ground, see below |
+| `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges with leaves, fences (diamond mesh on posts, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
+| `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
+| `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
+
+| `masts` | communication towers and masts, chimneys and water towers (`man_made=*`, table `osm_masts`), and the warning lights of tall buildings. Lattice towers with four braced legs, guyed masts, poles, all with panel antennas and dishes; tapered chimneys. Masts mapped on a building are left out. |
+
+**Dams, piers and breakwaters** (`tiler waterworks`, build tables `osm_waterworks` and `osm_waterworks_areas`):
+
+* Dams. Where the elevation model holds the dam, its faces follow the ground level by level, smoothed along the crest, so an arch
+  dam keeps its curve and no terrain sticks out. Where it does not, they get the slope of their kind (`dam:type`, `material`).
+  The crest is level, at the height of the IGN or of the ground, with parapets, lamps and joints between the blocks; the road on
+  it lies on the slab (`tiler roads` takes the crest from the same code). The reservoir is drawn up to its face, and
+  `tiler terrain` lowers the smeared ground there. An embankment keeps its grown-over side and gets rock armour
+  towards the water. Spillways, gates and intake towers are not drawn.
+* Breakwaters, groynes, quays. Each stretch of the outline is land, a quay wall (kerb, slabs, bollards, fenders, ladders) or
+  a slope of rock armour, chosen by the height behind it and how open the water in front is. Nearby, every stone is an
+  instance of 16 broken blocks.
+* Piers. `floating=yes`: pontoons with guide piles, cleats, posts and a gangway; otherwise a timber or concrete deck on piles down
+  to the sea floor.
+* Tagged `height`, `width` and `material` win over the defaults. Workspaces built before this layer need `spain-fetch build` again.
+* Pictures: `assets/textures/waterworks`, written by `tools/import_waterworks_textures.py`.
+
+**Ports and industry** (`tiler industry`, build step `industry`, tables `industry_objects`, `industry_lines` and `industry_areas`):
+
+* The build step reads what OSM has (`man_made=storage_tank / silo / gasometer / crane / goods_conveyor`, `man_made=pipeline` with
+  `location=overground` or `overhead`, cooling towers, light masts, and round buildings on industrial ground, which are tanks too),
+  and decides what each one looks like from its size, `content=*`, `height=*` and `colour=*`. The tiler only draws what the
+  tables say, so a table can be corrected by hand.
+* It adds what belongs there and the map leaves out, marked `estimated = 1` (also in the tiles): dykes and walkways between tanks,
+  the conveyor over a row of silos, and in container terminals (`industrial=container_terminal` and the like) the cranes along the
+  quay, the stacks with their yard cranes, high masts and paving. The direction of the stacks comes from the aerial photo. Nothing
+  stands on a street, a railway, a building, or on another of its kind.
+* Tanks: cone, dome or floating roof, gas spheres, lying gas tanks, LNG, stainless steel, concrete, open basins, gas holders,
+  digesters. Silos: corrugated steel (flat or on a hopper) and batteries of concrete cells with their head house. Cranes:
+  ship-to-shore (some with the boom up), yard gantries on tyres, portal jib cranes, mobile harbour cranes, shipyard gantries,
+  travel lifts, tower and pillar cranes. Containers are instances of 18 boxes, without the marks of real companies.
+* Close up a second mesh adds stairs, ladders, railings, wheels, valves and the frames and doors of the containers.
+* The floodlights of high masts (light group `port/apron`: clients light the ground under groups that end in `apron`) and the
+  lamps of cranes (`port/cranes`, which only glow) are lit at night. `tiler terrain` lies 0.5 m lower under the paving, so that it never shows through. What is over 100 m, or near a runway, gets red warning lights.
+* `buildings`, `trees` and `furniture` leave the places of `industry_areas` empty (their `drop` column). In container yards that
+  includes small buildings that Overture found in satellite pictures: those are stacks of containers.
+* Not drawn: ships, refinery units, flares. Overture, the source used without a Geofabrik extract, has no `man_made=crane`:
+  there all the cranes are estimated ones.
+* Pictures: `assets/textures/industry`, drawn by `tools/make_industry_textures.py`. Examples: `tarragona_port_aoi.geojson`,
+  `algeciras_port_aoi.geojson`. Workspaces built before this layer need `spain-fetch build` again.
+
+A tunnel way only gets a portal at an end where it leaves the ground. That means a surface way (not a tunnel, layer
+0 or above) continues it there, and no other tunnel way does: OSM splits long tunnels into several ways, and
+underground stations are not portals. Bernabéu: 101 railway ways (46 portals), 64 road bridges and 163 road tunnel
+portals, 2,635 barriers (0.97 M triangles), 1 solar field (23 rooftop arrays skipped) and 5 substations.
+
+## Airports
+
+Where OSM maps an airport (`aeroway=*`), a full run adds an `airport` layer: runways, taxiways (with curved fillets at junctions) and aprons as
+textured pavement with ICAO Annex 14 markings, yellow taxiway centrelines, holding positions, mandatory signs,
+stand lead-in lines, lights and windsocks. The geometry is OSM's; the markings are drawn from the ICAO rules
+(threshold stripes by runway width, designators from `ref`, touchdown zone by landing distance), so any airport
+OSM maps with runway `ref`s and `width`s gets them. Runways and wide taxiways have paved shoulders, taxiways a double
+yellow edge line, and the pavement is worn: rubber where wheels touch down, tyre tracks, sealed cracks
+(`assets/textures/airport`, drawn by the generator's `scripts/airport_textures.py`). Before that, `spain-fetch build` grades the DEM under the
+pavement (the `airport` step), so runways are smooth along and level across, and the terrain, the pavement and
+building ground heights agree.
+
+Most airports have no lights, holding positions or signs in OSM. What the map lacks is worked out from the ICAO layout,
+each kind on its own ([airport_lights.hpp](../../tiler/src/airport_lights.hpp)): edge, threshold and runway end lights; centreline, touchdown zone and
+900 m of approach lights for runways 45 m wide and 1,800 m long or more, 420 m of simple ones for smaller ones; a PAPI at each end; blue
+taxiway edge lights; holding positions with their red signs where a taxiway comes near a runway; direction signs before the junctions of
+taxiways with a `ref`; windsocks. Posts and signs keep clear of roads, railways and buildings.
+
+**Airports in full detail (optional).** The buildings and aprons can be made with Blender, like the detailed districts:
+
+```powershell
+.\run_pipeline.ps1 -Aoi regions\es\examples\sevilla_airport_aoi.geojson -Name sevilla -Buildings blender -District regions\es\districts\sevilla_airport.json
+```
+
+A district file with `"kind": "airport"` makes the whole airport of the workspace ([tools/airport.py](../../tools/airport.py)): terminals with their halls behind
+glass, passenger bridges, control tower, hangars, cargo sheds, car parks, stands with markings and equipment, floodlights, fences. What
+each building is follows from its type, name and place on the map; stands are worked out from the gates, the terminal's
+walls and the taxi lines. `aircraft` is the share of the stands with a parked aircraft (default 0.5; 0 leaves all of them empty for your own
+traffic); nothing ever stands on a runway, a taxiway or a road. `center` and `radius` limit it to a part of a large airport, `lettering` is
+the name on the terminal, `look` its roof and colours. In the atlas it is the choice "detailed airport". The airport layer
+ends exactly where the detailed ground begins.
+
+Airports OSM lacks or maps wrongly can be drawn by hand: a GeoJSON per airport in
+[regions/es/overrides/aeroways/](../../regions/es/overrides/aeroways/) with the same OSM tags as properties (`aeroway=runway` with `ref`,
+`width`, `surface`; `taxiway`; `apron` polygons; `threshold`, `holding_position`, `windsock` points), plus polygons
+with `"role": "replace"` that clear the OSM aeroways inside them. The osm build step merges them (osm_id
+`override:<file>:<n>`), and everything after it (grading, markings, lights, land cover) treats them like OSM. Example:
+[ceus.geojson](../../regions/es/overrides/aeroways/ceus.geojson), the CEUS test centre near Moguer, which OSM still tags as under
+construction, traced from the 0.5 m orthophoto (decision 41).
+
+A runway in an override file can also be graded straight: `"grade": "straight"` makes it one constant slope from
+end to end, level across, without the 2 m limit of the normal grading, so no bump of the DEM survives. The ends sit
+on the ground unless `"ele:start"` / `"ele:end"` give their heights (orthometric metres; start is the line's first
+vertex). Changing these needs only `spain-fetch build --ws ws/<name> --steps airport` (building heights follow), then
+the tile layers. CEUS uses it: 50.97 m to 59.04 m over 1,996 m, +0.40 % (decision 47).
+
+Land cover can be corrected the same way: polygons in [regions/es/overrides/landcover/](../../regions/es/overrides/landcover/) with a `class`
+(a name or id from classes.yaml, e.g. `"sand"`) replace SIOSE, OSM land and WorldCover inside them, under buildings,
+roads, aeroways and water. The class decides the generated trees, so a `sand` or `grass` polygon clears them and a
+`forest` one plants them. Rebuild with `spain-fetch build --steps landcover`, then the `trees` and `terrain` layers
+(the terrain carries the class per pixel). Example: [ceus.geojson](../../regions/es/overrides/landcover/ceus.geojson), the cleared sand
+along the CEUS runway, which SIOSE maps as forest (decision 45).
+
+![Barajas, runway 36L threshold: a top-down render of the generated airport geometry (approach from the right)](../images/barajas_threshold.png)
+
+## Lights: directional, flashing, switchable
+
+A lamp is a small mesh whose material has `extras.light: true` and an emissive strength. Any glTF viewer shows it as
+a glowing surface. More extras say how it behaves, for a client that reads them
+([Godot Digital Twin](https://github.com/Sanmopre/godot_twin) does):
+
+| extra | meaning |
+|---|---|
+| `light_group` | the path the lamp is switched by, see below |
+| `light_beam` | [horizontal, vertical] half angles in degrees. The lamp is a flat lens that shines along its normal; without a beam it shines to all sides |
+| `light_below` | [r, g, b], the colour seen from below the axis of the beam: a PAPI unit is white above and red below |
+| `light_flash` | [period, on, phase] in seconds of UTC, so lamps with the same numbers flash together |
+| `light_hours` | `"night"` or `"day"`: lit only then |
+| `light_intensity` | its light compared with an ordinary runway lamp: how far it is seen |
+
+Groups are paths, and switching one switches everything under it:
+
+| group | lamps |
+|---|---|
+| `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline`, `touchdown` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
+| `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
+| `port/apron`, `port/cranes` | floodlights of high masts and lamps of cranes in ports (at night) |
+| `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
+| `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |
+
+**Runway lights.** Each lens points the way the real one does. Edge lights are white, and yellow over the last 600 m
+or third of the runway. Threshold lights are green towards the approach and red from the runway. Centreline lights turn
+red and white over the last 900 m, and red over the last 300 m. Lights are drawn where OSM maps them, and worked out where it does not (see Airports).
+
+**PAPI.** A bar of four units 9 m apart, the nearest one 15 m from the runway's edge. They are set to 3.5°, 3.17°,
+2.83° and 2.5°, the nearest to the runway the steepest, so on a 3° slope the pilot sees two white and two red,
+and four red or four white when too low or too high.
+
+**Warning lights.** Up to 45 m a structure has a steady red lamp on top. Above that the lamp on top flashes red 40
+times a minute, all of them together, with steady red lamps every 50 m or less below it. Wind turbines carry theirs on
+the nacelle, and a white flash by day. Lit is what stands 100 m or more above the ground, and what comes near the
+surfaces kept free around a runway: from 30 m high within 4 km, rising 5 % beyond, lower in line with the runway and beside
+it (at least 10 m). The rule for the 4 km around a runway is stricter than ICAO Annex 14 (45 m), to allow for ground
+higher than the runway, and there every line of 110 kV or more is lit on all its towers. It is meant to look right, not
+to be a survey of which obstacles are lit in reality.
