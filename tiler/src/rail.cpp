@@ -287,7 +287,7 @@ void emitPiece(const Way& w, size_t i0, size_t i1, obj::Mesh& m, bool close) {
             const double clear = w.z[i] - 1.5 - w.ground[i];
             const bool due = std::fmod(w.s[i], 30.0) < kStep && w.s[i] > 10 && w.s.back() - w.s[i] > 10;
             if (due && clear > 2.0)
-                structures::pier(m, w.c[i], {w.n[i][1], -w.n[i][0]}, hw * 0.7, w.ground[i] - w.drop[i] - 0.5, w.z[i] - 1.5);
+                structures::pier(m, w.c[i], {w.n[i][1], -w.n[i][0]}, hw * 0.7, w.ground[i] - w.drop[i] - 0.5, w.z[i] - 1.5, close);
         }
     }
     if (tr) {  // paved strip with the rails in it
@@ -438,7 +438,7 @@ int runRail(const ObjectLayerOptions& o) {
     };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) {
         const Item& it = items[i];
-        if (it.way < 0) structures::portal(m, portals[it.portal]);
+        if (it.way < 0) structures::portal(m, portals[it.portal], true);
         else emitPiece(ways[it.way], it.i0, it.i1, m, true);
     };
     spec.classProps = {{"osm_id", {{"type", "STRING"}}},

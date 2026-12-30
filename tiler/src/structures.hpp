@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <utility>
 #include <vector>
 
 #include "objmesh.hpp"
@@ -30,8 +31,9 @@ private:
 // joins another tunnel way, and only where a surface way continues it (ends).
 std::vector<Portal> portalsAt(const std::vector<obj::Pt>& line, double halfWidth, double height, DemCache& dem,
                               const TunnelEnds* ends = nullptr);
-// Concrete headwall with wing walls and a dark arched opening, its outer face on the portal point.
-void portal(obj::Mesh& m, const Portal& p);
+// Concrete headwall with an arched opening, coping and wing walls. The bore is 2.6 m deep and gets dark towards the portal
+// point, where the hill closes it. `close`: the version seen from nearby.
+void portal(obj::Mesh& m, const Portal& p, bool close = false);
 // The height of a bridge deck comes from the ground at the two ends of its way. A bridge cut at a footprint (a detailed
 // district) keeps them: where a piece of the way starts and ends along the whole of it, 0 to 1.
 struct Span {
@@ -44,7 +46,20 @@ struct Span {
         return {h0 + lift0 + (h1 + lift1 - h0 - lift0) * from, h0 + lift0 + (h1 + lift1 - h0 - lift0) * to};
     }
 };
-// Bridge pier: a concrete wall-column across the deck at c (along: unit direction of the deck), from z0 to z1.
-void pier(obj::Mesh& m, const obj::Pt& c, const obj::Pt& along, double halfAcross, double z0, double z1);
+// Where the columns of a pier stand, across the deck from its middle.
+std::vector<double> columnsOf(double halfAcross);
+// Bridge pier: round columns under a cross beam at c (along: unit direction of the deck), from z0 to z1.
+void pier(obj::Mesh& m, const obj::Pt& c, const obj::Pt& along, double halfAcross, double z0, double z1, bool close = false);
+
+// Streets and tracks on the ground, which piers keep clear of.
+class Under {
+public:
+    void add(const std::vector<obj::Pt>& line, double halfWidth);
+    bool clear(const obj::Pt& p, double margin) const;
+
+private:
+    struct Seg { obj::Pt a, b; double half; };
+    std::map<std::pair<int, int>, std::vector<Seg>> cells_;
+};
 
 }  // namespace st::structures

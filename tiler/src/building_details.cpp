@@ -195,7 +195,13 @@ void Mesh::quad(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, cons
         nrm.insert(nrm.end(), {float(n[0]), float(n[1]), float(n[2])});
         col.insert(col.end(), color.begin(), color.end());
     }
-    idx.insert(idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
+    idx.insert(idx.end(), {base, base + 1, base + 2});
+    if (dot(c - d, c - d) > 1e-12) idx.insert(idx.end(), {base, base + 2, base + 3});  // (c = d: a triangle)
+}
+
+void Mesh::picture(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Rgb& color, float u1) {
+    quad(a, b, c, d, color);
+    uv.insert(uv.end(), {0, 1, u1, 1, u1, 0, 0, 0});
 }
 
 void Mesh::box(const Obb& o, double z0, double z1, const Rgb& color, unsigned faces) {
@@ -392,12 +398,19 @@ void roofParts(const Request& r, const DetailParams& p, Parts& out) {
         }
     }
     if (plan.housing) {
-        out.solid.box(plan.house, r.eave, plan.houseTop, scale(r.wall, 1.05f), Mesh::All & ~Mesh::Bottom);
+        const Rgb render{0.35f * r.wall[0] + 0.42f, 0.35f * r.wall[1] + 0.41f, 0.35f * r.wall[2] + 0.38f};
+        out.solid.box(plan.house, r.eave, plan.houseTop, render, Mesh::All & ~Mesh::Bottom);
+        {
+            const Pt v = left(plan.axis), face = add(plan.house.c, v, -plan.house.hv - 0.01);
+            const Pt a = add(face, plan.axis, -0.45), b = add(face, plan.axis, 0.45), c = add(face, plan.axis, 0.7), d = add(face, plan.axis, 1.2);
+            out.solid.quad(at(a, r.eave + 0.05), at(b, r.eave + 0.05), at(b, r.eave + 2.05), at(a, r.eave + 2.05), {0.22f, 0.24f, 0.25f});
+            if (plan.house.hu > 1.3) out.solid.quad(at(c, r.eave + 1.6), at(d, r.eave + 1.6), at(d, r.eave + 2.1), at(c, r.eave + 2.1), {0.12f, 0.12f, 0.12f});
+        }
         // a slab overhanging the housing
         Obb lid = plan.house;
         lid.hu += 0.12;
         lid.hv += 0.12;
-        out.solid.box(lid, plan.houseTop, plan.houseTop + 0.15, scale(r.wall, 1.2f));
+        out.solid.box(lid, plan.houseTop, plan.houseTop + 0.15, {0.55f, 0.54f, 0.51f});
     }
     for (const Obb& s : plan.solar) {
         const double zl = r.eave + 0.25, zh = zl + 0.42;  // 1 m panel at 25 deg: 0.9 m deep, 0.42 m rise
@@ -463,6 +476,16 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
                 const double hw = std::min(w.bayW / 2 - 0.25, 2.2);
                 const Pt g0 = add(add(c, w.n, 0.03), w.d, -hw), g1 = add(add(c, w.n, 0.03), w.d, hw);
                 out.solid.quad(at(g0, z + 0.05), at(g1, z + 0.05), at(g1, r.ground + 2.55), at(g0, r.ground + 2.55), kGlass);
+                {  // a low wall, mullions and a rail over the door
+                    const Rgb frame = hs % 3 == 0 ? Rgb{0.55f, 0.55f, 0.54f} : Rgb{0.08f, 0.08f, 0.085f};
+                    const int panes = hw > 1.6 ? 4 : 3;
+                    for (int q = 0; q <= panes; ++q)
+                        out.solid.box({add(add(c, w.d, -hw + 2 * hw * q / panes), w.n, 0.05), w.d, 0.035, 0.05}, z, r.ground + 2.55, frame, Mesh::PosU | Mesh::NegU | Mesh::NegV);
+                    out.solid.box({add(c, w.n, 0.05), w.d, hw, 0.05}, r.ground + 2.12, r.ground + 2.18, frame, Mesh::Top | Mesh::Bottom | Mesh::NegV);
+                    const double open = 2 * hw / panes, from = -hw + open * double(hs / 7 % uint64_t(panes));  // the door's pane has no low wall
+                    for (const auto& [u0, u1] : {std::pair{-hw, from}, std::pair{from + open, hw}})
+                        if (u1 - u0 > 0.1) out.solid.box({add(add(c, w.d, (u0 + u1) / 2), w.n, 0.06), w.d, (u1 - u0) / 2, 0.06}, z - 0.1, z + 0.4, kStone, Mesh::Top | Mesh::NegV | Mesh::PosU | Mesh::NegU);
+                }
                 if (hs % 5 < 2) {  // awning, sloping out from the wall
                     const Rgb& col = awnings[(hs / 5) % 6];
                     const double ha = hw + 0.1;
@@ -487,13 +510,21 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
     const Rgb rail = railStyle == 2 ? scale(r.wall, 0.92f) : rails[railStyle];
     const Rgb slab = scale(kStone, 1.05f);
     auto balcony = [&](const Wall& w, Pt c, double hw, double zf) {
-        // the slab's 15 cm ends are left out (invisible beyond a few metres): 12 triangles a balcony
-        out.solid.box({add(c, w.n, depth / 2), w.d, hw, depth / 2}, zf - 0.15, zf, slab, Mesh::Top | Mesh::Bottom | Mesh::NegV);
+        out.solid.box({add(c, w.n, depth / 2), w.d, hw, depth / 2}, zf - 0.15, zf, slab, Mesh::All & ~Mesh::PosV);
         const Pt f0 = add(add(c, w.n, depth - 0.03), w.d, -hw + 0.03), f1 = add(add(c, w.n, depth - 0.03), w.d, hw - 0.03);
         const Pt b0 = add(c, w.d, -hw + 0.03), b1 = add(c, w.d, hw - 0.03);
-        out.thin.quad(at(f0, zf), at(f1, zf), at(f1, zf + 1.0), at(f0, zf + 1.0), rail);
-        out.thin.quad(at(b0, zf), at(f0, zf), at(f0, zf + 1.0), at(b0, zf + 1.0), rail);
-        out.thin.quad(at(f1, zf), at(b1, zf), at(b1, zf + 1.0), at(f1, zf + 1.0), rail);
+        if (railStyle == 2) {  // masonry, with a coping
+            const double t = 0.06;
+            out.solid.box({add(c, w.n, depth - t), w.d, hw, t}, zf, zf + 0.95, rail, Mesh::All & ~Mesh::Bottom);
+            out.solid.box({add(c, w.n, depth - t), w.d, hw + 0.02, t + 0.02}, zf + 0.95, zf + 1.0, slab);
+            for (const double side : {-1.0, 1.0})
+                out.solid.box({add(add(c, w.d, side * (hw - t)), w.n, depth / 2 - t), w.d, t, depth / 2 - t}, zf, zf + 1.0, rail, Mesh::PosU | Mesh::NegU | Mesh::Top);
+            return;
+        }
+        const float across = float(std::max(1.0, std::round(2 * hw))), side = float(depth);
+        out.rails.picture(at(f0, zf), at(f1, zf), at(f1, zf + 1.0), at(f0, zf + 1.0), rail, across);
+        out.rails.picture(at(b0, zf), at(f0, zf), at(f0, zf + 1.0), at(b0, zf + 1.0), rail, side);
+        out.rails.picture(at(f1, zf), at(b1, zf), at(b1, zf + 1.0), at(f1, zf + 1.0), rail, side);
     };
     std::vector<std::vector<char>> hasBalcony(walls.size());
     for (size_t i = 0; i < walls.size(); ++i) {
@@ -530,7 +561,7 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
 
     // AC units beside some windows without a balcony.
     const Rgb acColor{0.80f, 0.80f, 0.78f};
-    for (size_t i = 0; i < walls.size(); ++i)
+    for (size_t i = 0; i < walls.size() && !r.glass; ++i)
         for (int j = 0; j < int(bayOpen[i].size()); ++j) {
             const Wall& w = walls[i];
             if (!bayOpen[i][size_t(j)] || hasBalcony[i][size_t(j)] || w.bayW < 3.0) continue;
@@ -589,6 +620,300 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
             out.solid.box({base->c, v, 0.45, 0.015}, z + 2.7, z + 2.73, kMetal);
         }
     }
+}
+
+namespace {
+constexpr unsigned kNoBack = Mesh::All & ~Mesh::PosV;  // of boxes on a wall
+
+struct Yard {  // the walls of a building and how to put things on them
+    const Request& r;
+    const Ctx x;
+    Parts& out;
+    std::vector<Wall> walls;
+    std::vector<char> open;
+    int longest = -1;
+    Yard(const Request& q, const DetailParams& p, Parts& o) : r(q), x{q, p}, out(o), walls(exteriorWalls(q, q.bayM)) {
+        for (size_t i = 0; i < walls.size(); ++i) {
+            open.push_back(walls[i].len >= 1.5 && x.wallOpen(walls[i]));
+            if (open[i] && (longest < 0 || walls[i].len > walls[size_t(longest)].len)) longest = int(i);
+        }
+    }
+    double over(const Pt& p) const { return r.roof ? std::max(0.0, r.roof(p)) : 0; }
+    Pt on(const Wall& w, double s, double out_) const { return add(add(w.a, w.d, s), w.n, out_); }
+    // a box on a wall: from s0 to s1 along it, standing `deep` out
+    void slab(const Wall& w, double s0, double s1, double z0, double z1, double deep, const Rgb& c, unsigned faces = kNoBack) {
+        out.solid.box({on(w, (s0 + s1) / 2, deep / 2), w.d, (s1 - s0) / 2, deep / 2}, z0, z1, c, faces);
+    }
+    void sheet(const Wall& w, double s0, double s1, double z0, double z1, double out_, const Rgb& c) {
+        out.solid.quad(at(on(w, s0, out_), z0), at(on(w, s1, out_), z0), at(on(w, s1, out_), z1), at(on(w, s0, out_), z1), c);
+    }
+    // a door with its frame, leaf and step; true if it fits
+    void door(const Wall& w, double s, double wide, double high, const Rgb& leaf, const Rgb& frame, bool two) {
+        const double z = x.terrain(on(w, s, 0.8)), h = wide / 2;
+        slab(w, s - h - 0.12, s - h, z - 0.1, z + high + 0.12, 0.08, frame);
+        slab(w, s + h, s + h + 0.12, z - 0.1, z + high + 0.12, 0.08, frame);
+        slab(w, s - h, s + h, z + high, z + high + 0.12, 0.08, frame);
+        sheet(w, s - h, s + h, z, z + high, 0.02, leaf);
+        const Rgb panel = scale(leaf, 0.72f);
+        for (int k = 0; k < (two ? 2 : 1); ++k) {
+            const double a = s - h + (two ? k * h : 0.0), b = two ? a + h : s + h;
+            sheet(w, a + 0.12, b - 0.12, z + 0.15, z + high * 0.42, 0.03, panel);
+            sheet(w, a + 0.12, b - 0.12, z + high * 0.5, z + high - 0.15, 0.03, panel);
+        }
+        slab(w, s - h - 0.2, s + h + 0.2, z - 0.4, z + 0.03, 0.35, kStone);
+    }
+    // gutters under level eaves, with a downpipe at one end
+    void gutters(const Rgb& c) {
+        for (size_t i = 0; i < walls.size(); ++i) {
+            const Wall& w = walls[i];
+            if (!open[i] || over(w.a) > 0.05 || over(w.b) > 0.05 || over(add(w.a, w.d, w.len / 2)) > 0.05) continue;
+            const double z = r.eave - r.drop, d = r.overhang;
+            out.solid.box({add(on(w, w.len / 2, 0), w.n, d + 0.055), w.d, w.len / 2 + d * 0.9, 0.055}, z - 0.12, z - 0.01, c, Mesh::All & ~Mesh::PosV);
+            const double s = x.h(210, int64_t(i), 0) % 2 ? 0.25 : w.len - 0.25;
+            const Pt foot = on(w, s, 0.07), top = on(w, s, d + 0.05);
+            const double g = x.terrain(foot);
+            out.solid.box({foot, w.d, 0.045, 0.045}, g - 0.1, z - 0.35, c, Mesh::PosU | Mesh::NegU | Mesh::NegV);
+            for (const double e : {-0.045, 0.045}) {  // the bend up to the gutter: its two sides
+                const Pt p0 = add(foot, w.d, e), p1 = add(top, w.d, e);
+                out.thin.quad(at(p0, z - 0.45), at(p0, z - 0.33), at(p1, z - 0.06), at(p1, z - 0.16), c);
+            }
+            out.thin.quad(at(add(foot, w.d, -0.045), z - 0.45), at(add(foot, w.d, 0.045), z - 0.45), at(add(top, w.d, 0.045), z - 0.16), at(add(top, w.d, -0.045), z - 0.16), c);
+        }
+    }
+};
+
+void house(Yard& y, bool shed) {
+    const Request& r = y.r;
+    const Ctx& x = y.x;
+    static const Rgb woods[] = {{0.16f, 0.08f, 0.04f}, {0.05f, 0.10f, 0.07f}, {0.30f, 0.17f, 0.09f}, {0.10f, 0.11f, 0.12f}, {0.55f, 0.54f, 0.50f}};
+    const Rgb leaf = woods[x.h(201) % 5], trim = x.h(202) % 3 ? kStone : scale(r.wall, 1.15f);
+    if (y.longest >= 0) {
+        const Wall& w = y.walls[size_t(y.longest)];
+        // between two windows of the picture, or beside the only one
+        const int n = std::max(w.bays, 1), j = 1 + int(x.h(203) % uint64_t(std::max(n - 1, 1)));
+        const double s = n > 1 ? j * w.bayW : shed && r.floorM <= 0 ? w.len / 2 : 0.85, wide = shed ? 1.0 : 0.9;
+        if (w.len > wide + 0.8) {
+            y.door(w, s, wide, 2.1, leaf, trim, shed && wide > 1.5);
+            const double z = x.terrain(y.on(w, s, 0.8));
+            if (!shed && x.u(204) < 0.45 && z + 2.75 < r.ground + r.floorM + 0.6) {  // a little roof over it
+                const Rgb tile{0.36f, 0.16f, 0.09f};
+                const Pt a = y.on(w, s - 0.95, 0), b = y.on(w, s + 0.95, 0), c = y.on(w, s + 0.95, 0.8), d = y.on(w, s - 0.95, 0.8);
+                y.out.thin.quad(at(d, z + 2.42), at(c, z + 2.42), at(b, z + 2.78), at(a, z + 2.78), tile);
+                y.slab(w, s - 0.95, s + 0.95, z + 2.36, z + 2.42, 0.8, scale(trim, 0.9f));
+            }
+            if (!shed)  // a lamp beside the door
+                y.slab(w, s + wide / 2 + 0.28, s + wide / 2 + 0.40, z + 1.95, z + 2.2, 0.14, {0.05f, 0.05f, 0.05f});
+        }
+    }
+    y.gutters(x.h(205) % 2 ? Rgb{0.33f, 0.20f, 0.13f} : Rgb{0.45f, 0.46f, 0.46f});
+    const RoofPlan plan = planRoof(x);
+    if (shed || !r.roof || plan.area < 45) return;
+    // chimneys near the ridge
+    const int count = x.u(206) < 0.8 ? 1 + int(plan.area > 160 && x.u(207) < 0.6) : 0;
+    const Pt v = left(plan.axis);
+    const double ridge = r.eave + y.over(add(Pt{0, 0}, plan.centroid, 1.0));
+    for (int k = 0; k < count; ++k) {
+        const double along = (k ? -1 : 1) * (plan.u1 - plan.u0) * (0.18 + 0.14 * x.u(208 + uint64_t(k)));
+        const Obb o{add(add(plan.centroid, plan.axis, along), v, (x.h(211, k, 0) % 2 ? 1 : -1) * 0.9), plan.axis, 0.34, 0.24};
+        if (!fits(r.rings, o, 0.5)) continue;
+        double low = 1e9;
+        for (const Pt& c : o.corners()) low = std::min(low, r.eave + y.over(c));
+        const double top = std::max(ridge, low) + 0.75;
+        y.out.solid.box(o, low - 0.1, top, scale(r.wall, 0.95f), Mesh::All & ~Mesh::Bottom);
+        Obb lid = o; lid.hu += 0.07; lid.hv += 0.07;
+        y.out.solid.box(lid, top - 0.16, top - 0.08, kStone);
+        for (const double side : {-1.0, 1.0}) y.out.solid.box({add(o.c, o.u, side * 0.2), o.u, 0.08, 0.18}, top, top + 0.16, {0.10f, 0.09f, 0.08f}, Mesh::All & ~Mesh::Bottom);
+        y.out.solid.box(lid, top + 0.16, top + 0.22, kStone);
+        if (k == 0 && x.u(212) < 0.6) {  // the aerial on it
+            const Pt m = add(o.c, o.u, 0.42);
+            y.out.solid.box({m, o.u, 0.02, 0.02}, top - 0.9, top + 1.7, kMetal, Mesh::All & ~Mesh::Bottom);
+            y.out.solid.box({m, v, 0.55, 0.012}, top + 1.5, top + 1.525, kMetal);
+            for (int e = -3; e <= 3; ++e) y.out.solid.box({add(m, v, e * 0.16), o.u, 0.22 - 0.02 * std::abs(e), 0.008}, top + 1.53, top + 1.545, kMetal);
+        }
+    }
+}
+
+void hall(Yard& y) {
+    const Request& r = y.r;
+    const Ctx& x = y.x;
+    static const Rgb doors[] = {{0.50f, 0.51f, 0.51f}, {0.06f, 0.14f, 0.30f}, {0.60f, 0.60f, 0.57f}, {0.30f, 0.06f, 0.05f}, {0.06f, 0.20f, 0.12f}};
+    const Rgb leaf = doors[x.h(221) % 5], frame{0.16f, 0.17f, 0.18f}, base{0.48f, 0.47f, 0.44f};
+    const double high = std::min(4.5, r.eave - r.ground - 0.9);
+    for (size_t i = 0; i < y.walls.size(); ++i) {
+        const Wall& w = y.walls[i];
+        if (!y.open[i] || w.len < 3) continue;
+        std::vector<std::pair<double, double>> gaps;  // where the plinth stops
+        if (int(i) == y.longest && high > 2.2) {      // loading doors, and one for people
+            const int n = std::clamp(int(w.len / 13), 1, 6);
+            const double wide = std::min(4.0, w.len / n - 2.6);
+            for (int k = 0; k < n && wide > 2; ++k) {
+                const double s = w.len * (k + 0.5) / n, z = x.terrain(y.on(w, s, 1.0)), h = wide / 2;
+                if (z > r.ground + 1.2 || z < r.ground - 1.5) continue;
+                y.slab(w, s - h - 0.2, s - h, z - 0.1, z + high + 0.25, 0.14, frame);
+                y.slab(w, s + h, s + h + 0.2, z - 0.1, z + high + 0.25, 0.14, frame);
+                y.slab(w, s - h, s + h, z + high, z + high + 0.25, 0.22, frame);
+                const int slats = std::max(4, int(high / 0.5));
+                for (int q = 0; q < slats; ++q)
+                    y.sheet(w, s - h, s + h, z + high * q / slats, z + high * (q + 1) / slats, 0.03, scale(leaf, q % 2 ? 0.93f : 1.0f));
+                for (const double e : {-h - 0.45, h + 0.45})  // posts that keep lorries off
+                    y.out.solid.box({y.on(w, s + e, 0.7), w.d, 0.07, 0.07}, z - 0.2, z + 1.0, {0.75f, 0.52f, 0.03f}, Mesh::All & ~Mesh::Bottom);
+                gaps.push_back({s - h - 0.2, s + h + 0.2});
+                if (k == 0 && s + h + 1.9 < w.len) {
+                    y.door(w, s + h + 1.3, 0.95, 2.1, frame, {0.45f, 0.46f, 0.46f}, false);
+                    gaps.push_back({s + h + 0.7, s + h + 1.9});
+                }
+            }
+        }
+        // a concrete foot between the doors
+        double from = 0;
+        for (auto [a, b] : gaps) { if (a > from + 0.05) y.slab(w, from, a, r.ground - 1.0, r.ground + 0.55, 0.05, base, Mesh::Top | Mesh::NegV | Mesh::PosU | Mesh::NegU); from = std::max(from, b); }
+        if (w.len > from + 0.05) y.slab(w, from, w.len, r.ground - 1.0, r.ground + 0.55, 0.05, base, Mesh::Top | Mesh::NegV | Mesh::PosU | Mesh::NegU);
+        // a row of windows under the eaves
+        if (r.eave - r.ground > 5.6 && w.len > 8 && x.h(222) % 4 != 0) {
+            const double z = r.eave - 1.75;
+            const int n = int((w.len - 2) / 5);
+            for (int k = 0; k < n; ++k) {
+                const double s = 1 + (w.len - 2) * (k + 0.5) / n;
+                y.slab(w, s - 1.95, s + 1.95, z - 0.06, z + 1.06, 0.03, {0.42f, 0.43f, 0.43f});
+                for (int q = 0; q < 3; ++q) y.sheet(w, s - 1.88 + q * 1.27, s - 0.66 + q * 1.27, z, z + 1.0, 0.035, {0.05f, 0.065f, 0.075f});
+            }
+        }
+    }
+    y.gutters({0.36f, 0.38f, 0.39f});
+    const RoofPlan plan = planRoof(x);
+    if (plan.area < 150) return;
+    const Pt v = left(plan.axis);
+    const double half = (plan.v1 - plan.v0) / 2, mid = (plan.v0 + plan.v1) / 2;
+    auto p = [&](double u, double c) { return Pt{plan.axis[0] * u + v[0] * (mid + c), plan.axis[1] * u + v[1] * (mid + c)}; };
+    const int n = int((plan.u1 - plan.u0) / 6.5);
+    for (int k = 0; k < n; ++k) {
+        const double u = plan.u0 + (plan.u1 - plan.u0) * (k + 0.5) / n;
+        for (const double side : {-1.0, 1.0}) {  // rooflights
+            const Pt a = p(u - 0.5, side * half * 0.25), b = p(u + 0.5, side * half * 0.25), c = p(u + 0.5, side * half * 0.80), d = p(u - 0.5, side * half * 0.80);
+            if (!fits(r.rings, {p(u, side * half * 0.52), plan.axis, 0.5, half * 0.28}, 0.4)) continue;
+            auto z = [&](const Pt& q) { return at(q, r.eave + y.over(q) + 0.035); };
+            const Rgb pale{0.62f, 0.66f, 0.66f};
+            if (side > 0) y.out.solid.quad(z(a), z(b), z(c), z(d), pale); else y.out.solid.quad(z(d), z(c), z(b), z(a), pale);
+        }
+        const Obb vent{p(u + 2.2, 0), plan.axis, 0.45, 0.45};
+        if (k % 2 == 0 && fits(r.rings, vent, 1.0)) {
+            const double z = r.eave + y.over(vent.c);
+            y.out.solid.box(vent, z - 0.25, z + 0.55, {0.50f, 0.52f, 0.53f}, Mesh::All & ~Mesh::Bottom);
+            Obb lid = vent; lid.hu += 0.12; lid.hv += 0.12;
+            y.out.solid.box(lid, z + 0.65, z + 0.72, {0.42f, 0.44f, 0.45f});
+        }
+    }
+}
+
+void church(Yard& y) {
+    const Request& r = y.r;
+    const Ctx& x = y.x;
+    const RoofPlan plan = planRoof(x);
+    const double tall = r.eave - r.ground;
+    const Rgb dark{0.03f, 0.035f, 0.045f}, wood{0.17f, 0.09f, 0.045f}, stone{0.50f, 0.46f, 0.38f};
+    int front = -1;
+    for (size_t i = 0; i < y.walls.size(); ++i) {  // the gable end that is free
+        const Wall& w = y.walls[i];
+        if (y.open[i] && w.len > 3 && std::abs(w.d[0] * plan.axis[0] + w.d[1] * plan.axis[1]) < 0.5 && (front < 0 || w.len > y.walls[size_t(front)].len)) front = int(i);
+    }
+    if (front < 0) front = y.longest;
+    auto ring = [&](const Wall& w, double s, double z, double r0, double r1, double a0, double a1, int n, double deep, const Rgb& c) {
+        for (int k = 0; k < n; ++k) {  // stones of an arch
+            const double p = a0 + (a1 - a0) * k / n, q = a0 + (a1 - a0) * (k + 1) / n;
+            auto e = [&](double rr, double a, double o) { return at(y.on(w, s - rr * std::cos(a), o), z + rr * std::sin(a)); };
+            y.out.solid.quad(e(r0, p, deep), e(r0, q, deep), e(r1, q, deep), e(r1, p, deep), c);
+            y.out.thin.quad(e(r1, p, 0), e(r1, q, 0), e(r1, q, deep), e(r1, p, deep), c);
+            y.out.thin.quad(e(r0, p, 0), e(r0, q, 0), e(r0, q, deep), e(r0, p, deep), scale(c, 0.8f));
+        }
+    };
+    auto fan = [&](const Wall& w, double s, double z, double rr, double a0, double a1, int n, double o, const Rgb& c) {
+        for (int k = 0; k < n; ++k) {
+            const double p = a0 + (a1 - a0) * k / n, q = a0 + (a1 - a0) * (k + 1) / n, m = (p + q) / 2;
+            auto e = [&](double a, double f) { return at(y.on(w, s - rr * f * std::cos(a), o), z + rr * f * std::sin(a)); };
+            y.out.solid.quad(at(y.on(w, s, o), z), e(q, 1), e(m, 1), e(p, 1), c);
+        }
+    };
+    const double pi = 3.14159265358979;
+    if (front >= 0) {
+        const Wall& w = y.walls[size_t(front)];
+        const double s = w.len / 2, z = x.terrain(y.on(w, s, 1.0)), h = std::clamp(w.len * 0.11, 0.8, 1.3), jamb = std::min(2.3, tall * 0.35);
+        for (const double e : {-1.0, 1.0}) y.slab(w, s + e * (h + 0.22) - 0.22, s + e * (h + 0.22) + 0.22, z - 0.2, z + jamb, 0.22, stone);
+        y.sheet(w, s - h, s + h, z, z + jamb, 0.03, wood);
+        for (int k = 0; k < 6; ++k) y.sheet(w, s - h + k * h / 3 + 0.03, s - h + (k + 1) * h / 3 - 0.03, z + 0.1, z + jamb - 0.05, 0.045, scale(wood, 0.75f));
+        fan(w, s, z + jamb, h, 0, pi, 8, 0.03, scale(wood, 0.85f));
+        ring(w, s, z + jamb, h, h + 0.44, 0, pi, 9, 0.22, stone);
+        for (int k = 0; k < 2; ++k) y.slab(w, s - h - 0.9 + k * 0.3, s + h + 0.9 - k * 0.3, z - 0.4, z + 0.0 + 0.13 * k - 0.1, 1.0 - 0.35 * k, kStone);
+        const double eye = std::clamp(w.len * 0.075, 0.45, 1.1), ez = std::min(r.eave + 0.2, z + jamb + h + 0.44 + eye + 0.9);
+        if (ez + eye + 0.3 < r.eave + y.over(add(w.a, w.d, s))) {
+            fan(w, s, ez, eye, 0, 2 * pi, 14, 0.03, dark);
+            ring(w, s, ez, eye, eye + 0.25, 0, 2 * pi, 14, 0.12, stone);
+            for (int k = 0; k < 4; ++k) {  // tracery
+                const double a = pi * k / 4, c = std::cos(a) * eye, q = std::sin(a) * eye, t = 0.035;
+                const double nx = -std::sin(a) * t, nz = std::cos(a) * t;
+                auto e = [&](double u, double v) { return at(y.on(w, s + u, 0.05), ez + v); };
+                y.out.thin.quad(e(-c - nx, -q - nz), e(c - nx, q - nz), e(c + nx, q + nz), e(-c + nx, -q + nz), stone);
+            }
+        }
+        if (r.roof && y.over(add(w.a, w.d, s)) > 0.8) {  // bell gable: two arches and a gable with a cross
+            const double foot = r.eave + y.over(add(w.a, w.d, s - 1.6)) - 0.3, top = r.eave + y.over(add(w.a, w.d, s)) + 0.5, t = 0.35;
+            auto pier = [&](double a, double b, double z0, double z1) { y.out.solid.box({y.on(w, (a + b) / 2, -t), w.d, (b - a) / 2, t}, z0, z1, stone, Mesh::All); };
+            pier(s - 1.6, s + 1.6, foot, top);
+            for (const double c : {-1.35, 0.0, 1.35}) pier(s + c - 0.25, s + c + 0.25, top, top + 1.5);
+            pier(s - 1.6, s + 1.6, top + 1.5, top + 1.95);
+            const Pt a0 = y.on(w, s - 1.75, 0.08), b0 = y.on(w, s + 1.75, 0.08), a1 = y.on(w, s - 1.75, -2 * t - 0.08), b1 = y.on(w, s + 1.75, -2 * t - 0.08), m0 = y.on(w, s, 0.08), m1 = y.on(w, s, -2 * t - 0.08);
+            const double g = top + 1.95, k = top + 2.75;
+            y.out.solid.quad(at(a0, g), at(b0, g), at(m0, k), at(m0, k), stone);
+            y.out.solid.quad(at(b1, g), at(a1, g), at(m1, k), at(m1, k), stone);
+            y.out.solid.quad(at(b0, g), at(b1, g), at(m1, k), at(m0, k), scale(stone, 0.9f));
+            y.out.solid.quad(at(a1, g), at(a0, g), at(m0, k), at(m1, k), scale(stone, 0.9f));
+            y.out.solid.quad(at(a0, g), at(a1, g), at(b1, g), at(b0, g), scale(stone, 0.8f));
+            y.out.solid.box({y.on(w, s, -t), w.d, 0.04, 0.04}, k - 0.05, k + 0.9, kMetal, Mesh::All & ~Mesh::Bottom);
+            y.out.solid.box({y.on(w, s, -t), w.d, 0.24, 0.035}, k + 0.55, k + 0.63, kMetal);
+            for (const double c : {-0.675, 0.675}) {  // bells
+                const Rgb bronze{0.13f, 0.11f, 0.06f};
+                const double prof[][2] = {{0.33, 0.35}, {0.25, 0.48}, {0.19, 0.80}, {0.13, 0.95}, {0.0, 1.0}};
+                for (int q = 0; q + 1 < 5; ++q)
+                    for (int e = 0; e < 10; ++e) {
+                        const double p0 = 2 * pi * e / 10, p1 = 2 * pi * (e + 1) / 10;
+                        auto pt = [&](int lv, double a) { return at(add(add(y.on(w, s + c, -t), w.d, prof[lv][0] * std::cos(a)), w.n, -prof[lv][0] * std::sin(a)), top + prof[lv][1]); };
+                        y.out.thin.quad(pt(q, p0), pt(q, p1), pt(q + 1, p1), pt(q + 1, p0), bronze);
+                    }
+                y.out.solid.box({y.on(w, s + c, -t), w.d, 0.42, 0.05}, top + 1.0, top + 1.12, wood);
+            }
+        }
+    }
+    for (size_t i = 0; i < y.walls.size(); ++i) {  // buttresses with tall windows between them
+        const Wall& w = y.walls[i];
+        if (!y.open[i] || int(i) == front || w.len < 7) continue;
+        const int n = int(w.len / 4.6);
+        const double top = r.eave - std::min(1.0, tall * 0.18);
+        for (int k = 0; k <= n; ++k) {
+            const double s = std::clamp(w.len * k / n, 0.4, w.len - 0.4);
+            y.slab(w, s - 0.35, s + 0.35, r.ground - 1.0, top - 0.6, 0.65, stone, Mesh::PosU | Mesh::NegU | Mesh::NegV);
+            const Pt a = y.on(w, s - 0.35, 0.65), b = y.on(w, s + 0.35, 0.65), c = y.on(w, s + 0.35, 0), d = y.on(w, s - 0.35, 0);
+            y.out.solid.quad(at(a, top - 0.6), at(b, top - 0.6), at(c, top), at(d, top), scale(stone, 0.92f));
+            y.out.solid.quad(at(b, top - 0.6), at(c, top - 0.6), at(c, top), at(c, top), stone);
+            y.out.solid.quad(at(d, top - 0.6), at(a, top - 0.6), at(d, top), at(d, top), stone);
+            if (k == n || tall < 4) continue;
+            const double m = w.len * (k + 0.5) / n, h = std::min(2.2, tall * 0.35), z = r.ground + tall * 0.42;
+            y.slab(w, m - 0.62, m + 0.62, z - 0.18, z, 0.12, stone);
+            y.sheet(w, m - 0.4, m + 0.4, z, z + h, 0.02, dark);
+            fan(w, m, z + h, 0.4, 0, pi, 6, 0.02, dark);
+            for (const double e : {-1.0, 1.0}) y.slab(w, m + e * 0.5 - 0.1, m + e * 0.5 + 0.1, z, z + h, 0.08, stone);
+            ring(w, m, z + h, 0.4, 0.6, 0, pi, 6, 0.08, stone);
+            y.slab(w, m - 0.02, m + 0.02, z, z + h + 0.38, 0.05, stone);
+        }
+    }
+}
+}  // namespace
+
+void trimParts(const Request& r, Trim kind, Parts& out) {
+    if (kind == Trim::None || r.rings.empty()) return;
+    const DetailParams none;
+    Yard y(r, none, out);
+    if (kind == Trim::Hall) hall(y);
+    else if (kind == Trim::Church) church(y);
+    else house(y, kind == Trim::Shed);
 }
 
 }  // namespace st::bdetail
