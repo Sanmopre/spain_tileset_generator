@@ -13,6 +13,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "lights.hpp"
+#include "models.hpp"
 #include "workspace.hpp"
 
 namespace st::obj {
@@ -46,10 +47,24 @@ struct Placed {
     float fid;
 };
 
+// A copy of a model of LayerSpec::library: where its origin, right (x), up (y) and front (z) go (workspace axes, unit), its scale
+// along those.
+struct FromLibrary {
+    std::string model;
+    V3 p, x, y, z;
+    std::array<float, 3> scale;
+};
+
 class Mesh {
 public:
     float feature = 0;  // feature id given to the vertices added from now on
     std::map<int, std::vector<Placed>> placed;  // model index (LayerSpec::models) -> copies
+
+    std::vector<FromLibrary> library;  // models with levels of detail of their own (LayerSpec::library)
+    // Upright, its front towards a horizontal direction.
+    void model(const std::string& name, const V3& p, const Pt& front, const std::array<float, 3>& scale = {1, 1, 1});
+    // Its up axis along `up`, its front as near to `front` as that allows.
+    void modelAlong(const std::string& name, const V3& p, const V3& up, const V3& front, const std::array<float, 3>& scale = {1, 1, 1});
 
     Part& part(const std::string& material) { return parts_[material]; }
     const std::map<std::string, Part>& parts() const { return parts_; }
@@ -111,6 +126,8 @@ struct LayerSpec {
     // Close up: a second mesh per tile, added to the first one when that one's error (detailError) becomes visible.
     std::function<void(size_t, Mesh&)> emitDetail;    // item -> geometry seen from nearby only (none: no such tiles)
     double detailError = 0;
+    bool detailReplaces = false;                      // the second mesh stands in place of the first one, not beside it
+    const models::Library* library = nullptr;         // what Mesh::model refers to
     fs::path textureDir;
     std::map<std::string, Texture> textures;          // material -> pictures (copied to <layer>/assets)
     std::map<std::string, json> materials;            // material -> its whole glTF material (lamps), in place of gltfMaterial's
@@ -121,7 +138,7 @@ struct LayerSpec {
 };
 
 struct LayerResult {
-    size_t tiles = 0, triangles = 0;
+    size_t tiles = 0, triangles = 0;  // (with all copies of the library's models close up)
 };
 // Writes <out>/<layer>/{z}/{x}/{y}.glb and tileset.json (the folder is cleared first). No tiles: nothing written.
 LayerResult writeLayer(const Workspace& ws, const fs::path& out, const LayerSpec& spec);

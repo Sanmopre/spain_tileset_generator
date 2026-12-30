@@ -87,20 +87,18 @@ int main(int argc, char** argv) {
     auto* trees = app.add_subcommand("trees", "trees from OSM points and forest/shrub land cover");
     trees->add_option("--ws", tro.ws, "workspace directory")->required();
     trees->add_option("--out", tro.out, "output tileset directory")->required();
-    trees->add_flag("!--no-instancing", tro.instancing, "write merged meshes instead of EXT_mesh_gpu_instancing");
     trees->add_option("--density-scale", tro.densityScale, "multiply classes.yaml densities")->capture_default_str();
     trees->add_flag("!--no-canopy", tro.canopy, "ignore norm/forest.tif (the build step forest)");
     trees->add_option("--canopy-max-density", tro.canopyMaxDensity, "trees per ha under a closed canopy")->capture_default_str();
     trees->add_option("--seed", tro.seed)->capture_default_str();
-    trees->add_option("--assets", tro.assets, "tree asset folder with trees.json (\"\" for procedural models)")->capture_default_str();
-    trees->add_flag("--textured", tro.textured, "add the textured models close up (default: low-poly proxies only)");
-    trees->add_option("--asset-error", tro.assetError, "geometric error of the proxy tiles; textured models within ~29x")->capture_default_str();
-    trees->add_flag("!--no-billboards", tro.billboards, "draw the coarse levels with the low-poly models instead of billboards");
+    trees->add_option("--assets", tro.assets, "tree asset folder with trees.json")->capture_default_str();
+    trees->add_option("--card-error", tro.cardError, "geometric error of the cards: models within ~44x this at 1080 px")->capture_default_str();
+    trees->add_option("--model-error", tro.modelError, "geometric error of the lighter models: the full ones within ~44x this")->capture_default_str();
     trees->add_option("--lod-errors", tro.lodErrors, "geometric errors of the coarse levels 11, 13, 14 (distance ~44x at 1080 px)")
         ->expected(3)->capture_default_str();
     trees->add_option("--far-share", tro.farShare, "share of the trees in the far level beyond the coarsest one (0 = none)")->capture_default_str();
     trees->add_option("--far-error", tro.farError, "geometric error of the far level (coarsest level within ~44x at 1080 px)")->capture_default_str();
-    trees->add_option("--shadow-min-level", tro.shadowMinLevel, "billboard levels below this one (and the far level) cast no shadows")->capture_default_str();
+    trees->add_option("--shadow-min-level", tro.shadowMinLevel, "levels below this one (and the far level) cast no shadows")->capture_default_str();
     trees->add_option("--root-error", tro.rootError, "no trees beyond ~44x this at 1080 px")->capture_default_str();
     trees->add_option("--threads", tro.threads);
 
@@ -158,8 +156,8 @@ int main(int argc, char** argv) {
     auto* furniture = app.add_subcommand("furniture", "OSM street furniture (lamps, signs, bus stops, benches, gates...) as 3D models");
     furniture->add_option("--ws", fo.ws, "workspace directory")->required();
     furniture->add_option("--out", fo.out, "output tileset directory")->required();
-    furniture->add_option("--assets", fo.assets, "folder with furniture.json")->capture_default_str();
-    furniture->add_option("--view-error", fo.viewError, "error of the per-tile parents: objects load within ~29x this (m)")
+    furniture->add_option("--assets", fo.assets, "folder with models.json and furniture.json")->capture_default_str();
+    furniture->add_option("--view-error", fo.viewError, "error of the per-tile parents: how far away objects are seen (20: small ones to 450 m, big ones to 1800 m)")
         ->capture_default_str();
     furniture->add_option("--threads", fo.threads);
 
@@ -176,6 +174,7 @@ int main(int argc, char** argv) {
     auto* power = app.add_subcommand("power", "OSM overhead power lines: lattice towers, poles and sagging conductors");
     power->add_option("--ws", pwo.ws, "workspace directory")->required();
     power->add_option("--out", pwo.out, "output tileset directory")->required();
+    power->add_option("--assets", pwo.assets, "folder with models.json")->capture_default_str();
     power->add_option("--view-error", pwo.viewError, "error of the per-tile parents: lines load within ~29x this (m)")
         ->capture_default_str();
     power->add_option("--threads", pwo.threads);
@@ -197,6 +196,7 @@ int main(int argc, char** argv) {
         opt.viewError = c.viewError;
         cmd->add_option("--ws", opt.ws, "workspace directory")->required();
         cmd->add_option("--out", opt.out, "output tileset directory")->required();
+        cmd->add_option("--assets", opt.assets, "folder with models.json")->capture_default_str();
         cmd->add_option("--view-error", opt.viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")
             ->capture_default_str();
         cmd->add_option("--threads", opt.threads);

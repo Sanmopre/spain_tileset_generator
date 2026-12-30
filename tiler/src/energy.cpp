@@ -1,14 +1,15 @@
 // tiler energy: solar fields, wind turbines and substations (OSM power=plant / generator / substation).
 //
-// Solar fields (plant:source / generator:source = solar, areas): rows of fixed panel tables running east-west, 4 m of
-// modules tilted 25 degrees to the south on posts, 9 m apart north-south, cut to the area with a 3 m margin. A plant whose
+// Solar fields (plant:source / generator:source = solar, areas): rows of fixed panel tables running east-west, two
+// modules high and tilted 25 degrees to the south on posts, 9 m apart north-south, cut to the area with a 3 m margin. A plant whose
 // arrays are mapped as generator areas draws only those (no double fill); areas on a mapped building (rooftop panels)
 // are left out. Plants get a perimeter fence.
 // Wind turbines (generator:source=wind, points): a tapered white tower to the hub height (hub_height=*, height=* or
 // 80 m), a nacelle and three blades (rotor:diameter=* or 90 m), turned to a per-turbine heading around the prevailing
 // north-westerly. The tall ones (lights.hpp) carry warning lights on the nacelle.
-// Substations (areas over 60 m2): a gravel pad, a perimeter fence and equipment on a grid inside: transformers and
-// steel gantries.
+// Substations (areas over 60 m2): a gravel pad, a perimeter fence and equipment on a grid inside: line bays (portal, breaker,
+// disconnector), transformers and a control building; the small ones of the street networks are a prefabricated cabin.
+// Shapes: assets/models (tools/models/energy.py), with levels of detail.
 #include <cmath>
 #include <cstdio>
 
@@ -28,9 +29,7 @@ using obj::Rgb;
 using obj::V3;
 using Ring = std::vector<Pt>;
 
-const Rgb kPanel = {0.035f, 0.05f, 0.11f}, kFrame = {0.62f, 0.63f, 0.64f}, kPost = {0.50f, 0.51f, 0.51f},
-          kWhite = {0.86f, 0.87f, 0.87f}, kGravel = {0.48f, 0.47f, 0.44f}, kTransformer = {0.30f, 0.33f, 0.32f},
-          kFence = {0.32f, 0.34f, 0.33f};
+const Rgb kGravel = {0.48f, 0.47f, 0.44f}, kFence = {0.32f, 0.34f, 0.33f};
 
 struct Area {
     std::string osmId, power, source, substation, name, op;
@@ -145,8 +144,7 @@ void fence(obj::Mesh& m, DemCache& dem, const Ring& r) {
 }
 
 void solar(obj::Mesh& m, DemCache& dem, const Area& a) {
-    const double pitch = 9.0, slant = 4.0, tilt = 25.0 * 3.14159265358979 / 180, low = 0.7, margin = 3.0;
-    const double depth = slant * std::cos(tilt), rise = slant * std::sin(tilt), table = 24.0, gapT = 0.5;
+    const double pitch = 9.0, depth = 4.15, margin = 3.0, unit = 5.75, gapT = 0.5;  // (sizes of solar_table: 4 units, and solar_unit)
     for (const auto& rings : a.polys) {
         double y0 = 1e18, y1 = -1e18;
         for (const Pt& p : rings[0]) { y0 = std::min(y0, p[1]); y1 = std::max(y1, p[1]); }
@@ -161,19 +159,14 @@ void solar(obj::Mesh& m, DemCache& dem, const Area& a) {
                     if (!hit) x1 = x0;
                 }
                 x0 += margin; x1 -= margin;
-                for (double t = x0; t + 6.0 <= x1; t += table + gapT) {
-                    const double e = std::min(t + table, x1);
-                    const double g0 = dem.ell(t, c), g1 = dem.ell(e, c);
-                    if (!std::isfinite(g0) || !std::isfinite(g1)) continue;
-                    const V3 sw{t, c - depth / 2, g0 + low}, se{e, c - depth / 2, g1 + low};
-                    const V3 nw{t, c + depth / 2, g0 + low + rise}, ne{e, c + depth / 2, g1 + low + rise};
-                    m.quad("solar_panel", sw, se, ne, nw, kPanel);   // modules, facing up and south
-                    m.quad("aluminium", nw, ne, se, sw, kFrame);     // underside
-                    for (double x = t + 1.0; x <= e - 0.5; x += 6.0) {
-                        const double g = g0 + (g1 - g0) * (x - t) / std::max(e - t, 1e-6);
-                        m.beam("steel", {x, c - depth / 2 + 0.4, g - 0.4}, {x, c - depth / 2 + 0.4, g + low + 0.2}, 0.04, 0.04, kPost);
-                        m.beam("steel", {x, c + depth / 2 - 0.4, g - 0.4}, {x, c + depth / 2 - 0.4, g + low + rise - 0.25}, 0.04, 0.04, kPost);
+                for (double t = x0; t + unit <= x1;) {
+                    const bool whole = t + 4 * unit <= x1;
+                    const double w = whole ? 4 * unit : unit, g0 = dem.ell(t, c), g1 = dem.ell(t + w, c);
+                    if (std::isfinite(g0) && std::isfinite(g1)) {  // it follows the slope of the ground along the row
+                        const V3 along = obj::unit({w, 0, g1 - g0}), up = obj::unit({-along[2], 0, along[0]});
+                        m.modelAlong(whole ? "solar_table" : "solar_unit", {t + w / 2, c, (g0 + g1) / 2}, up, {0, -1, 0});
                     }
+                    t += w + (whole ? gapT : 0.02);
                 }
             }
         }
@@ -188,36 +181,29 @@ double headingOf(const Turbine& t) {  // towards the wind
 void turbine(obj::Mesh& m, DemCache& dem, const Turbine& t) {
     const double g = dem.ell(t.p[0], t.p[1]);
     if (!std::isfinite(g)) return;
-    const uint32_t h = hash(t.osmId);
-    const double heading = headingOf(t);
-    const Pt ax{std::sin(heading), std::cos(heading)}, n{-ax[1], ax[0]};
-    const double H = t.hub, R = t.rotor / 2;
-    m.column("steel", {t.p[0], t.p[1], g - 1.0}, {t.p[0], t.p[1], g + H - 2.0}, std::max(1.6, H * 0.024), std::max(1.0, H * 0.015), kWhite, 12);
-    // nacelle: 10 m long, its front (hub) towards the wind
-    const V3 base{t.p[0] - ax[0] * 2.5, t.p[1] - ax[1] * 2.5, g + H - 2.0};
-    m.box("steel", base, ax, 5.5, 1.9, 3.9, kWhite, true);
-    const V3 hub{t.p[0] + ax[0] * 4.0, t.p[1] + ax[1] * 4.0, g + H};
-    m.column("steel", {hub[0] - ax[0] * 1.0, hub[1] - ax[1] * 1.0, hub[2]}, {hub[0] + ax[0] * 1.6, hub[1] + ax[1] * 1.6, hub[2]}, 1.4, 0.4, kWhite, 10);
-    const double phase = double((h >> 8) % 120) * 3.14159265358979 / 180;
-    for (int b = 0; b < 3; ++b) {
-        const double ang = phase + b * 2.0943951023931953;
-        const V3 dir{n[0] * std::sin(ang), n[1] * std::sin(ang), std::cos(ang)};
-        const V3 root = obj::add(hub, obj::mul(dir, 1.2)), tip = obj::add(hub, obj::mul(dir, R));
-        m.beam("rubber", root, tip, 0.75, 0.12, kWhite);
-    }
+    const double heading = headingOf(t), s = t.rotor / 90;
+    const Pt ax{std::sin(heading), std::cos(heading)};
+    const float k = float(s), wide = float(0.5 * (s + t.hub / 80));
+    const double foot = t.hub - 2 * s;  // the nacelle's foot is 2 m below the shaft
+    m.model("turbine_tower", {t.p[0], t.p[1], g}, {ax[1], -ax[0]}, {wide, float(foot / 78), wide});
+    m.model("turbine_nacelle", {t.p[0], t.p[1], g + foot}, ax, {k, k, k});
+    // the rotor, stopped somewhere
+    const double phase = double((hash(t.osmId) >> 8) % 120) * 3.14159265358979 / 180;
+    m.modelAlong("turbine_rotor", {t.p[0] + ax[0] * 4.0 * s, t.p[1] + ax[1] * 4.0 * s, g + t.hub},
+                 {-ax[1] * std::sin(phase), ax[0] * std::sin(phase), std::cos(phase)}, {ax[0], ax[1], 0}, {k, k, k});
 }
 
 // On the back of the nacelle; above 150 m to the blades' tips, also half-way up the tower.
 void turbineLamps(std::vector<lights::Lamp>& out, DemCache& dem, const Turbine& t) {
     const double g = dem.ell(t.p[0], t.p[1]), tip = t.hub + t.rotor / 2;
     if (!std::isfinite(g)) return;
-    const double a = headingOf(t);
-    const V3 back{t.p[0] - std::sin(a) * 6.0, t.p[1] - std::cos(a) * 6.0, g + t.hub + 2.15};
+    const double a = headingOf(t), s = t.rotor / 90;
+    const V3 back{t.p[0] - std::sin(a) * 5.4 * s, t.p[1] - std::cos(a) * 5.4 * s, g + t.hub + 1.95 * s + 0.2};
     out.push_back({back, 0.22, lights::warningTop("wind_turbine", tip)});
     out.push_back({{back[0], back[1], back[2] + 0.5}, 0.2, lights::warningDay("wind_turbine")});
     if (tip <= 150) return;
     for (int i = 0; i < 3; ++i) {
-        const double b = 2.0943951023931953 * i, r = std::max(1.6, t.hub * 0.024) + 0.1;
+        const double b = 2.0943951023931953 * i, r = 1.58 * 0.5 * (s + t.hub / 80) + 0.1;
         out.push_back({{t.p[0] + std::cos(b) * r, t.p[1] + std::sin(b) * r, g + t.hub / 2}, 0.12, lights::warningMiddle("wind_turbine")});
     }
 }
@@ -258,28 +244,21 @@ void substation(obj::Mesh& m, DemCache& dem, const Area& a) {
         double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
         for (const Pt& p : rings[0]) { x0 = std::min(x0, p[0]); x1 = std::max(x1, p[0]); y0 = std::min(y0, p[1]); y1 = std::max(y1, p[1]); }
         const bool high = std::isfinite(a.voltage) && a.voltage >= 45000;
-        const double step = high ? 16.0 : 9.0;
+        const double step = high ? 15.0 : 9.0, half = high ? 6.0 : 2.5;
         int n = 0;
-        for (double y = y0 + 5; y <= y1 - 5; y += step)
-            for (double x = x0 + 5; x <= x1 - 5; x += step) {
-                if (!inside(rings, {x, y}) || !inside(rings, {x + 4, y}) || !inside(rings, {x - 4, y}) ||
-                    !inside(rings, {x, y + 4}) || !inside(rings, {x, y - 4}))
+        bool control = false;
+        for (double y = y0 + half + 1.5; y <= y1 - half - 1.5; y += step)
+            for (double x = x0 + half + 1.5; x <= x1 - half - 1.5; x += step) {
+                if (!inside(rings, {x + half, y + half}) || !inside(rings, {x - half, y + half}) || !inside(rings, {x + half, y - half}) ||
+                    !inside(rings, {x - half, y - half}))
                     continue;
                 const uint32_t hh = hash(a.osmId) + uint32_t(n++) * 2654435761u;
-                if (high && (hh >> 7) % 3 != 0) {
-                    // gantry: two columns and a cross beam, with insulators hanging
-                    const double H = 11.0;
-                    for (double s : {-5.0, 5.0}) m.beam("steel", {x + s, y, g - 0.5}, {x + s, y, g + H}, 0.25, 0.18, kPost);
-                    m.beam("steel", {x - 5.6, y, g + H - 0.4}, {x + 5.6, y, g + H - 0.4}, 0.3, 0.3, kPost);
-                    for (double s : {-3.0, 0.0, 3.0}) m.beam("porcelain", {x + s, y, g + H - 0.7}, {x + s, y, g + H - 2.4}, 0.12, 0.12, {0.55f, 0.36f, 0.24f});
-                } else {
-                    const double hs = high ? 1.4 : 1.0;
-                    m.box("steel", {x, y, g}, {1, 0}, 2.2 * hs, 1.5 * hs, 2.6 * hs, kTransformer);
-                    for (double s : {-1.2, 0.0, 1.2})
-                        m.beam("porcelain", {x + s * hs, y, g + 2.6 * hs}, {x + s * hs, y, g + 3.6 * hs}, 0.1, 0.07, {0.55f, 0.36f, 0.24f});
-                }
+                if (high && !control && inside(rings, {x + 5, y + 3})) { m.model("control_house", {x, y, g + 0.05}, {0, -1}); control = true; }
+                else if (high && (hh >> 7) % 4 != 0) m.model("substation_bay", {x, y, g + 0.08}, {0, 1});
+                else if (high) m.model("substation_transformer", {x, y, g + 0.08}, {0, 1});
+                else { m.model("transformer_kiosk", {x, y, g + 0.05}, {0, -1}); if (n >= 2) { x = x1; y = y1; } }
             }
-        if (n == 0 && a.area >= 60) m.box("steel", {a.centre[0], a.centre[1], g}, {1, 0}, 1.6, 1.1, 2.0, kTransformer);
+        if (n == 0 && a.area >= 60) m.model("transformer_kiosk", {a.centre[0], a.centre[1], g + 0.05}, {0, -1});
     }
 }
 
@@ -382,6 +361,8 @@ int runEnergy(const ObjectLayerOptions& o) {
     spec.contentLevel = o.contentLevel;
     spec.viewError = o.viewError;
     spec.threads = o.threads;
+    const models::Library library = models::Library::load(o.assets / "models.json");
+    spec.library = &library;
     spec.items = nA + turbines.size();
     const lights::Obstacles obstacles(ws);
     for (const Turbine& t : turbines)
@@ -425,7 +406,7 @@ int runEnergy(const ObjectLayerOptions& o) {
     };
     spec.extras = {{"solar_fields", fields}, {"wind_turbines", turbines.size()}, {"substations", subs},
                    {"rooftop_solar_skipped", rooftop},
-                   {"credits", json::array({"Energy: OpenStreetMap contributors, ODbL; models procedural"})}};
+                   {"credits", json::array({"Energy: OpenStreetMap contributors, ODbL"})}};
     if (spec.items == 0) {
         fs::remove_all(fs::absolute(o.out) / "energy");
         std::printf("energy: no solar fields, wind turbines or substations in the workspace, layer not written\n");
