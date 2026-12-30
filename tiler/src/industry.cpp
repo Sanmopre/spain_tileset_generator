@@ -251,6 +251,8 @@ int runIndustry(const IndustryOptions& o) {
     spec.contentLevel = o.contentLevel;
     spec.viewError = o.viewError;
     spec.detailError = o.detailError;
+    spec.closeError = o.closeError;
+    spec.farLevel = o.farLevel;
     spec.threads = o.threads;
     spec.items = items.size();
     spec.anchor = [&](size_t i) { return items[i].anchor; };
@@ -263,8 +265,9 @@ int runIndustry(const IndustryOptions& o) {
     spec.textures[kFlame] = {"", "", 1.0, 1.0};  // no picture, but its coordinates: once round, and from the burner (0) to the tip (1)
     if (!o.textures.empty() && fs::exists(o.textures / "industry" / "industry.json")) {
         spec.textureDir = o.textures;
+        setPictures(spec, o.textures);
         const json made = readJsonFile(o.textures / "industry" / "industry.json").at("materials");
-        for (const auto& [id, name] : {std::pair{kContainer, "container"}, {kCorrugated, "silo"}, {kTank, "tank"}, {kClad, "tank"}, {kPaint, "paint"}}) {
+        for (const auto& [id, name] : {std::pair{kContainer, "container"}, {kCorrugated, "silo"}, {kTank, "tank"}, {kClad, "tank"}, {kPaint, "paint"}, {kShell, "shell"}}) {
             const json& t = made.at(name);
             spec.textures[id] = {"industry/" + t.at("file").get<std::string>(), "industry/" + t.at("normal_file").get<std::string>(),
                                  t.at("size_m").get<double>(), t.at("roughness").get<double>()};
@@ -272,9 +275,9 @@ int runIndustry(const IndustryOptions& o) {
         if (fs::exists(o.textures / "waterworks" / "concrete.jpg")) spec.textures["concrete"] = {"waterworks/concrete.jpg", "waterworks/concrete_n.jpg", 2.0, 0.9};
         if (fs::exists(o.textures / "roads" / "concrete.jpg")) {
             spec.textures[kYard] = {"roads/concrete.jpg", "roads/concrete_n.jpg", 8.0, 0.9};
-            spec.textures[kShell] = {"roads/concrete.jpg", "roads/concrete_n.jpg", 5.0, 0.9};
         }
     } else {
+        setPictures(spec, {});
         std::printf("industry: no pictures in %s (tools/make_industry_textures.py): plain colours\n", (o.textures / "industry").string().c_str());
     }
     spec.classProps = {{"osm_id", {{"type", "STRING"}}},

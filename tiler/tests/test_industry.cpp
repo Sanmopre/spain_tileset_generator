@@ -4,7 +4,7 @@
 #include <cmath>
 
 #include "commands.hpp"
-#include "industry.hpp"
+#include "industry_pen.hpp"
 #include "invented.hpp"
 #include "landmarks.hpp"
 
@@ -115,7 +115,26 @@ TEST(Industry, ContainersFillTheirBlockAndAllModelsExist) {
             ASSERT_LT(size_t(i), models.size());
             if (m == &far) boxes += list.size();
         }
-    EXPECT_GE(boxes, n);
+    // (what lies inside the pile is left out, everything on its outside is there)
+    EXPECT_LE(boxes, 2 * n);
+    EXPECT_GE(boxes, n / 2);
+}
+
+TEST(Industry, SmallPartsGoToTheClosestLevel) {
+    for (const char* design : {"ship_to_shore", "yard_gantry", "steel_cone", "stack"}) {
+        const auto t = *std::find_if(things().begin(), things().end(), [&](const Thing& q) { return q.design == design; });
+        obj::Mesh far, all, far2, near, close;
+        emit(far, all, t);
+        near.close = &close;
+        emit(far2, near, t);
+        const auto count = [](const obj::Mesh& m) { size_t n = m.triangles(); for (const auto& [i, list] : m.placed) n += list.size() * containerModels()[size_t(i)].part.idx.size() / 3; return n; };
+        EXPECT_EQ(count(near) + count(close), count(all)) << design;
+        EXPECT_GT(count(close), count(near) / 2) << design;
+        EXPECT_EQ(count(far), count(far2)) << design;
+    }
+    // every kind of box has its lettering
+    const auto models = containerModels();
+    for (int k = 0; k < 18; ++k) EXPECT_NE(models.at(size_t(containerLettering(k))).name.find(k < 9 ? "40_letters" : "20_letters"), std::string::npos) << k;
 }
 
 TEST(Industry, FloodlightsShineDownAndLightTheGround) {
@@ -153,6 +172,7 @@ TEST(Industry, QuayLayer) {
     o.textures = "";
     ASSERT_EQ(runIndustry(o), 0);
     const std::string all = glbText(out / "industry");
+    EXPECT_TRUE(std::any_of(fs::recursive_directory_iterator(out / "industry"), {}, [](const auto& f) { return f.path().string().ends_with("_close.glb"); }));
     for (const char* it : {"node_1", "way_2", "ship_to_shore", "EXT_mesh_gpu_instancing", "port/cranes", "concrete#yard"}) EXPECT_NE(all.find(it), std::string::npos) << it;
     EXPECT_EQ(all.find("way_far"), std::string::npos);
     // the other layers leave the tank's place empty, the yard only of trees
@@ -168,4 +188,34 @@ TEST(Industry, QuayLayer) {
     EXPECT_EQ(yards[0][0].size(), 4u);
     fs::remove_all(ws);
     fs::remove_all(out);
+}
+
+TEST(Industry, ThePenDrawsShapesFromOutside) {
+    // the volume inside the faces is positive when they look outwards, and as large as it should be
+    const auto volume = [](const std::function<void(Pen&)>& draw) {
+        obj::Mesh m;
+        Pen p(m, {0, 0}, 0, 30);
+        draw(p);
+        double v = 0;
+        for (const auto& [mat, q] : m.parts())
+            for (size_t i = 0; i + 2 < q.idx.size(); i += 3) {
+                const obj::V3 &a = q.pos[q.idx[i]], &b = q.pos[q.idx[i + 1]], &c = q.pos[q.idx[i + 2]], n = obj::cross(b, c);
+                v += (a[0] * n[0] + a[1] * n[1] + a[2] * n[2]) / 6;
+            }
+        return v;
+    };
+    const obj::Rgb c{1, 1, 1};
+    EXPECT_NEAR(volume([&](Pen& p) { p.box("steel", 1, 2, 3, 2, 3, 4, c); }), 24, 1e-6);
+    EXPECT_NEAR(volume([&](Pen& p) { p.bar("steel", {1, 2, 3}, {5, 2, 3}, 2, 1, c); }), 8, 1e-6);
+    EXPECT_NEAR(volume([&](Pen& p) { p.bar("steel", {1, 2, 3}, {1, 2, 7}, 2, 1, c, {0, 1, 0}); }), 8, 1e-6);
+    EXPECT_NEAR(volume([&](Pen& p) { p.wheel("steel", {0, 0, 1}, {2, 0, 1}, 1, c, 64); }), 2 * 3.1416, 0.02);
+    EXPECT_NEAR(volume([&](Pen& p) { p.revolve("steel", {1, 1, 1}, {0, 1, 0}, {{0, 0}, {0, 1}, {2, 1}, {2, 0}}, c, 64); }), 2 * 3.1416, 0.02);
+    EXPECT_NEAR(volume([&](Pen& p) { p.vessel("steel", {0, 0, 0}, {0, 6, 0}, 1, c, 48); }), 3.1416 * 6, 2.0);
+    EXPECT_NEAR(volume([&](Pen& p) { p.lathe("steel", 1, 1, {{0, 0}, {1, 0}, {1, 2}, {0, 2}}, c, 64); }), 2 * 3.1416, 0.02);
+    EXPECT_GT(volume([&](Pen& p) { p.rod("steel", {1, 1, 1}, {1, 1, 9}, 0.5, c, 12); }), 0);
+    // the shapes of the other layers (obj::Mesh); those without ends lie about the origin here
+    EXPECT_NEAR(volume([&](Pen& p) { p.m.box("steel", {0, 0, 0}, {0.6, 0.8}, 2, 1, 3, c, true); }), 24, 1e-6);
+    EXPECT_NEAR(volume([&](Pen& p) { p.m.column("steel", {0, 0, 0}, {0, 0, 3}, 1, 1, c, 64); }), 3 * 3.1416, 0.03);
+    EXPECT_GT(volume([&](Pen& p) { p.m.beam("steel", {-2, 0, 0}, {2, 0, 0}, 0.5, 0.5, c); }), 0);
+    EXPECT_GT(volume([&](Pen& p) { p.m.tube("steel", {{0, -2, 0}, {0, 2, 0}}, 0.5, c, 8); }), 0);
 }

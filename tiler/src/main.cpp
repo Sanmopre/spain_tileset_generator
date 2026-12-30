@@ -239,7 +239,9 @@ int main(int argc, char** argv) {
         c->add_option("--out", indo[i].out, "output tileset directory")->required();
         c->add_option("--textures", indo[i].textures, "texture folder with industry/, waterworks/ and roads/ (\"\" for plain colours)")->capture_default_str();
         c->add_option("--view-error", indo[i].viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")->capture_default_str();
-        c->add_option("--detail-error", indo[i].detailError, "stairs, railings, wheels and pipes within ~29x this (m)")->capture_default_str();
+        c->add_option("--detail-error", indo[i].detailError, "wheels, pipes, machinery and lettering within ~29x this (m)")->capture_default_str();
+        c->add_option("--close-error", indo[i].closeError, "railings, stairs, ladders and small fittings within ~29x this (m)")->capture_default_str();
+        c->add_option("--far-level", indo[i].farLevel, "beyond the detail distance the tiles in one of this level are drawn as one (0: never)")->capture_default_str();
         c->add_option("--threads", indo[i].threads);
     }
 

@@ -32,7 +32,8 @@ Rgb tankPaint(const Thing& t) {
 }
 
 // The steps that wind up a tank, with their landing; returns the angle where they arrive.
-double spiral(Pen& p, double r, double h, double start, const Rgb& col, double rise = 0.72) {
+double spiral(Pen& pen, double r, double h, double start, const Rgb& col, double rise = 0.72) {
+    Pen p = pen.fine();
     const double out = r + 0.55, turn = h / rise / out;  // the slope of the flight: rise over run
     const int n = std::max(3, int(h / 0.24));
     for (int i = 0; i < n; ++i) {
@@ -42,7 +43,7 @@ double spiral(Pen& p, double r, double h, double start, const Rgb& col, double r
     }
     auto edge = arc(r + 0.95, start, start + turn, 0, h);
     p.railing(edge, col, 1.4);
-    for (size_t i = 0; i + 1 < edge.size(); ++i) p.bar("steel", edge[i], edge[i + 1], 0.04, 0.22, col);
+    for (size_t i = 0; i + 1 < edge.size(); ++i) pen.bar("steel", edge[i], edge[i + 1], 0.04, 0.22, col);  // (this is what is seen of it from afar)
     // the landing at the top
     const double a = start + turn + 0.7 / out;
     p.bar("steel", polar(r - 0.1, a, h), polar(r + 1.0, a, h), 1.4, 0.06, col, {0, 0, 1});
@@ -51,7 +52,8 @@ double spiral(Pen& p, double r, double h, double start, const Rgb& col, double r
 }
 
 // A pipe that leaves the shell at the foot, with its valve and a hand wheel.
-void outlet(Pen& p, double r, double a, double bore, const Rgb& col, double reach) {
+void outlet(Pen& pen, double r, double a, double bore, const Rgb& col, double reach) {
+    Pen p = pen.fine();
     const double z = 0.45 + bore;
     p.column(kPaint, polar(r - 0.05, a, z), polar(r + 0.12, a, z), bore * 1.7, bore * 1.7, tint(col, 0.8), 14);
     p.tube(kPaint, {polar(r, a, z), polar(r + reach, a, z)}, bore, col, 10);
@@ -61,12 +63,14 @@ void outlet(Pen& p, double r, double a, double bore, const Rgb& col, double reac
     p.column(kPaint, {v[0], v[1], z + bore + 0.75}, {v[0], v[1], z + bore + 0.80}, 0.24, 0.24, {0.50f, 0.05f, 0.03f}, 12);
     p.box("concrete", (v[0] + polar(r + reach * 0.9, a, 0)[0]) / 2, (v[1] + polar(r + reach * 0.9, a, 0)[1]) / 2, -0.3, 0.4, 0.4, z - bore + 0.3, kConcrete, false);
 }
-void manway(Pen& p, double r, double a, double z, const Rgb& col) {
+void manway(Pen& pen, double r, double a, double z, const Rgb& col) {
+    Pen p = pen.fine();
     p.column(kPaint, polar(r - 0.05, a, z), polar(r + 0.22, a, z), 0.40, 0.40, col, 16);
     p.column(kPaint, polar(r + 0.18, a, z), polar(r + 0.25, a, z), 0.50, 0.50, tint(col, 0.85), 16);
 }
 // Vents, gauges and hatches on a roof of rise f at the middle.
-void roofFittings(Pen& p, const Thing& t, double h, double rise, const Rgb& col) {
+void roofFittings(Pen& pen, const Thing& t, double h, double rise, const Rgb& col) {
+    Pen p = pen.fine();
     const double r = t.radius;
     auto roof = [&](double q) { return h + rise * (1 - q * q); };
     p.column(kPaint, {0, 0, roof(0) - 0.1}, {0, 0, roof(0) + 0.5}, 0.22, 0.22, col, 10);
@@ -88,7 +92,10 @@ void steelTank(Pen far, Pen near, const Thing& t) {
     const Rgb paint = tankPaint(t);
     const double blotch = t.part(3) * 6.28;
     // the shell is darker at its foot and on its weather side
-    auto weather = [&](double a, double z) { return tint(paint, (0.90 + 0.10 * std::min(1.0, z / 2.5)) * (0.97 + 0.03 * std::sin(a + blotch))); };
+    auto weather = [&](double a, double z) {
+        const double k = std::min(1.0, z / 2.5), g = 0.97 + 0.03 * std::sin(a + blotch);
+        return Rgb{float(paint[0] * g * (0.86 + 0.14 * k)), float(paint[1] * g * (0.81 + 0.19 * k)), float(paint[2] * g * (0.74 + 0.26 * k))};
+    };
     std::vector<Pt> shell;
     for (double z : {0.0, std::min(2.5, h * 0.3), h}) shell.push_back({r, z});
     far.lathe("concrete", 0, 0, {{r + 0.45, -1.2}, {r + 0.45, 0.02}, {r, 0.12}}, kConcrete, n);
@@ -150,6 +157,12 @@ void steelTank(Pen far, Pen near, const Thing& t) {
         }
     }
     const double a = t.groupPart(8) * 6.28;
+    if (r > 3.2 && h > 5) {  // its number, read from two sides, and the sign for what burns
+        const std::string number = "T" + std::to_string(10 + int(t.part(40) * 89));
+        const double size = std::clamp(0.17 * h, 1.0, 2.4);
+        for (double b : {a + 0.9, a + 0.9 + kPi}) near.textAround(number, r, b, h * 0.68, size, kInk);
+        if (t.content != "water" && t.content != "sewage") near.fine().mark(kDiamond, polar(r + 0.03, a + 0.9, 1.9), {-std::sin(a + 0.9), std::cos(a + 0.9), 0}, {0, 0, 1}, 0.7, {0.55f, 0.05f, 0.03f});
+    }
     const int pipes = r > 9 ? 3 : r > 4 ? 2 : 1;
     for (int i = 0; i < pipes; ++i) outlet(near, r, a + i * 1.1 / r, r > 9 && i == 0 ? 0.24 : 0.12, i == 1 ? Rgb{0.62f, 0.45f, 0.05f} : kGalvanised, 1.1);
     manway(near, r, a + 2.4 / r + 0.4, 0.9, tint(paint, 0.93));
@@ -417,8 +430,29 @@ Rgb cranePaint(const Thing& t) {
     return named(t.colour, kSet[int(t.groupPart(11) * 5.999)]);
 }
 
+// The five sides of a container that are seen, each from its place in the picture (BOX in tools/make_industry_textures.py).
+void containerSides(Pen& p, double z, double L, const Rgb& col) {
+    obj::Part& part = p.m.part(kBoxSheet);
+    const double x = L / 2, y = 2.438 / 2, h = 2.59;
+    const bool forty = L > 10;
+    auto side = [&](const V3& a, const V3& b, const V3& c, const V3& d, double u, double v, double w, double k) {
+        const V3 n = unit(p.dir(cross(sub(b, a), sub(d, a))));
+        const double e = 1.5;  // stay clear of the neighbours in the picture
+        const double u0 = (u + e) / 2048, u1 = (u + w - e) / 2048, v0 = (v + e) / 2048, v1 = (v + k - e) / 2048;
+        const uint32_t i = p.m.vert(part, p.at(a), n, col, {u0, v1}), j = p.m.vert(part, p.at(b), n, col, {u1, v1}), q = p.m.vert(part, p.at(c), n, col, {u1, v0}),
+                       l = p.m.vert(part, p.at(d), n, col, {u0, v0});
+        part.idx.insert(part.idx.end(), {i, j, q, i, q, l});
+    };
+    const double t = z + h;
+    side({-x, -y, z}, {x, -y, z}, {x, -y, t}, {-x, -y, t}, 0, forty ? 0 : 780, forty ? 2048 : 1024, 390);
+    side({x, y, z}, {-x, y, z}, {-x, y, t}, {x, y, t}, forty ? 0 : 1024, forty ? 390 : 780, forty ? 2048 : 1024, 390);
+    side({x, -y, z}, {x, y, z}, {x, y, t}, {x, -y, t}, forty ? 0 : 366, 1536, 366, 390);           // the doors
+    side({-x, y, z}, {-x, -y, z}, {-x, -y, t}, {-x, y, t}, forty ? 732 : 1098, 1536, 366, 390);  // the front
+    side({-x, -y, t}, {x, -y, t}, {x, y, t}, {-x, y, t}, 0, 1170, forty ? 2048 : 1024, 366);
+}
 void container(Pen& p, double z, const Rgb& col) {  // hanging under a spreader, its long side across the jib
-    p.box(kContainer, 0, 0, z, 12.19, 2.44, 2.59, col);
+    containerSides(p, z, 12.19, col);
+    p.face(kPaint, {-6.095, 1.219, z}, {6.095, 1.219, z}, {6.095, -1.219, z}, {-6.095, -1.219, z}, tint(col, 0.5));
 }
 Rgb containerPaint(int i) {
     static const Rgb kSet[] = {{0.26f, 0.045f, 0.03f}, {0.03f, 0.10f, 0.30f}, {0.55f, 0.13f, 0.02f}, {0.72f, 0.72f, 0.69f}, {0.05f, 0.20f, 0.10f},
@@ -513,16 +547,50 @@ void shipToShore(Pen far, Pen near, const Thing& t) {
     far.box(kPaint, 0, ty, zt, 7.6, 6.4, 0.8, tint(paint, 0.8));
     const double lowest = ty > 0 ? std::min(std::max(18.0, t.radius), B - 8.5) : tie + 6.0;  // over a ship, or above the ties of the legs
     hoist(far, near, ty, zt, lowest + (B - 8 - lowest) * t.part(6), t.part(7) < 0.45, paint, int(t.part(8) * 9));
-    Pen cab = far;
-    cab.o = far.at(gx - 0.4, ty + 4.6, 0);
-    cab.box(kPaint, 0, 0, zt - 3.0, 2.4, 3.0, 3.0, house);
-    cab.box("glass", 0, 0.12, zt - 2.95, 2.2, 3.0, 1.9, kGlass);
+    cabin(far, near, {gx - 0.4, ty + 4.6, zt - 2.9}, 2.3, 3.0, 2.7, house);
+    for (double e : {-0.8, 0.8}) far.box(kPaint, gx - 0.4 + e, ty + 3.6, zt - 0.25, 0.2, 0.8, 0.4, tint(paint, 0.7));  // what it hangs from
+    for (double e : {-1.0, 1.0}) {  // drums and their motors on the trolley
+        near.wheel("steel", {e * 1.6 - 1.0, ty - 1.4, zt + 1.35}, {e * 1.6 + 1.0, ty - 1.4, zt + 1.35}, 0.5, kDark, 14);
+        near.box(kPaint, e * 1.6, ty + 1.2, zt + 0.8, 1.3, 1.6, 0.9, {0.08f, 0.20f, 0.42f});
+        for (double q : {-2.6, 2.6}) near.wheel("steel", {e * 3.45 - 0.12, ty + q, zt + 0.55}, {e * 3.45 + 0.12, ty + q, zt + 0.55}, 0.4, kRust, 14);
+    }
     // lamps under the girders
     for (double x : {-gx - 1.0, gx + 1.0}) {
         for (double y : {-G - 8.0, -G * 0.5, 1.0}) far.flood({x, y, B + 1.2}, {0, 0, -1}, 0.7);
         if (!up) for (double d : {18.0, 40.0}) far.flood(add(boom(d, -1.3), {x, 0, 0}), {0, 0, -1}, 0.7);
     }
-    // close up: walkways with railings along the girders, stairs up the leg, cables
+    // close up: the plates that stiffen girders and legs, bolted joints, sheaves, the lift, doors and vents of the house, lettering
+    for (double x : {-gx, gx}) {
+        for (double y = back + 1.5; y < hinge - 0.5; y += 2.8) near.box(kPaint, x, y, B + 1.5, 1.2, 0.05, 2.2, tint(light, 0.93));
+        const V3 n = sub(boom(0, 1), boom(0, 0));
+        for (double d = 2.0; d < outreach - 1; d += 2.8) near.bar(kPaint, side(boom(d, -1.0), x), side(boom(d, 1.0), x), 1.2, 0.05, tint(light, 0.93), sub(boom(1, 0), boom(0, 0)));
+        near.bar("steel", {x * 0.92, back, B + 1.48}, {x * 0.92, hinge - 0.3, B + 1.48}, 0.12, 0.1, kRust);
+        near.wheel(kPaint, {x - 0.75, hinge, B + 2.6}, {x + 0.75, hinge, B + 2.6}, 0.7, tint(paint, 0.7), 16);
+        near.wheel("steel", side(boom(outreach - 1.6, 1.5), x - 0.2), side(boom(outreach - 1.6, 1.5), x + 0.2), 0.55, kDark, 14);
+        near.wheel("steel", side(head, x * 0.5 - 0.2), side(head, x * 0.5 + 0.2), 0.9, kDark, 16);
+        near.bar(kPaint, n[2] > 0.5 ? side(boom(27, 0.9), x) : side(boom(27, 1.0), x), side(boom(27, 1.6), x), 0.5, 0.9, paint, sub(boom(1, 0), boom(0, 0)));
+    }
+    for (double y : {0.0, -G})
+        for (double x : {-X, X}) {
+            for (double z : {5.0, tie - 1.2, tie + 1.1, B - 1.6}) near.box(kPaint, x, y, z, 1.72, 1.92, 0.1, tint(paint, 0.9));
+            const double o = y < 0 ? -1 : 1;  // stripes on the bumpers and on the foot of the legs
+            for (double e : {-1.0, 1.0}) near.mark(kStripes, {e * (X + 4.6), y + o * 0.27, 0.95}, {-o, 0, 0}, {0, 0, 1}, 0.22, kInk);
+        }
+    const Rgb ink = paint[0] + paint[1] + paint[2] > 1.2 ? kInk : kChalk;
+    const std::string number = "STS " + std::to_string(1 + int(t.part(41) * 19));
+    near.text(number, {0, -G - 0.53, tie}, {1, 0, 0}, {0, 0, 1}, 1.05, ink);
+    near.text(number, {0, 0.68, 3.1}, {-1, 0, 0}, {0, 0, 1}, 1.05, ink);
+    const Cell line = t.groupPart(42) < 0.34 ? kLineA : t.groupPart(42) < 0.67 ? kLineB : kLineC;
+    for (double e : {-1.0, 1.0}) near.mark(line, {e * 4.24, -G - 5.5, B + 7.6}, {0, e, 0}, {0, 0, 1}, 2.6, {0.03f, 0.10f, 0.30f});
+    near.box("metal_sheet", 2.9, -G + 3.03, B + 4.15, 1.0, 0.08, 2.1, {0.30f, 0.32f, 0.33f});
+    for (double e : {-1.0, 1.0}) for (double q : {-5.0, 4.5}) {
+        near.box("metal_sheet", e * 4.22, -G - 5.5 + q, B + 5.0, 0.12, 2.0, 1.4, {0.25f, 0.27f, 0.28f});
+        for (int k = 0; k < 6; ++k) near.fine().box("metal_sheet", e * 4.3, -G - 5.5 + q, B + 5.1 + 0.21 * k, 0.1, 1.9, 0.05, kGalvanised);
+    }
+    near.bar(kPaint, {0, -G - 14.0, B + 9.6}, {0, -G - 16.6, B + 9.6}, 0.3, 0.5, kYellow);  // the beam that lifts spare parts
+    near.box(kPaint, -X - 0.4, -G - 1.6, 4.4 + 20 * t.part(43), 1.3, 1.3, 2.4, kYellow);     // the lift and its rail
+    near.bar("steel", {-X - 0.4, -G - 0.92, 4.0}, {-X - 0.4, -G - 0.92, B + 1.0}, 0.3, 0.12, kGalvanised, {0, 1, 0});
+    // walkways with railings along the girders, stairs up the leg, cables
     for (double x : {-gx - 1.0, gx + 1.0}) {
         near.bar("steel", {x, back, B + 3.8}, {x, hinge - 1, B + 3.8}, 0.9, 0.06, kGalvanised);
         near.railing({{x * 1.1, back, B + 3.83}, {x * 1.1, hinge - 1, B + 3.83}}, kYellow, 2.2);
@@ -544,7 +612,16 @@ void shipToShore(Pen far, Pen near, const Thing& t) {
     near.box("steel", sx, sy, 3.3, 2.3, 6.8, 0.15, kGalvanised);
     near.ladder({X + 1.0, -G + 0.9, 0.3}, {X + 1.0, -G + 0.9, 3.4}, {0, 1, 0}, {1, 0, 0}, kYellow, false);
     far.box(kPaint, -X - 1.4, -G * 0.0 - 1.6, 4.0, 1.6, 2.4, 2.6, kWhite);                       // switch cabinet on the sill
-    near.wheel(kPaint, {-X + 2.6, -G - 1.6, 5.2}, {-X + 2.6, -G - 0.95, 5.2}, 2.1, kYellow, 28);  // the reel of the supply cable
+    {  // the reel of the supply cable: two rims on spokes, the cable wound between them
+        const V3 c{-X + 2.6, -G - 1.6, 5.2};
+        for (double q : {0.0, 0.55}) {
+            near.revolve(kPaint, add(c, {0, q, 0}), {0, 1, 0}, {{0, 1.96}, {0, 2.1}, {0.1, 2.1}, {0.1, 1.96}, {0, 1.96}}, kYellow, 32);
+            for (int k = 0; k < 10; ++k) near.bar(kPaint, add(c, {0.25 * std::cos(k * kPi / 5), q + 0.05, 0.25 * std::sin(k * kPi / 5)}), add(c, {2.0 * std::cos(k * kPi / 5), q + 0.05, 2.0 * std::sin(k * kPi / 5)}), 0.09, 0.05, kYellow, {0, 1, 0});
+        }
+        near.revolve("rubber", add(c, {0, 0.1, 0}), {0, 1, 0}, {{0, 0.9}, {0, 1.65}, {0.45, 1.65}, {0.45, 0.9}}, kDark, 28);
+        near.wheel(kPaint, add(c, {0, -0.12, 0}), add(c, {0, 0.95, 0}), 0.32, kYellow, 14);
+        near.bar(kPaint, add(c, {0, 0.75, 0}), {-X + 2.6, -G - 0.9, 3.6}, 0.35, 0.35, paint);
+    }
     near.tube("rubber", {{-X + 4.6, -G - 1.2, 5.2}, {-X + 5.2, -G - 1.2, 0.3}}, 0.05, kDark, 5);
     // the cables of the trolley hang in loops
     const double end = up ? hinge : hinge + outreach - 4;
@@ -594,10 +671,23 @@ void gantry(Pen far, Pen near, const Thing& t, bool tyres, bool open) {
     const double ty = (S - 5.5) * (2 * t.part(4) - 1), zt = H + deep;
     far.box(kPaint, 0, ty, zt, X * 1.7, 4.6, 0.5, tint(paint, 0.8));
     far.box(kPaint, 0, ty - 0.6, zt + 0.5, X * 1.1, 2.4, 1.5, kWhite);
-    Pen cab = far;
-    cab.o = far.at(-X * 0.35, ty + 3.2, 0);
-    cab.box(kPaint, 0, 0, H - 2.7, 1.9, 2.2, 2.5, kWhite);
-    cab.box("glass", 0, 0.1, H - 2.6, 1.7, 2.2, 1.6, kGlass);
+    cabin(far, near, {-X * 0.35, ty + 3.2, H - 2.7}, 1.9, 2.2, 2.5, kWhite);
+    far.box(kPaint, -X * 0.35, ty + 2.4, H - 0.2, 1.2, 0.3, deep + 0.4, tint(paint, 0.7));  // what it hangs from
+    for (double e : {-1.0, 1.0}) {
+        near.wheel("steel", {e * X * 0.3 - 0.6, ty - 0.6 + 1.6, zt + 1.0}, {e * X * 0.3 + 0.6, ty - 0.6 + 1.6, zt + 1.0}, 0.42, kDark, 14);
+        for (double q : {-1.9, 1.9}) near.wheel("steel", {e * X * 0.72 - 0.1, ty + q, zt + 0.05}, {e * X * 0.72 + 0.1, ty + q, zt + 0.05}, 0.3, kRust, 12);
+        for (double y = -S + 1.6; y < S; y += 2.4) near.box(kPaint, e * X * 0.72, y, H + 0.03, 0.88, 0.05, deep - 0.06, tint(paint, 0.93));
+    }
+    {
+        const Rgb ink = paint[0] + paint[1] + paint[2] > 1.2 ? kInk : kChalk;
+        const std::string number = (tyres ? "RTG " : "G ") + std::to_string(1 + int(t.part(41) * 39));
+        const double size = std::min(0.8, 0.75 * deep);
+        for (double e : {-1.0, 1.0}) near.text(number, {e * (X * 0.72 + 0.46), -S * 0.45 * e, H + deep / 2}, {0, e, 0}, {0, 0, 1}, size, ink);
+        for (double y : {-S, S}) for (double e : {-1.0, 1.0}) {
+            near.mark(kStripes, {e * (X + 0.9), y + (y < 0 ? -1 : 1) * (leg / 2 + 0.02), tyres ? 1.9 : 1.6}, {y < 0 ? 1.0 : -1.0, 0, 0}, {0, 0, 1}, 0.36, kInk);
+            for (double z : {H * 0.55, H - 0.95}) near.box(kPaint, e * X, y, z, leg * 1.18, leg * 1.18, 0.08, tint(paint, 0.9));
+        }
+    }
     if (t.design == "yard_gantry") {
         hoist(far, near, ty, zt, 17.2, false, paint, 0);
         far.box(kPaint, 0, S + 0.9, 2.6, 4.2, 1.3, 2.0, kWhite);  // the engine
@@ -646,11 +736,19 @@ void slewing(Pen& far, Pen& near, const Thing& t, double z, double reach, double
     if (mast > 0) far.column("steel", {0.9, 0.8, z + 2.0}, add(pivot, {0.0, len * 0.28 * std::cos(luff), len * 0.28 * std::sin(luff) - 0.8}), 0.25, 0.17, kGalvanised, 10);
     near.wheel("steel", add(tip, {-0.25, 0, 0}), add(tip, {0.25, 0, 0}), 0.55, kDark, 14);
     hook(far, near, tip, z * 0.4 + 5.0 + 6 * t.part(5), grab, paint);
-    Pen cab = far;
-    cab.o = far.at(1.9, 2.0, 0);
     const double c = mast > 0 ? z + mast * 0.6 : z + 1.2;
-    cab.box(kPaint, 0, 0, c, 1.6, 2.0, 2.3, kWhite);
-    cab.box("glass", 0, 0.1, c + 0.5, 1.45, 2.0, 1.5, kGlass);
+    cabin(far, near, {2.0, 2.0, c}, 1.7, 2.1, 2.4, kWhite);
+    far.box(kPaint, 1.25, 1.2, c - 0.12, 2.4, 0.9, 0.12, tint(paint, 0.7));
+    for (int k = 1; k < 4; ++k) near.box("steel", 0, -8.3, z + 0.3 + 0.7 * k - 0.02, 4.84, 1.94, 0.04, kDark);  // the slabs of the counterweight
+    for (double e : {-1.0, 1.0}) {
+        near.mark(kStripes, {e * 1.5, -9.27, z + 1.6}, {1, 0, 0}, {0, 0, 1}, 0.45, {0.75f, 0.55f, 0.02f});
+        near.box("metal_sheet", e * 2.33, -4.6, z + 1.5, 0.1, 2.2, 1.3, {0.22f, 0.24f, 0.25f});  // vents of the engine house
+        for (int k = 0; k < 6; ++k) near.fine().box("metal_sheet", e * 2.4, -4.6, z + 1.6 + 0.19 * k, 0.1, 2.1, 0.05, kGalvanised);
+        near.box("metal_sheet", e * 2.33, -1.0, z + 0.7, 0.08, 0.9, 2.0, tint(paint, 0.75));      // doors
+        near.wheel("steel", add(top, {e * 0.5 - 0.12, 0, 0}), add(top, {e * 0.5 + 0.12, 0, 0}), 0.5, kDark, 14);
+    }
+    const Rgb ink = paint[0] + paint[1] + paint[2] > 1.2 ? kInk : kChalk;
+    for (double e : {-1.0, 1.0}) near.text(std::to_string(1 + int(t.part(41) * 29)), {e * 2.36, -2.5, z + 2.4}, {0, e, 0}, {0, 0, 1}, 1.3, ink);
     near.railing({{-2.3, -7.4, z + 3.9}, {-2.3, 0.5, z + 3.9}, {2.3, 0.5, z + 3.9}, {2.3, -7.4, z + 3.9}, {-2.3, -7.4, z + 3.9}}, kYellow, 1.6);
     near.ladder({-2.4, -1.0, 1.5}, {-2.4, -1.0, z + 4.4}, {0, 1, 0}, {-1, 0, 0}, kYellow, false);
     near.box("steel", 1.2, -5.6, z + 3.9, 0.5, 0.5, 1.2, kDark);
@@ -687,6 +785,14 @@ void harbourMobile(Pen far, Pen near, const Thing& t) {
             base.box(kPaint, x, y, 0.0, 2.2, 2.2, 0.35, kYellow);
         }
     }
+    cabin(base, wheels, {0, 9.2, 0.75}, 2.7, 1.9, 2.3, kWhite);  // the cab it drives from
+    base.box(kPaint, 0, 8.2, 0.9, 2.2, 0.5, 0.8, tint(paint, 0.6));
+    for (double x : {-1.0, 1.0}) {
+        wheels.box("glass", x, 10.16, 0.95, 0.35, 0.06, 0.22, {0.7f, 0.7f, 0.65f});
+        for (double y : {-4.4, 4.4}) wheels.box(kPaint, x * 1.45, y, 2.6, 0.6, 3.6, 0.55, tint(paint, 0.55));  // boxes for tools and batteries
+        for (int i = 0; i < 9; ++i) wheels.column("steel", {x * 2.0, -7.2 + 1.8 * i, 0.72}, {x * 2.24, -7.2 + 1.8 * i, 0.72}, 0.34, 0.30, kGalvanised, 12);
+        for (double y : {-6.8, 6.8}) wheels.mark(kStripes, {x * 4.6, y + (y < 0 ? -0.47 : 0.47), 2.0}, {y < 0 ? 1.0 : -1.0, 0, 0}, {0, 0, 1}, 0.4, kInk);
+    }
     wheels.stairs({-2.4, -4.0, 0.2}, {-2.4, -2.0, 2.6}, {1, 0, 0}, 0.7, kYellow);
     far.column(kPaint, {0, 0, 2.6}, {0, 0, 3.5}, 1.7, 1.7, tint(paint, 0.7), 24);
     slewing(far, near, t, 3.5, t.length, t.height, paint, t.part(6) < 0.7);
@@ -706,8 +812,8 @@ void towerCrane(Pen far, Pen near, const Thing& t) {  // the crane of a building
     const double y = L * (0.25 + 0.6 * t.part(3));
     far.box(kPaint, 0, y, H + 0.4, 1.4, 1.6, 0.35, tint(paint, 0.7));
     hook(far, near, {0, y, H + 0.4}, H * (0.35 + 0.4 * t.part(4)), false, paint);
-    far.box(kPaint, 1.5, 0.6, H - 0.4, 1.3, 1.6, 2.1, kWhite);
-    far.box("glass", 1.5, 0.7, H + 0.3, 1.2, 1.6, 1.2, kGlass);
+    cabin(far, near, {1.55, 0.6, H - 0.4}, 1.3, 1.7, 2.1, kWhite);
+    near.lathe(kPaint, 0, 0, {{1.25, H - 0.5}, {1.25, H - 0.1}, {0.9, H - 0.1}}, tint(paint, 0.7), 20);  // the ring it turns on
     near.ladder({0.5, 0.0, 0.8}, {0.5, 0.0, H}, {0, 1, 0}, {-1, 0, 0}, kGalvanised, false);
 }
 
@@ -767,6 +873,9 @@ void containerBlock(Pen far, Pen near, const Thing& t) {
         for (int j = 0; j < 6; ++j) {
             const double b = (j - 2.5) * row;
             for (int k = 0; k < stack[size_t(i)][size_t(j)]; ++k) {
+                // what lies inside the pile is not drawn: boxes on top, at both sides and at both ends
+                auto taller = [&](int p, int q) { return p >= 0 && p < bays && q >= 0 && q < 6 && stack[size_t(p)][size_t(q)] > k; };
+                if (taller(i - 1, j) && taller(i + 1, j) && taller(i, j - 1) && taller(i, j + 1) && k < stack[size_t(i)][size_t(j)] - 1) continue;
                 for (int q = 0; q < (halves ? 2 : 1); ++q) {
                     const uint32_t h = hashOf(t.group, int(t.p[1]) * 31 + i * 977 + j * 61 + k * 7 + q);
                     // boxes of one owner lie together: a bay has its favourite colour
@@ -775,9 +884,9 @@ void containerBlock(Pen far, Pen near, const Thing& t) {
                     const double at = halves ? a + (q ? 3.08 : -3.08) : a;
                     const int model = colour + (halves ? 9 : 0);
                     put(far, model, at, b, z0 + k * 2.6, h & 16);
-                    // the frame only where it can be seen
-                    const bool seen = j == 0 || j == 5 || i == 0 || i == bays - 1 || k == stack[size_t(i)][size_t(j)] - 1 || stack[size_t(i)][size_t(j - 1)] <= k || stack[size_t(i)][size_t(j + 1)] <= k;
-                    if (seen) put(near, model + 18, at, b, z0 + k * 2.6, h & 16);
+                    put(near, containerLettering(model), at, b, z0 + k * 2.6, h & 16);
+                    Pen close = near.fine();
+                    put(close, model + 18, at, b, z0 + k * 2.6, h & 16);
                 }
             }
         }
@@ -793,26 +902,52 @@ obj::Part containerBox(double L, const Rgb& col, bool frame) {
     Pen p(m, {0, 0}, 0, 0);  // x east, y north
     const double W = 2.438, H = 2.59, o = 0.012, f = 0.11;
     if (!frame) {
-        p.box(kContainer, 0, 0, 0, L, W, H, col, false);
-        return m.parts().at(kContainer);
+        containerSides(p, 0, L, col);
+        return m.parts().at(kBoxSheet);
     }
     const Rgb c = tint(col, 0.88);
     for (double x : {-1.0, 1.0})
         for (double y : {-1.0, 1.0}) {
-            p.bar(kContainer, {x * (L / 2 - f / 2 + o), y * (W / 2 - f / 2 + o), 0}, {x * (L / 2 - f / 2 + o), y * (W / 2 - f / 2 + o), H}, f, f, c, {1, 0, 0});
-            for (double z : {0.0, H - 0.118}) p.box(kContainer, x * (L / 2 - 0.08), y * (W / 2 - 0.075), z, 0.20, 0.19, 0.124, tint(col, 0.7));
+            p.bar(kPaint, {x * (L / 2 - f / 2 + o), y * (W / 2 - f / 2 + o), 0}, {x * (L / 2 - f / 2 + o), y * (W / 2 - f / 2 + o), H}, f, f, c, {1, 0, 0});
+            for (double z : {0.0, H - 0.118}) p.box(kPaint, x * (L / 2 - 0.08), y * (W / 2 - 0.075), z, 0.20, 0.19, 0.124, tint(col, 0.7));
         }
     for (double z : {0.06, H - 0.05}) {
-        for (double y : {-1.0, 1.0}) p.bar(kContainer, {-L / 2, y * (W / 2 - 0.04 + o), z}, {L / 2, y * (W / 2 - 0.04 + o), z}, 0.08, 0.11, c);
-        for (double x : {-1.0, 1.0}) p.bar(kContainer, {x * (L / 2 - 0.04 + o), -W / 2, z}, {x * (L / 2 - 0.04 + o), W / 2, z}, 0.08, 0.13, c);
+        for (double y : {-1.0, 1.0}) p.bar(kPaint, {-L / 2, y * (W / 2 - 0.04 + o), z}, {L / 2, y * (W / 2 - 0.04 + o), z}, 0.08, 0.11, c);
+        for (double x : {-1.0, 1.0}) p.bar(kPaint, {x * (L / 2 - 0.04 + o), -W / 2, z}, {x * (L / 2 - 0.04 + o), W / 2, z}, 0.08, 0.13, c);
     }
     // the doors: their gap, four bars with handles
-    p.box(kContainer, L / 2 + 0.005, 0, 0.12, 0.012, 0.03, H - 0.24, tint(col, 0.25));
+    p.box(kPaint, L / 2 + 0.005, 0, 0.12, 0.012, 0.03, H - 0.24, tint(col, 0.25));
     for (double y : {-0.95, -0.35, 0.35, 0.95}) {
-        p.rod(kContainer, {L / 2 + 0.05, y, 0.1}, {L / 2 + 0.05, y, H - 0.1}, 0.018, {0.55f, 0.56f, 0.57f}, 4);
-        p.bar(kContainer, {L / 2 + 0.05, y, 1.05}, {L / 2 + 0.05, y + (y < 0 ? 0.35 : -0.35), 1.05}, 0.03, 0.05, {0.55f, 0.56f, 0.57f});
+        p.rod(kPaint, {L / 2 + 0.05, y, 0.1}, {L / 2 + 0.05, y, H - 0.1}, 0.018, {0.55f, 0.56f, 0.57f}, 4);
+        p.bar(kPaint, {L / 2 + 0.05, y, 1.05}, {L / 2 + 0.05, y + (y < 0 ? 0.35 : -0.35), 1.05}, 0.03, 0.05, {0.55f, 0.56f, 0.57f});
     }
-    return m.parts().at(kContainer);
+    return m.parts().at(kPaint);
+}
+
+// Shipping line (0 to 2; 3: only its numbers) and ink of a paint.
+struct Owner { int line; bool dark; };
+constexpr Owner kOwners[9] = {{0, false}, {1, false}, {2, false}, {0, true}, {1, false}, {3, false}, {2, false}, {0, false}, {1, true}};
+constexpr Owner kLettering[6] = {{0, false}, {1, false}, {2, false}, {3, false}, {0, true}, {1, true}};
+
+obj::Part lettering(double L, const Owner& w, int nr) {
+    Mesh m;
+    Pen p(m, {0, 0}, 0, 0);
+    const Rgb ink = w.dark ? kInk : kChalk;
+    static const Cell kCodes[] = {kCodeA, kCodeB, kCodeC, kCodeD}, kLines[] = {kLineA, kLineB, kLineC};
+    const Cell& code = kCodes[nr % 4];
+    const double x = L / 2, y = 1.219 + 0.015;
+    const V3 up{0, 0, 1};
+    for (double e : {-1.0, 1.0}) {  // both long sides: the name, the number at the right end, the weights at the left
+        const V3 right{-e, 0, 0};
+        if (w.line < 3) p.mark(kLines[w.line], {L > 10 ? e * 1.4 : 0.0, e * y, 1.45}, right, up, L > 10 ? 1.25 : 0.75, ink);
+        p.mark(code, {-e * (x - 0.95), e * y, 2.18}, right, up, 0.42, ink);
+        p.mark(kPanel, {e * (x - 0.75), e * y, 0.95}, right, up, 0.5, ink);
+    }
+    p.mark(code, {x + 0.012, 0.62, 2.12}, {0, 1, 0}, up, 0.32, ink);  // the right door
+    p.mark(kPanel, {x + 0.012, 0.64, 1.45}, {0, 1, 0}, up, 0.62, ink);
+    if (w.line < 3) p.mark(kLines[w.line], {x + 0.012, -0.62, 1.75}, {0, 1, 0}, up, 0.21, ink);
+    p.mark(code, {x - 1.0, 0, 2.59 + 0.012}, {0, 1, 0}, {-1, 0, 0}, 0.5, ink);  // the roof
+    return m.parts().at(kMarks);
 }
 
 }  // namespace
@@ -854,7 +989,32 @@ std::vector<obj::Model> containerModels() {
         for (double L : {12.19, 6.06})
             for (int c = 0; c < 9; ++c)
                 out.push_back({std::string("container_") + (L > 10 ? "40" : "20") + (frame ? "_frame_" : "_") + std::to_string(c), kContainer, containerBox(L, containerPaint(c), frame)});
+    for (auto& o : out) o.material = o.name.find("_frame_") != std::string::npos ? kPaint : kBoxSheet;
+    for (double L : {12.19, 6.06})
+        for (int k = 0; k < 6; ++k)
+            out.push_back({std::string("container_") + (L > 10 ? "40" : "20") + "_letters_" + std::to_string(k), kMarks, lettering(L, kLettering[k], k + (L > 10 ? 0 : 1))});
     return out;
+}
+int containerLettering(int box) {
+    const Owner& w = kOwners[box % 9];
+    int k = 0;
+    while (kLettering[k].line != w.line || kLettering[k].dark != w.dark) ++k;
+    return 36 + (box >= 9 ? 6 : 0) + k;
+}
+
+void setPictures(obj::LayerSpec& spec, const std::filesystem::path& textures) {
+    if (textures.empty()) {  // letters are cut out of a picture: without it nothing is left of them
+        json none = obj::gltfMaterial(kMarks);
+        none["pbrMetallicRoughness"]["baseColorFactor"] = {1, 1, 1, 0};
+        spec.materials[kMarks] = none;
+        return;
+    }
+    const json made = readJsonFile(textures / "industry" / "industry.json").at("materials");
+    for (const auto& [id, name] : {std::pair{kBoxSheet, "container_box"}, {kMarks, "marks"}}) {
+        const json& t = made.at(name);
+        spec.textures[id] = {"industry/" + t.at("file").get<std::string>(), t.contains("normal_file") ? "industry/" + t.at("normal_file").get<std::string>() : std::string(),
+                             t.at("size_m").get<double>(), t.at("roughness").get<double>()};
+    }
 }
 
 nlohmann::json lampMaterial(const std::string& name) {

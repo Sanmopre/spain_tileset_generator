@@ -31,6 +31,11 @@ inline uint32_t hashOf(const std::string& s, int salt) {
 }
 inline Rgb tint(const Rgb& c, double k) { return {float(std::min(1.0, c[0] * k)), float(std::min(1.0, c[1] * k)), float(std::min(1.0, c[2] * k))}; }
 
+struct Cell { double x, y, w, h; };  // a place in the picture of lettering, in its pixels (MARKS in tools/make_industry_textures.py)
+inline constexpr Cell kLineA{0, 100, 1000, 220}, kLineB{1024, 100, 1000, 220}, kLineC{0, 330, 1000, 220}, kCodeA{1024, 330, 480, 160}, kCodeB{1536, 330, 480, 160},
+    kCodeC{1024, 500, 480, 160}, kCodeD{1536, 500, 480, 160}, kStripes{0, 560, 512, 128}, kDiamond{0, 700, 300, 300}, kPanel{320, 700, 260, 300};
+inline const Rgb kInk{0.02f, 0.02f, 0.025f}, kChalk{0.80f, 0.80f, 0.78f};
+
 // A frame and the pen that draws in it.
 struct Pen {
     Mesh& m;
@@ -41,6 +46,8 @@ struct Pen {
         y = {std::sin(a), std::cos(a)};
         x = {y[1], -y[0]};
     }
+    Pen(Mesh& mesh, const Pen& frame) : m(mesh), o(frame.o), x(frame.x), y(frame.y) {}
+    Pen fine() const { return {m.close ? *m.close : m, *this}; }  // the same pen for what is only seen from quite near
     V3 at(double a, double b, double c) const { return {o[0] + x[0] * a + y[0] * b, o[1] + x[1] * a + y[1] * b, o[2] + c}; }
     V3 at(const V3& q) const { return at(q[0], q[1], q[2]); }
     V3 dir(const V3& q) const { return {x[0] * q[0] + y[0] * q[1], x[1] * q[0] + y[1] * q[1], q[2]}; }
@@ -62,11 +69,13 @@ struct Pen {
         if (std::abs(d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) > 0.98) up = std::abs(d[1]) < 0.9 ? V3{0, 1, 0} : V3{1, 0, 0};
         const V3 s = unit(cross(d, up)), t = cross(s, d);
         const V3 S = mul(s, w / 2), T = mul(t, h / 2);
-        const V3 q[4] = {sub(mul(S, 1), T), add(S, T), sub(T, S), mul(add(S, T), -1)};  // counter-clockwise seen from b
+        const V3 q[4] = {mul(add(S, T), -1), sub(T, S), add(S, T), sub(S, T)};  // counter-clockwise seen from b
         for (int k = 0; k < 4; ++k) {
             const V3 &u = q[k], &v = q[(k + 1) % 4];
-            // along the segment first, so that the picture follows it
-            face(mat, add(a, u), add(a, v), add(b, v), add(b, u), col);
+            // dirt runs down the picture: it stands on the lower edge of a lying bar, and across an upright one
+            if (std::abs(d[2]) > 0.7) face(mat, add(a, u), add(a, v), add(b, v), add(b, u), col);
+            else if (v[2] >= u[2]) face(mat, add(b, u), add(a, u), add(a, v), add(b, v), col);
+            else face(mat, add(a, v), add(b, v), add(b, u), add(a, u), col);
         }
         face(mat, add(b, q[0]), add(b, q[1]), add(b, q[2]), add(b, q[3]), col);
         face(mat, add(a, q[3]), add(a, q[2]), add(a, q[1]), add(a, q[0]), col);
@@ -182,6 +191,7 @@ struct Pen {
     }
     // Posts and two rails along a line (heights are those of the floor).
     void railing(const std::vector<V3>& line, const Rgb& col, double spacing = 1.8, double h = 1.05) {
+        if (m.close) return fine().railing(line, col, spacing, h);
         for (double z : {h, h * 0.52}) {
             std::vector<V3> r;
             for (const V3& q : line) r.push_back({q[0], q[1], q[2] + z});
@@ -204,9 +214,10 @@ struct Pen {
     void stairs(const V3& a, const V3& b, const V3& side, double width, const Rgb& col, bool rails = true) {
         const int n = std::max(1, int(std::lround(std::abs(b[2] - a[2]) / 0.22)));
         const V3 s = mul(side, width / 2);
+        Pen near = fine();
         for (int i = 0; i < n; ++i) {
             const V3 q = add(a, mul(sub(b, a), (i + 0.5) / n));
-            bar("steel", sub(q, s), add(q, s), 0.27, 0.03, col);
+            near.bar("steel", sub(q, s), add(q, s), 0.27, 0.03, col);
         }
         for (double k : {-1.0, 1.0}) {
             const V3 e = mul(s, k);
@@ -215,6 +226,7 @@ struct Pen {
         }
     }
     void ladder(const V3& a, const V3& b, const V3& side, const V3& out, const Rgb& col, bool cage) {
+        if (m.close) return fine().ladder(a, b, side, out, col, cage);
         const double h = b[2] - a[2];
         const V3 s = mul(side, 0.22);
         rod("steel", add(a, s), add(b, s), 0.025, col, 4);
@@ -258,6 +270,27 @@ struct Pen {
                 rod(kPaint, corner(i, c), corner(i, e), chord * 0.28, col, 4);
             }
     }
+    // Something from the picture of lettering (kMarks), flat on what is behind it: its middle, the way it reads, and up; h high.
+    void mark(const Cell& c, const V3& mid, const V3& right, const V3& up, double h, const Rgb& col) {
+        obj::Part& p = m.part(kMarks);
+        const V3 n = unit(dir(cross(right, up))), R = mul(right, h * c.w / c.h / 2), U = mul(up, h / 2);
+        const double u = c.x / 2048, v = c.y / 1024, w = c.w / 2048, k = c.h / 1024;
+        const uint32_t i = m.vert(p, at(sub(sub(mid, R), U)), n, col, {u, v + k}), j = m.vert(p, at(sub(add(mid, R), U)), n, col, {u + w, v + k}),
+                       q = m.vert(p, at(add(add(mid, R), U)), n, col, {u + w, v}), l = m.vert(p, at(add(sub(mid, R), U)), n, col, {u, v});
+        p.idx.insert(p.idx.end(), {i, j, q, i, q, l});
+    }
+    static Cell sign(char c) { return {56.0 * (c >= 'A' ? c - 'A' + 10 : c - '0'), 0, 56, 96}; }
+    void text(const std::string& s, const V3& mid, const V3& right, const V3& up, double h, const Rgb& col) {
+        for (size_t i = 0; i < s.size(); ++i)
+            if (s[i] != ' ') mark(sign(s[i]), add(mid, mul(right, (double(i) - (double(s.size()) - 1) / 2) * h * 0.6)), right, up, h, col);
+    }
+    // The same around an upright shell of radius r, its middle at the angle a.
+    void textAround(const std::string& s, double r, double a, double z, double h, const Rgb& col) {
+        for (size_t i = 0; i < s.size(); ++i) {
+            const double t = a + (double(i) - (double(s.size()) - 1) / 2) * h * 0.6 / r;
+            mark(sign(s[i]), {(r + 0.03) * std::cos(t), (r + 0.03) * std::sin(t), z}, {-std::sin(t), std::cos(t), 0}, {0, 0, 1}, h, col);
+        }
+    }
     // A floodlight: its housing, and the lens, which shines along `way`.
     void flood(const V3& p, const V3& way, double size = 0.5, const std::string& lamp = kCraneLamp) {
         const V3 w = unit(way), s = std::abs(w[2]) > 0.95 ? V3{1, 0, 0} : unit(cross({0, 0, 1}, w)), u = cross(w, s);
@@ -266,6 +299,25 @@ struct Pen {
         face(lamp, add(q, mul(add(S, U), -1)), add(q, sub(S, U)), add(q, add(S, U)), add(q, sub(U, S)), {1, 1, 1});
     }
 };
+
+// The cabin of a crane, looking along the pen's y: a floor pan, glass all round, a roof that overhangs; close up its posts, door and rail.
+// The middle of its floor, its sizes along x, y and up.
+inline void cabin(Pen& far, Pen& near, const V3& c, double lx, double ly, double h, const Rgb& paint) {
+    const double pan = 0.26 * h, roof = 0.10 * h, x = lx / 2, y = ly / 2, z = c[2];
+    far.box(kPaint, c[0], c[1], z, lx, ly, pan, paint);
+    far.box("glass", c[0], c[1], z + pan, lx - 0.08, ly - 0.08, h - pan - roof, kGlass, false);
+    far.box(kPaint, c[0], c[1] + 0.12, z + h - roof, lx + 0.12, ly + 0.36, roof, paint);
+    far.box(kPaint, c[0], c[1] - y + 0.09, z + pan, lx, 0.18, h - pan - roof, paint, false);  // the closed back
+    Pen f = near.fine();
+    for (double e : {-1.0, 1.0}) {
+        for (double k : {0.0, 0.52}) f.bar(kPaint, {c[0] + e * (x - 0.035), c[1] + y - 0.035 - k * ly, z + pan}, {c[0] + e * (x - 0.035), c[1] + y - 0.035 - k * ly, z + h - roof}, 0.08, 0.08, paint, {0, 1, 0});
+        f.bar("steel", {c[0] + e * (x + 0.05), c[1] - y + 0.3, z + pan + 0.35}, {c[0] + e * (x + 0.05), c[1] + y - 0.2, z + pan + 0.35}, 0.04, 0.04, kGalvanised);
+    }
+    f.bar(kPaint, {c[0], c[1] + y - 0.03, z + pan}, {c[0], c[1] + y - 0.03, z + h - roof}, 0.05, 0.05, paint, {0, 1, 0});
+    f.bar(kPaint, {c[0] - x, c[1] + y - 0.03, z + pan + 0.45 * (h - pan - roof)}, {c[0] + x, c[1] + y - 0.03, z + pan + 0.45 * (h - pan - roof)}, 0.05, 0.05, paint);
+    f.bar("steel", {c[0] + 0.15, c[1] + y + 0.02, z + pan + 0.1}, {c[0] + 0.45, c[1] + y + 0.02, z + pan + 0.9}, 0.02, 0.03, kDark);  // the wiper
+    f.box("aluminium", c[0], c[1] - y * 0.4, z + h, lx * 0.5, ly * 0.3, 0.22, kGalvanised);                                           // air conditioning
+}
 
 inline V3 polar(double r, double t, double z) { return {r * std::cos(t), r * std::sin(t), z}; }
 inline std::vector<V3> arc(double r, double t0, double t1, double z0, double z1) {

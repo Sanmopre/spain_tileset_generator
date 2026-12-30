@@ -22,8 +22,25 @@
   "paint": {
    "file": "paint.jpg",
    "normal_file": "paint_n.jpg",
-   "size_m": 4.0,
+   "size_m": 6.0,
    "roughness": 0.55
+  },
+  "shell": {
+   "file": "shell.jpg",
+   "normal_file": "shell_n.jpg",
+   "size_m": 8.0,
+   "roughness": 0.92
+  },
+  "container_box": {
+   "file": "container_box.jpg",
+   "normal_file": "container_box_n.jpg",
+   "size_m": 1.0,
+   "roughness": 0.6
+  },
+  "marks": {
+   "file": "marks.png",
+   "size_m": 1.0,
+   "roughness": 0.6
   }
  }
 }

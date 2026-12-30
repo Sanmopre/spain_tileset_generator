@@ -77,13 +77,21 @@ int runShips(const IndustryOptions& o) {
 
     std::map<std::string, size_t> count;
     size_t boxes = 0;
-    for (const Ship& s : list) ++count[s.design];
+    for (const Ship& s : list) {
+        ++count[s.design];
+        if (s.design != "container") continue;
+        obj::Mesh ship, rest;
+        emit(ship, rest, s);
+        for (const auto& [k, v] : ship.placed) if (k < 18) boxes += v.size();
+    }
     obj::LayerSpec spec;
     spec.layer = spec.schemaId = "ships";
     spec.className = spec.label = "ship";
     spec.contentLevel = o.contentLevel;
     spec.viewError = o.viewError;
     spec.detailError = o.detailError;
+    spec.closeError = o.closeError;
+    spec.farLevel = o.farLevel;
     spec.threads = o.threads;
     spec.items = list.size();
     spec.anchor = [&](size_t i) { return list[i].p; };
@@ -91,23 +99,22 @@ int runShips(const IndustryOptions& o) {
     spec.emit = [&](size_t i, obj::Mesh& m) {
         obj::Mesh rest;
         rest.feature = m.feature;
-        size_t before = 0, after = 0;
-        for (const auto& [k, v] : m.placed) if (k < 18) before += v.size();
         emit(m, rest, list[i]);
-        for (const auto& [k, v] : m.placed) if (k < 18) after += v.size();
-        boxes += after - before;
     };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { obj::Mesh rest; rest.feature = m.feature; emit(rest, m, list[i]); };
     spec.models = ships::models();
     spec.materials[kShipLamp] = lampOfShips();
     if (!o.textures.empty() && fs::exists(o.textures / "industry" / "industry.json")) {
         spec.textureDir = o.textures;
+        industry::setPictures(spec, o.textures);
         const json made = readJsonFile(o.textures / "industry" / "industry.json").at("materials");
         for (const auto& [id, name] : {std::pair{industry::kContainer, "container"}, {kHull, "tank"}, {industry::kPaint, "paint"}}) {
             const json& t = made.at(name);
             spec.textures[id] = {"industry/" + t.at("file").get<std::string>(), "industry/" + t.at("normal_file").get<std::string>(),
                                  t.at("size_m").get<double>(), t.at("roughness").get<double>()};
         }
+    } else {
+        industry::setPictures(spec, {});
     }
     spec.classProps = {{"design", {{"type", "STRING"}, {"description", "container, tanker, gas, bulk, cargo, ferry, fast_ferry, cruise, car_carrier, tug, trawler, yacht, motorboat, open_boat, pontoon"}}},
                        {"length_m", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},

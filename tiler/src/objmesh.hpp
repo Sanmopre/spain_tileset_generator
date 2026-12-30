@@ -58,6 +58,7 @@ struct FromLibrary {
 class Mesh {
 public:
     float feature = 0;  // feature id given to the vertices added from now on
+    Mesh* close = nullptr;  // where the smallest parts of a detail mesh go (LayerSpec::closeError); none: into the mesh itself
     std::map<int, std::vector<Placed>> placed;  // model index (LayerSpec::models) -> copies
 
     std::vector<FromLibrary> library;  // models with levels of detail of their own (LayerSpec::library)
@@ -127,6 +128,7 @@ struct LayerSpec {
     // Close up: a second mesh per tile, added to the first one when that one's error (detailError) becomes visible.
     std::function<void(size_t, Mesh&)> emitDetail;    // item -> geometry seen from nearby only (none: no such tiles)
     double detailError = 0;
+    double closeError = 0;                            // with a detail mesh: what it puts into Mesh::close is added at this error (0: no such tiles)
     bool detailReplaces = false;                      // the second mesh stands in place of the first one, not beside it
     const models::Library* library = nullptr;         // what Mesh::model refers to
     fs::path textureDir;
