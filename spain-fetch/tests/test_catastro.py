@@ -114,3 +114,21 @@ def test_pools_and_plots_from_the_zips(tmp_path):
 def test_names_of_the_parcels_feed():
     assert municipality_code("http://x/28085/A.ES.SDGC.CP.28085.zip") == "28085"
     assert town_name("28085-MANZANARES EL REAL Cadastral Parcels") == town_name("28085-MANZANARES EL REAL buildings") == "28085-MANZANARES EL REAL"
+
+
+def test_parcels_in_the_form_of_the_official_example(tmp_path):
+    """INSPIRE CP 4.0 as Catastro documents it: a multi-surface, a second geometry (reference point), an unprefixed identifier."""
+    x, y, ref, crs = 441847.16, 4480557.08, "1907401VK4810H", "http://www.opengis.net/def/crs/EPSG/0/25830"
+    ring = f"{x} {y} {x} {y + 30} {x + 30} {y + 30} {x + 30} {y} {x} {y}"
+    gml = f"""<?xml version="1.0" encoding="ISO-8859-1"?>
+<FeatureCollection xmlns="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:cp="http://inspire.ec.europa.eu/schemas/cp/4.0"><member>
+<cp:CadastralParcel gml:id="ES.SDGC.CP.{ref}"><cp:areaValue uom="m2">900</cp:areaValue><cp:geometry><gml:MultiSurface gml:id="M" srsName="{crs}"><gml:surfaceMember>
+<gml:Surface gml:id="S" srsName="{crs}"><gml:patches><gml:PolygonPatch><gml:exterior><gml:LinearRing><gml:posList srsDimension="2" count="5">{ring}</gml:posList>
+</gml:LinearRing></gml:exterior></gml:PolygonPatch></gml:patches></gml:Surface></gml:surfaceMember></gml:MultiSurface></cp:geometry>
+<cp:inspireId><Identifier xmlns="http://inspire.ec.europa.eu/schemas/base/3.3"><localId>{ref}</localId><namespace>ES.SDGC.CP</namespace></Identifier></cp:inspireId>
+<cp:label>01</cp:label><cp:nationalCadastralReference>{ref}</cp:nationalCadastralReference>
+<cp:referencePoint><gml:Point gml:id="P" srsName="{crs}"><gml:pos>{x + 15} {y + 15}</gml:pos></gml:Point></cp:referencePoint></cp:CadastralParcel></member></FeatureCollection>"""
+    with ZipFile(tmp_path / "28079.zip", "w") as z:
+        z.writestr("A.ES.SDGC.CP.28079.cadastralparcel.gml", gml)
+    (plot,) = C.read_parcels(tmp_path / "28079.zip", (x - 50, y - 50, x + 80, y + 80))
+    assert plot["ref"] == ref and abs(plot["geom"].area - 900) < 0.01 and abs(plot["geom"].bounds[0] - x) < 0.01

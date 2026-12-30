@@ -104,7 +104,7 @@ def read_pools(zip_path: Path, bounds) -> list[dict]:
     g, meta, data = got
     nature, lid = _col(meta, data, "constructionNature"), _col(meta, data, "localId")
     return [{"geom": p, "id": str(lid[i]), "ref": str(lid[i]).split("_")[0]} for i in range(len(g))
-            if "pool" in str(nature[i] or "").lower() and (p := polygons_only(g[i])) is not None]
+            if ("pool" in str(nature[i] or "").lower() or (not nature[i] and "_PI." in str(lid[i]))) and (p := polygons_only(g[i])) is not None]
 
 
 def read_parcels(zip_path: Path, bounds) -> list[dict]:
