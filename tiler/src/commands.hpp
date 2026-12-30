@@ -21,7 +21,6 @@ struct TerrainOptions {
     unsigned threads = 0;
     bool unlit = false;
     bool metadata = true;
-    bool implicit = false;  // M7 opt-in (not implemented)
     bool ktx2 = false;      // the imagery as KTX2 / Basis ETC1S (KHR_texture_basisu); the class map stays PNG
     bool meshopt = false;   // EXT_meshopt_compression (same as the global --meshopt)
     // Normal map baked from the DEM (glTF normalTexture, tangent = east): slopes shade with the sun even where the
@@ -182,7 +181,8 @@ struct DistrictOptions {
 
 // The query layer: heights and lines of sight without a view (query.hpp).
 struct QueryOptions {
-    std::filesystem::path out;  // the tileset; its layers are read, query/ is written
+    std::filesystem::path out;  // query/ is written here
+    std::filesystem::path in;   // the tileset whose layers are read (default: the same)
     unsigned threads = 0;
 };
 int runQuery(const QueryOptions& o);

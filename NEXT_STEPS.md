@@ -33,7 +33,7 @@ the water sources (journal decision 57) and the distant building boxes (decision
 | 2.10 | Land-cover fallback better than WorldCover where SIOSE has none | Copernicus CLC+ Backbone (10 m) | S |
 
 Check each licence before adding a source: IGN, CNIG and Copernicus are generally CC BY 4.0; MITECO's terms vary by
-dataset. Add every new source to the README's sources table and to the manifest attribution.
+dataset. Add every new source to the table in docs/guide/licences.md and to the manifest attribution.
 
 ## 3. Geometry and look
 
@@ -47,11 +47,11 @@ dataset. Add every new source to the README's sources table and to the manifest 
 
 | # | What | Why | Effort |
 |---|---|---|---|
-| 4.1 | **Resumable tiler** (skip tiles whose inputs did not change) | Every run regenerates every tile; huelva50's terrain alone takes ~45 min | M |
-| 4.2 | **Implicit tiling** (3D Tiles 1.1 subtrees) | Smaller tileset.json for province-size areas | M |
+| 4.1 | **Skip tiles whose inputs did not change** | `--only changed` leaves out layers that are up to date, but a layer that is not is made whole; huelva50's terrain alone takes ~45 min | M |
+| 4.2 | **Implicit tiling** (3D Tiles 1.1 subtrees) | Smaller tileset.json for province-size areas (nothing of it exists; the option that announced it was removed) | M |
 | 4.3 | **A province run** | The largest full-detail area so far is 2,500 km² (huelva50) | L |
 | 4.4 | Shared downloads between overlapping workspaces | Overlapping areas download the same chunks again (decision 15) | M |
-| 4.5 | UTF-8 logs from `run_pipeline.ps1` | Windows PowerShell 5.1 writes `*>` redirects as UTF-16, so grep finds nothing in the logs | S |
+| 4.5 | Memory of large areas | Every layer reads its whole area before it draws; reading by tile would let province-size areas run on small computers | L |
 | 4.6 | AOIs in UTM zone 29 (Huelva) | The rotated AOI leaves grid cells outside the buffered area without DEM; check the margins | S |
 
 ## 5. Not verified yet

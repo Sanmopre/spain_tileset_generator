@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Digital twin - reference viewer</title>
+<!-- CesiumJS is loaded from a CDN for convenience; the tileset itself has no network references. -->
+<script src="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Cesium.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/cesium@1.120.0/Build/Cesium/Widgets/widgets.css" rel="stylesheet">
+<!-- The TALOS style, copied here by "tiler assemble --style". Without it the page works, but looks bare. -->
+<link href="style/talos.css" rel="stylesheet">
+<style>
+  html, body, #c { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+  #panel { position: absolute; top: 14px; left: 14px; width: 330px; max-height: calc(100% - 28px); overflow: auto; padding: 14px 16px; }
+  #panel h1 { margin: 0 0 8px; }
+  #panel label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; font-size: 13px; }
+  #panel hr { border: 0; border-top: 1px solid var(--line, #888); margin: 8px 0; }
+  #legend { font-size: 12px; line-height: 1.7; color: var(--soft, inherit); }
+  #legend span { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 8px; border-radius: 3px; }
+  #info { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--cyan, inherit); }
+</style>
+</head>
+<body>
+<div id="c"></div>
+<div id="panel" class="glass">
+  <h1>Digital twin</h1>
+  <div id="layers"></div>
+  <hr>
+  <label>Colour terrain by land-cover class <input type="checkbox" id="tClasses"></label>
+  <label>Lit terrain (orthos already contain sun shadows) <input type="checkbox" id="tLit"></label>
+  <label>Screen-space error <input type="range" id="sse" min="1" max="32" value="16"> <b id="sseV">16</b></label>
+  <div id="legend"></div>
+  <div id="info">click a building or the terrain</div>
+</div>
+<script type="module">
+const base = new URL('../', window.location.href);
+const viewer = new Cesium.Viewer('c', {
+  baseLayer: false, baseLayerPicker: false, geocoder: false, timeline: false, animation: false,
+  sceneModePicker: false, navigationHelpButton: false, infoBox: false, selectionIndicator: false,
+  terrainProvider: new Cesium.EllipsoidTerrainProvider()
+});
+viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#1b2732');
+viewer.scene.globe.showGroundAtmosphere = false;
+viewer.scene.skyAtmosphere.show = true;
+
+const classes = (await (await fetch(new URL('landcover_classes.json', base))).json()).classes;
+document.getElementById('legend').innerHTML = classes.map(c =>
+  `<span style="background:rgb(${c.color.join(',')})"></span>${c.name}`).join('');
+const glslColor = 'vec3 classColor(int id) {\n' + classes.map(c =>
+  `  if (id == ${c.id}) return vec3(${c.color.map(v => (v / 255).toFixed(3)).join(', ')});`).join('\n') +
+  '\n  return vec3(1.0, 0.0, 1.0);\n}\n';
+const photoUnlit = new Cesium.CustomShader({ lightingModel: Cesium.LightingModel.UNLIT });
+const photoLit = new Cesium.CustomShader({ lightingModel: Cesium.LightingModel.PBR });
+const classShader = new Cesium.CustomShader({
+  lightingModel: Cesium.LightingModel.UNLIT,
+  fragmentShaderText: glslColor + `
+void fragmentMain(FragmentInput fsInput, inout czm_modelMaterial material) {
+  // the feature ID set is labelled "landcover" in EXT_mesh_features; Cesium exposes it by label
+  int id = fsInput.featureIds.landcover;
+  material.diffuse = mix(material.diffuse, classColor(id), 0.8);
+}`
+});
+
+async function load(path, opts = {}) {
+  try { return viewer.scene.primitives.add(await Cesium.Cesium3DTileset.fromUrl(new URL(path, base).href, opts)); }
+  catch (e) { console.warn('could not load', path, e); return null; }
+}
+// Every layer the tileset has (layers.json, written next to this page by "tiler assemble"), each with its own switch.
+// 16 = the cesium-native default (Godot, Unreal, Unity): the tileset's errors are tuned for it
+const layers = await (await fetch('layers.json')).json();
+const sets = {};
+await Promise.all(layers.map(async l => { sets[l.name] = await load(l.uri, { maximumScreenSpaceError: 16 }); }));
+for (const l of layers) {
+  const row = document.createElement('label'), box = document.createElement('input');
+  Object.assign(box, { type: 'checkbox', checked: Boolean(sets[l.name]), disabled: !sets[l.name] });
+  box.onchange = () => { sets[l.name].show = box.checked; };
+  row.append((l.title || l.name) + (sets[l.name] ? '' : ' (could not be loaded)'), box);
+  document.getElementById('layers').append(row);
+}
+const terrain = sets.terrain;
+// URL parameters: ?lon=&lat=&h=&heading=&pitch= sets the camera, ?classes=1 starts in class mode
+const q = new URLSearchParams(window.location.search);
+if (q.has('classes')) document.getElementById('tClasses').checked = true;
+if (terrain) terrain.customShader = photoUnlit;
+if (q.has('lon')) {
+  viewer.camera.setView({
+    destination: Cesium.Cartesian3.fromDegrees(Number(q.get('lon')), Number(q.get('lat')), Number(q.get('h') || 3000)),
+    orientation: { heading: Cesium.Math.toRadians(Number(q.get('heading') || 0)),
+                   pitch: Cesium.Math.toRadians(Number(q.get('pitch') || -45)), roll: 0 } });
+} else if (terrain) viewer.zoomTo(terrain);
+
+function shade() {
+  if (!terrain) return;
+  if (document.getElementById('tClasses').checked) terrain.customShader = classShader;
+  else terrain.customShader = document.getElementById('tLit').checked ? photoLit : photoUnlit;
+}
+document.getElementById('tClasses').onchange = shade;
+document.getElementById('tLit').onchange = shade;
+shade();
+document.getElementById('sse').oninput = e => {
+  document.getElementById('sseV').textContent = e.target.value;
+  for (const t of Object.values(sets)) if (t) t.maximumScreenSpaceError = Number(e.target.value);
+};
+
+new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas).setInputAction(ev => {
+  const info = document.getElementById('info');
+  const f = viewer.scene.pick(ev.position);
+  const p = viewer.scene.pickPosition(ev.position);
+  let txt = '';
+  if (Cesium.defined(p)) {
+    const c = Cesium.Cartographic.fromCartesian(p);
+    txt += `lon ${Cesium.Math.toDegrees(c.longitude).toFixed(6)}  lat ${Cesium.Math.toDegrees(c.latitude).toFixed(6)}\n` +
+           `h_ellipsoid ${c.height.toFixed(2)} m\n`;
+  }
+  if (f instanceof Cesium.Cesium3DTileFeature)
+    for (const k of f.getPropertyIds()) txt += `${k}: ${f.getProperty(k)}\n`;
+  else if (f && f.content && f.content.tile && f.content.tile.metadata) {  // landmarks: tile metadata
+    const m = f.content.tile.metadata;
+    for (const k of m.getPropertyIds()) txt += `${k}: ${m.getProperty(k)}\n`;
+  }
+  info.textContent = txt || 'nothing picked';
+}, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+</script>
+</body>
+</html>
