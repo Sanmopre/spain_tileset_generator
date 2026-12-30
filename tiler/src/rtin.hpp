@@ -19,7 +19,9 @@ public:
     // removed vertex has an interpolation error <= maxError.
     // upScale (optional, gridSize*gridSize): where the mesh would pass ABOVE a sample, that excess counts upScale times,
     // so it stays <= maxError / upScale there (e.g. under roads, which are draped a little above the DEM).
-    Mesh build(const std::vector<float>& heights, float maxError, const std::vector<float>* upScale = nullptr) const;
+    // scale (optional): the same for both directions (e.g. on fields, where low plants and stones stand on the DEM).
+    Mesh build(const std::vector<float>& heights, float maxError, const std::vector<float>* upScale = nullptr,
+               const std::vector<float>* scale = nullptr) const;
 
 private:
     int size_;

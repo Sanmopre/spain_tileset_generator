@@ -33,6 +33,10 @@ struct TerrainOptions {
     // DEM over road. 0 turns it off.
     double roadClearance = 0.15;
     double roadMaxError = 80.0;
+    // Farmland (its land-cover classes): clods, furrows and grass a few centimetres high stand on the DEM, so the mesh keeps
+    // this close to it, above and below, in tiles of at most fieldMaxError (seen from less than ~400 m). 0 turns it off.
+    double fieldClearance = 0.05;
+    double fieldMaxError = 9.0;
     double poolMaxError = 45.0;  // tiles drawn instead of a parent of at most this error are cut out over swimming pools (the layer pools
                                  // is loaded where they show: below its viewError)
     // Area masks (GeoJSON or workspace directories, see mask.hpp): keep only the inside of `clip`, cut out every

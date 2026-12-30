@@ -45,6 +45,9 @@ int main(int argc, char** argv) {
     terrain->add_option("--road-max-error", to.roadMaxError,
                         "apply --road-clearance to tiles with at most this geometric error, m (those drawn with roads)")
         ->capture_default_str();
+    terrain->add_option("--field-clearance", to.fieldClearance,
+                        "on farmland the mesh stays this close to the DEM in near tiles, m (0 = off; clods and stubble stand on the DEM)")
+        ->capture_default_str();
 
     terrain->add_flag("--resume", to.resume, "continue a run that was stopped: keep the tiles it already wrote");
 

@@ -590,6 +590,10 @@ below), so the textured trees are slower there than in CesiumJS.
 128 px tangent-space normal map baked from the DEM (JPEG), and a TANGENT attribute pointing east. Slopes then shade
 with the light even where the mesh is coarse.
 
+**Close to the ground on farmland (`--field-clearance`, default 0.05 m; 0 turns it off).** Furrows, stubble, stones and trunks
+stand on the DEM. Over the farmland classes the mesh of near tiles keeps this close to it, above and below, so that it neither
+hides them nor leaves them in the air.
+
 **Room for the roads (`--road-clearance`, default 0.15 m; 0 turns it off).** Roads are draped 0.25 m above the DEM.
 The simplified terrain may pass up to its mesh error (0.5 m) above the DEM, bridging over streets that lie a little
 lower than their surroundings, and the imagery then covers the road.

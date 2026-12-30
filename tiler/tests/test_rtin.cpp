@@ -100,3 +100,20 @@ TEST(Rtin, UpScaleKeepsMeshDownInARoadCut) {
         if (up[i] > 1) EXPECT_LE(road[i] - h[i], 0.1f + 1e-3f);    // and the one-sided one over the road
     }
 }
+
+TEST(Rtin, ScaleKeepsMeshCloseBothWays) {
+    // Waves of 0.3 m: at 0.5 m tolerance they are flattened; with scale 10 on the left half the mesh follows them there.
+    const int n = 65;
+    Rtin r(n);
+    std::vector<float> h(n * n), scale(n * n, 1.f);
+    for (int y = 0; y < n; ++y)
+        for (int x = 0; x < n; ++x) h[y * n + x] = 100.f + 0.3f * std::sin(y * 0.4f), scale[y * n + x] = x <= 32 ? 10.f : 1.f;
+    const auto plain = meshHeights(r.build(h, 0.5f), h, n);
+    const auto m = r.build(h, 0.5f, nullptr, &scale);
+    const auto close = meshHeights(m, h, n);
+    float before = 0, after = 0;
+    for (int i = 0; i < n * n; ++i)
+        if (scale[i] > 1) before = std::max(before, std::abs(plain[i] - h[i])), after = std::max(after, std::abs(close[i] - h[i]));
+    EXPECT_GT(before, 0.2f);
+    EXPECT_LE(after, 0.08f);
+}
