@@ -24,7 +24,6 @@
 #include <tuple>
 
 #include <gdal_priv.h>
-#include <ogrsf_frmts.h>
 
 #include "commands.hpp"
 #include "common.hpp"
@@ -33,6 +32,7 @@
 #include "landmarks.hpp"
 #include "plots.hpp"
 #include "query.hpp"
+#include "vectors.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -47,25 +47,13 @@ void CropGround::add(double x, double y, double reach) {
         for (double dx = -reach; dx <= reach + 1e-6; dx += std::max(reach, 1.0)) cells_.insert(key(x + dx, y + dy));
 }
 
-namespace {
-
-struct Db {
-    GDALDataset* d;
-    explicit Db(const Workspace& ws)
-        : d(GDALDataset::FromHandle(GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr))) {}
-    ~Db() { if (d) GDALClose(d); }
-    OGRLayer* layer(const char* name) const { return d ? d->GetLayerByName(name) : nullptr; }
-};
-
-}  // namespace
-
 CropGround CropGround::load(const Workspace& ws) {
     CropGround g;
-    Db db(ws);
-    if (OGRLayer* l = db.layer("crop_trees"))
+    const VectorFile db(ws.db());
+    if (OGRLayer* l = db.table("crop_trees"))
         for (auto& f : *l)
             if (auto* p = f->GetGeometryRef()) g.add(p->toPoint()->getX(), p->toPoint()->getY(), f->GetFieldAsDouble("radius") + 1.5);
-    if (OGRLayer* l = db.layer("crop_rows"))
+    if (OGRLayer* l = db.table("crop_rows"))
         for (auto& f : *l) {
             auto* p = f->GetGeometryRef();
             if (!p || wkbFlatten(p->getGeometryType()) != wkbLineString) continue;
@@ -368,8 +356,8 @@ int runCrops(const CropsOptions& o) {
     const Workspace ws = Workspace::load(o.ws);
     const fs::path out = fs::absolute(o.out) / "crops";
     fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
-    Db db(ws);
-    OGRLayer *lf = db.layer("crop_fields"), *lt = db.layer("crop_trees"), *lr = db.layer("crop_rows");
+    const VectorFile db(ws.db());
+    OGRLayer *lf = db.table("crop_fields"), *lt = db.table("crop_trees"), *lr = db.table("crop_rows");
     if (!lf || (!lt && !lr) || lf->GetFeatureCount() == 0) {
         std::printf("crops: no farmland in the workspace (build step crops), no layer written\n");
         return 0;
@@ -541,6 +529,7 @@ int runCrops(const CropsOptions& o) {
     }
     std::vector<std::pair<TileId, const Bucket*>> jobs;
     for (auto& [id, b] : tiles) jobs.push_back({id, &b});
+    std::vector<std::vector<Placed>> thinned(jobs.size());  // for the far tiles, joined in the order of the tiles: repeatable
     Progress prog("crop tiles", jobs.size());
     parallelFor(jobs.size(), threads, [&](size_t ji, unsigned th) {
         const auto& [id, b] = jobs[ji];
@@ -628,14 +617,16 @@ int runCrops(const CropsOptions& o) {
         layAll(b->small, small);
         for (auto& [t, l] : split(large, 16)) write("fields", squares, t, l, 1, Writer::kNone);
         for (auto& [t, l] : split(small, 18)) write("fields", squares, t, l, 0, Writer::kOwn);
-        if (!thin.empty()) {
-            std::lock_guard lk(mtx);
-            auto& l = far[id.ancestor(13)];
-            l.insert(l.end(), thin.begin(), thin.end());
-        }
+        thinned[ji] = std::move(thin);
         prog.tick();
     });
     samplers.clear();
+    for (size_t i = 0; i < jobs.size(); ++i) {
+        if (thinned[i].empty()) continue;
+        auto& l = far[jobs[i].first.ancestor(13)];
+        l.insert(l.end(), thinned[i].begin(), thinned[i].end());
+        thinned[i] = {};
+    }
     for (auto& [t, l] : far) {
         writeFile(out / "plants" / (t.path() + ".glb"), writer.glb(l, 2, "../../../assets/", Writer::kNone));
         plants[t] = {writer.region(l), l.size()};

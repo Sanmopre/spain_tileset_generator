@@ -10,12 +10,11 @@
 #include <cmath>
 #include <cstdio>
 
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "fences.hpp"
 #include "objmesh.hpp"
 #include "plots.hpp"
+#include "vectors.hpp"
 
 namespace st {
 
@@ -35,17 +34,6 @@ struct House {
     std::vector<std::vector<Ring>> polys;  // polygons, each: exterior then holes
     Pt centre{};
 };
-
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
-
-Ring ringOf(const OGRLinearRing* r) {
-    Ring out;
-    for (int i = 0; i + 1 < r->getNumPoints(); ++i) out.push_back({r->getX(i), r->getY(i)});
-    return out;
-}
 
 // Long axis: the direction of the longest edge of the exterior (fields are mostly rectangles).
 Pt longAxis(const Ring& r) {
@@ -288,12 +276,10 @@ int runGreenhouses(const ObjectLayerOptions& o) {
     const Workspace ws = Workspace::load(o.ws);
     std::vector<House> houses;
     {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        const VectorFile db(ws.db());
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        OGRLayer* l = db->GetLayerByName("osm_greenhouses");
+        OGRLayer* l = db.table("osm_greenhouses");
         if (!l) {
-            GDALClose(db);
             fs::remove_all(fs::absolute(o.out) / "greenhouses");
             std::printf("greenhouses: no osm_greenhouses layer (re-run the fetcher's build step osm), layer not written\n");
             return 0;
@@ -305,25 +291,17 @@ int runGreenhouses(const ObjectLayerOptions& o) {
             h.osmId = text(f.get(), "osm_id");
             h.kind = text(f.get(), "kind");
             h.name = text(f.get(), "name");
-            const int hi = f->GetFieldIndex("height");
-            h.height = hi >= 0 && f->IsFieldSetAndNotNull(hi) ? f->GetFieldAsDouble(hi) : NAN;
-            auto add = [&](const OGRPolygon* p) {
-                std::vector<Ring> rings = {ringOf(p->getExteriorRing())};
-                for (int i = 0; i < p->getNumInteriorRings(); ++i) rings.push_back(ringOf(p->getInteriorRing(i)));
-                if (rings[0].size() >= 3) h.polys.push_back(std::move(rings));
-            };
-            if (wkbFlatten(g->getGeometryType()) == wkbPolygon) add(g->toPolygon());
-            else if (wkbFlatten(g->getGeometryType()) == wkbMultiPolygon)
-                for (auto* p : *g->toMultiPolygon()) add(p);
+            h.height = number(f.get(), "height");
+            eachPolygon(g, [&](const OGRPolygon* p) {
+                if (auto rings = ringsOf(p); !rings.empty() && rings[0].size() >= 3) h.polys.push_back(std::move(rings));
+            });
             if (h.polys.empty()) continue;
             OGREnvelope env;  // tile anchor (OGR's Centroid() needs GEOS, not built in)
             g->getEnvelope(&env);
             h.centre = {(env.MinX + env.MaxX) / 2, (env.MinY + env.MaxY) / 2};
-            const int ai = f->GetFieldIndex("area_m2");
-            h.area = ai >= 0 ? f->GetFieldAsDouble(ai) : 0;
+            h.area = number(f.get(), "area_m2", 0);
             houses.push_back(std::move(h));
         }
-        GDALClose(db);
     }
     if (houses.empty()) {
         fs::remove_all(fs::absolute(o.out) / "greenhouses");

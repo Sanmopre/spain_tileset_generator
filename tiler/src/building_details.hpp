@@ -11,11 +11,12 @@
 
 #include "building_profiles.hpp"
 #include "geo.hpp"
+#include "shapes.hpp"
 
 namespace st::bdetail {
 
-using Pt = std::array<double, 2>;
-using Ring = std::vector<Pt>;
+using Pt = Pt2;
+using Ring = Ring2;
 
 // Area-weighted middle of some rings. Reckoned from the first corner: with whole map coordinates (millions of metres)
 // the products lose so many digits that the middle of a small footprint lands metres beside it.
@@ -35,10 +36,8 @@ inline Pt centroidOf(const std::vector<const Ring*>& rings) {
 }
 using Rgb = std::array<float, 3>;
 
-double signedArea(const Ring& r);  // > 0 for counter-clockwise
 // Minimum-area enclosing rectangle (rotating calipers over the convex hull).
 Ring minAreaRect(const Ring& pts);
-bool insideRings(const std::vector<Ring>& rings, Pt p);  // even-odd over all rings
 // Douglas-Peucker on a closed ring (no repeated closing point in the result): every dropped vertex lies within `tol`
 // of the kept outline. Empty when fewer than 3 points or no area are left.
 Ring simplifyRing(const Ring& r, double tol);

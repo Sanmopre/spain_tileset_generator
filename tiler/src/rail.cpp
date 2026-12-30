@@ -15,13 +15,12 @@
 #include <cmath>
 #include <cstdio>
 
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "fences.hpp"
 #include "objmesh.hpp"
 #include "plots.hpp"
 #include "structures.hpp"
+#include "vectors.hpp"
 
 namespace st {
 
@@ -58,15 +57,6 @@ struct Way {
     std::vector<double> drop;    // how far the bed of the water under it lies below that
     std::vector<std::vector<Mast>> masts;  // per track
 };
-
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
-double number(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsDouble(i) : NAN;
-}
 
 bool tram(const Way& w) { return w.railway == "tram"; }
 
@@ -339,12 +329,10 @@ int runRail(const ObjectLayerOptions& o) {
     structures::TunnelEnds tunnelEnds;
     std::vector<std::pair<std::vector<Pt>, double>> tunnelLines;
     {
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+        const VectorFile db(ws.db());
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-        OGRLayer* l = db->GetLayerByName("osm_railways");
+        OGRLayer* l = db.table("osm_railways");
         if (!l) {
-            GDALClose(db);
             fs::remove_all(fs::absolute(o.out) / "rail");
             std::printf("rail: no osm_railways layer (re-run the fetcher's build step osm), layer not written\n");
             return 0;
@@ -370,9 +358,7 @@ int runRail(const ObjectLayerOptions& o) {
             w.tunnel = !text(f.get(), "tunnel").empty();
             const double layer = number(f.get(), "layer");
             w.layer = std::isfinite(layer) ? layer : 0;
-            std::vector<Pt> line;
-            const OGRLineString* ls = g->toLineString();
-            for (int i = 0; i < ls->getNumPoints(); ++i) line.push_back({ls->getX(i), ls->getY(i)});
+            std::vector<Pt2> line = pointsOf(g->toLineString());
             if (w.tunnel) {
                 ++tunnels;
                 tunnelEnds.add(line);
@@ -384,7 +370,6 @@ int runRail(const ObjectLayerOptions& o) {
             bridges += w.bridge;
             ways.push_back(std::move(w));
         }
-        GDALClose(db);
     }
     for (auto& [line, hw] : tunnelLines)
         for (auto& p : structures::portalsAt(line, hw, 6.4, dem, &tunnelEnds)) portals.push_back(p);

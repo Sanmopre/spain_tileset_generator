@@ -23,8 +23,6 @@
 #include <random>
 #include <set>
 
-#include <ogrsf_frmts.h>
-
 #include "structures.hpp"
 #include "building_profiles.hpp"  // hash64
 #include "commands.hpp"
@@ -34,6 +32,7 @@
 #include "landmarks.hpp"
 #include "models.hpp"
 #include "plots.hpp"
+#include "vectors.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -156,57 +155,75 @@ std::vector<Instance> fewerKinds(const models::Library& lib, const std::vector<I
     return out;
 }
 
-}  // namespace
+// The layer: which trees stand where, and their tiles.
+class Trees {
+public:
+    Trees(const Workspace& w, const TreesOptions& options, const fs::path& folder);
+    void readMapped();   // the trees of osm_trees
+    void plant();        // the others, by land cover and canopy height; writes the close tiles
+    void writeCoarse();  // the thinned levels, from all tiles
+    void writeFar();
+    void writeTree(const Timer& timer);
 
-int runTrees(const TreesOptions& o) {
-    Timer timer;
-    const Workspace ws = Workspace::load(o.ws);
-    const fs::path out = fs::absolute(o.out) / "trees";
-    fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
-    fs::create_directories(out);
+private:
+    std::array<int64_t, 2> stand(double x, double y, std::mt19937& rng) const;
+    std::pair<int, float> choose(int group, double height, double crown, double x, double y, std::mt19937& rng) const;
+    // no landmark model or detailed district (they have their own trees), wall, pool, crop, street or track there
+    bool free(double x, double y) const { return !replaced.covers({x, y}) && !taken.covers({x, y}) && !crops.covers(x, y) && ways.clear({x, y}, 0.4); }
+    std::vector<Instance> grow(TileId t, Projector& proj, Sampler& smp);
+    void writeClose(const std::vector<Instance>& inst);
+    void record(const TileId& id, const Region& r, size_t n) {
+        std::lock_guard lk(mtx);
+        written[id] = {r, n};
+    }
 
-    const models::Library lib = models::Library::load(o.assets / "trees.json");
+    static constexpr models::Shadows kNone = models::Shadows::None, kOwn = models::Shadows::Own;
+    const Workspace& ws;
+    const TreesOptions& o;
+    const fs::path& out;
+    const unsigned threads;
+    const models::Library lib;
     std::array<std::vector<int>, NumGroups> byGroup;
-    std::array<double, NumGroups> shares{};
+
+    std::array<float, 256> density{};  // trees per hectare of each land-cover class
+    const ClassRoles roles;
+    std::vector<Species> species;
+    bool haveForest = false;  // canopy heights
+    double spacing = 0;       // m, of the places that are tried
+    const LandmarkFootprints replaced;
+    const plots::KeepOut taken;     // swimming pools, and walls and fences between plots
+    const CropGround crops;         // the trees of olive groves and orchards stand in the layer crops
+    const structures::Under ways;   // no trunk on a street or a track
+
+    std::vector<int> levels;  // of the tile tree, coarse to fine
+    std::vector<double> errors;
+    std::vector<float> cumShare;  // of the trees in each coarse level (nested subsets)
+    bool useFar = false;
+
+    std::map<TileId, std::vector<Instance>> osmTrees;  // by content tile
+    struct TileOut {
+        Region region;
+        size_t count = 0;
+    };
+    std::map<TileId, TileOut> written;  // every tile with content, all levels
+    std::map<TileId, Region> farWritten;
+    std::map<TileId, std::vector<Instance>> coarse;
+    std::map<TileId, std::vector<Instance>> far;  // far level, keyed by the coarsest level's tile
+    std::set<int> used;
+    std::atomic<size_t> canopyTrees{0}, speciesTrees{0};
+    std::mutex mtx;
+};
+
+Trees::Trees(const Workspace& w, const TreesOptions& options, const fs::path& folder)
+    : ws(w), o(options), out(folder), threads(options.threads ? options.threads : defaultThreads()), lib(models::Library::load(options.assets / "trees.json")),
+      roles(w), replaced(LandmarkFootprints::load(w, "trees")), taken(plots::KeepOut::load(w, 0.6)), crops(CropGround::load(w)), ways(structures::Under::load(w)) {
     for (size_t i = 0; i < lib.models.size(); ++i)
         for (int g = 0; g < NumGroups; ++g)
-            if (lib.models[i].group == kGroupNames[g]) { byGroup[g].push_back(int(i)); shares[g] += lib.models[i].share; }
+            if (lib.models[i].group == kGroupNames[g]) byGroup[g].push_back(int(i));
     for (int g = 0; g < NumGroups; ++g)
         if (byGroup[g].empty()) throw std::runtime_error((o.assets / "trees.json").string() + " has no " + kGroupNames[g]);
-    const models::Shadows kNone = models::Shadows::None, kOwn = models::Shadows::Own;
-
-    // Picks a model of a group and its scale. height, crown (m): NaN when unknown. The common ones come more often, and those
-    // whose own size and proportions are close to what was measured: a scaled tree has leaves of the wrong size. Neighbours are
-    // mostly of the same few kinds, as in a wood or along a street, which also makes the tiles lighter to draw.
-    auto stand = [&](double x, double y, std::mt19937& rng) -> std::array<int64_t, 2> {  // of about 120 m, with ragged borders
-        std::normal_distribution<double> N(0, 12);
-        return {int64_t(std::floor((x + N(rng)) / 120)), int64_t(std::floor((y + N(rng)) / 120))};
-    };
-    auto choose = [&](int group, double height, double crown, double x, double y, std::mt19937& rng) -> std::pair<int, float> {
-        std::uniform_real_distribution<double> U(0, 1);
-        const auto cell = stand(x, y, rng);
-        const auto& list = byGroup[group];
-        std::vector<double> w;
-        double sum = 0;
-        std::vector<std::pair<double, int>> order;  // the kinds of this stand: two of the group, the common ones more often
-        for (int m : list) order.push_back({-std::log(double(hash64(cell[0], cell[1], 7000 + uint64_t(m)) >> 11) * 0x1p-53 + 1e-12) / lib.models[size_t(m)].share, m});
-        std::sort(order.begin(), order.end());
-        for (int m : list) {
-            const models::Model& t = lib.models[size_t(m)];
-            double v = t.share * (m == order[0].second || (order.size() > 1 && m == order[1].second) ? 1 : 0.0005);
-            if (height > 0) v *= std::exp(-3.0 * std::pow(std::log(height / t.height), 2)) + 1e-9;
-            if (height > 0 && crown > 0) v *= std::exp(-8.0 * std::pow(std::log(2.0 * t.extent / t.height * height / crown), 2)) + 1e-9;
-            w.push_back(v);
-            sum += v;
-        }
-        double at = U(rng) * sum;
-        size_t k = 0;
-        while (k + 1 < list.size() && (at -= w[k]) > 0) ++k;
-        return {list[k], float(height > 0 ? height / lib.models[size_t(list[k])].height : 0.7 + 0.45 * U(rng))};
-    };
 
     // Density per class (trees per hectare) from classes.yaml.
-    std::array<float, 256> density{};
     float maxD = 0;
     for (auto& c : ws.classes) {
         density[c.id] = c.treeDensity * float(o.densityScale);
@@ -214,9 +231,8 @@ int runTrees(const TreesOptions& o) {
     }
 
     // Forest raster (canopy height, species, cover): trees where the canopy is, at its height.
-    const bool haveForest = fs::exists(ws.forest()) && o.canopy;
-    const ClassRoles roles(ws);
-    std::vector<Species> species(ws.species.size());
+    haveForest = fs::exists(ws.forest()) && o.canopy;
+    species.resize(ws.species.size());
     for (size_t c = 1; c < ws.species.size(); ++c) {
         const SpeciesGroup& g = ws.species[c];
         if (g.name.empty()) continue;
@@ -230,202 +246,215 @@ int runTrees(const TreesOptions& o) {
         std::printf("trees: canopy height and species from %s (up to %.0f trees/ha under the canopy)\n",
                     ws.forest().string().c_str(), o.canopyMaxDensity);
     }
-    std::atomic<size_t> canopyTrees{0}, speciesTrees{0};
+    // generation radius: Bridson gives roughly 1 / (1.7 r^2) points per m^2; aim above the max density
+    spacing = maxD > 0 ? std::sqrt(10000.0 / (maxD * 1.25) / 1.7) : 0;
 
-    const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "trees");
-    const plots::KeepOut taken = plots::KeepOut::load(ws, 0.6);  // swimming pools, and walls and fences between plots
-    // landmark models and detailed districts have their own trees
-    const CropGround crops = CropGround::load(ws);  // the trees of olive groves and orchards stand in the layer crops
-    const structures::Under ways = structures::Under::load(ws);  // no trunk on a street or a track
-    // OSM single trees, grouped by content tile.
-    std::map<TileId, std::vector<Instance>> osmTrees;
-    {
-        Projector proj(ws);
-        GDALDataset* db = GDALDataset::FromHandle(
-            GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
-        if (db) {
-            if (OGRLayer* l = db->GetLayerByName("osm_trees")) {
-                std::mt19937 rng(o.seed);
-                std::uniform_real_distribution<float> U(0, 1);
-                for (auto& f : *l) {
-                    auto* p = f->GetGeometryRef();
-                    if (!p || wkbFlatten(p->getGeometryType()) != wkbPoint) continue;
-                    double x = p->toPoint()->getX(), y = p->toPoint()->getY();
-                    if (replaced.covers({x, y}) || taken.covers({x, y}) || crops.covers(x, y) || !ways.clear({x, y}, 0.4)) continue;
-                    const double east = x, north = y;
-                    proj.toGeo(x, y);
-                    if (!ws.aoiBuffered.contains(x, y)) continue;  // (measured trees fill the chunks, the terrain ends before)
-                    const std::string leaf = f->GetFieldAsString("leaf_type");
-                    const double ht = f->GetFieldAsDouble("height");
-                    const int cd = f->GetFieldIndex("crown_diameter");
-                    const double crown = cd >= 0 && f->IsFieldSetAndNotNull(cd) ? f->GetFieldAsDouble(cd) : NAN;
-                    const auto [m, s] = choose(leaf == "needleleaved" ? Conifer : Broadleaf,
-                                                       (std::isfinite(ht) && ht > 0) ? ht : NAN, crown, east, north, rng);
-                    osmTrees[tileAt(o.contentLevel, x, y)].push_back({x, y, 0, U(rng) * 6.2832f, s, m, U(rng)});
+    // Levels of the tile tree, coarse to fine: the thinned ones, the cards of the small tiles, the models.
+    levels = o.lodLevels;
+    errors = o.lodErrors;
+    levels.push_back(o.cardLevel);
+    errors.push_back(o.cardError);
+    levels.push_back(o.modelLevel);
+    errors.push_back(o.modelError);
+    float acc = 0;
+    for (float s : o.lodShares) cumShare.push_back(acc += s);
+    useFar = o.farShare > 0 && !cumShare.empty() && o.farShare < cumShare[0];
+}
+
+// Picks a model of a group and its scale. height, crown (m): NaN when unknown. The common ones come more often, and those
+// whose own size and proportions are close to what was measured: a scaled tree has leaves of the wrong size. Neighbours are
+// mostly of the same few kinds, as in a wood or along a street, which also makes the tiles lighter to draw.
+std::pair<int, float> Trees::choose(int group, double height, double crown, double x, double y, std::mt19937& rng) const {
+    std::uniform_real_distribution<double> U(0, 1);
+    const auto cell = stand(x, y, rng);
+    const auto& list = byGroup[group];
+    std::vector<double> w;
+    double sum = 0;
+    std::vector<std::pair<double, int>> order;  // the kinds of this stand: two of the group, the common ones more often
+    for (int m : list) order.push_back({-std::log(double(hash64(cell[0], cell[1], 7000 + uint64_t(m)) >> 11) * 0x1p-53 + 1e-12) / lib.models[size_t(m)].share, m});
+    std::sort(order.begin(), order.end());
+    for (int m : list) {
+        const models::Model& t = lib.models[size_t(m)];
+        double v = t.share * (m == order[0].second || (order.size() > 1 && m == order[1].second) ? 1 : 0.0005);
+        if (height > 0) v *= std::exp(-3.0 * std::pow(std::log(height / t.height), 2)) + 1e-9;
+        if (height > 0 && crown > 0) v *= std::exp(-8.0 * std::pow(std::log(2.0 * t.extent / t.height * height / crown), 2)) + 1e-9;
+        w.push_back(v);
+        sum += v;
+    }
+    double at = U(rng) * sum;
+    size_t k = 0;
+    while (k + 1 < list.size() && (at -= w[k]) > 0) ++k;
+    return {list[k], float(height > 0 ? height / lib.models[size_t(list[k])].height : 0.7 + 0.45 * U(rng))};
+}
+std::array<int64_t, 2> Trees::stand(double x, double y, std::mt19937& rng) const {  // of about 120 m, with ragged borders
+    std::normal_distribution<double> N(0, 12);
+    return {int64_t(std::floor((x + N(rng)) / 120)), int64_t(std::floor((y + N(rng)) / 120))};
+}
+
+void Trees::readMapped() {
+    Projector proj(ws);
+    std::mt19937 rng(o.seed);
+    std::uniform_real_distribution<float> U(0, 1);
+    VectorFile(ws.db()).each("osm_trees", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
+        const double east = g->toPoint()->getX(), north = g->toPoint()->getY();
+        if (!free(east, north)) return;
+        double lon = east, lat = north;
+        proj.toGeo(lon, lat);
+        if (!ws.aoiBuffered.contains(lon, lat)) return;  // (measured trees fill the chunks, the terrain ends before)
+        const double height = number(f, "height");
+        const auto [m, s] = choose(text(f, "leaf_type") == "needleleaved" ? Conifer : Broadleaf, height > 0 ? height : NAN, number(f, "crown_diameter"), east, north, rng);
+        osmTrees[tileAt(o.contentLevel, lon, lat)].push_back({lon, lat, 0, U(rng) * 6.2832f, s, m, U(rng)});
+    });
+}
+
+// The trees of a content tile.
+std::vector<Instance> Trees::grow(TileId t, Projector& proj, Sampler& smp) {
+    const GeoRect gr = tileRect(t);
+    // tile bounds in the workspace CRS
+    double xs[4] = {gr.west, gr.east, gr.west, gr.east}, ys[4] = {gr.south, gr.south, gr.north, gr.north};
+    double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+    for (int i = 0; i < 4; ++i) {
+        proj.toUtm(xs[i], ys[i]);
+        x0 = std::min(x0, xs[i]); x1 = std::max(x1, xs[i]);
+        y0 = std::min(y0, ys[i]); y1 = std::max(y1, ys[i]);
+    }
+    Sampler::Window lc, dem;
+    const bool haveLc = smp.readClasses(x0, y0, x1, y1, lc);
+    smp.readDem(x0 - 20, y0 - 20, x1 + 20, y1 + 20, dem);
+    std::vector<Instance> inst;
+    std::mt19937 rng(o.seed * 2654435761u ^ uint32_t(t.x) * 40503u ^ uint32_t(t.y) * 9973u);
+    std::uniform_real_distribution<float> U(0, 1);
+    Sampler::Window chm, spw, cvw;
+    const bool forest = haveForest && smp.readForest(1, x0, y0, x1, y1, chm) &&
+                        smp.readForest(2, x0, y0, x1, y1, spw) && smp.readForest(3, x0, y0, x1, y1, cvw);
+    if (haveLc && spacing > 0) {
+        auto pts = poissonDisc(x1 - x0, y1 - y0, spacing, rng);
+        const double genD = pts.size() / ((x1 - x0) * (y1 - y0)) * 10000.0;  // per ha
+        for (auto& p : pts) {
+            const double x = x0 + p[0], y = y0 + p[1];
+            const int cls = int(lc.at(x, y, 0));
+            float d = density[cls & 255];
+            double height = NAN;
+            int sp = 0;
+            bool fromCanopy = false;
+            if (forest) {
+                sp = int(spw.at(x, y, 0));
+                if (sp < 0 || sp >= int(species.size()) || !species[sp].known) sp = 0;
+                const float ch = chm.at(x, y, 255), cv = cvw.at(x, y, 255);
+                if (ch < 255) {
+                    // canopy known: trees only under crowns of 3 m or more, spaced by their crown size
+                    // (on a farmed plot the crop is in the layer crops: only what is taller is a tree of its own)
+                    if (ch >= (!crops.empty() && roles.farmed(cls) ? 6 : 3) && roles.canopyAllowed(cls)) {
+                        const double cr = std::clamp(0.3 * ch, 1.5, 6.0);
+                        d = float(std::min(o.canopyMaxDensity, 10000.0 / (3.14159 * cr * cr)));
+                        height = ch * (0.85 + 0.15 * U(rng));
+                        fromCanopy = true;
+                    } else if (cls != roles.shrub) {
+                        d = 0;  // shrubland keeps its class density for the bushes
+                    }
+                } else if (cv < 255 && d > 0) {
+                    d *= std::clamp(cv / 50.f, 0.3f, 1.6f);  // stand cover where the canopy map has a gap
                 }
             }
-            GDALClose(db);
+            if (d <= 0 || U(rng) > d / genD || !free(x, y)) continue;
+            double lon = x, lat = y;
+            proj.toGeo(lon, lat);
+            if (!gr.contains(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
+            int group;
+            const auto cell = stand(x, y, rng);
+            const float conifers = (hash64(cell[0], cell[1], 6999) & 0xffff) / 65536.f < 0.5f ? 0.12f : 0.88f;
+            if (sp > 0 && (fromCanopy || cls != roles.shrub)) {
+                group = species[sp].group;
+                if (!std::isfinite(height)) height = species[sp].h0 + (species[sp].h1 - species[sp].h0) * U(rng);
+                ++speciesTrees;
+            } else if (fromCanopy) {
+                group = height < 6 && cls == roles.shrub ? Shrub : (U(rng) < conifers ? Conifer : Broadleaf);
+            } else {
+                group = cls == roles.shrub ? (U(rng) < 0.85f ? Shrub : Broadleaf) : (U(rng) < conifers ? Conifer : Broadleaf);
+            }
+            if (group == Shrub) height = NAN;
+            if (fromCanopy) ++canopyTrees;
+            const auto [m, s] = choose(group, height, NAN, x, y, rng);
+            inst.push_back({lon, lat, 0, U(rng) * 6.2832f, s, m, U(rng)});
         }
     }
+    if (auto it = osmTrees.find(t); it != osmTrees.end()) inst.insert(inst.end(), it->second.begin(), it->second.end());
+    for (auto& i : inst) {
+        double x = i.lon, y = i.lat;
+        proj.toUtm(x, y);
+        i.h = dem.bilinear(x, y, -9999.f) - (lib.models[size_t(i.model)].group == "shrub" ? 0.1 : 0.3);  // sink the foot slightly
+    }
+    std::erase_if(inst, [](const Instance& i) { return i.h < -9000; });
+    return inst;
+}
 
+// Every tree: cards in small tiles, and the models close up.
+void Trees::writeClose(const std::vector<Instance>& inst) {
+    std::map<TileId, std::vector<Instance>> cards, close;
+    for (auto& i : inst) {
+        cards[tileAt(o.cardLevel, i.lon, i.lat)].push_back(i);
+        close[tileAt(o.modelLevel, i.lon, i.lat)].push_back(i);
+    }
+    // tiles are at trees/{z}/{x}/{y}.glb: the shared assets are two folders up
+    for (auto& [id, list] : cards) {
+        const auto c = copies(list);
+        writeFile(out / (id.path() + ".glb"), models::glb(lib, c, 2, "../../assets/", kOwn));
+        record(id, models::region(lib, c), list.size());
+    }
+    for (auto& [id, list] : close) {
+        const auto c = copies(list);
+        writeFile(out / (id.path() + ".glb"), models::glb(lib, c, 1, "../../assets/", kOwn));
+        writeFile(out / (id.path() + "_0.glb"), models::glb(lib, c, 0, "../../assets/", models::Shadows::NextLevel));
+        record(id, models::region(lib, c), list.size());
+    }
+}
+
+void Trees::plant() {
     // Content tiles covering the AOI.
     std::vector<TileId> tiles;
     for (auto& t : tilesCovering(o.contentLevel, ws.aoiBuffered.bounds()))
         if (ws.aoiBuffered.intersects(tileRect(t))) tiles.push_back(t);
 
-    // Levels of the tile tree, coarse to fine: the thinned ones, the cards of the small tiles, the models.
-    std::vector<int> levels = o.lodLevels;
-    std::vector<double> errors = o.lodErrors;
-    levels.push_back(o.cardLevel);
-    errors.push_back(o.cardError);
-    levels.push_back(o.modelLevel);
-    errors.push_back(o.modelError);
-    std::vector<float> cumShare;  // of the trees in each coarse level (nested subsets)
-    {
-        float acc = 0;
-        for (float s : o.lodShares) cumShare.push_back(acc += s);
-    }
-    const bool useFar = o.farShare > 0 && !cumShare.empty() && o.farShare < cumShare[0];
-
-    struct TileOut {
-        Region region;
-        size_t count = 0;
-    };
-    std::map<TileId, TileOut> written;  // every tile with content, all levels
-    std::map<TileId, std::vector<Instance>> coarse;
-    std::map<TileId, std::vector<Instance>> far;  // far level, keyed by the coarsest level's tile
-    std::set<int> used;
-    std::mutex mtx;
-    auto record = [&](const TileId& id, const Region& r, size_t n) {
-        std::lock_guard lk(mtx);
-        written[id] = {r, n};
-    };
-
-    const unsigned threads = o.threads ? o.threads : defaultThreads();
     std::vector<std::unique_ptr<Sampler>> samplers;
     std::vector<std::unique_ptr<Projector>> projs;
     for (unsigned i = 0; i < threads; ++i) {
         samplers.push_back(std::make_unique<Sampler>(ws));
         projs.push_back(std::make_unique<Projector>(ws));
     }
+    // The trees that the coarse levels show too: kept per tile and joined in the order of the tiles, so that the result does
+    // not depend on which thread was first.
+    const float kept = std::max(cumShare.empty() ? 0.f : cumShare.back(), useFar ? float(o.farShare) : 0.f);
+    std::vector<std::vector<Instance>> thinned(tiles.size());
     Progress prog("tree tiles", tiles.size());
-    // generation radius: Bridson gives roughly 1 / (1.7 r^2) points per m^2; aim above the max density
-    const double r = maxD > 0 ? std::sqrt(10000.0 / (maxD * 1.25) / 1.7) : 0;
     parallelFor(tiles.size(), threads, [&](size_t ti, unsigned th) {
-        const TileId t = tiles[ti];
-        const GeoRect gr = tileRect(t);
-        Projector& proj = *projs[th];
-        Sampler& smp = *samplers[th];
-        // tile bounds in the workspace CRS
-        double xs[4] = {gr.west, gr.east, gr.west, gr.east}, ys[4] = {gr.south, gr.south, gr.north, gr.north};
-        double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
-        for (int i = 0; i < 4; ++i) {
-            proj.toUtm(xs[i], ys[i]);
-            x0 = std::min(x0, xs[i]); x1 = std::max(x1, xs[i]);
-            y0 = std::min(y0, ys[i]); y1 = std::max(y1, ys[i]);
-        }
-        Sampler::Window lc, dem;
-        const bool haveLc = smp.readClasses(x0, y0, x1, y1, lc);
-        smp.readDem(x0 - 20, y0 - 20, x1 + 20, y1 + 20, dem);
-        std::vector<Instance> inst;
-        std::mt19937 rng(o.seed * 2654435761u ^ uint32_t(t.x) * 40503u ^ uint32_t(t.y) * 9973u);
-        std::uniform_real_distribution<float> U(0, 1);
-        Sampler::Window chm, spw, cvw;
-        const bool forest = haveForest && smp.readForest(1, x0, y0, x1, y1, chm) &&
-                            smp.readForest(2, x0, y0, x1, y1, spw) && smp.readForest(3, x0, y0, x1, y1, cvw);
-        if (haveLc && r > 0) {
-            auto pts = poissonDisc(x1 - x0, y1 - y0, r, rng);
-            const double genD = pts.size() / ((x1 - x0) * (y1 - y0)) * 10000.0;  // per ha
-            for (auto& p : pts) {
-                const double x = x0 + p[0], y = y0 + p[1];
-                const int cls = int(lc.at(x, y, 0));
-                float d = density[cls & 255];
-                double height = NAN;
-                int sp = 0;
-                bool fromCanopy = false;
-                if (forest) {
-                    sp = int(spw.at(x, y, 0));
-                    if (sp < 0 || sp >= int(species.size()) || !species[sp].known) sp = 0;
-                    const float ch = chm.at(x, y, 255), cv = cvw.at(x, y, 255);
-                    if (ch < 255) {
-                        // canopy known: trees only under crowns of 3 m or more, spaced by their crown size
-                        // (on a farmed plot the crop is in the layer crops: only what is taller is a tree of its own)
-                        if (ch >= (!crops.empty() && roles.farmed(cls) ? 6 : 3) && roles.canopyAllowed(cls)) {
-                            const double cr = std::clamp(0.3 * ch, 1.5, 6.0);
-                            d = float(std::min(o.canopyMaxDensity, 10000.0 / (3.14159 * cr * cr)));
-                            height = ch * (0.85 + 0.15 * U(rng));
-                            fromCanopy = true;
-                        } else if (cls != roles.shrub) {
-                            d = 0;  // shrubland keeps its class density for the bushes
-                        }
-                    } else if (cv < 255 && d > 0) {
-                        d *= std::clamp(cv / 50.f, 0.3f, 1.6f);  // stand cover where the canopy map has a gap
-                    }
-                }
-                if (d <= 0 || U(rng) > d / genD || (replaced.covers({x, y}) || taken.covers({x, y}) || crops.covers(x, y) || !ways.clear({x, y}, 0.4))) continue;
-                double lon = x, lat = y;
-                proj.toGeo(lon, lat);
-                if (!gr.contains(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
-                int group;
-                const auto cell = stand(x, y, rng);
-                const float conifers = (hash64(cell[0], cell[1], 6999) & 0xffff) / 65536.f < 0.5f ? 0.12f : 0.88f;
-                if (sp > 0 && (fromCanopy || cls != roles.shrub)) {
-                    group = species[sp].group;
-                    if (!std::isfinite(height)) height = species[sp].h0 + (species[sp].h1 - species[sp].h0) * U(rng);
-                    ++speciesTrees;
-                } else if (fromCanopy) {
-                    group = height < 6 && cls == roles.shrub ? Shrub : (U(rng) < conifers ? Conifer : Broadleaf);
-                } else {
-                    group = cls == roles.shrub ? (U(rng) < 0.85f ? Shrub : Broadleaf) : (U(rng) < conifers ? Conifer : Broadleaf);
-                }
-                if (group == Shrub) height = NAN;
-                if (fromCanopy) ++canopyTrees;
-                const auto [m, s] = choose(group, height, NAN, x, y, rng);
-                inst.push_back({lon, lat, 0, U(rng) * 6.2832f, s, m, U(rng)});
+        std::vector<Instance> inst = grow(tiles[ti], *projs[th], *samplers[th]);
+        if (!inst.empty()) {
+            writeClose(inst);
+            {
+                std::lock_guard lk(mtx);
+                for (auto& i : inst) used.insert(i.model);
             }
-        }
-        if (auto it = osmTrees.find(t); it != osmTrees.end()) inst.insert(inst.end(), it->second.begin(), it->second.end());
-        for (auto& i : inst) {
-            double x = i.lon, y = i.lat;
-            proj.toUtm(x, y);
-            i.h = dem.bilinear(x, y, -9999.f) - (lib.models[size_t(i.model)].group == "shrub" ? 0.1 : 0.3);  // sink the foot slightly
-        }
-        std::erase_if(inst, [](const Instance& i) { return i.h < -9000; });
-        if (inst.empty()) { prog.tick(); return; }
-
-        // Every tree: cards in small tiles, and the models close up.
-        std::map<TileId, std::vector<Instance>> cards, close;
-        for (auto& i : inst) {
-            cards[tileAt(o.cardLevel, i.lon, i.lat)].push_back(i);
-            close[tileAt(o.modelLevel, i.lon, i.lat)].push_back(i);
-        }
-        // tiles are at trees/{z}/{x}/{y}.glb: the shared assets are two folders up
-        for (auto& [id, list] : cards) {
-            const auto c = copies(list);
-            writeFile(out / (id.path() + ".glb"), models::glb(lib, c, 2, "../../assets/", kOwn));
-            record(id, models::region(lib, c), list.size());
-        }
-        for (auto& [id, list] : close) {
-            const auto c = copies(list);
-            writeFile(out / (id.path() + ".glb"), models::glb(lib, c, 1, "../../assets/", kOwn));
-            writeFile(out / (id.path() + "_0.glb"), models::glb(lib, c, 0, "../../assets/", models::Shadows::NextLevel));
-            record(id, models::region(lib, c), list.size());
-        }
-        // Coarse levels: nested random subsets.
-        {
-            std::lock_guard lk(mtx);
-            for (auto& i : inst) used.insert(i.model);
-            for (auto& i : inst)
-                for (size_t l = 0; l < o.lodLevels.size(); ++l)
-                    if (i.rank < cumShare[l]) coarse[o.lodLevels[l] <= t.z ? t.ancestor(o.lodLevels[l]) : tileAt(o.lodLevels[l], i.lon, i.lat)].push_back(i);
-            if (useFar)
-                for (auto& i : inst)
-                    if (i.rank < o.farShare) far[t.ancestor(o.lodLevels[0])].push_back(i);
+            std::erase_if(inst, [&](const Instance& i) { return i.rank >= kept; });
+            thinned[ti] = std::move(inst);
         }
         prog.tick();
     });
-    samplers.clear();
+    // Coarse levels: nested random subsets.
+    for (size_t ti = 0; ti < tiles.size(); ++ti) {
+        const TileId t = tiles[ti];
+        for (auto& i : thinned[ti]) {
+            for (size_t l = 0; l < o.lodLevels.size(); ++l)
+                if (i.rank < cumShare[l]) coarse[o.lodLevels[l] <= t.z ? t.ancestor(o.lodLevels[l]) : tileAt(o.lodLevels[l], i.lon, i.lat)].push_back(i);
+            if (useFar && i.rank < o.farShare) far[t.ancestor(o.lodLevels[0])].push_back(i);
+        }
+        thinned[ti] = {};
+    }
+    if (written.empty()) throw std::runtime_error("no trees generated");
+    lib.copyTo(out / "assets", used);
+}
 
+void Trees::writeCoarse() {
     std::vector<std::pair<TileId, std::vector<Instance>*>> coarseJobs;
     for (auto& [id, v] : coarse) coarseJobs.push_back({id, &v});
     parallelFor(coarseJobs.size(), threads, [&](size_t i, unsigned) {
@@ -437,27 +466,27 @@ int runTrees(const TreesOptions& o) {
         writeFile(out / (id.path() + ".glb"), models::glb(lib, c, 2, "../../assets/", int(id.z) >= o.shadowMinLevel ? kOwn : kNone));
         record(id, models::region(lib, c), list->size());
     });
-    if (written.empty()) throw std::runtime_error("no trees generated");
-    lib.copyTo(out / "assets", used);
+}
 
-    // Far tiles at trees/far/{z}/{x}/{y}.glb (the assets are three folders up). Grown so the cover (count x size^2)
-    // matches the coarsest level's: at 12 km and beyond a tree is a pixel or two, so the cover is what shows.
-    std::map<TileId, Region> farWritten;
-    if (useFar) {
-        std::vector<std::pair<TileId, std::vector<Instance>*>> farJobs;
-        for (auto& [id, v] : far) farJobs.push_back({id, &v});
-        const float coarseGrow = std::pow(1.f / cumShare[0], 0.2f);
-        const float farGrow = coarseGrow * std::sqrt(cumShare[0] / o.farShare);
-        parallelFor(farJobs.size(), threads, [&](size_t i, unsigned) {
-            const auto& [id, list] = farJobs[i];
-            const auto c = copies(fewerKinds(lib, *list, 2), farGrow);
-            writeFile(out / "far" / (id.path() + ".glb"), models::glb(lib, c, 2, "../../../assets/", kNone));
-            std::lock_guard lk(mtx);
-            farWritten[id] = models::region(lib, c);
-        });
-    }
+// Far tiles at trees/far/{z}/{x}/{y}.glb (the assets are three folders up). Grown so the cover (count x size^2)
+// matches the coarsest level's: at 12 km and beyond a tree is a pixel or two, so the cover is what shows.
+void Trees::writeFar() {
+    if (!useFar) return;
+    std::vector<std::pair<TileId, std::vector<Instance>*>> farJobs;
+    for (auto& [id, v] : far) farJobs.push_back({id, &v});
+    const float coarseGrow = std::pow(1.f / cumShare[0], 0.2f);
+    const float farGrow = coarseGrow * std::sqrt(cumShare[0] / o.farShare);
+    parallelFor(farJobs.size(), threads, [&](size_t i, unsigned) {
+        const auto& [id, list] = farJobs[i];
+        const auto c = copies(fewerKinds(lib, *list, 2), farGrow);
+        writeFile(out / "far" / (id.path() + ".glb"), models::glb(lib, c, 2, "../../../assets/", kNone));
+        std::lock_guard lk(mtx);
+        farWritten[id] = models::region(lib, c);
+    });
+}
 
-    // Tile tree over the written tiles; parents exist wherever a descendant has content.
+// Tile tree over the written tiles; parents exist wherever a descendant has content.
+void Trees::writeTree(const Timer& timer) {
     struct Node {
         Region region;
         bool content = false;
@@ -538,6 +567,22 @@ int runTrees(const TreesOptions& o) {
     std::printf("trees: %zu trees;", total);
     for (auto& [z, n] : tilesPerLevel) std::printf(" level %d: %zu tiles;", z, n);
     std::printf(" %.1fs\n", timer.seconds());
+}
+
+}  // namespace
+
+int runTrees(const TreesOptions& o) {
+    Timer timer;
+    const Workspace ws = Workspace::load(o.ws);
+    const fs::path out = fs::absolute(o.out) / "trees";
+    fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
+    fs::create_directories(out);
+    Trees trees(ws, o, out);
+    trees.readMapped();
+    trees.plant();
+    trees.writeCoarse();
+    trees.writeFar();
+    trees.writeTree(timer);
     return 0;
 }
 

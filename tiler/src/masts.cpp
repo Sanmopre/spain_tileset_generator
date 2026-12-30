@@ -11,11 +11,10 @@
 #include <cstdio>
 #include <numbers>
 
-#include <ogrsf_frmts.h>
-
 #include "commands.hpp"
 #include "lights.hpp"
 #include "objmesh.hpp"
+#include "vectors.hpp"
 
 namespace st {
 
@@ -41,10 +40,6 @@ struct Mast {
 };
 enum class Shape { Tower, Lattice, Guyed, Pole, Chimney, WaterTower };
 
-std::string text(OGRFeature* f, const char* name) {
-    const int i = f->GetFieldIndex(name);
-    return i >= 0 && f->IsFieldSetAndNotNull(i) ? f->GetFieldAsString(i) : "";
-}
 Shape shapeOf(const Mast& m) {
     if (m.kind == "chimney") return Shape::Chimney;
     if (m.kind == "water_tower") return Shape::WaterTower;
@@ -114,22 +109,17 @@ std::vector<V3> lampsAt(const Mast& m, double z) {
 }
 
 // Lamps on the corners of the roofs of tall buildings (their rectangle's corners, moved to the footprint's nearest vertex).
-size_t buildingLamps(const Workspace& ws, GDALDataset* db, DemCache& dem, const lights::Obstacles& obstacles, std::vector<lights::Lamp>& out) {
+size_t buildingLamps(const Workspace& ws, const VectorFile& db, DemCache& dem, const lights::Obstacles& obstacles, std::vector<lights::Lamp>& out) {
     size_t count = 0;
-    OGRLayer* l = db->GetLayerByName("buildings");
-    if (!l) l = db->GetLayerByName("osm_buildings");
+    OGRLayer* l = db.table("buildings", "osm_buildings");
     if (!l) return 0;
     for (auto& f : *l) {
-        const int hi = f->GetFieldIndex("height"), li = f->GetFieldIndex("levels"), gi = f->GetFieldIndex("ground_mean");
-        double h = hi >= 0 && f->IsFieldSetAndNotNull(hi) ? f->GetFieldAsDouble(hi) : NAN;
-        if (!(h > 0) && li >= 0 && f->IsFieldSetAndNotNull(li)) h = f->GetFieldAsDouble(li) * 3.0 + 1.0;
+        double h = number(f.get(), "height");
+        if (!(h > 0)) h = number(f.get(), "levels") * 3.0 + 1.0;
         if (!(h >= 10) || h > 400 || !f->GetGeometryRef()) continue;
         const OGRGeometry* g = f->GetGeometryRef();
         const OGRPolygon* poly = nullptr;
-        if (wkbFlatten(g->getGeometryType()) == wkbPolygon) poly = g->toPolygon();
-        else if (wkbFlatten(g->getGeometryType()) == wkbMultiPolygon)
-            for (auto* p : *g->toMultiPolygon())
-                if (!poly || p->get_Area() > poly->get_Area()) poly = p;
+        eachPolygon(g, [&](const OGRPolygon* p) { if (!poly || p->get_Area() > poly->get_Area()) poly = p; });
         if (!poly || !poly->getExteriorRing()) continue;
         const OGRLinearRing* ring = poly->getExteriorRing();
         OGRPoint c;
@@ -137,7 +127,8 @@ size_t buildingLamps(const Workspace& ws, GDALDataset* db, DemCache& dem, const 
         const int n = ring->getNumPoints() - 1;
         for (int i = 0; i < n; ++i) { cx += ring->getX(i) / n; cy += ring->getY(i) / n; }
         if (n < 3 || !obstacles.lit({cx, cy}, h)) continue;
-        const double ground = gi >= 0 && f->IsFieldSetAndNotNull(gi) ? f->GetFieldAsDouble(gi) : dem.ell(cx, cy);
+        double ground = number(f.get(), "ground_mean");
+        if (!std::isfinite(ground)) ground = dem.ell(cx, cy);
         if (!std::isfinite(ground)) continue;
         // the vertex farthest out in each of four directions
         std::vector<int> corners;
@@ -171,13 +162,12 @@ int runMasts(const ObjectLayerOptions& o) {
     std::vector<Mast> masts;
     size_t onRoof = 0, lit = 0, buildings = 0;
     obj::LayerSpec spec;
-    GDALDataset* db = GDALDataset::FromHandle(
-        GDALOpenEx(ws.db().string().c_str(), GDAL_OF_VECTOR | GDAL_OF_READONLY, nullptr, nullptr, nullptr));
+    const VectorFile db(ws.db());
     if (!db) throw std::runtime_error("cannot open " + ws.db().string());
-    if (OGRLayer* l = db->GetLayerByName("osm_masts")) {
+    if (OGRLayer* l = db.table("osm_masts")) {
         std::vector<OGRLayer*> footprints;
         for (const char* name : {"buildings", "osm_buildings"})
-            if (OGRLayer* b = db->GetLayerByName(name)) footprints.push_back(b);
+            if (OGRLayer* b = db.table(name)) footprints.push_back(b);
         for (auto& f : *l) {
             const OGRGeometry* g = f->GetGeometryRef();
             if (!g || wkbFlatten(g->getGeometryType()) != wkbPoint) continue;
@@ -188,8 +178,7 @@ int runMasts(const ObjectLayerOptions& o) {
             m.name = text(f.get(), "name");
             m.op = text(f.get(), "operator");
             m.p = {g->toPoint()->getX(), g->toPoint()->getY()};
-            const int hi = f->GetFieldIndex("height");
-            const double h = hi >= 0 && f->IsFieldSetAndNotNull(hi) ? f->GetFieldAsDouble(hi) : NAN;
+            const double h = number(f.get(), "height");
             for (unsigned char ch : m.osmId) m.seed = (m.seed ^ ch) * 16777619u + 2166136261u;
             m.height = h >= 6 && h <= 400 ? h : defaultHeight(m.kind) * (0.85 + 0.3 * m.part(0));
             m.ground = dem.ell(m.p[0], m.p[1]);
@@ -208,7 +197,6 @@ int runMasts(const ObjectLayerOptions& o) {
         }
     }
     buildings = buildingLamps(ws, db, dem, obstacles, spec.lamps);
-    GDALClose(db);
 
     spec.layer = "masts";
     spec.schemaId = "masts";

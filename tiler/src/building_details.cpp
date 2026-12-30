@@ -7,12 +7,6 @@
 
 namespace st::bdetail {
 
-double signedArea(const Ring& r) {
-    double a = 0;
-    for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++) a += (r[j][0] - r[i][0]) * (r[j][1] + r[i][1]);
-    return a / 2;
-}
-
 namespace {
 double segDist(Pt p, Pt a, Pt b) {
     const double dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
@@ -55,7 +49,7 @@ Ring simplifyRing(const Ring& r, double tol) {
     Ring out;
     for (size_t k = 0; k < n; ++k)
         if (keep[k]) out.push_back(pts[k]);
-    if (out.size() < 3 || std::abs(signedArea(out)) <= 0) return {};
+    if (out.size() < 3 || std::abs(ringArea(out)) <= 0) return {};
     return out;
 }
 
@@ -100,16 +94,6 @@ Ring minAreaRect(const Ring& pts) {
         }
     }
     return rect;
-}
-
-bool insideRings(const std::vector<Ring>& rings, Pt p) {
-    bool in = false;
-    for (const auto& r : rings)
-        for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
-            if ((r[i][1] > p[1]) != (r[j][1] > p[1]) &&
-                p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0])
-                in = !in;
-    return in;
 }
 
 namespace {
@@ -162,8 +146,8 @@ bool fits(const std::vector<Ring>& rings, const Obb& o, double margin) {
     if (rings.empty()) return false;
     const auto cs = o.corners();
     for (const Pt& c : cs)
-        if (!insideRings(rings, c) || distToRings(rings, c) < margin) return false;
-    if (!insideRings(rings, o.c)) return false;
+        if (!inRings(rings, c) || distToRings(rings, c) < margin) return false;
+    if (!inRings(rings, o.c)) return false;
     const Pt v = left(o.u);
     double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
     for (const Pt& c : cs) {
@@ -288,9 +272,9 @@ RoofPlan planRoof(const Ctx& x) {
     const Request& r = x.r;
     if (r.rings.empty() || r.rings[0].size() < 3) return plan;
     const Ring& ext = r.rings[0];
-    plan.area = std::abs(signedArea(ext));
+    plan.area = std::abs(ringArea(ext));
     for (auto& h : r.rings)
-        if (&h != &ext) plan.area -= std::abs(signedArea(h));
+        if (&h != &ext) plan.area -= std::abs(ringArea(h));
     const Ring rect = minAreaRect(ext);
     if (rect.size() == 4) {
         const double ax = rect[1][0] - rect[0][0], ay = rect[1][1] - rect[0][1];
