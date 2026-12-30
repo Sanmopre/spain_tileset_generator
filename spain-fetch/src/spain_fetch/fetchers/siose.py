@@ -1,12 +1,18 @@
-"""SIOSE AR land cover (INSPIRE LandCoverUnit, CODIIGE codes) from the IGN WFS, per chunk."""
+"""SIOSE AR land cover (INSPIRE LandCoverUnit, CODIIGE codes) from the IGN WFS, per chunk.
+
+When the WFS is down (its GetFeature answers 503 for days at times), the same polygons are read from the map service of
+the same data: GetFeatureInfo gives the whole polygons around a point, so points are asked until the chunk is covered."""
 from __future__ import annotations
 
+import asyncio
+import json
 import xml.etree.ElementTree as ET
 
 import numpy as np
 import pyogrio
+import shapely
 from shapely import to_wkb
-from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry import MultiPolygon, Polygon, box, shape
 
 from .. import config
 from fetch_core.fetchers.common import run_all
@@ -74,6 +80,69 @@ def parse_page(xml: bytes) -> tuple[list[dict], int]:
     return feats, returned
 
 
+def parse_info(data: bytes) -> list[dict]:
+    """GetFeatureInfo (GeoJSON) -> the same rows as parse_page. Other layers of the map (CORINE, far out) are left out."""
+    out = []
+    for f in json.loads(data).get("features", []):
+        p = f.get("properties") or {}
+        if not p.get("codiige") or not f.get("geometry"):
+            continue
+        g = shape(f["geometry"])
+        if not g.is_valid:
+            g = g.buffer(0)
+        out.append({"local_id": p.get("id_polygon") or f.get("id", ""), "codiige": str(p["codiige"]), "dominant_pct": 100,
+                    "obs_date": str(p.get("fecha_observacion") or "")[:10], "geom": g})
+    return out
+
+
+def open_points(area, step: float = 120.0, min_m2: float = 250.0) -> list[tuple[float, float]]:
+    """Where to ask next: a point inside every uncovered piece, and a grid of them over the large ones."""
+    pts = []
+    for g in getattr(area, "geoms", [area]):
+        if g.geom_type != "Polygon" or g.area < min_m2:
+            continue
+        x0, y0, x1, y1 = g.bounds
+        if g.area > 4 * step * step:
+            xs, ys = np.meshgrid(np.arange(x0 + step / 2, x1, step), np.arange(y0 + step / 2, y1, step))
+            inside = shapely.contains_xy(g, xs.ravel(), ys.ravel())
+            pts += list(zip(xs.ravel()[inside].tolist(), ys.ravel()[inside].tolist()))
+        p = g.representative_point()
+        pts.append((p.x, p.y))
+    return pts
+
+
+async def by_points(http, bounds, rounds: int = 40) -> list[dict]:
+    """Every polygon that touches `bounds`, from the map service."""
+    left = box(*bounds)
+    found: dict[str, dict] = {}
+
+    async def ask(x, y):
+        data = await http.get_bytes(config.LANDCOVER_WMS_URL, {
+            "SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetFeatureInfo", "CRS": config.WORK_CRS,
+            "LAYERS": config.LANDCOVER_WMS_LAYER, "QUERY_LAYERS": config.LANDCOVER_WMS_LAYER, "STYLES": "",
+            # (2 m a pixel: further out the map changes to the coarser SIOSE 2014; BUFFER, in pixels, ends at 50)
+            "BBOX": f"{x - 100},{y - 100},{x + 100},{y + 100}", "WIDTH": "100", "HEIGHT": "100", "I": "50", "J": "50",
+            "INFO_FORMAT": "application/json", "BUFFER": "50", "FEATURE_COUNT": "1000"})
+        return x, y, parse_info(data)
+
+    for _ in range(rounds):
+        pts = open_points(left)
+        if not pts:
+            break
+        new, blank = [], []
+        for x, y, feats in await asyncio.gather(*(ask(*p) for p in pts[:400])):
+            for f in feats:
+                if f["local_id"] not in found:
+                    found[f["local_id"]] = f
+                    new.append(f["geom"])
+            if not any(f["geom"].buffer(0.5).covers(shapely.Point(x, y)) for f in feats):
+                blank.append(box(x - 8, y - 8, x + 8, y + 8))  # nothing mapped here: do not ask again
+        # (grown a little, so that no slivers stay between neighbours)
+        seen = [shapely.buffer(g, 0.4) for g in new] + blank
+        left = left.difference(shapely.union_all(seen))
+    return list(found.values())
+
+
 def write_gpkg(path, feats: list[dict]) -> None:
     geoms = np.array([to_wkb(f["geom"].buffer(0) if not f["geom"].is_valid else f["geom"]) for f in feats], dtype=object)
     fields = ["local_id", "codiige", "dominant_pct", "obs_date"]
@@ -89,27 +158,42 @@ def opener(path):
 async def fetch(ws, http, log) -> dict:
     out = ws.raw("siose")
     years: dict[str, int] = {}
+    wfs_down = False
+
+    async def wfs(x0, y0, x1, y1) -> list[dict]:
+        feats: list[dict] = []
+        start = 0
+        while True:
+            params = {
+                "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature",
+                "TYPENAMES": config.LANDCOVER_TYPENAME, "SRSNAME": config.WORK_CRS,
+                "BBOX": f"{x0},{y0},{x1},{y1},urn:ogc:def:crs:EPSG::25830",
+                "COUNT": str(config.LANDCOVER_PAGE), "STARTINDEX": str(start),
+            }
+            page, returned = parse_page(await http.get_bytes(config.LANDCOVER_WFS_URL, params, attempts=3))
+            feats.extend(page)
+            if returned < config.LANDCOVER_PAGE:
+                return feats
+            start += returned
 
     async def job(chunk) -> str:
         dest = out / f"{chunk.id}.gpkg"
         if ws.is_done(dest, opener):
             return "cached"
         x0, y0, x1, y1 = chunk.bounds()
-        feats: list[dict] = []
-        start = 0
+        nonlocal wfs_down
+        url = f"{config.LANDCOVER_WFS_URL} {config.LANDCOVER_TYPENAME}"
         try:
-            while True:
-                params = {
-                    "SERVICE": "WFS", "VERSION": "2.0.0", "REQUEST": "GetFeature",
-                    "TYPENAMES": config.LANDCOVER_TYPENAME, "SRSNAME": config.WORK_CRS,
-                    "BBOX": f"{x0},{y0},{x1},{y1},urn:ogc:def:crs:EPSG::25830",
-                    "COUNT": str(config.LANDCOVER_PAGE), "STARTINDEX": str(start),
-                }
-                page, returned = parse_page(await http.get_bytes(config.LANDCOVER_WFS_URL, params))
-                feats.extend(page)
-                if returned < config.LANDCOVER_PAGE:
-                    break
-                start += returned
+            feats = None
+            if not wfs_down:
+                try:
+                    feats = await wfs(x0, y0, x1, y1)
+                except Exception as e:
+                    wfs_down = True
+                    log(f"  siose: the WFS does not answer ({str(e)[:80]}), reading the polygons from the map service")
+            if feats is None:
+                feats = await by_points(http, (x0, y0, x1, y1))
+                url = f"{config.LANDCOVER_WMS_URL} {config.LANDCOVER_WMS_LAYER}"
             part = dest.with_name(dest.stem + ".part.gpkg")
             part.unlink(missing_ok=True)
             write_gpkg(part, feats)
@@ -122,7 +206,7 @@ async def fetch(ws, http, log) -> dict:
         for f in feats:
             y = f["obs_date"][:4]
             file_years[y] = file_years.get(y, 0) + 1
-        ws.record_file(dest, source="siose", url=f"{config.LANDCOVER_WFS_URL} {config.LANDCOVER_TYPENAME}",
+        ws.record_file(dest, source="siose", url=url,
                        chunk=chunk.id, crs=config.WORK_CRS,
                        vintage=",".join(sorted(file_years)) or None,
                        extra={"features": len(feats), "observation_years": file_years})

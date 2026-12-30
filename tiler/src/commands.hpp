@@ -33,6 +33,10 @@ struct TerrainOptions {
     // DEM over road. 0 turns it off.
     double roadClearance = 0.15;
     double roadMaxError = 80.0;
+    // Farmland (its land-cover classes): clods, furrows and grass a few centimetres high stand on the DEM, so the mesh keeps
+    // this close to it, above and below, in tiles of at most fieldMaxError (seen from less than ~400 m). 0 turns it off.
+    double fieldClearance = 0.05;
+    double fieldMaxError = 9.0;
     double poolMaxError = 45.0;  // tiles drawn instead of a parent of at most this error are cut out over swimming pools (the layer pools
                                  // is loaded where they show: below its viewError)
     // Area masks (GeoJSON or workspace directories, see mask.hpp): keep only the inside of `clip`, cut out every
@@ -107,6 +111,19 @@ struct TreesOptions {
     // at 2 km and beyond a tree's shadow is a few shadow-map texels, and they were ~1/3 of the shadow pass.
     int shadowMinLevel = 14;
 };
+
+// Farmland from the build step crops: trees, vine rows, hedges, arable fields (crops.cpp has the levels).
+struct CropsOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path assets = "assets/crops";  // crops.json (tools/make_crop_assets.py)
+    bool fields = true;       // sow the arable fields too
+    double farShare = 1.0 / 3;  // of the trees, beyond the level of cards
+    double rootError = 110.0, cardError = 30.0, modelError = 4.0, closeError = 0.9;  // seen from ~44x this at 1080 px
+    double fieldError = 9.0;
+    unsigned threads = 0;
+    unsigned seed = 1;
+};
+int runCrops(const CropsOptions& o);
 
 struct WaterOptions {
     std::filesystem::path ws, out;

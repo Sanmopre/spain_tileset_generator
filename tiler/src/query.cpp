@@ -465,7 +465,7 @@ constexpr Layer kLayers[] = {{"terrain", kGround, 0.02f},     {"roads", kGround,
                              {"buildings", kBuilding, 0.05f}, {"greenhouses", kBuilding, 0.05f}, {"landmarks", kBuilding, 0.05f}, {"rail", kObject, 0.03f},
                              {"barriers", kObject, 0.03f}, {"plots", kObject, 0.03f}, {"pools", kGround, 0.02f},    {"structures", kObject, 0.03f}, {"waterworks", kObject, 0.03f}, {"industry", kObject, 0.03f}, {"power", kObject, 0.03f},
                              {"energy", kObject, 0.03f},      {"masts", kObject, 0.03f},
-                             {"trees", kTree, 0.f},           {"district", kGround, 0.02f}};
+                             {"trees", kTree, 0.f},           {"crops", kTree, 0.f},           {"district", kGround, 0.02f}};
 
 // The contents of a layer that stand for it here.
 class Collector {
@@ -521,6 +521,9 @@ private:
                 else if (name.starts_with("street")) { take = below = false; }
             } else if (is("trees")) {
                 take = uri.starts_with(treeLevel_) || uri.find("../" + treeLevel_) != std::string::npos;
+                s.role = kCrowns;
+            } else if (is("crops")) {
+                take = uri.find("plants/15/") != std::string::npos;  // every plant once
                 s.role = kCrowns;
             } else if (is("buildings")) {
                 s.ref = "osm_id";
@@ -646,6 +649,23 @@ void read(const Source& s, const TileFrame& f, Surfaces& surfaces, TileData& out
             for (size_t i = 0; i < t.size() / 3; ++i)
                 at.push_back(mul(m, trs({t[3 * i], t[3 * i + 1], t[3 * i + 2]}, r.empty() ? std::array<double, 4>{0, 0, 0, 1} : std::array<double, 4>{r[4 * i], r[4 * i + 1], r[4 * i + 2], r[4 * i + 3]},
                                         k.empty() ? std::array<double, 3>{1, 1, 1} : std::array<double, 3>{k[3 * i], k[3 * i + 1], k[3 * i + 2]})));
+        }
+        if (s.role == kCrowns && mesh.value("extras", json::object()).contains("foliage")) {  // the model says what it is (tiler crops)
+            for (const json& e : mesh["extras"]["foliage"]) {
+                const auto v = e.get<std::array<double, 8>>();
+                for (const Mat& i : at) {
+                    const Vec3 p = moved(i, v[0], 0, v[1]);
+                    if (!f.owns(p)) continue;
+                    const float k = float(norm(Vec3{i[4], i[5], i[6]})), w = float(norm(Vec3{i[8], i[9], i[10]}));
+                    Foliage c;
+                    c.x = float(p[0]); c.y = float(p[1]);
+                    c.base = float(p[2] + v[2] * k); c.bottom = float(p[2] + v[3] * k); c.top = float(p[2] + v[4] * k);
+                    c.radius = float(v[5]) * w; c.trunk = float(v[6]) * w; c.shape = uint32_t(v[7]);
+                    if (c.top - c.base < 3.f) c.shape |= Foliage::kBush;
+                    out.foliage.push_back(c);
+                }
+            }
+            return;
         }
         if (s.role == kCrowns) {
             std::vector<float> all;

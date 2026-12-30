@@ -45,6 +45,9 @@ int main(int argc, char** argv) {
     terrain->add_option("--road-max-error", to.roadMaxError,
                         "apply --road-clearance to tiles with at most this geometric error, m (those drawn with roads)")
         ->capture_default_str();
+    terrain->add_option("--field-clearance", to.fieldClearance,
+                        "on farmland the mesh stays this close to the DEM in near tiles, m (0 = off; clods and stubble stand on the DEM)")
+        ->capture_default_str();
 
     terrain->add_flag("--resume", to.resume, "continue a run that was stopped: keep the tiles it already wrote");
 
@@ -100,6 +103,19 @@ int main(int argc, char** argv) {
     trees->add_option("--shadow-min-level", tro.shadowMinLevel, "billboard levels below this one (and the far level) cast no shadows")->capture_default_str();
     trees->add_option("--root-error", tro.rootError, "no trees beyond ~44x this at 1080 px")->capture_default_str();
     trees->add_option("--threads", tro.threads);
+
+    CropsOptions cro;
+    auto* crops = app.add_subcommand("crops", "farmland from the build step crops: olive groves, vineyards, orchards, arable fields");
+    crops->add_option("--ws", cro.ws, "workspace directory")->required();
+    crops->add_option("--out", cro.out, "output tileset directory")->required();
+    crops->add_option("--assets", cro.assets, "crop models (crops.json)")->capture_default_str();
+    crops->add_flag("!--no-fields", cro.fields, "trees, vines and hedges only, arable land stays as the photo shows it");
+    crops->add_option("--field-error", cro.fieldError, "standing crops load within ~44x this (m) at 1080 px")->capture_default_str();
+    crops->add_option("--model-error", cro.modelError, "models instead of cards within ~44x this (m)")->capture_default_str();
+    crops->add_option("--close-error", cro.closeError, "the most detailed models within ~44x this (m)")->capture_default_str();
+    crops->add_option("--root-error", cro.rootError, "no crops beyond ~44x this (m)")->capture_default_str();
+    crops->add_option("--seed", cro.seed)->capture_default_str();
+    crops->add_option("--threads", cro.threads);
 
     WaterOptions wo;
     auto* water = app.add_subcommand("water", "water surfaces (the sea, and the fused OSM / national / satellite water of the build step hydro) for engine water materials");
@@ -280,6 +296,7 @@ int main(int argc, char** argv) {
         if (*terrain) return runTerrain(to.classTex ? to : [&] { auto c = to; c.classTex = c.tex; return c; }());
         if (*buildings) return runBuildings(bo);
         if (*trees) return runTrees(tro);
+        if (*crops) return runCrops(cro);
         if (*water) return runWater(wo);
         if (*roads) return runRoads(ro);
         if (*furniture) return runFurniture(fo);

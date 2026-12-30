@@ -1,5 +1,6 @@
 // tiler terrain: textured terrain tiles with baked orthophoto imagery and land-cover class maps.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <map>
@@ -133,23 +134,25 @@ std::vector<uint8_t> normalMap(const GeoRect& r, int z, int px, Sampler& sampler
 
 // Per grid sample: `scale` where a road pixel (1 m class map) lies within one grid cell of the sample, else 1. Empty
 // when the tile has no road.
-std::vector<float> roadUpScale(Sampler& sampler, const GeoRect& r, int n, int roadClass, float scale) {
+std::vector<float> classScale(Sampler& sampler, const GeoRect& r, int n, const std::vector<int>& classes, float scale) {
     constexpr int k = 4;  // class pixels per grid cell (~1.2 m at the 5 m grid)
     const int px = (n - 1) * k;
     std::vector<uint8_t> cls;
     if (!sampler.classes(r, px, false, cls)) return {};
-    if (std::find(cls.begin(), cls.end(), uint8_t(roadClass)) == cls.end()) return {};
+    std::array<bool, 256> wanted{};
+    for (int c : classes) wanted[uint8_t(c)] = true;
+    if (std::none_of(cls.begin(), cls.end(), [&](uint8_t c) { return wanted[c]; })) return {};
     std::vector<float> up(size_t(n) * n, 1.f);
     for (int j = 0; j < n; ++j)
         for (int i = 0; i < n; ++i) {
             // sample (i, j) sits on the pixel corner (i*k, j*k): look at the pixels within one cell of it
             const int x0 = std::max(0, (i - 1) * k), x1 = std::min(px, (i + 1) * k);
             const int y0 = std::max(0, (j - 1) * k), y1 = std::min(px, (j + 1) * k);
-            bool road = false;
-            for (int y = y0; y < y1 && !road; ++y)
+            bool on = false;
+            for (int y = y0; y < y1 && !on; ++y)
                 for (int x = x0; x < x1; ++x)
-                    if (cls[size_t(y) * px + x] == roadClass) { road = true; break; }
-            if (road) up[size_t(j) * n + i] = scale;
+                    if (wanted[cls[size_t(y) * px + x]]) { on = true; break; }
+            if (on) up[size_t(j) * n + i] = scale;
         }
     return up;
 }
@@ -246,7 +249,7 @@ std::vector<uint8_t> inYard(const std::vector<Sunk>& yards, const GeoRect& r, in
 
 TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler,
                      std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const std::vector<Sunk>& sunk, const std::vector<Sunk>& yards, const std::vector<Pit>& pits,
-                     const fs::path& outDir, int roadClass) {
+                     const fs::path& outDir, int roadClass, const std::vector<int>& fieldClasses) {
     TileResult res;
     const GeoRect r = tileRect(t);
     // Area mask: a tile no mask edge comes near is either all kept or all dropped.
@@ -285,12 +288,16 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
         (t.z == o.leafLevel ||
          geometricError(t.z, o.geomLevel, o.meshError, o.tex, (r.south + r.north) / 2, o.texelError) <= o.roadMaxError)) {
         const float scale = float(maxErr / o.roadClearance);
-        if (roadClass >= 0) upScale = roadUpScale(sampler, r, n, roadClass, scale);
+        if (roadClass >= 0) upScale = classScale(sampler, r, n, {roadClass}, scale);
         if (!yard.empty()) {
             upScale.resize(yard.size(), 1.f);
             for (size_t i = 0; i < yard.size(); ++i) if (yard[i]) upScale[i] = scale;
         }
     }
+    std::vector<float> fields;
+    if (o.fieldClearance > 0 && maxErr > o.fieldClearance && !fieldClasses.empty() &&
+        (t.z == o.leafLevel || geometricError(t.z, o.geomLevel, o.meshError, o.tex, (r.south + r.north) / 2, o.texelError) <= o.fieldMaxError))
+        fields = classScale(sampler, r, n, fieldClasses, float(maxErr / o.fieldClearance));
     // Pools: only in the tiles that are shown near enough for the layer pools to be there. The ground beside one stays low.
     AreaMask pitMask;
     if (!pits.empty() && (t.z == o.leafLevel || geometricError(t.z - 1, o.geomLevel, o.meshError, o.tex, (r.south + r.north) / 2, o.texelError) <= o.poolMaxError)) {
@@ -308,7 +315,7 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
                 }
         }
     }
-    const Rtin::Mesh mesh = it->second.build(h, float(maxErr), upScale.empty() ? nullptr : &upScale);
+    const Rtin::Mesh mesh = it->second.build(h, float(maxErr), upScale.empty() ? nullptr : &upScale, fields.empty() ? nullptr : &fields);
 
     // Keep triangles whose three vertices are valid samples.
     const size_t nv = mesh.vertices.size() / 2;
@@ -507,7 +514,7 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
 std::string journalKey(const TerrainOptions& o, const Workspace& ws) {
     const json manifest = readJsonFile(o.ws / "manifest.json");
     json k = {o.leafLevel, o.geomLevel, o.meshError, o.minLevel, o.tex, o.classTex, o.jpegQuality, o.unlit, o.metadata,
-              o.ktx2 || Compression::ktx2, o.meshopt || Compression::meshopt, o.normalPx, o.roadClearance, o.roadMaxError, o.poolMaxError,
+              o.ktx2 || Compression::ktx2, o.meshopt || Compression::meshopt, o.normalPx, o.roadClearance, o.roadMaxError, o.fieldClearance, o.fieldMaxError, o.poolMaxError,
               fs::absolute(o.ws).generic_string(), o.clip.generic_string(), manifest.value("build", json::object()),
               manifest.value("chunks", json::array())};
     for (auto& e : o.exclude) k.push_back(e.generic_string());
@@ -586,6 +593,9 @@ int runTerrain(const TerrainOptions& o) {
     int roadClass = -1;
     for (const LandClass& c : ws.classes)
         if (c.name == "road") roadClass = c.id;
+    std::vector<int> fieldClasses;
+    for (const LandClass& c : ws.classes)
+        if (c.name == "cropland" || c.name == "olive_grove" || c.name == "vineyard" || c.name == "orchard") fieldClasses.push_back(c.id);
     if (o.roadClearance > 0 && roadClass >= 0)
         std::printf("terrain: over roads the mesh stays within %.2f m above the DEM (tiles with error <= %.0f m)\n",
                     o.roadClearance, o.roadMaxError);
@@ -605,7 +615,7 @@ int runTerrain(const TerrainOptions& o) {
             if (const auto* e = journal.find(path, tdir / (path + ".glb"))) {
                 results[i] = {e->bytes > 0, e->region, e->vertices, e->triangles, e->bytes};
             } else {
-                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, sunk, yards, pits, tdir, roadClass);
+                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, sunk, yards, pits, tdir, roadClass, fieldClasses);
                 journal.add(path, {r.region, r.vertices, r.triangles, r.bytes});
             }
         } catch (const std::exception& e) {

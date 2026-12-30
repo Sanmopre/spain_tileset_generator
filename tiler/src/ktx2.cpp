@@ -1,6 +1,7 @@
 #include "ktx2.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
@@ -19,7 +20,7 @@ void check(KTX_error_code e, const char* what) {
 }  // namespace
 
 std::vector<uint8_t> encodeKtx2(const std::vector<uint8_t>& pixels, int w, int h, int channels, bool srgb, bool uastc,
-                                int quality) {
+                                int quality, float alphaCutoff) {
     if (channels != 3 && channels != 4) throw std::runtime_error("ktx2: 3 or 4 channels");
     // mip chain, 2x2 box filter
     std::vector<std::vector<uint8_t>> levels = {pixels};
@@ -43,6 +44,23 @@ std::vector<uint8_t> encodeKtx2(const std::vector<uint8_t>& pixels, int w, int h
                 }
         levels.push_back(std::move(dst));
         sizes.push_back({nw, nh});
+    }
+    if (channels == 4 && alphaCutoff > 0) {
+        const float cut = alphaCutoff * 255;
+        auto share = [&](const std::vector<uint8_t>& px, float gain) {
+            size_t n = 0;
+            for (size_t i = 3; i < px.size(); i += 4) n += px[i] * gain >= cut;
+            return double(n) / double(px.size() / 4);
+        };
+        const double want = share(levels[0], 1);
+        for (size_t l = 1; l < levels.size(); ++l) {
+            float lo = 0.25f, hi = 16.f;
+            for (int k = 0; k < 14; ++k) {
+                const float mid = std::sqrt(lo * hi);
+                (share(levels[l], mid) < want ? lo : hi) = mid;
+            }
+            for (size_t i = 3; i < levels[l].size(); i += 4) levels[l][i] = uint8_t(std::min(255.f, levels[l][i] * hi + 0.5f));
+        }
     }
 
     ktxTextureCreateInfo ci{};

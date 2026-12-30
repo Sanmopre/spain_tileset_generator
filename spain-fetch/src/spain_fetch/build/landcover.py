@@ -30,7 +30,7 @@ SOURCES = {0: "none", 1: "worldcover", 2: "osm_land", 3: "siose", 4: "osm_buildi
            7: "landmark", 8: "override", 9: "ign_wetland"}
 WETLAND = 2
 WETLAND_OVER = (0, 9, 10)  # IGN wetlands repaint only unknown, bare ground (bare_rock) and sand: tidal mud flats
-NCLASSES = 12
+NCLASSES = 15
 WATER = 1
 
 

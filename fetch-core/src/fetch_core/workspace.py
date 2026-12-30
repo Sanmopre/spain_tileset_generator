@@ -85,10 +85,7 @@ class Workspace:
         (self.p("aoi.geojson")).write_text(json.dumps(aoi_fc, indent=1), encoding="utf-8")
         classes = self.p("classes.yaml")
         if not classes.exists():
-            src = resources.files("fetch_core").joinpath("data/classes.yaml").read_text(encoding="utf-8")
-            if provider.classes_extra:
-                src = src.rstrip("\n") + "\n\n" + provider.classes_extra
-            classes.write_text(src, encoding="utf-8")
+            classes.write_text(self.default_classes(provider), encoding="utf-8")
         m = self.manifest if self.manifest_path.exists() else self._empty_manifest(provider)
         if m.get("workspace", {}).get("crs") not in (None, provider.crs):
             raise ValueError(f"the workspace is in {m['workspace']['crs']}, the fetcher works in {provider.crs}")
@@ -106,6 +103,11 @@ class Workspace:
         self._manifest = m
         self.save()
         self.write_classes_json()
+
+    @staticmethod
+    def default_classes(provider) -> str:
+        src = resources.files("fetch_core").joinpath("data/classes.yaml").read_text(encoding="utf-8")
+        return src.rstrip("\n") + "\n\n" + provider.classes_extra if provider.classes_extra else src
 
     def _empty_manifest(self, provider) -> dict:
         return {

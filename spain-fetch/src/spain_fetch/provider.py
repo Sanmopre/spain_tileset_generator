@@ -25,10 +25,10 @@ REGION = {
 # A rebuilt step makes these stale (they run again after it if the workspace had them), in this order.
 FOLLOWUPS = [
     (("dem", "osm", "catastro"), ("lidar",), "what the points correct is rebuilt"),
-    (("lidar",), ("airport", "landmarks", "roadnet", "landcover", "heights", "forest"), "the points changed the ground, buildings and trees"),
+    (("lidar",), ("airport", "landmarks", "roadnet", "landcover", "heights", "forest", "crops"), "the points changed the ground, buildings and trees"),
     (("dem",), ("airport", "landmarks"), "dem is rebuilt"),
-    (("osm",), ("catastro", "landmarks", "roadnet", "hydro", "landcover", "heights", "forest", "industry", "plots"), "osm rebuilds the database"),
-    (("catastro",), ("roadnet", "landcover", "heights", "forest", "industry", "plots"), "catastro changed the buildings"),
+    (("osm",), ("catastro", "landmarks", "roadnet", "hydro", "landcover", "heights", "forest", "crops", "industry", "plots"), "osm rebuilds the database"),
+    (("catastro",), ("roadnet", "landcover", "heights", "forest", "crops", "industry", "plots"), "catastro changed the buildings"),
     (("roadnet",), ("lidar_streets", "landcover", "plots"), "the streets changed"),
     (("dem", "lidar"), ("hydro",), "the water's surfaces and beds are measured from the ground"),
     (("sea", "hydro", "ortho"), ("industry", "plots"), "the water or the photo changed"),
@@ -36,6 +36,7 @@ FOLLOWUPS = [
     (("airport",), ("heights",), "airport grading changes the ground"),
     (("landmarks",), ("landcover", "heights"), "landmarks changed"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
+    (("ortho",), ("crops",), "the orthophoto changed"),
 ]
 
 
@@ -87,6 +88,13 @@ def upgrade(ws, log) -> None:
                     {f"cat_{k}": f"cadastre_{k}" for k in ("ref", "use", "year", "dwellings", "units", "condition")},
                     log)
     _rename_columns(ws.db_path, "water_bodies", {"ign_level": "mapped_level"}, log)
+    # woody crops have classes of their own (olive groves, vineyards, orchards)
+    table, text = ws.p("classes.yaml"), ws.p("classes.yaml").read_text(encoding="utf-8")
+    if "olive_grove" not in text:
+        table.with_name("classes_old.yaml").write_text(text, encoding="utf-8")
+        table.write_text(ws.default_classes(PROVIDER), encoding="utf-8")
+        ws.write_classes_json()
+        log("  classes.yaml: olive groves, vineyards and orchards added (the old one is classes_old.yaml); build landcover again")
     f = build.get("forest")
     if f is not None and "credits" not in f:
         from .build.forest import CANOPY_CREDIT, MFE_CREDIT

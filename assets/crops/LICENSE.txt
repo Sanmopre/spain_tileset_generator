@@ -1,0 +1,4 @@
+Crop models: made by tools/make_crop_assets.py of this repository. License: CC0 1.0 Universal (public domain dedication).
+
+Scans used (CC0 1.0, https://polyhaven.com): island_tree_02 (leaves), bark_willow_02, japanese_zelkova_bark, sakura_bark, farm_soil.
+https://creativecommons.org/publicdomain/zero/1.0/

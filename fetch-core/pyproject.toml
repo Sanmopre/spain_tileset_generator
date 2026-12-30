@@ -19,6 +19,7 @@ dependencies = [
     "pyyaml>=6",
     "scipy>=1.13",          # lidar grids (build step lidar), surfaces and beds of rivers and lakes (build/waterbed.py)
     "osmium>=4",            # turn restrictions of the OSM extract
+    "scipy>=1.13",          # trees and rows in the orthophoto (build step crops)
     "eclipse-sumo>=1.20",   # netconvert: the network for traffic simulations (build step roadnet)
 ]
 

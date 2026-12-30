@@ -30,6 +30,7 @@
 
 #include "commands.hpp"
 #include "common.hpp"
+#include "crops.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
 #include "plots.hpp"
@@ -46,14 +47,18 @@ const char* kGroupNames[NumGroups] = {"conifer", "broadleaf", "shrub"};
 // its own density for bushes under no canopy; ids looked up by name in the workspace's classes.json.
 struct ClassRoles {
     std::array<bool, 256> noCanopy{};
+    std::array<bool, 256> crop{};
     int shrub = -1;
     explicit ClassRoles(const Workspace& ws) {
         for (const char* n : {"water", "road", "snow_ice"})
             if (const int id = ws.classId(n); id >= 0 && id < 256) noCanopy[id] = true;
         for (const auto& c : ws.classes)
             if (c.isWater && c.id >= 0 && c.id < 256) noCanopy[c.id] = true;
+        for (const char* n : {"olive_grove", "vineyard", "orchard"})
+            if (const int id = ws.classId(n); id >= 0 && id < 256) crop[id] = true;
         shrub = ws.classId("shrub");
     }
+    bool farmed(int cls) const { return cls >= 0 && cls <= 255 && crop[cls]; }
     bool canopyAllowed(int cls) const { return cls < 0 || cls > 255 || !noCanopy[cls]; }
 };
 
@@ -710,6 +715,7 @@ int runTrees(const TreesOptions& o) {
     const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "trees");
     const plots::KeepOut taken = plots::KeepOut::load(ws, 0.6);  // swimming pools, and walls and fences between plots
     // landmark models and detailed districts have their own trees
+    const CropGround crops = CropGround::load(ws);  // the trees of olive groves and orchards stand in the layer crops
     // OSM single trees, grouped by content tile.
     std::map<TileId, std::vector<Instance>> osmTrees;
     {
@@ -724,7 +730,7 @@ int runTrees(const TreesOptions& o) {
                     auto* p = f->GetGeometryRef();
                     if (!p || wkbFlatten(p->getGeometryType()) != wkbPoint) continue;
                     double x = p->toPoint()->getX(), y = p->toPoint()->getY();
-                    if (replaced.covers({x, y}) || taken.covers({x, y})) continue;
+                    if (replaced.covers({x, y}) || taken.covers({x, y}) || crops.covers(x, y)) continue;
                     proj.toGeo(x, y);
                     if (!ws.aoiBuffered.contains(x, y)) continue;  // (measured trees fill the chunks, the terrain ends before)
                     const std::string leaf = f->GetFieldAsString("leaf_type");
@@ -820,7 +826,8 @@ int runTrees(const TreesOptions& o) {
                     const float ch = chm.at(x, y, 255), cv = cvw.at(x, y, 255);
                     if (ch < 255) {
                         // canopy known: trees only under crowns of 3 m or more, spaced by their crown size
-                        if (ch >= 3 && roles.canopyAllowed(cls)) {
+                        // (on a farmed plot the crop is in the layer crops: only what is taller is a tree of its own)
+                        if (ch >= (!crops.empty() && roles.farmed(cls) ? 6 : 3) && roles.canopyAllowed(cls)) {
                             const double cr = std::clamp(0.3 * ch, 1.5, 6.0);
                             d = float(std::min(o.canopyMaxDensity, 10000.0 / (3.14159 * cr * cr)));
                             height = ch * (0.85 + 0.15 * U(rng));
@@ -832,7 +839,7 @@ int runTrees(const TreesOptions& o) {
                         d *= std::clamp(cv / 50.f, 0.3f, 1.6f);  // stand cover where the canopy map has a gap
                     }
                 }
-                if (d <= 0 || U(rng) > d / genD || (replaced.covers({x, y}) || taken.covers({x, y}))) continue;
+                if (d <= 0 || U(rng) > d / genD || (replaced.covers({x, y}) || taken.covers({x, y}) || crops.covers(x, y))) continue;
                 double lon = x, lat = y;
                 proj.toGeo(lon, lat);
                 if (!gr.contains(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
