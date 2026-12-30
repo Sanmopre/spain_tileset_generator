@@ -252,10 +252,10 @@ int runAssemble(const AssembleOptions& o) {
         for (auto& l : credits) att << "- " << l.get<std::string>() << "\n";
     }
     att << "\nThis tileset is a derived database of OpenStreetMap data: if you share it, the ODbL terms apply to it.\n";
-    std::ofstream(out / "ATTRIBUTION.txt", std::ios::binary) << att.str();
+    writeText(out / "ATTRIBUTION.txt", att.str());
 
     fs::create_directories(out / "viewer");
-    std::ofstream(out / "viewer" / "index.html", std::ios::binary) << kViewer;
+    writeText(out / "viewer" / "index.html", kViewer);
     if (!o.style.empty()) {
         const fs::path from = o.style, to = out / "viewer" / "style";
         fs::create_directories(to);

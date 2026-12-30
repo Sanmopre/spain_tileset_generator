@@ -333,6 +333,11 @@ step finish first. Closing atlas with Ctrl+C pauses the running job. A failed, c
 
 ![A paused job in atlas](docs/images/atlas_paused_job.jpg)
 
+atlas answers only the page it serves itself: a request from another website that is open in the browser is refused.
+
+A step that cannot write one of its files (a full disk, say), or a terrain tile that cannot be made, fails the run and says why;
+no half-written file is left under a tile's name. The finished terrain tiles stay, and `-Resume` makes only the missing ones.
+
 Without atlas: `run_pipeline.ps1 ... -Only terrain,water,... -Resume`, with the step that was stopped first in the list.
 
 **Area types.** This tab draws which kind of town goes where. Draw a rectangle or a polygon (corners snap to the zones next

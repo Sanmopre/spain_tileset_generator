@@ -16,12 +16,14 @@ Standard library HTTP server; reads the workspaces with the fetcher environment 
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import mimetypes
 import os
 import queue
 import re
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -53,10 +55,10 @@ STYLE = ROOT / "external" / "talos-style"   # how the page looks: github.com/San
 TO_GEO = Transformer.from_crs(config.WORK_CRS, config.GEO_CRS, always_xy=True)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_]{1,40}$")
 CHUNK_SOURCES = {"mdt": "tif", "pnoa": "tif", "siose": "gpkg"}
-STEPS_FULL = ["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "crops", "roads", "furniture",
+STEPS_FULL = ["init", "upgrade", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "crops", "roads", "furniture",
               "power", "airport", "rail", "structures", "waterworks", "industry", "ships", "barriers", "plots", "pools", "greenhouses", "energy", "masts", "district", "landmarks", "query", "assemble"]
 STEPS_BLENDER = {"blender", "district"}  # only with detailed buildings (-Buildings blender)
-STEPS_LOWRES = ["init", "fetch", "status", "build", "terrain", "water", "landmarks", "query", "assemble"]
+STEPS_LOWRES = ["init", "upgrade", "fetch", "status", "build", "terrain", "water", "landmarks", "query", "assemble"]
 TILER_LAYERS = {"terrain", "water", "buildings", "trees", "crops", "roads", "furniture", "power", "airport", "rail", "structures", "waterworks", "industry", "ships", "barriers",
                 "plots", "pools", "greenhouses", "energy", "masts", "district", "landmarks", "query"}
 
@@ -217,6 +219,7 @@ def state() -> dict:
     others = [tileset_info(p.name) for p in sorted(TILES_DIR.iterdir()) if p.is_dir() and p.name not in names] \
         if TILES_DIR.exists() else []
     return {"workspaces": wss, "tilesets": [t for t in others if t], "jobs": JOBS.list(),
+            "steps": {"full": STEPS_FULL, "lowres": STEPS_LOWRES},
             "profiles": list(config.PROFILES), "building_profiles": building_profiles(), "detail_radius": detail_radius(), "estimate_rates": rates()}
 
 
@@ -555,9 +558,11 @@ class Jobs:
         wanted = body.get("steps")
         steps = [s for s in all_steps if s in set(all_steps if wanted is None else wanted)]
         if not new:
-            steps = [s for s in steps if s != "init"]
+            steps = [s for s in steps if s not in ("init", "upgrade")]
         if not steps:
             raise ValueError("no steps selected")
+        if not new:
+            steps.insert(0, "upgrade")   # the other steps refuse a workspace of an older version (seconds, or nothing to do)
         aoi_rel = f"regions/es/examples/{name}_aoi.geojson"
         if new:
             read_aoi(body["aoi"])  # validates
@@ -794,6 +799,32 @@ class Handler(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         return json.loads(self.rfile.read(n) or b"{}")
 
+    def trusted(self, writes: bool) -> bool:
+        """Only the page atlas itself serves may ask. A browser sends requests here from any website that is open: those
+        that change something carry the website as Origin, and one that made its own name point to this computer (DNS
+        rebinding) carries that name as Host. Answers the others; False: go no further."""
+        host = self.headers.get("Host") or ""
+        try:
+            name = urlparse("//" + host).hostname or ""
+        except ValueError:
+            name = ""
+        if name not in ("localhost", (self.server.server_name or "").lower(), socket.gethostname().lower()):
+            try:
+                ipaddress.ip_address(name)   # an address is never someone else's name
+            except ValueError:
+                self.send_json({"error": f"atlas does not answer to the name {name!r}"}, 403)
+                return False
+        if not writes:
+            return True
+        origin = self.headers.get("Origin")
+        if origin is not None and origin.lower() != f"http://{host}".lower():
+            self.send_json({"error": "this came from another website"}, 403)
+            return False
+        if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+            self.send_json({"error": "Content-Type must be application/json"}, 415)
+            return False
+        return True
+
     def static(self, base: Path, rel: str):
         p = (base / unquote(rel)).resolve()
         if base.resolve() not in p.parents and p != base.resolve():
@@ -810,6 +841,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u = urlparse(self.path)
         path, qs = u.path, parse_qs(u.query)
+        if not self.trusted(writes=False):
+            return
         try:
             if path in ("/", "/index.html"):
                 return self.send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8")
@@ -841,6 +874,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if not self.trusted(writes=True):
+            return
         try:
             if path == "/api/estimate":
                 return self.send_json(estimate(self.body()))

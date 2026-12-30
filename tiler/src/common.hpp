@@ -4,11 +4,13 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <functional>
 #include <limits>
 #include <mutex>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -22,14 +24,27 @@ namespace st {
 namespace fs = std::filesystem;
 using json = nlohmann::json;
 
+// Runs fn(i, thread) for every i below n. When one call throws, the threads take no more work and the first exception is
+// thrown here, once they have all stopped: a worker's error reaches the caller instead of ending the program.
 inline void parallelFor(size_t n, unsigned threads, const std::function<void(size_t, unsigned)>& fn) {
     threads = std::max(1u, std::min<unsigned>(threads, unsigned(std::max<size_t>(n, 1))));
     std::atomic<size_t> next{0};
-    std::vector<std::jthread> pool;
-    for (unsigned t = 0; t < threads; ++t)
-        pool.emplace_back([&, t] {
-            for (size_t i; (i = next.fetch_add(1)) < n;) fn(i, t);
-        });
+    std::exception_ptr error;
+    std::mutex errorMutex;
+    {
+        std::vector<std::jthread> pool;
+        for (unsigned t = 0; t < threads; ++t)
+            pool.emplace_back([&, t] {
+                try {
+                    for (size_t i; (i = next.fetch_add(1)) < n;) fn(i, t);
+                } catch (...) {
+                    next = n;
+                    std::lock_guard lock(errorMutex);
+                    if (!error) error = std::current_exception();
+                }
+            });
+    }
+    if (error) std::rethrow_exception(error);
 }
 
 inline unsigned defaultThreads() { return std::max(1u, std::thread::hardware_concurrency()); }
@@ -67,17 +82,35 @@ struct Region {
     }
 };
 
-inline void writeFile(const fs::path& p, const std::vector<uint8_t>& bytes) {
-    fs::create_directories(p.parent_path());
-    std::ofstream f(p, std::ios::binary);
-    f.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+// Writes a whole file or throws. The bytes go to a file next to it that takes the name only once it is complete, so what
+// has the name is never half a file (disk full, program stopped).
+inline void writeBytes(const fs::path& p, const char* data, size_t size) {
+    if (!p.parent_path().empty()) fs::create_directories(p.parent_path());
+    fs::path part = p;
+    part += ".part";
+    std::ofstream f(part, std::ios::binary | std::ios::trunc);
+    f.write(data, std::streamsize(size));
+    f.close();  // the last bytes may only fail here
+    std::error_code ec;
+    if (!f) {
+        fs::remove(part, ec);
+        throw std::runtime_error("cannot write " + p.string() + " (is the disk full?)");
+    }
+    fs::rename(part, p, ec);
+    if (ec) {
+        const std::string why = ec.message();
+        fs::remove(part, ec);
+        throw std::runtime_error("cannot write " + p.string() + ": " + why);
+    }
 }
 
-inline void writeJson(const fs::path& p, const json& j, int indent = -1) {
-    fs::create_directories(p.parent_path());
-    std::ofstream f(p);
-    f << j.dump(indent);
+inline void writeFile(const fs::path& p, const std::vector<uint8_t>& bytes) {
+    writeBytes(p, reinterpret_cast<const char*>(bytes.data()), bytes.size());
 }
+
+inline void writeText(const fs::path& p, const std::string& text) { writeBytes(p, text.data(), text.size()); }
+
+inline void writeJson(const fs::path& p, const json& j, int indent = -1) { writeText(p, j.dump(indent)); }
 
 inline json readJsonFile(const fs::path& p) {
     std::ifstream f(p);

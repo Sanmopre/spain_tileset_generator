@@ -284,8 +284,6 @@ async function toggleChunks(name, keep) {
 function stepChecks(steps, checked, name) {
   return steps.map(s => `<label><input type="checkbox" name="${name}" value="${s}" ${checked.includes(s) ? "checked" : ""}>${s}${s === "blender" || s === "district" ? " (detailed buildings only)" : ""}</label>`).join("");
 }
-const STEPS = {full:["init", "fetch", "status", "build", "blender", "terrain", "water", "buildings", "trees", "roads", "furniture", "power", "airport", "rail", "structures", "waterworks", "industry", "ships", "barriers", "greenhouses", "energy", "masts", "district", "landmarks", "query", "assemble"],
-               lowres:["init", "fetch", "status", "build", "terrain", "water", "landmarks", "query", "assemble"]};
 
 // ---- simple or detailed (Blender) buildings ---------------------------------------------------------------------------
 // The detailed ones cover one round district and a ring around it without the closest level of detail; its spot is clicked on the
@@ -335,7 +333,7 @@ let rebuildSwitch = null;
 function showRebuild(card, name) {
   const w = S.workspaces.find(x => x.name === name), box = card.querySelector(".rebuild");
   if (box.style.display === "block") { box.style.display = "none"; rebuildSwitch?.remove(); return; }
-  const steps = STEPS[w.profile].filter(s => s !== "init");
+  const steps = S.steps[w.profile].filter(s => s !== "init" && s !== "upgrade");   // atlas upgrades by itself
   rebuildSwitch?.remove();
   box.style.display = "block";
   box.innerHTML = `<label>Steps to run (fetch skips the chunks already downloaded; every tiler layer is rebuilt whole)</label>
@@ -509,7 +507,7 @@ function renderNewForm() {
   const prof = $("#newProfile").value;
   $("#fullOpts").style.display = prof === "full" ? "" : "none";
   $("#lowOpts").style.display = prof === "lowres" ? "" : "none";
-  $("#newSteps").innerHTML = stepChecks(STEPS[prof], STEPS[prof], "ns");
+  $("#newSteps").innerHTML = stepChecks(S.steps[prof].filter(s => s !== "upgrade"), S.steps[prof], "ns");
   $("#excl").innerHTML = S.workspaces.filter(w => w.profile !== "lowres").map(w => `<label><input type="checkbox" value="${esc(w.name)}">${esc(w.name)}</label>`).join("") || '<span class="hint">no full workspaces</span>';
   const bp = $("#newBp"), old = bp.value;
   bp.innerHTML = `<option value="">default (regions/es/zones/profiles.json)</option>` + S.building_profiles.map(p => `<option ${p === old ? "selected" : ""}>${esc(p)}</option>`).join("");
