@@ -20,16 +20,16 @@ supports (472 mapped), 579 spans, 0.67 M triangles in 129 tiles, in 0.5 s.
 
 The osm build step also writes `osm_railways`, `osm_barriers`, `osm_greenhouses`, `osm_energy` (plant, generator and
 substation areas, closed ways included) and `osm_energy_points` (generators such as wind turbines, and transformers).
-A building tagged `building=greenhouse` now goes to `osm_greenhouses` only. Each layer has its own command. All of
-them are procedural meshes with one property-table row per OSM way or area, plus the material tagging below.
+A building tagged `building=greenhouse` now goes to `osm_greenhouses` only. Each layer has its own command. Every
+tile has a simple version for afar and a full one that replaces it within about 220 m (`--detail-error 5`). They are procedural meshes, with copies of `assets/models` for what repeats, with one property-table row per OSM way or area, plus the material tagging below.
 
 | command | draws |
 |---|---|
-| `rail` | ballast bed, concrete sleepers every 0.6 m and steel rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
-| `structures` | road bridges: concrete parapets on both edges and piers every ~30 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Road tunnels: a concrete headwall with splayed wing walls and a dark arched mouth. |
+| `rail` | ballast bed, concrete or timber sleepers every 0.6 m with their fastenings, and steel rails with their real profile; tram tracks lie in paving; rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
+| `structures` | road bridges: a cornice and a concrete barrier with a steel rail (railings on footbridges), beams under the deck where there is 5 m of room, end walls, and round piers under a cross beam about every 28 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Piers move up to 11 m along the bridge, or are left out, to keep clear of the streets and tracks below. Road tunnels: a headwall with coping, wing walls and an arched bore that gets dark. |
 | `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
 | `industry` | ports and industry: storage tanks, silos, cooling towers, cranes, container yards, conveyors and pipes above the ground, see below |
-| `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges, fences (posts every 2.5 m and wire mesh, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
+| `barriers` | walls by `material=*` (brick, stone, concrete, whitewashed plaster by default), city walls with crenels, retaining walls, hedges with leaves, fences (diamond mesh on posts, or wooden rails), guard rails (posts every 2 m with a W-beam), jersey barriers. Heights come from `height=*` or the type. |
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
 

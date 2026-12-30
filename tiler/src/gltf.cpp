@@ -2,6 +2,8 @@
 
 #include "materials.hpp"
 
+#include <charconv>
+#include <cstdlib>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -15,6 +17,13 @@ GltfBuilder::GltfBuilder() {
     doc_ = {{"asset", {{"version", "2.0"}, {"generator", "tiler 0.1.0"}}},
             {"scene", 0},
             {"scenes", json::array({json{{"nodes", json::array()}}})}};
+}
+
+double brief(float v) {
+    char s[32];
+    const auto r = std::to_chars(s, s + sizeof s - 1, v);
+    *r.ptr = 0;
+    return std::strtod(s, nullptr);
 }
 
 int GltfBuilder::push(const char* array, const json& j) {
@@ -45,7 +54,28 @@ int GltfBuilder::addAccessor(int bufferView, int componentType, size_t count, co
     return push("accessors", a);
 }
 
-int GltfBuilder::addVec3(const std::vector<float>& xyz, bool withBounds, std::optional<int> target) {
+int GltfBuilder::addColor(const std::vector<float>& rgb) {
+    std::vector<uint8_t> c;
+    c.reserve(rgb.size() / 3 * 4);
+    for (size_t i = 0; i + 2 < rgb.size(); i += 3) {
+        for (size_t k = 0; k < 3; ++k) c.push_back(uint8_t(std::lround(std::clamp(rgb[i + k], 0.0f, 1.0f) * 255)));
+        c.push_back(255);
+    }
+    return addAccessor(addBufferView(c.data(), c.size(), gl::ARRAY_BUFFER), gl::UNSIGNED_BYTE, c.size() / 4, "VEC4", nullptr, nullptr, true);
+}
+
+namespace {
+// Fewer digits than anyone can see, where the views are packed: then they pack to a third.
+std::vector<float> rounded(const std::vector<float>& v, float parts) {
+    if (!Compression::meshopt) return v;
+    std::vector<float> o(v.size());
+    for (size_t i = 0; i < v.size(); ++i) o[i] = std::abs(v[i]) < 8192 ? std::round(v[i] * parts) / parts + 0.0f : v[i];
+    return o;
+}
+}  // namespace
+
+int GltfBuilder::addVec3(const std::vector<float>& given, bool withBounds, std::optional<int> target) {
+    const std::vector<float> xyz = rounded(given, withBounds ? 2048.f : 512.f);  // positions (m) or directions
     const size_t n = xyz.size() / 3;
     json mn = nullptr, mx = nullptr;
     if (withBounds && n) {
@@ -57,8 +87,8 @@ int GltfBuilder::addVec3(const std::vector<float>& xyz, bool withBounds, std::op
                 lo[k] = std::min(lo[k], xyz[3 * i + k]);
                 hi[k] = std::max(hi[k], xyz[3 * i + k]);
             }
-        mn = lo;
-        mx = hi;
+        mn = {brief(lo[0]), brief(lo[1]), brief(lo[2])};
+        mx = {brief(hi[0]), brief(hi[1]), brief(hi[2])};
     }
     return addAccessor(addBufferView(xyz.data(), xyz.size() * 4, target), gl::FLOAT, n, "VEC3", mn, mx);
 }
@@ -112,10 +142,12 @@ std::vector<float> computeTangents(const std::vector<float>& pos, const std::vec
     return out;
 }
 
-int GltfBuilder::addVec2(const std::vector<float>& xy) {
+int GltfBuilder::addVec2(const std::vector<float>& given) {
+    const std::vector<float> xy = rounded(given, 8192.f);
     return addAccessor(addBufferView(xy.data(), xy.size() * 4, gl::ARRAY_BUFFER), gl::FLOAT, xy.size() / 2, "VEC2");
 }
-int GltfBuilder::addVec4(const std::vector<float>& v) {
+int GltfBuilder::addVec4(const std::vector<float>& given) {
+    const std::vector<float> v = rounded(given, 512.f);
     return addAccessor(addBufferView(v.data(), v.size() * 4, gl::ARRAY_BUFFER), gl::FLOAT, v.size() / 4, "VEC4");
 }
 int GltfBuilder::addScalarF(const std::vector<float>& v) {
@@ -139,9 +171,10 @@ int GltfBuilder::addExternalBuffer(const std::string& uri, size_t byteLength) {
     external_.push_back({{"uri", uri}, {"byteLength", byteLength}});
     return int(external_.size());  // buffer 0 is the GLB BIN chunk
 }
-int GltfBuilder::addExternalBufferView(int buffer, size_t byteOffset, size_t byteLength, std::optional<int> target) {
+int GltfBuilder::addExternalBufferView(int buffer, size_t byteOffset, size_t byteLength, std::optional<int> target, size_t stride) {
     json bv = {{"buffer", buffer}, {"byteOffset", byteOffset}, {"byteLength", byteLength}};
     if (target) bv["target"] = *target;
+    if (stride) bv["byteStride"] = stride;
     return push("bufferViews", bv);
 }
 int GltfBuilder::addPackedView(const PackedView& v, int buffer, size_t byteOffset) {

@@ -4,8 +4,10 @@
 #include <gtest/gtest.h>
 #include <meshoptimizer.h>
 
+#include "fences.hpp"
 #include "gltf.hpp"
 #include "materials.hpp"
+#include "models.hpp"
 #include "objmesh.hpp"
 #include "structures.hpp"
 
@@ -114,7 +116,7 @@ TEST(Gltf, MeshoptRoundTrip) {
     std::vector<float> dec(pos.size());
     ASSERT_EQ(meshopt_decodeVertexBuffer(dec.data(), 400, 12, bin + pe["byteOffset"].get<size_t>(),
                                          pe["byteLength"].get<size_t>()), 0);
-    EXPECT_EQ(dec, pos);
+    for (size_t i = 0; i < pos.size(); ++i) EXPECT_NEAR(dec[i], pos[i], 1.0 / 4096);  // rounded to half a millimetre
 
     const json& iv = doc["bufferViews"][doc["accessors"][ia]["bufferView"].get<int>()];
     const json& ie = iv["extensions"]["EXT_meshopt_compression"];
@@ -243,4 +245,98 @@ TEST(Materials, DistrictsNameTheirOwn) {
     EXPECT_EQ(g["materials"][1]["extras"]["thermal_emissivity"], 0.90);
     EXPECT_EQ(g["materials"][2]["extras"]["surface_material"], "brick");
     for (const auto& [id, p] : materials::catalogue().items()) EXPECT_TRUE(p.contains("thermal_backing")) << id;
+}
+
+namespace {
+// Every face looks where the normals of its corners do.
+void expectFacing(const obj::Mesh& m) {
+    for (const auto& [name, p] : m.parts())
+        for (size_t i = 0; i < p.idx.size(); i += 3) {
+            const auto &a = p.pos[p.idx[i]], &b = p.pos[p.idx[i + 1]], &c = p.pos[p.idx[i + 2]];
+            const obj::V3 n = obj::cross(obj::sub(b, a), obj::sub(c, a));
+            double d = 0;
+            for (int k = 0; k < 3; ++k) d += n[k] * (p.nrm[p.idx[i]][k] + p.nrm[p.idx[i + 1]][k] + p.nrm[p.idx[i + 2]][k]);
+            if (std::hypot(n[0], n[1], n[2]) > 1e-9) EXPECT_GT(d, 0) << name << " triangle " << i / 3;
+        }
+}
+}  // namespace
+
+TEST(Structures, PortalAndPierFaceOutwards) {
+    for (const bool close : {false, true})
+        for (const double a : {0.0, 0.7, 2.0, 4.0}) {
+            obj::Mesh m;
+            structures::portal(m, {{10, 20}, {std::cos(a), std::sin(a)}, 5, 6, 3}, close);
+            expectFacing(m);
+            obj::Mesh p;
+            structures::pier(p, {10, 20}, {std::cos(a), std::sin(a)}, 4.5, 0, 9, close);
+            expectFacing(p);
+            EXPECT_LT(m.triangles(), close ? 450u : 220u);
+        }
+    EXPECT_EQ(structures::columnsOf(1.2).size(), 1u);
+    const auto wide = structures::columnsOf(9);
+    EXPECT_GE(wide.size(), 4u);
+    EXPECT_NEAR(wide.front(), -wide.back(), 1e-9);
+    EXPECT_LT(wide.back(), 9);
+}
+
+TEST(Structures, PiersKeepClearOfTheStreetBelow) {
+    structures::Under u;
+    u.add({{0, -100}, {0, 100}}, 3.5);
+    EXPECT_FALSE(u.clear({4.5, 10}, 1.4));
+    EXPECT_FALSE(u.clear({-4.5, -90}, 1.4));
+    EXPECT_TRUE(u.clear({5.1, 10}, 1.4));
+    EXPECT_TRUE(u.clear({0, 107}, 1.4));
+    EXPECT_TRUE(u.clear({500, 500}, 1.4));
+}
+
+TEST(Fences, SweepFacesOutwardsAlongABend) {
+    const auto path = fences::path({{0, 0}, {10, 0}, {14, 8}, {30, 8}}, {0, 0.5, 1, 1});
+    obj::Mesh m;
+    fences::sweep(m, "concrete", path, {{0.2, 0}, {0.2, 1}, {-0.2, 1}, {-0.2, 0}, {0.2, 0}}, {1, 1, 1});
+    expectFacing(m);
+    EXPECT_EQ(m.triangles(), 3u * 4 * 2 + 2 * 2);
+    const auto cut = fences::cut(path, 5, 12);
+    EXPECT_NEAR(cut.s.front(), 5, 1e-9);
+    EXPECT_NEAR(cut.s.back(), 12, 1e-9);
+    EXPECT_NEAR(cut.c.front()[0], 5, 1e-9);
+}
+
+// The models that ship with the tiler: three levels, each lighter than the one before.
+TEST(Models, EveryLevelIsLighter) {
+    for (const char* set : {"models/models.json", "trees/trees.json"}) {
+        const auto lib = models::Library::load(std::filesystem::path(ASSETS_DIR) / set);
+        EXPECT_GT(lib.models.size(), 20u);
+        for (const auto& m : lib.models) {
+            EXPECT_GE(m.levels[0].triangles(), m.levels[1].triangles()) << m.name;
+            EXPECT_GE(m.levels[1].triangles(), m.levels[2].triangles()) << m.name;
+            EXPECT_GT(m.levels[2].triangles(), 0u) << m.name;
+        }
+    }
+}
+
+TEST(Models, FarAwaySeveralTilesAreDrawnAsOne) {
+    const auto lib = models::Library::load(std::filesystem::path(ASSETS_DIR) / "models/models.json");
+    const auto dir = std::filesystem::temp_directory_path() / "tiler_models_wide";
+    std::filesystem::remove_all(dir);
+    const TileId t = tileAt(15, -4.0, 40.6);
+    std::vector<models::Copy> copies;
+    for (const TileId& k : t.children()) {
+        const GeoRect r = tileRect(k);
+        copies.push_back({(r.west + r.east) / 2, (r.south + r.north) / 2, 900, {0, 0, 0, 1}, {1, 1, 1}, lib.at("bench"), 0});
+    }
+    const auto made = models::writeTiles(dir, lib, copies, {"", 1.0, 1}, nullptr);
+    ASSERT_EQ(made.nodes.size(), 1u);
+    const json& far = made.nodes[0]["children"][0];
+    ASSERT_EQ(far["children"].size(), 4u);
+    EXPECT_EQ(far["refine"], "REPLACE");
+    EXPECT_EQ(far["geometricError"], far["children"][0]["geometricError"]);  // each quarter goes on by its own distance
+    std::function<void(const json&)> there = [&](const json& n) {
+        if (n.contains("content")) EXPECT_TRUE(std::filesystem::exists(dir / n["content"]["uri"].get<std::string>()));
+        for (const json& c : n.value("children", json::array())) {
+            EXPECT_LE(c["geometricError"], n["geometricError"]);
+            there(c);
+        }
+    };
+    there(made.nodes[0]);
+    std::filesystem::remove_all(dir);
 }

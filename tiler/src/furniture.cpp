@@ -1,7 +1,7 @@
 // tiler furniture: OSM street furniture (street lamps, signs, bus stops, benches, bins, gates, ...) as 3D models.
 //
 // Input: the osm_street_furniture points of the workspace (build step osm) and osm_roads for placement.
-// Models, materials and the tag -> model rules come from assets/furniture/furniture.json (tools/import_furniture.py).
+// Models: assets/models (tools/make_model_assets.py); the rules tag -> model are in assets/models/furniture.json.
 //
 // Placement (rule "place"):
 //   free         at the node; facing OSM direction=* (degrees) or a stable pseudo-random yaw
@@ -11,9 +11,8 @@
 //   across_road  gates and lift gates: across the road at the node, stretched to the road width
 // Heights come from the ellipsoidal DEM; on bridges, from the straight deck between the bridge ends (as in roads).
 //
-// Tiles: one level of content tiles (level 16), each under a contentless parent whose geometric error sets the view
-// distance (as in roads). Models are stored once in furniture/assets/ and referenced by URI; instances use
-// EXT_mesh_gpu_instancing, with EXT_instance_features + EXT_structural_metadata for per-object OSM properties.
+// Tiles: the three levels of detail of the models by distance (models::writeTiles), instanced, with EXT_instance_features +
+// EXT_structural_metadata for per-object OSM properties.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -28,6 +27,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
+#include "models.hpp"
 #include "plots.hpp"
 #include "workspace.hpp"
 
@@ -37,80 +37,30 @@ namespace {
 
 using Pt = std::array<double, 2>;  // workspace CRS
 
-// --- assets/furniture/furniture.json ------------------------------------------------------------------------------
-struct FPrim {
-    std::string material;
-    size_t vertexCount = 0, indexCount = 0;
-    int indexType = gl::UNSIGNED_SHORT;
-    json min, max;
-    std::map<std::string, size_t> offsets;
-};
-struct FModel {
-    std::string name, file;
-    size_t byteLength = 0;
-    double height = 1, halfExtent = 0.5, width = 1;
-    std::vector<FPrim> prims;
-};
+// --- rules ---------------------------------------------------------------------------------------------------------
 struct FRule {
     std::string kind, model, place;
     std::map<std::string, std::string> when;
     int modelIndex = -1;
 };
 struct Catalogue {
-    fs::path dir;
-    json materials, sources;
-    std::vector<FModel> models;
-    std::map<std::string, int> byName;
+    models::Library lib;
     std::vector<FRule> rules;
 };
 
 Catalogue loadCatalogue(const fs::path& dir) {
-    const fs::path manifest = dir / "furniture.json";
-    if (!fs::exists(manifest)) throw std::runtime_error("no " + manifest.string() + " (run tools/import_furniture.py)");
-    const json j = readJsonFile(manifest);
-    Catalogue c;
-    c.dir = dir;
-    c.materials = j.at("materials");
-    c.sources = j.value("sources", json::array());
-    for (auto& m : j.at("models")) {
-        FModel fm;
-        fm.name = m.at("name");
-        fm.file = m.at("file");
-        fm.byteLength = m.at("byte_length");
-        fm.height = m.at("height_m");
-        fm.halfExtent = m.at("half_extent_m");
-        fm.width = m.at("width_m");
-        for (auto& p : m.at("primitives")) {
-            FPrim fp;
-            fp.material = p.at("material");
-            fp.vertexCount = p.at("vertex_count");
-            fp.indexCount = p.at("index_count");
-            fp.indexType = p.at("index_type");
-            fp.min = p.at("min");
-            fp.max = p.at("max");
-            for (auto& [k, v] : p.at("offsets").items()) fp.offsets[k] = v.get<size_t>();
-            if (!c.materials.contains(fp.material)) throw std::runtime_error("furniture.json: unknown material " + fp.material);
-            fm.prims.push_back(fp);
-        }
-        if (!fs::exists(dir / fm.file)) throw std::runtime_error("furniture model missing: " + (dir / fm.file).string());
-        c.byName[fm.name] = int(c.models.size());
-        c.models.push_back(std::move(fm));
-    }
-    for (auto& r : j.at("rules")) {
+    Catalogue c{models::Library::load(dir / "models.json"), {}};
+    const json rules = readJsonFile(dir / "furniture.json");
+    for (const json& r : rules.at("rules")) {
         FRule fr;
         fr.kind = r.at("kind");
-        fr.model = r.at("model").is_null() ? std::string() : r.at("model").get<std::string>();
         fr.place = r.at("place");
-        if (r.contains("when"))
-            for (auto& [k, v] : r.at("when").items()) fr.when[k] = v.get<std::string>();
-        if (fr.model.empty()) {  // deliberately not drawn (e.g. rock shelters)
-            c.rules.push_back(fr);
-            continue;
+        if (r.contains("when")) fr.when = r["when"].get<std::map<std::string, std::string>>();
+        if (!r.at("model").is_null()) {  // null: deliberately not drawn (e.g. rock shelters)
+            fr.model = r["model"];
+            fr.modelIndex = c.lib.at(fr.model);
         }
-        auto it = c.byName.find(fr.model);
-        if (it == c.byName.end()) throw std::runtime_error("furniture.json: rule uses unknown model " + fr.model);
-        fr.modelIndex = it->second;
-        c.rules.push_back(fr);
+        c.rules.push_back(std::move(fr));
     }
     return c;
 }
@@ -202,126 +152,17 @@ struct Item {  // one OSM object
     std::string osmId, kind, name, tags, model, place;
     bool placed = false;
 };
-struct Instance {
-    double lon, lat, h;
-    float yaw, sx;  // yaw about the up axis; sx stretches the model across the road (gates)
-    int model;
-    uint32_t item;
-};
-
-// yaw that turns the model's front (+z) towards the horizontal direction f (east, north).
-// Local frame: x east, y up, z south; R_y(yaw) * (0, 0, 1) = (sin yaw, 0, cos yaw).
-float yawFacing(const Pt& f) { return float(std::atan2(f[0], -f[1])); }
-
 uint64_t fnv1a(const std::string& s) {
     uint64_t h = 1469598103934665603ull;
     for (unsigned char ch : s) { h ^= ch; h *= 1099511628211ull; }
     return h;
 }
 
-// Tile frame: local (x east, y up, z south) at the mean instance position (as in trees).
-struct TileFrame {
-    Enu f;
-    json matrix;
-    std::array<float, 3> local(const Instance& i) const {
-        const Vec3 d = geodeticToEcef(i.lon, i.lat, i.h) - f.origin;
-        return {float(dot(d, f.east)), float(dot(d, f.up)), float(-dot(d, f.north))};
-    }
-};
-TileFrame tileFrame(const std::vector<Instance>& inst) {
-    double lon = 0, lat = 0, h = 0;
-    for (auto& i : inst) { lon += i.lon; lat += i.lat; h += i.h; }
-    const double n = double(inst.size());
-    TileFrame t{enuFrame(lon / n, lat / n, h / n), {}};
-    const Vec3 c0 = toYUp(t.f.east), c1 = toYUp(t.f.up), c2 = toYUp(t.f.north * -1.0), c3 = toYUp(t.f.origin);
-    t.matrix = {c0[0], c0[1], c0[2], 0, c1[0], c1[1], c1[2], 0, c2[0], c2[1], c2[2], 0, c3[0], c3[1], c3[2], 1};
-    return t;
-}
-
-json materialJson(GltfBuilder& g, const std::string& name, const json& m, const std::string& prefix, int sampler) {
-    json pbr = {{"metallicFactor", m.at("metallic")}, {"roughnessFactor", m.at("roughness")}};
-    const auto& c = m.at("color_linear");
-    if (!m.at("texture").is_null())
-        pbr["baseColorTexture"] = {{"index", g.addTexture(g.addImageUri(prefix + m.at("texture").get<std::string>()), sampler)}};
-    if (c[0] != 1.0 || c[1] != 1.0 || c[2] != 1.0 || c[3] != 1.0) pbr["baseColorFactor"] = c;
-    json out = {{"name", name}, {"pbrMetallicRoughness", pbr}};
-    const std::string mode = m.at("alpha_mode");
-    if (mode != "OPAQUE") out["alphaMode"] = mode;
-    if (mode == "MASK") out["alphaCutoff"] = m.at("alpha_cutoff");
-    if (m.at("double_sided").get<bool>()) out["doubleSided"] = true;
-    return out;
-}
-
-std::vector<uint8_t> buildGlb(const std::vector<Instance>& inst, const std::vector<Item>& items, const Catalogue& cat,
-                              const std::string& prefix) {
-    const TileFrame tf = tileFrame(inst);
-    GltfBuilder g;
-    const int sampler = g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497);
-    std::map<std::string, int> materials;
-    auto materialFor = [&](const std::string& name) {
-        auto it = materials.find(name);
-        if (it != materials.end()) return it->second;
-        return materials[name] = g.addMaterial(materialJson(g, name, cat.materials.at(name), prefix, sampler));
-    };
-    // property table rows: the items of this tile, in instance order
-    std::map<uint32_t, uint32_t> row;
-    std::vector<uint32_t> rows;
-    for (auto& i : inst)
-        if (!row.count(i.item)) { row[i.item] = uint32_t(rows.size()); rows.push_back(i.item); }
-
-    for (size_t mi = 0; mi < cat.models.size(); ++mi) {
-        std::vector<const Instance*> sel;
-        for (auto& i : inst)
-            if (i.model == int(mi)) sel.push_back(&i);
-        if (sel.empty()) continue;
-        const FModel& fm = cat.models[mi];
-        const int buf = g.addExternalBuffer(prefix + fm.file, fm.byteLength);
-        json prims = json::array();
-        for (auto& p : fm.prims) {
-            auto view = [&](const char* attr, size_t bytes, int target) {
-                return g.addExternalBufferView(buf, p.offsets.at(attr), bytes, target);
-            };
-            const size_t n = p.vertexCount;
-            const int pa = g.addAccessor(view("POSITION", n * 12, gl::ARRAY_BUFFER), gl::FLOAT, n, "VEC3", p.min, p.max);
-            const int na = g.addAccessor(view("NORMAL", n * 12, gl::ARRAY_BUFFER), gl::FLOAT, n, "VEC3");
-            const int ta = g.addAccessor(view("TEXCOORD_0", n * 8, gl::ARRAY_BUFFER), gl::FLOAT, n, "VEC2");
-            const size_t isz = p.indexType == gl::UNSIGNED_SHORT ? 2 : 4;
-            const int ia = g.addAccessor(view("indices", p.indexCount * isz, gl::ELEMENT_ARRAY_BUFFER), p.indexType,
-                                         p.indexCount, "SCALAR");
-            json attrs = {{"POSITION", pa}, {"NORMAL", na}};
-            if (!cat.materials.at(p.material).at("texture").is_null()) attrs["TEXCOORD_0"] = ta;
-            prims.push_back({{"attributes", attrs}, {"indices", ia}, {"material", materialFor(p.material)}});
-        }
-        const int mesh = g.addMesh({{"name", fm.name}, {"primitives", prims}});
-        std::vector<float> tr, rot, sc, fid;
-        for (auto* i : sel) {
-            const auto p = tf.local(*i);
-            tr.insert(tr.end(), p.begin(), p.end());
-            rot.insert(rot.end(), {0.f, std::sin(i->yaw / 2), 0.f, std::cos(i->yaw / 2)});
-            sc.insert(sc.end(), {i->sx, 1.f, 1.f});
-            fid.push_back(float(row[i->item]));
-        }
-        const int tra = g.addAccessor(g.addBufferView(tr), gl::FLOAT, sel.size(), "VEC3");
-        const int ra = g.addAccessor(g.addBufferView(rot), gl::FLOAT, sel.size(), "VEC4");
-        const int sa = g.addAccessor(g.addBufferView(sc), gl::FLOAT, sel.size(), "VEC3");
-        const int fa = g.addAccessor(g.addBufferView(fid), gl::FLOAT, sel.size(), "SCALAR");
-        g.addNode({{"name", fm.name},
-                   {"mesh", mesh},
-                   {"matrix", tf.matrix},
-                   {"extensions",
-                    {{"EXT_mesh_gpu_instancing",
-                      {{"attributes", {{"TRANSLATION", tra}, {"ROTATION", ra}, {"SCALE", sa}, {"_FEATURE_ID_0", fa}}}}},
-                     {"EXT_instance_features",
-                      {{"featureIds", json::array({{{"featureCount", rows.size()}, {"attribute", 0}, {"propertyTable", 0},
-                                                    {"label", "furniture"}}})}}}}}});
-    }
-    g.useExtension("EXT_mesh_gpu_instancing", true);
-    g.useExtension("EXT_instance_features");
-    g.useExtension("EXT_structural_metadata");
-
+// Property table of a tile: one row per OSM object.
+void addTable(GltfBuilder& g, const std::vector<Item>& items, const std::vector<int>& rows) {
     std::vector<std::string> ids, kinds, models, names, tags, places;
-    for (uint32_t r : rows) {
-        const Item& it = items[r];
+    for (int r : rows) {
+        const Item& it = items[size_t(r)];
         ids.push_back(it.osmId);
         kinds.push_back(it.kind);
         models.push_back(it.model);
@@ -336,7 +177,7 @@ std::vector<uint8_t> buildGlb(const std::vector<Instance>& inst, const std::vect
                        {"properties",
                         {{"osm_id", {{"type", "STRING"}}},
                          {"kind", {{"type", "STRING"}, {"description", "first matching OSM key=value, e.g. highway=street_lamp"}}},
-                         {"model", {{"type", "STRING"}, {"description", "model drawn (furniture.json)"}}},
+                         {"model", {{"type", "STRING"}, {"description", "model drawn (assets/models)"}}},
                          {"placement", {{"type", "STRING"}, {"description", "free, face_road, road_edge or across_road"}}},
                          {"name", {{"type", "STRING"}}},
                          {"tags", {{"type", "STRING"}, {"description", "all OSM tags of the node, as JSON"}}}}}}}}}};
@@ -348,7 +189,6 @@ std::vector<uint8_t> buildGlb(const std::vector<Instance>& inst, const std::vect
     g.doc()["extensions"]["EXT_structural_metadata"] = {
         {"schema", schema},
         {"propertyTables", json::array({{{"class", "furniture"}, {"count", rows.size()}, {"properties", props}}})}};
-    return g.toGlb();
 }
 
 std::string text(OGRFeature* f, const char* name) {
@@ -426,7 +266,7 @@ int runFurniture(const FurnitureOptions& o) {
     DemCache dem(sampler);
     Projector proj(ws);
     const WayIndex wayIndex(ways);
-    std::vector<Instance> inst;
+    std::vector<models::Copy> inst;
     std::map<std::string, size_t> perModel;
     std::map<std::string, size_t> skipped;  // kinds without a model
     size_t outside = 0, notDrawn = 0;
@@ -463,7 +303,7 @@ int runFurniture(const FurnitureOptions& o) {
             if (dirNumeric) front = {std::sin(dirDeg * kDeg), std::cos(dirDeg * kDeg)};
         } else if (place == "face_road") {
             const double side = nr.dist >= 0 ? 1.0 : -1.0;
-            const double minOff = hw + 0.8 + cat.models[rule->modelIndex].halfExtent * 0.5;
+            const double minOff = hw + 0.8 + cat.lib.models[size_t(rule->modelIndex)].extent * 0.5;
             if (absd < minOff) p = {nr.q[0] + side * left[0] * minOff, nr.q[1] + side * left[1] * minOff};
             front = {-side * left[0], -side * left[1]};
         } else if (place == "road_edge") {
@@ -484,7 +324,7 @@ int runFurniture(const FurnitureOptions& o) {
             p = {nr.q[0] + side[0] * off, nr.q[1] + side[1] * off};
             front = {-travel[0], -travel[1]};
         } else if (place == "across_road") {
-            const FModel& fm = cat.models[rule->modelIndex];
+            const models::Model& fm = cat.lib.models[size_t(rule->modelIndex)];
             const double span = 2 * hw + 0.6;
             onRoad = true;
             if (rule->model == "lift_gate") {
@@ -516,67 +356,31 @@ int runFurniture(const FurnitureOptions& o) {
         it.model = rule->model;
         it.place = place;
         it.placed = true;
-        inst.push_back({lon, lat, h, yawFacing(front), sx, rule->modelIndex, ii});
+        inst.push_back({lon, lat, h, models::yawTo(front[0], front[1]), {sx, 1.f, 1.f}, rule->modelIndex, int(ii)});
         ++perModel[rule->model];
     }
     if (inst.empty()) {
-        std::printf("furniture: no placed objects, layer not written\n");
+        std::printf("furniture: no placed objects (%zu mapped, %zu without a model, %zu outside the AOI), layer not written\n", items.size(), skipped.size(), outside);
         return 0;
     }
 
-    // Content tiles.
-    std::map<TileId, std::vector<Instance>> tiles;
-    for (auto& i : inst) tiles[tileAt(o.contentLevel, i.lon, i.lat)].push_back(i);
-    fs::create_directories(out / "assets");
-    fs::copy(cat.dir / "models", out / "assets" / "models", fs::copy_options::recursive);
-    fs::copy(cat.dir / "textures", out / "assets" / "textures", fs::copy_options::recursive);
-    if (fs::exists(cat.dir / "LICENSE.txt")) fs::copy_file(cat.dir / "LICENSE.txt", out / "assets" / "LICENSE.txt");
-
-    std::vector<std::pair<TileId, std::vector<Instance>>> jobs(tiles.begin(), tiles.end());
-    std::vector<Region> regions(jobs.size());
-    const unsigned threads = o.threads ? o.threads : defaultThreads();
-    parallelFor(jobs.size(), threads, [&](size_t i, unsigned) {
-        const auto& [id, list] = jobs[i];
-        writeFile(out / (id.path() + ".glb"), buildGlb(list, items, cat, "../../assets/"));
-        Region r;
-        double pad = 0;
-        for (auto& x : list) {
-            const FModel& fm = cat.models[x.model];
-            r.addRect({x.lon, x.lat, x.lon, x.lat});
-            r.addHeight(x.h - 0.5);
-            r.addHeight(x.h + fm.height + 0.5);
-            pad = std::max(pad, fm.halfExtent * std::max(1.0, double(x.sx)));
-        }
-        const double padLat = (pad + 1.0) / 111320.0 * kDeg, padLon = padLat / std::cos(r.s);
-        r.w -= padLon; r.e += padLon; r.s -= padLat; r.n += padLat;
-        regions[i] = r;
-    });
-
-    // Tree as in roads: placeholder root -> contentless per-tile parent (error viewError) -> content (error 0).
-    Region total;
-    json children = json::array();
-    for (size_t i = 0; i < jobs.size(); ++i) {
-        total.add(regions[i]);
-        json leaf = {{"boundingVolume", regions[i].toJson()}, {"geometricError", 0.0},
-                     {"content", {{"uri", jobs[i].first.path() + ".glb"}}}};
-        children.push_back({{"boundingVolume", regions[i].toJson()}, {"geometricError", o.viewError},
-                            {"refine", "REPLACE"}, {"children", json::array({leaf})}});
-    }
-    const double rootErr = std::max(100.0, total.diagonalM());
-    json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
-                 {"children", spatialTree(children, rootErr)}};
+    const models::Features features{"furniture", [&](GltfBuilder& g, const std::vector<int>& rows) { addTable(g, items, rows); }};
+    const models::Result made = models::writeTiles(out, cat.lib, inst, {"", o.viewError / 20.0, o.threads}, &features);
+    const double rootErr = std::max(100.0, made.region.diagonalM());
+    json root = {{"boundingVolume", made.region.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
+                 {"children", spatialTree(json(made.nodes), rootErr)}};
     json counts = json::object();
     for (auto& [m, n] : perModel) counts[m] = n;
     json extras = {{"layer", "furniture"},
                    {"material", "furniture"},
                    {"objects", inst.size()},
                    {"models", counts},
-                   {"content_level", o.contentLevel},
+                   {"triangles_per_level", made.triangles},
                    {"view_error", o.viewError},
-                   {"credits", json::array({"Street furniture models: Poly Haven (polyhaven.com), CC0 1.0; others procedural"})}};
+                   {"credits", json::array({"Street furniture models: " + cat.lib.source.value("name", std::string()) + ", " + cat.lib.source.value("license", std::string())})}};
     writeLayerTileset(out, tilesetDoc(root, rootErr, extras));
 
-    std::printf("furniture: %zu objects of %zu OSM nodes in %zu tiles;", inst.size(), items.size(), jobs.size());
+    std::printf("furniture: %zu objects of %zu OSM nodes in %zu tiles;", inst.size(), items.size(), made.tiles);
     for (auto& [m, n] : perModel) std::printf(" %s %zu;", m.c_str(), n);
     if (!skipped.empty()) {
         std::printf(" no model:");
