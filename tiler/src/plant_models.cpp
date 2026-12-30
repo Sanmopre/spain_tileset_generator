@@ -107,6 +107,9 @@ void frame(Pen& far, Pen& near, double x0, double x1, double y0, double y1, doub
             near.stairs({a, y0 - 0.75, z - step + 0.05}, {b, y0 - 0.75, z + 0.05}, {0, 1, 0}, 0.75, kGalvanised);
         }
     }
+    // The floodlight at the top that lights the ground around it
+    far.bar(kPaint, {x1 + 0.2, y0 - 0.2, H}, {x1 + 0.2, y0 - 0.2, H + 2.6}, 0.12, 0.12, kGalvanised, {0, 1, 0});
+    far.flood({x1 + 0.45, y0 - 0.45, H + 2.5}, {0.5, -0.6, -1}, 0.62, kPlantFlood);
 }
 
 void pump(Pen& far, Pen& near, double cx, double cy, const Rgb& col) {  // its shaft along y

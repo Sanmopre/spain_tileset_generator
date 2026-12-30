@@ -841,6 +841,7 @@ Groups are paths, and switching one switches everything under it:
 | `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline`, `touchdown` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
 | `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
 | `industry/flares` | the flames of refinery flares |
+| `industry/plant`, `industry/apron` | lamps on platforms of refinery units (they only glow), and the floodlights that light the ground there |
 | `port/apron`, `port/cranes` | floodlights of high masts and lamps of cranes in ports (at night) |
 | `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
 | `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |

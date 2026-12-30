@@ -56,7 +56,7 @@ std::vector<std::vector<int>> stacking(const Thing& block);
 // Names of the glTF materials with pictures of their own (obj::LayerSpec::textures) and of the floodlights.
 inline const std::string kContainer = "painted_metal#container", kTank = "painted_metal#tank", kPaint = "painted_metal",
                          kCorrugated = "metal_sheet#silo", kYard = "concrete#yard", kShell = "concrete#shell", kFlood = "light#port", kCraneLamp = "light#crane",
-                         kPlantLamp = "light#plant", kFlame = "flame#flare", kClad = "metal_sheet#clad";
+                         kPlantLamp = "light#plant", kPlantFlood = "light#plant_flood", kFlame = "flame#flare", kClad = "metal_sheet#clad";
 nlohmann::json lampMaterial(const std::string& name);  // of the four lamps
 nlohmann::json flameMaterial();
 

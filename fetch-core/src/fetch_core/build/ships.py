@@ -423,7 +423,7 @@ def make(seen: list[Seen] | None, water, solid, sea, harbour: Harbour, quays=(),
         anchored = lambda s: floats.contains(rect(s.x, s.y, s.heading, s.length + 60, s.beam + 60))
         # two jetties full of boats and the water between them look like one ship, but a much too wide one
         big = [s for s in big if s.length < 60 or s.length > 2.6 * s.beam]
-        ships = [{"design": kind_of(s, harbour, anchored(s)), "x": s.x, "y": s.y, "length": s.length, "beam": s.beam, "heading": s.heading, "estimated": 0} for s in big + small]
+        ships = [{"design": kind_of(s, harbour, anchored(s)), "x": s.x, "y": s.y, "length": min(s.length, 400.0), "beam": s.beam, "heading": s.heading, "estimated": 0} for s in big + small]
         ships += [b for s, _ in rows for b in pontoon(s)]
     else:
         ships = fill(list(quays), list(piers), list(marinas), water, harbour)

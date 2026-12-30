@@ -858,10 +858,12 @@ std::vector<obj::Model> containerModels() {
 }
 
 nlohmann::json lampMaterial(const std::string& name) {
-    // Groups that end in "apron" light the ground in clients that follow the marks (as on an airport's apron). Only the masts: with
+    // Groups that end in "apron" light the ground in clients that follow the marks (as on an airport's apron). Only the masts and one floodlight
+    // on each steel structure of a refinery: with
     // several lamps on every crane too, a quay has hundreds of lights over each other.
     lights::Light l;
     if (name == kFlood) l = {"light_port", {1.0f, 0.93f, 0.80f}, 6.0, "port/apron", {75, 75}, {}, {0, 0, 0}, "night", 4.0};
+    else if (name == kPlantFlood) l = {"light_plant", {1.0f, 0.90f, 0.74f}, 6.0, "industry/apron", {75, 75}, {}, {0, 0, 0}, "night", 4.0};
     else if (name == kPlantLamp) l = {"light_plant", {1.0f, 0.86f, 0.62f}, 5.0, "industry/plant", {0, 0}, {}, {0, 0, 0}, "night", 0.35};
     else l = {"light_crane", {1.0f, 0.93f, 0.80f}, 6.0, "port/cranes", {75, 75}, {}, {0, 0, 0}, "night", 4.0};
     auto m = lights::material(l);

@@ -295,7 +295,7 @@ int runIndustry(const IndustryOptions& o) {
     spec.emit = [&](size_t i, obj::Mesh& m) { obj::Mesh rest; rest.feature = m.feature; items[i].make(m, rest); };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { obj::Mesh rest; rest.feature = m.feature; items[i].make(rest, m); };
     spec.models = containerModels();
-    for (const std::string& lamp : {kFlood, kCraneLamp, kPlantLamp}) spec.materials[lamp] = lampMaterial(lamp);
+    for (const std::string& lamp : {kFlood, kCraneLamp, kPlantLamp, kPlantFlood}) spec.materials[lamp] = lampMaterial(lamp);
     spec.materials[kFlame] = flameMaterial();
     spec.textures[kFlame] = {"", "", 1.0, 1.0};  // no picture, but its coordinates: once round, and from the burner (0) to the tip (1)
     if (!o.textures.empty() && fs::exists(o.textures / "industry" / "industry.json")) {
