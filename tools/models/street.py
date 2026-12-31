@@ -71,7 +71,7 @@ def signal_head(mk, z, y, lens, w=.15, d=.12, step=.24, seg=18, r=.105):
     for i, l in enumerate(lens):
         q = z + h - step * (i + .5); f = y + d / 2
         if mk.lod == 2: mk.plate_flat(circle(r, 8, q), f + .004, l); continue
-        mk.turned((0, f, q), (0, f + 1, q), [(r + .018, -.004), (r + .018, .012), (r, .012), (r * .7, .022), (0, .028)][: 5 if mk.lod == 0 else 3] + ([] if mk.lod == 0 else [(0, .015)]), l, seg)
+        mk.spun((0, f, q), (0, f + 1, q), [(r + .018, -.004), (r + .018, .012), (r, .012), (r * .7, .022), (0, .028)][: 5 if mk.lod == 0 else 3] + ([] if mk.lod == 0 else [(0, .015)]), l, seg)
         k = mk.num(12, 6); a = [math.pi * (-.12 + 1.24 * i / k) for i in range(k + 1)]; R = r + .012                    # visor, open below
         vs = [(math.cos(b) * R, f, q + math.sin(b) * R) for b in a] + [(math.cos(b) * R * .97, f + .06 + .13 * max(0, math.sin(b)) ** .8, q + math.sin(b) * R * .97) for b in a]
         fs = [(i, i + 1, k + 2 + i, k + 1 + i) for i in range(k)]; mk.add(vs, fs, "p_black", smooth=True, closed=False); mk.add([(x * .985, yy, q + (zz - q) * .985) for x, yy, zz in vs], [f_[::-1] for f_ in fs], "p_black", smooth=True, closed=False)
@@ -86,7 +86,7 @@ def traffic_signals(mk):
     signal_head(mk, 2.36, .16, ("signal_red", "signal_amber", "signal_green"))
     for z in (2.5, 2.95): mk.box(-.025, .025, .04, .11, z - .025, z + .025, "steel_dark") if mk.lod < 2 else None
     t = mk.sub(); signal_head(t, 0, .15, ("signal_stop", "signal_walk"), .125, .11, .21, 14, .085); mk.put(t, (0, 0, 2.05), math.pi / 2)              # for those on foot
-    if mk.lod == 0: t = mk.sub(); t.rbox(.05, .035, 1.02, 1.24, .02, "yellow", y=.09, top=.01); t.turned((0, .12, 1.10), (0, 1, 1.10), [(.026, 0), (.026, .008), (0, .014)], "p_black", 12); mk.put(t, (0, 0, 0), math.pi / 2)
+    if mk.lod == 0: t = mk.sub(); t.rbox(.05, .035, 1.02, 1.24, .02, "yellow", y=.09, top=.01); t.spun((0, .12, 1.10), (0, 1, 1.10), [(.026, 0), (.026, .008), (0, .014)], "p_black", 12); mk.put(t, (0, 0, 0), math.pi / 2)
 
 
 @kit
@@ -95,7 +95,7 @@ def speed_camera(mk):
     mk.loft([(1.98, .19, .24, .05), (2.02, .23, .28, .05), (2.86, .23, .28, .05), (2.93, .19, .24, .05)], "light_grey")
     if mk.lod < 2: mk.box(-.17, .17, .272, .29, 2.12, 2.42, "glass", .006); mk.box(-.17, .17, .272, .29, 2.50, 2.78, "p_black", .006)
     if mk.lod == 0:
-        for x in (-.08, .08): mk.turned((x, .285, 2.64), (x, 1, 2.64), [(.055, 0), (.055, .02), (.045, .02), (.03, .008), (0, .004)], "glass", 16)
+        for x in (-.08, .08): mk.spun((x, .285, 2.64), (x, 1, 2.64), [(.055, 0), (.055, .02), (.045, .02), (.03, .008), (0, .004)], "glass", 16)
         mk.box(-.245, -.228, -.2, .2, 2.10, 2.80, "light_grey", .004); mk.box(-.235, -.215, -.02, .02, 2.40, 2.48, "steel")
 
 
@@ -234,7 +234,7 @@ def igloo(mk, color, lab, hole):
     if mk.lod == 0: [mk.lathe([(r, z - .015), (r + .018, z - .008), (r + .018, z + .008), (r, z + .015)], 0, 0, color, n) for z, r in ((.13, .755), (.55, .765), (1.0, .732))]
     for a in (0, math.pi):
         t = mk.sub()
-        if hole == "round": t.turned((0, .70, 1.12), (0, 1.7, 1.21), [(.135, -.08), (.135, .05), (.11, .05), (.10, -.01)][: 4 if mk.lod == 0 else 2], "p_black" if mk.lod == 0 else "hole", 18); t.turned((0, .70, 1.12), (0, 1.7, 1.21), [(.108, .0), (0, .001)], "hole", 14) if mk.lod == 0 else None
+        if hole == "round": t.spun((0, .70, 1.12), (0, 1.7, 1.21), [(.135, -.08), (.135, .05), (.11, .05), (.10, -.01)][: 4 if mk.lod == 0 else 2], "p_black" if mk.lod == 0 else "hole", 18); t.spun((0, .70, 1.12), (0, 1.7, 1.21), [(.108, .0), (0, .001)], "hole", 14) if mk.lod == 0 else None
         else: t.box(-.24, .24, .62, .735, 1.06, 1.22, "p_black", .01); t.box(-.20, .20, .66, .738, 1.10, 1.18, "hole")
         t.box(-.25, .25, .72, .768, .40, .76, color, .008) if mk.lod < 2 else None; t.picture(-.24, .24, .41, .75, .7705, lab); mk.put(t, (0, 0, 0), a)
 
@@ -251,7 +251,7 @@ def container(mk, body, lid, lab, slot=False):
         for x in (-.62, -.31, 0, .31, .62): mk.bar((x, -.485, .18), (x * 1.07, -.572, 1.10), [(-.025, 0), (.025, 0), (.015, .022), (-.015, .022)], body, up=(0, -1, 0))
     mk.loft([(1.18, .795, .60, .11), (1.22, .80, .605, .11), (1.36, .77, .55, .13), (1.46, .64, .36, .16), (1.485, .50, .20, .14)][:: 1 if mk.lod < 2 else 2], lid, n, caps=(mk.lod == 0, True))
     for x in (-.80, .80):                                                              # the pins that the lorry grips
-        if mk.lod < 2: mk.turned((x * .93, 0, .98), (x * 2, 0, .98), [(.075, 0), (.075, .02), (.035, .02), (.035, .10), (.055, .10), (.055, .115)], "steel", 14); mk.box(min(x, x * .92), max(x, x * .92), -.17, .17, .72, .86, body, .012)
+        if mk.lod < 2: mk.spun((x * .93, 0, .98), (x * 2, 0, .98), [(.075, 0), (.075, .02), (.035, .02), (.035, .10), (.055, .10), (.055, .115)], "steel", 14); mk.box(min(x, x * .92), max(x, x * .92), -.17, .17, .72, .86, body, .012)
     for x in (-.55, .55): [mk.rbox(.07, .07, 0, .13, .02, "p_black", x, y) for y in (-.32, .32)] if mk.lod < 2 else None
     mk.box(-.42, .42, .53, .60, .08, .13, "steel", .01) if mk.lod < 2 else None
     if mk.lod == 0: [mk.box(x - .02, x + .02, .42, .57, .09, .12, "steel") for x in (-.36, .36)]; mk.box(-.35, .35, .565, .61, 1.20, 1.25, "p_black", .01)
@@ -280,7 +280,7 @@ def recycling(mk):
 def drinking_fountain(mk):
     n = (20, 10, 6)[mk.lod]; mk.rbox(.34, .42, 0, .05, .03, "granite", y=.12, top=.008)
     mk.lathe([(.16, .05), (.16, .10), (.125, .14), (.115, .80), (.135, .84), (.135, .90), (.10, .96), (.04, 1.02), (.025, 1.07), (.012, 1.09)], 0, 0, "iron_green", n)
-    mk.turned((0, .10, .78), (0, 1, .78), [(.03, 0), (.03, .03), (.016, .035), (.016, .10), (.022, .10), (.022, .12)], "inox", 12); mk.lathe([(.02, .79), (.02, .83), (.03, .835), (.03, .85)], 0, .17, "inox", 10) if mk.lod == 0 else None
+    mk.spun((0, .10, .78), (0, 1, .78), [(.03, 0), (.03, .03), (.016, .035), (.016, .10), (.022, .10), (.022, .12)], "inox", 12); mk.lathe([(.02, .79), (.02, .83), (.03, .835), (.03, .85)], 0, .17, "inox", 10) if mk.lod == 0 else None
     mk.lathe([(.05, .05), (.05, .28), (.15, .40), (.185, .46), (.185, .49), (.165, .49), (.12, .43), (.03, .41)], 0, .24, "iron_green", n)
     if mk.lod == 0: mk.lathe([(.12, .431), (.02, .4315)], 0, .24, "steel_dark", 14); mk.box(-.17, .17, .16, .48, .0495, .052, "steel_dark")
 
@@ -304,7 +304,7 @@ def fire_hydrant(mk):
     """pillar hydrant of European towns, 0.9 m"""
     n = (20, 10, 6)[mk.lod]; mk.lathe([(.16, 0), (.16, .03), (.10, .035), (.10, .10), (.085, .12), (.085, .52), (.115, .55), (.115, .74), (.12, .75), (.12, .78), (.10, .82), (.05, .87), (.028, .88), (.028, .93)], 0, 0, "red", n)
     for a, r, z in ((0, .052, .645), (TAU / 4, .042, .66), (-TAU / 4, .042, .66)):
-        d = (math.sin(a), math.cos(a)); mk.turned((d[0] * .09, d[1] * .09, z), (d[0], d[1], z), [(r, 0), (r, .05), (r * 1.25, .05), (r * 1.25, .10), (r * .9, .115), (r * .35, .115), (r * .35, .14)], "alu", 14)
+        d = (math.sin(a), math.cos(a)); mk.spun((d[0] * .09, d[1] * .09, z), (d[0], d[1], z), [(r, 0), (r, .05), (r * 1.25, .05), (r * 1.25, .10), (r * .9, .115), (r * .35, .115), (r * .35, .14)], "alu", 14)
     if mk.lod == 0: [mk.bolt(.135 * math.cos(i * TAU / 6), .135 * math.sin(i * TAU / 6), .03, .013, .02) for i in range(6)]; [mk.bolt(.107 * math.cos(i * TAU / 6), .107 * math.sin(i * TAU / 6), .78, .009, .012, "red") for i in range(6)]
 
 
@@ -316,7 +316,7 @@ def post_box(mk):
     t = mk.sub(); t.box(-.15, .15, .14, .245, .98, 1.08, c, .012); t.box(-.12, .12, .235, .247, 1.015, 1.045, "hole"); t.box(-.16, .16, .16, .24, 1.08, 1.10, c, .004) if mk.lod == 0 else None
     k = (10, 5, 3)[mk.lod]; R = .218; u0, v0, u1, v1 = __import__("pictures").cell("post"); a = [(-.5 + i / k) * 1.0 for i in range(k + 1)]                            # the horn, bent around the body
     t.add([(-math.sin(b) * R, math.cos(b) * R, z) for z in (.60, .90) for b in a], [(i + 1, i, k + 1 + i, k + 2 + i) for i in range(k)], "print", uvs=[(u0 + (i / k) * (u1 - u0), v) for v in (v0, v1) for i in range(k + 1)], closed=False, smooth=True); mk.put(t)
-    if mk.lod == 0: t = mk.sub(); t.box(-.07, .07, .19, .222, .32, .50, "p_white", .004); t.picture(-.065, .065, .325, .495, .2225, "notice"); t.turned((.12, .21, .55), (.12, 1, .55), [(.012, 0), (.012, .012), (0, .014)], "steel", 10); mk.put(t)
+    if mk.lod == 0: t = mk.sub(); t.box(-.07, .07, .19, .222, .32, .50, "p_white", .004); t.picture(-.065, .065, .325, .495, .2225, "notice"); t.spun((.12, .21, .55), (.12, 1, .55), [(.012, 0), (.012, .012), (0, .014)], "steel", 10); mk.put(t)
 
 
 @kit
@@ -347,7 +347,7 @@ def charging_station(mk):
     if mk.lod < 2: mk.picture(-.13, .13, .28, .54, .1165, "ev"); mk.box(-.168, .168, -.10, .10, 1.42, 1.435, "lens_green")
     for s in (-1, 1):
         if mk.lod == 2: continue
-        mk.turned((s * .16, 0, .84), (s, 0, .84), [(.055, 0), (.055, .03), (.04, .035), (.035, .10), (.028, .11), (.022, .16)], "p_black", 12); k = (14, 7)[mk.lod]
+        mk.spun((s * .16, 0, .84), (s, 0, .84), [(.055, 0), (.055, .03), (.04, .035), (.035, .10), (.028, .11), (.022, .16)], "p_black", 12); k = (14, 7)[mk.lod]
         mk.tube([(s * (.31 + .10 * math.sin(math.pi * i / k)), .02 + .07 * math.sin(TAU * i / k), .84 - .70 * math.sin(math.pi * i / k) ** .7 + (-.50 if 0 else 0) * i) for i in range(k)] + [(s * .165, 0, .72)], .014, "cable", 8)
 
 
@@ -402,8 +402,8 @@ def lift_gate(mk):
     x = -2.45; mk.rbox(.24, .20, 0, .06, .02, "concrete", x, 0); mk.rbox(.17, .15, .06, 1.02, .04, "orange", x, 0, top=.02); mk.rbox(.18, .16, 1.0, 1.05, .04, "anthracite", x, 0, top=.015)
     for s in (0, math.pi): t = mk.sub(); t.picture(-2.25, 2.25, -.05, .05, .028, "stripes"); mk.put(t, (.03, 0, .90), s)
     mk.box(-2.65, 2.28, -.026, .026, .845, .955, "white", .01); mk.box(-3.05, -2.62, -.05, .05, .80, 1.0, "anthracite", .01)
-    if mk.lod < 2: mk.turned((x, .15, .90), (x, 1, .90), [(.07, 0), (.07, .03), (.03, .035)], "steel", 12); mk.rbox(.045, .045, 0, .80, .008, "anthracite", 2.22, 0); mk.box(2.14, 2.30, -.06, .06, .80, .845, "anthracite", .004); mk.lathe([(.05, 1.05), (.05, 1.12), (.02, 1.15)], x, 0, "lens_amber", 12)
-    if mk.lod == 0: mk.box(x - .13, x + .13, .148, .156, .16, .74, "orange", .004); mk.picture(x - .07, x + .07, .42, .56, .1575, "volt"); mk.turned((.9, .029, .90), (.9, 1, .90), [(.10, 0), (.10, .004), (0, .005)], "red", 20)
+    if mk.lod < 2: mk.spun((x, .15, .90), (x, 1, .90), [(.07, 0), (.07, .03), (.03, .035)], "steel", 12); mk.rbox(.045, .045, 0, .80, .008, "anthracite", 2.22, 0); mk.box(2.14, 2.30, -.06, .06, .80, .845, "anthracite", .004); mk.lathe([(.05, 1.05), (.05, 1.12), (.02, 1.15)], x, 0, "lens_amber", 12)
+    if mk.lod == 0: mk.box(x - .13, x + .13, .148, .156, .16, .74, "orange", .004); mk.picture(x - .07, x + .07, .42, .56, .1575, "volt"); mk.spun((.9, .029, .90), (.9, 1, .90), [(.10, 0), (.10, .004), (0, .005)], "red", 20)
 
 
 # ------------------------------------------------------------------ countryside

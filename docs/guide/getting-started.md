@@ -79,8 +79,8 @@ The pipeline calls these; the [list of steps](../../tiler/layers.json) has the o
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry,lidar_grids,sentinel2,horizon]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest,crops,industry,plots,seasons,horizon] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,mfe,city_trees,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry,lidar_grids,sentinel2,horizon]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest,crops,industry,plots,countryside,seasons,horizon] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
@@ -100,6 +100,7 @@ tiler horizon_water --ws ws/huelva --out tiles/huelva [--exclude <polygon or ws>
 tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler plots     --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--view-error 50] [--detail-error 5]
 tiler pools     --ws ws/huelva --out tiles/huelva [--textures assets/textures]   (then terrain: it is cut out over the pools)
+tiler countryside --ws ws/pozoblanco --out tiles/pozoblanco [--assets assets/models]
 tiler industry --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler ships    --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]

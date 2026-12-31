@@ -82,8 +82,8 @@ def turbine_rotor(mk):
         u = V(vs[1], float) - V(vs[0], float); f = fs[0]; q = [V(vs[i], float) for i in f]; import numpy as np
         nrm = np.cross(q[1] - q[0], q[2] - q[1]); mid = sum(q) / 4 - V((T[0][0] * s, 0, T[0][0] * c)); fs = fs if np.dot(nrm, mid) > 0 else [g[::-1] for g in fs]
         mk.add(vs, fs, "turbine_white", smooth=True, closed=False)
-        mk.turned((s * .7, 0, c * .7), (s * 1.3, 0, c * 1.3), [(1.12, 0), (1.12, .42), (1.0, .5), (.95, .5)], "light_grey", (24, 12, 6)[0])
-    mk.turned((0, -1.35, 0), (0, 1.9, 0), [(1.25, 0), (1.45, .5), (1.5, 1.4), (1.35, 2.2), (.95, 2.85), (.45, 3.18), (0, 3.25)], "turbine_white", 28)
+        mk.spun((s * .7, 0, c * .7), (s * 1.3, 0, c * 1.3), [(1.12, 0), (1.12, .42), (1.0, .5), (.95, .5)], "light_grey", (24, 12, 6)[0])
+    mk.spun((0, -1.35, 0), (0, 1.9, 0), [(1.25, 0), (1.45, .5), (1.5, 1.4), (1.35, 2.2), (.95, 2.85), (.45, 3.18), (0, 3.25)], "turbine_white", 28)
 
 
 def table(mk, units):
@@ -147,8 +147,8 @@ def substation_transformer(mk):
         for i in range(fins): y = -1.0 + (i + .5) * 2.0 / fins; mk.box(*sorted((s * 2.62, s * 3.32)), y - .03, y + .03, .8, 2.9, g, .012)
         for z in (.85, 2.8): mk.rod((s * 2.7, -1.02, z), (s * 2.7, 1.02, z), .07, g, 10); mk.rod((s * 2.2, 0, z), (s * 2.75, 0, z), .08, g, 10)
         if lod == 0:
-            for y in (-.5, .5): mk.turned((s * 3.36, y, 1.3), (s * 3.62, y, 1.3), [(.05, 0), (.38, .0), (.38, .22), (.36, .22), (.36, .04), (.05, .04)], "light_grey", 20); mk.turned((s * 3.4, y, 1.3), (s * 3.6, y, 1.3), [(.1, 0), (.1, .18), (0, .2)], "anthracite", 10)
-    mk.turned((-1.9, -.75, 4.25), (1.5, -.75, 4.25), [(0, 0), (.32, .0), (.42, .06), (.42, 3.34), (.32, 3.4), (0, 3.4)], "conservator", 20)      # oil tank on top
+            for y in (-.5, .5): mk.spun((s * 3.36, y, 1.3), (s * 3.62, y, 1.3), [(.05, 0), (.38, .0), (.38, .22), (.36, .22), (.36, .04), (.05, .04)], "light_grey", 20); mk.spun((s * 3.4, y, 1.3), (s * 3.6, y, 1.3), [(.1, 0), (.1, .18), (0, .2)], "anthracite", 10)
+    mk.spun((-1.9, -.75, 4.25), (1.5, -.75, 4.25), [(0, 0), (.32, .0), (.42, .06), (.42, 3.34), (.32, 3.4), (0, 3.4)], "conservator", 20)      # oil tank on top
     for x in (-1.3, .9): mk.box(x - .05, x + .05, -.95, -.55, 3.3, 3.95, g, .005)
     for x in (-1.5, 0, 1.5):                                                                   # high and low voltage bushings
         mk.lathe([(.22, 3.25), (.22, 3.55), (.16, 3.6)], x, .35, g, (14, 8, 5)[lod]); post_insulator(mk, x, .35, 3.6, 5.15, .12); mk.rod((x, .35, 5.15), (x, .35, 5.42), .03, "alu", 6)
@@ -188,7 +188,7 @@ def substation_bay(mk):
         q = mk.sub(); string(q, 1.6, 8, .127, False); mk.put(q, (x, -4.2, H - 2.2)); top = (x, -4.2, H - 2.2)
         for y, h in ((-2.2, 2.4), (-.8, 2.4)): stand(mk, x, y, h); post_insulator(mk, x, y, h + .04, h + 1.45)                  # disconnector
         mk.rod((x, -2.25, 3.95), (x, -.75, 3.95), .035, "alu", 8); stand(mk, x, 1.4, 2.2, .26)                                  # breaker: two chambers on a column
-        mk.box(x - .3, x + .3, 1.2, 1.65, 1.0, 1.9, "light_grey", .02); post_insulator(mk, x, 1.4, 2.24, 3.6, .13); mk.turned((x, .95, 3.72), (x, 1.85, 3.72), [(0, 0), (.13, 0), (.13, .9), (0, .9)], "alu", 12); post_insulator(mk, x, 1.4, 3.8, 5.0, .11)
+        mk.box(x - .3, x + .3, 1.2, 1.65, 1.0, 1.9, "light_grey", .02); post_insulator(mk, x, 1.4, 2.24, 3.6, .13); mk.spun((x, .95, 3.72), (x, 1.85, 3.72), [(0, 0), (.13, 0), (.13, .9), (0, .9)], "alu", 12); post_insulator(mk, x, 1.4, 3.8, 5.0, .11)
         stand(mk, x, 3.9, 2.3); mk.lathe([(.2, 2.34), (.24, 2.4), (.24, 2.7), (.16, 2.78)], x, 3.9, "conservator", (14, 8, 5)[lod]); post_insulator(mk, x, 3.9, 2.78, 4.2, .13); mk.lathe([(.05, 4.2), (.24, 4.22), (.27, 4.4), (.24, 4.6), (.05, 4.66)], x, 3.9, "alu", (14, 8, 5)[lod])
         wire = lambda a, b, d: mk.tube([tuple(V(a, float) * (1 - t) + V(b, float) * t - V((0, 0, 4 * d * t * (1 - t)))) for t in ((0, .25, .5, .75, 1) if lod == 0 else (0, .5, 1))], .016, "conductor", (6, 3, 3)[lod])
         if lod < 2: wire(top, (x, -2.2, 3.97), .35); wire((x, -.8, 3.97), (x, .95, 3.74), .18); wire((x, 1.4, 5.02), (x, 3.9, 4.5), .25); wire((x, 4.1, 4.4), (x, 5.4, 6.0), .1)
@@ -222,7 +222,7 @@ def control_house(mk):
     mk.box(-3.2, -2.1, 2.48, 2.53, .15, 2.3, "machine_green", .01); mk.box(1.0, 2.8, 2.48, 2.52, 1.2, 2.3, "glass", .004)
     for a, b, z0, z1 in ((.92, 1.0, 1.12, 2.38), (2.8, 2.88, 1.12, 2.38), (.92, 2.88, 2.3, 2.38), (.92, 2.88, 1.12, 1.2), (1.87, 1.93, 1.2, 2.3)): mk.box(a, b, 2.48, 2.56, z0, z1, "light_grey", .004)
     mk.box(-1.2, -.3, 2.5, 2.85, .35, 1.0, "light_grey", .02); mk.box(-3.4, -1.9, 2.5, 3.4, -.05, .13, "concrete", .01)
-    if lod == 0: mk.turned((-.75, 2.85, .68), (-.75, 2.87, .68), [(0, 0), (.26, 0), (.26, .02), (0, .02)], "anthracite", 20); mk.rod((3.7, 2.55, .3), (3.7, 2.55, 3.3), .04, "alu", 8); mk.box(-2.25, -2.2, 2.53, 2.58, 1.1, 1.25, "steel", .003)
+    if lod == 0: mk.spun((-.75, 2.85, .68), (-.75, 2.87, .68), [(0, 0), (.26, 0), (.26, .02), (0, .02)], "anthracite", 20); mk.rod((3.7, 2.55, .3), (3.7, 2.55, 3.3), .04, "alu", 8); mk.box(-2.25, -2.2, 2.53, 2.58, 1.1, 1.25, "steel", .003)
 
 
 turbine_nacelle.options = dict(stands=False, dirt=0); turbine_rotor.options = dict(stands=False, dirt=0, prune=False)

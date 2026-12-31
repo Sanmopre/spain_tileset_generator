@@ -41,21 +41,20 @@ def _area(g):
     return shapely.MultiPolygon([p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 100])
 
 
-def declared_fields(ws) -> list[crops.Field]:
+def declared(ws):
+    """(area in the workspace's CRS, properties, id) of every declared plot"""
     p = ws.p("raw", "sigpac") / "declared_crops.geojson"
     if not p.exists():
-        return []
+        return
     to = Transformer.from_crs("OGC:CRS84", ws.crs, always_xy=True)
-    out = []
     for f in json.loads(p.read_text(encoding="utf-8"))["features"]:
-        what = DECLARED.get(f["properties"]["crop"])
-        if what is None:
-            continue
-        g = shapely.transform(shapely.geometry.shape(f["geometry"]), lambda a: np.column_stack(to.transform(a[:, 0], a[:, 1])))
-        g = shapely.make_valid(g)
+        g = shapely.make_valid(shapely.transform(shapely.geometry.shape(f["geometry"]), lambda a: np.column_stack(to.transform(a[:, 0], a[:, 1]))))
         if g.area > 100:
-            out.append(crops.Field(g, what[0], f"sigpac:{f['id']}", what[1]))
-    return out
+            yield g, f["properties"], f["id"]
+
+
+def declared_fields(ws) -> list[crops.Field]:
+    return [crops.Field(g, DECLARED[p["crop"]][0], f"sigpac:{i}", DECLARED[p["crop"]][1]) for g, p, i in declared(ws) if p["crop"] in DECLARED]
 
 
 def fields(ws, log) -> list[crops.Field]:

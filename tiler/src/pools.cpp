@@ -110,7 +110,7 @@ bool KeepOut::covers(const Pt& p) const {
     }
     return false;
 }
-KeepOut KeepOut::load(const Workspace& ws, double margin) {
+KeepOut KeepOut::load(const Workspace& ws, double margin, bool animals) {
     KeepOut out;
     const VectorFile db(ws.db());
     db.each("pool_ground", [&](const OGRFeature*, const OGRGeometry* g) {
@@ -123,6 +123,25 @@ KeepOut KeepOut::load(const Workspace& ws, double margin) {
         eachLine(g, [&](const OGRLineString* s) {
             for (int i = 0; i + 1 < s->getNumPoints(); ++i) out.add({s->getX(i), s->getY(i)}, {s->getX(i + 1), s->getY(i + 1)}, margin);
         });
+    });
+    // the countryside (build step countryside): machines, bales, heaps, fences, firebreaks, and where animals walk
+    auto along = [&](const char* table, auto&& width) {
+        db.each(table, [&](const OGRFeature* f, const OGRGeometry* g) {
+            const double r = width(f);
+            eachLine(g, [&](const OGRLineString* s) {
+                for (int i = 0; i + 1 < s->getNumPoints(); ++i) out.add({s->getX(i), s->getY(i)}, {s->getX(i + 1), s->getY(i + 1)}, r);
+            });
+        });
+    };
+    along("rural_lines", [&](const OGRFeature*) { return margin + 0.2; });
+    along("firebreaks", [&](const OGRFeature* f) { return number(f, "width", 12) / 2; });
+    if (animals) along("animal_paths", [&](const OGRFeature*) { return margin; });
+    db.each("rural_things", [&](const OGRFeature* f, const OGRGeometry* g) {
+        const double l = number(f, "length", 0), w = number(f, "width", 0), a = number(f, "heading", 0) * 3.14159265358979 / 180, k = std::max(0.0, l - w) / 2;
+        if (l <= 0 || wkbFlatten(g->getGeometryType()) != wkbPoint) return;
+        const Pt p{g->toPoint()->getX(), g->toPoint()->getY()};
+        out.add({p[0] - std::cos(a) * k, p[1] - std::sin(a) * k}, {p[0] + std::cos(a) * k, p[1] + std::sin(a) * k}, std::min(l, w) / 2 + margin);
+        if (w > l) out.add({p[0] + std::sin(a) * (w - l) / 2, p[1] - std::cos(a) * (w - l) / 2}, {p[0] - std::sin(a) * (w - l) / 2, p[1] + std::cos(a) * (w - l) / 2}, l / 2 + margin);
     });
     return out;
 }
