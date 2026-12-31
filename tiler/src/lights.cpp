@@ -137,6 +137,16 @@ json writeLampTiles(const Workspace& ws, const std::filesystem::path& folder, co
                 };
                 constexpr uint32_t kSides = 8;
                 const double pi = std::numbers::pi;
+                if (q->lamp->radius < kTiny) {  // six corners: a client draws a point of light there, and a town has many thousands
+                    for (uint32_t s = 0; s < 4; ++s) add(pi / 2 * s, 0);
+                    add(0, -pi / 2);
+                    add(0, pi / 2);
+                    for (uint32_t s = 0; s < 4; ++s) {
+                        const uint32_t a = base + s, b = base + (s + 1) % 4;
+                        idx.insert(idx.end(), {a, b, base + 5, b, a, base + 4});
+                    }
+                    continue;
+                }
                 for (int r = -1; r <= 1; ++r)
                     for (uint32_t s = 0; s < kSides; ++s) add(2 * pi * s / kSides, r * pi / 4);
                 add(0, -pi / 2);
