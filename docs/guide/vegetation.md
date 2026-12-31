@@ -12,16 +12,15 @@ Where the trees and crops come from and how they are drawn.
    it, and the canopy over buildings is cleared, since the model takes some roofs for crowns. So is the canopy
    inside a hand-drawn land-cover override of a class other than forest or shrub (`regions/es/overrides/landcover/`, such as
    the cleared sand at CEUS), or the canopy would put back the trees the override removed.
-2. **Species group** of the stand's dominant species (SP1), from the Mapa Forestal de España 1:25.000 (MFE25,
+2. **Species** of the stand: the number of a group or of a mix, from the Mapa Forestal de España 1:25.000 (MFE25,
    MITECO, CC BY 4.0). The groups are pine, other conifer, juniper, evergreen oak, deciduous oak, eucalyptus,
    riparian, small Mediterranean (olive, carob, strawberry tree), palm and other broadleaf.
 3. **Canopy cover** of the stand (MFE25 `FCCARB`, %).
 
-MFE25 has no scriptable download (the MITECO download page asks for an ALTCHA anti-bot check; one zip per
-region: `mfe_madrid.zip`, `mfe_andalucia.zip`...). Download the province files from the
-[MITECO download page](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe.html) (zip,
-shapefile or geopackage, kept as downloaded) into `data/mfe25/`, or point `SPAIN_MFE_DIR` at them. The step reads
-every file there, clips it to the workspace, and also writes the stands to the database as `forest_stands`.
+The stands come from the ministry's map service (source `mfe`: the forest map as of 2021, `iepnb.gob.es`) with up to three species each and
+their shares. For work without network, or for another edition, the province files do too: download them from the
+[MITECO download page](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe.html) (it asks for an anti-bot
+check) into `data/mfe25/`, or point `SPAIN_MFE_DIR` at them. The step also writes the stands to the database as `forest_stands`.
 
 How `tiler trees` uses `forest.tif` (turn it off with `--no-canopy`):
 
@@ -31,9 +30,23 @@ How `tiler trees` uses `forest.tif` (turn it off with `--no-canopy`):
   densities used to scatter over open ground.
 - **Species:** the MFE group chooses the model group (conifer or broadleaf), and gives a height where the canopy
   map has no data.
+- **Which tree of the group:** a tree whose species is known gets a model of that species, else the closest one of its genus.
+  For the others band 2 has a number that stands for a mix of species (`norm/forest.tif` in `manifest.json`, `species_groups`): the
+  species of the forest map's stand by their shares, or, where there is no map, what is usual there
+  (`spain_fetch/build/native_trees.py`: planes, limes and Japanese pagoda trees in the streets of Madrid, orange trees and
+  jacarandas in Seville, holm and cork oaks in Extremadura, eucalyptus and oaks in Galicia). Neighbours are mostly of one species
+  (120 m), and a species is only used at heights it grows to.
 - **Where the canopy map has a gap,** the class density is scaled by the MFE cover.
 
 In Bernabéu, 115,800 of the 128,554 trees came from the canopy map.
+
+### Trees counted one by one
+
+Madrid publishes each of the 800,000 trees of its streets and parks with place, species and height (source `city_trees`, a table of 75 MB
+of which only the trees in the area are kept, in `raw/city_trees/madrid.geojson`). The build step `osm` puts them into `osm_trees`
+(`counted` = 1) in place of the map's trees within 4 m, and the step `lidar` takes the crowns it sees between them for theirs. 99.7 % of
+them have a model of their species or genus. Another city's list works too: points in WGS84 with `species`, `height` and `ref`, and a
+`credit` at the top, as `raw/city_trees/<city>.geojson`; then `--steps osm`.
 
 ## Farmland: olive groves, vineyards, orchards and arable fields
 
@@ -71,12 +84,12 @@ of vine rows and hedges, and 640 arable fields: 190 MB, 12 seconds of tiling aft
 
 ## The shared models: street furniture, trees, power, energy, masts, rail
 
-`assets/models` (99 models) and `assets/trees` (21 trees and shrubs) are written by scripts, with every model at three levels of
+`assets/models` (131 models) and `assets/trees` (34 trees and shrubs) are written by scripts, with every model at three levels of
 detail. Level 0 is for a few tens of metres, level 1 keeps the outline, level 2 is a handful of faces. Faces that can never be
 seen are left out, and small parts cast no shadow.
 
-* `tools/make_model_assets.py [--only street,rail]` (35 s) draws them with the parts in `tools/models/`: `street.py`, `power.py`,
-  `energy.py`, `masts.py` and `rail.py`. `assets/models/furniture.json` says which model stands for which OSM tags, and how large it is.
+* `tools/make_model_assets.py [--only street,rail]` (1 min) draws them with the parts in `tools/models/`: `street.py`, `power.py`,
+  `energy.py`, `masts.py`, `rail.py` and `farm.py`. `assets/models/furniture.json` says which model stands for which OSM tags, and how large it is.
 * `tools/make_tree_assets.py` grows the trees: branches with sprays of scanned leaves, then coarser sprays, then two crossed pictures.
 * A tile names the model and where its copies stand (`EXT_mesh_gpu_instancing`), so a model is stored and loaded once per layer.
   `tiler/src/models.hpp` reads the sets, `tiler/src/objmesh.hpp` puts the copies in the tiles.

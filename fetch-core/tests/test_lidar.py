@@ -227,6 +227,23 @@ def test_grids_ground_goes_under_the_bridge_and_the_deck_over_it(coarse):
     assert r["lift1"][0] + z == pytest.approx(612, abs=.6)
 
 
+def test_the_floor_of_the_sea_stays(tmp_path):
+    ws = make(tmp_path)
+    ws.p("raw", "lidar", "invented.laz").unlink()
+    tr, w, h, _ = workspace_grid(ws, 5.0)
+    xs = tr.c + (np.arange(w) + .5) * 5
+    dem = np.repeat(np.where(xs < 440600, 2.0, -6.0)[None], h, 0).astype("float32")      # three quarters of it are sea
+    for k, up in (("orthometric", 0), ("ellipsoidal", GEOID)):
+        write_array_cog(dem + np.float32(up), ws.norm(f"dem_{k}.tif"), tr, CRS, nodata=-9999.0)
+    grid(ws, "ground", 2.0, lambda x, y: np.where(x < 440600, 2.4, 0.0))
+    for layer in ("buildings", "plants"):
+        grid(ws, layer, 2.5, lambda x, y: x * 0)
+    lidar.run(ws, lambda *_: None)
+    with rasterio.open(ws.norm("dem_orthometric.tif")) as o:
+        at = lambda x: float(next(o.sample([(x, 4473700)]))[0])
+        assert at(440300) == pytest.approx(2.4, abs=.1) and at(440700) == pytest.approx(-6, abs=.1) and at(441500) == -6
+
+
 def test_no_trunk_on_the_road():
     road = shapely.LineString([(0, 0), (100, 0)]).buffer(4, cap_style="flat")
     at = np.array([shapely.Point(*p) for p in ((10, 3), (30, 2), (50, 3), (50, 4.6), (70, 9))], object)

@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "albacete_pivots"}, "geometry": {"type": "Polygon", "coordinates": [[[-1.903312, 38.878188], [-1.868688, 38.878188], [-1.868688, 38.899812], [-1.903312, 38.899812], [-1.903312, 38.878188]]]}}]}

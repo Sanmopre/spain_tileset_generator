@@ -28,6 +28,7 @@ Library Library::load(const fs::path& manifest) {
         o.name = name;
         o.group = m.value("group", "");
         o.share = m.value("share", 1.0);
+        o.species = m.value("species", std::vector<std::string>());
         o.height = m.at("height_m");
         o.extent = m.contains("half_extent_m") ? m["half_extent_m"].get<double>() : m.at("radius_m").get<double>();
         o.width = m.value("width_m", 2 * o.extent);

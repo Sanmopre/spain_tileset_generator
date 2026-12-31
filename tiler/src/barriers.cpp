@@ -84,22 +84,7 @@ void wall(obj::Mesh& m, const Barrier& b, double s0, double s1, bool close) {
         return;
     }
     const double t = l.mat == "stone" ? 0.22 : l.mat == "brick" ? 0.12 : 0.10;
-    if (l.mat == "stone" && close) {  // rough: the top and both faces go in and out
-        const int n = std::max(2, int(std::ceil((s1 - s0) / 0.45)));
-        const fences::Path whole = fences::path(b);
-        std::vector<Pt> c;
-        std::vector<double> z;
-        for (int i = 0; i <= n; ++i) {
-            const double s = s0 + (s1 - s0) * i / n;
-            const fences::Path q = fences::cut(whole, s, std::min(s + 0.05, b.length()));
-            const double way = 0.025 * std::sin(s * 3.7 + b.tint * 9) + 0.02 * std::sin(s * 9.1 + b.tint * 31);
-            c.push_back({q.c[0][0] + q.n[0][0] * way, q.c[0][1] + q.n[0][1] * way});
-            z.push_back(q.z[0] + 0.035 * std::sin(s * 5.3 + b.tint * 17) + 0.03 * std::sin(s * 12.7 + b.tint * 5));
-        }
-        const fences::Path p = fences::path(c, z, s0);
-        fences::sweep(m, "stone", p, {{t + 0.05, -0.4}, {t + 0.02, h * 0.5}, {t - 0.02, h - 0.06}, {t - 0.09, h}, {-t + 0.09, h}, {-t + 0.02, h - 0.06}, {-t - 0.02, h * 0.5}, {-t - 0.05, -0.4}}, l.wall, true, true);
-        return;
-    }
+    if (l.mat == "stone" && close) return fences::roughWall(m, b, s0, s1, t, l.wall);
     fences::strip(m, b, l.mat, s0, s1, -0.4, h, t, l.wall);
     if (!close || l.mat == "stone") return;
     coping(m, fences::cut(fences::path(b), s0, s1), l.mat == "brick" ? "brick" : "concrete", h, t, l.mat == "brick" ? l.wall : kCoping);

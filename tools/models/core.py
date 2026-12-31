@@ -31,6 +31,7 @@ class Mesh(meshkit.Mesh):
 
     def _around(self, f0, b, rows, mat):
         """texture coordinates of a round body, unrolled: rows = [(first vertex, sides, girth, metres along)]"""
+        if len(self.v) == b: return                                     # (too small for this level)
         size = pictures.MATERIALS[mat]["size"]; at = {}
         for v, k, g, h in rows:
             for i in range(k): at[b + v + i] = (i, k, g, h)
@@ -42,17 +43,32 @@ class Mesh(meshkit.Mesh):
             self.uv[f] = [((((i or k) if last else i) / k if k > 1 else sum(mid) / len(mid)) * g / size, h / size) for i, k, _, h in c]
 
     def lathe(self, prof, x, y, mat, seg=12, z=0.0, axis="z", smooth=True):
-        f0, b = len(self.f), len(self.v); super().lathe(prof, x, y, mat, seg, z, axis, smooth); k = (len(self.v) - b) // len(prof); h, rows = 0.0, []
+        """turned solid: prof = [(radius, height)] from bottom to top (with one row of points for each, as the unrolled picture needs)"""
+        if self.lod: seg = max(5, seg // 2)
+        f0, b, n = len(self.f), len(self.v), len(prof); P = (lambda a, q, h: (x + a, y + q, z + h)) if axis == "z" else (lambda a, q, h: (x + a, y + h, z + q))
+        vs = [P(r * math.cos(k * TAU / seg), r * math.sin(k * TAU / seg), h) for r, h in prof for k in range(seg)]
+        fs = [(i * seg + k, i * seg + (k + 1) % seg, (i + 1) * seg + (k + 1) % seg, (i + 1) * seg + k) for i in range(n - 1) for k in range(seg)]
+        self.add(vs, fs + [tuple(reversed(range(seg))), tuple((n - 1) * seg + k for k in range(seg))], mat, smooth=smooth); h, rows = 0.0, []
         for i, (r, q) in enumerate(prof):
             if i: h += math.hypot(r - prof[i - 1][0], q - prof[i - 1][1])
-            rows.append((i * k, k, TAU * max(p[0] for p in prof), h))
+            rows.append((i * seg, seg, TAU * max(p[0] for p in prof), h))
         self._around(f0, b, rows, mat)
 
     def tube(self, path, r, mat, res=8, closed=False):
-        f0, b = len(self.f), len(self.v); super().tube(path, r, mat, res, closed); k = (len(self.v) - b) // len(path); h, rows = 0.0, []
+        """round bar along a line of points"""
+        if self.lod: res = max(3, res // 2)
+        f0, b, n = len(self.f), len(self.v), len(path); vs, up = [], None
+        for i, p in enumerate(path):
+            t = V(path[(i + 1) % n] if i < n - 1 or closed else p, float) - V(path[i - 1] if i or closed else p, float); t /= max(np.linalg.norm(t), 1e-12)
+            if up is None: up = V([0, 0, 1.] if abs(t[2]) < .9 else [1., 0, 0])
+            s = np.cross(t, up); s /= max(np.linalg.norm(s), 1e-12); up = np.cross(s, t)
+            vs += [tuple(p + (s * math.cos((k + .5) * TAU / res) + up * math.sin((k + .5) * TAU / res)) * r) for k in range(res)]
+        fs = [(i * res + a, i * res + (a + 1) % res, (i + 1) % n * res + (a + 1) % res, (i + 1) % n * res + a) for i in range(n if closed else n - 1) for a in range(res)]
+        if not closed: fs += [tuple(reversed(range(res))), tuple((n - 1) * res + a for a in range(res))]
+        self.add(vs, fs, mat, smooth=res > 4); h, rows = 0.0, []
         for i, p in enumerate(path):
             if i: h += math.dist(p, path[i - 1])
-            rows.append((i * k, k, TAU * r, h))
+            rows.append((i * res, res, TAU * r, h))
         if not closed: self._around(f0, b, rows, mat)
 
     def loft(self, rings, mat, seg=3, caps=(True, True), smooth=True):
@@ -110,8 +126,8 @@ class Mesh(meshkit.Mesh):
         self.bar(a, b, p(r), mat, prof2=p(r if r2 is None else r2), smooth=seg > 4, caps=caps)
         self._around(f0, v0, [(0, seg, TAU * r, 0.0), (seg, seg, TAU * r, math.dist(a, b))], mat)
 
-    def turned(self, a, b, prof, mat, seg=12):
-        """turned body along any axis: prof = [(radius, distance from a)]; a radius of 0 closes it"""
+    def spun(self, a, b, prof, mat, seg=12, caps=True):
+        """turned body along any axis: prof = [(radius, distance from a)]; a radius of 0 closes it; caps=False: open ends stay open"""
         seg = self.num(seg); a, b, t, s, u = self.frame(a, b); vs, fs, rows, un = [], [], [], []; f0, v0 = len(self.f), len(self.v); run, last = 0.0, None
         for r, h in prof:
             run += math.hypot(r - last[0], h - last[1]) if last else 0; last = (r, h); un.append((len(vs), 1 if r < 1e-6 else seg, TAU * max(q[0] for q in prof), run))
@@ -124,7 +140,7 @@ class Mesh(meshkit.Mesh):
                 j = (i + 1) % seg; f = (p[i % len(p)], p[j % len(p)], q[j % len(q)], q[i % len(q)]); f = tuple(dict.fromkeys(f))
                 if len(f) > 2: fs.append(f)
         for r in (rows[0], rows[-1]):
-            if len(r) > 1: fs.append(tuple(reversed(r)) if r is rows[0] else tuple(r))
+            if caps and len(r) > 1: fs.append(tuple(reversed(r)) if r is rows[0] else tuple(r))
         self.add(vs, fs, mat, smooth=True); self._around(f0, v0, un, mat)
 
     def bolt(self, x, y, z, r=.012, h=.012, mat="steel", axis=(0, 0, 1)):

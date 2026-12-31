@@ -41,7 +41,7 @@ def panel(mk, x, y, z, a, h=2.0, unit=True):
 
 def dish(mk, x, y, z, a, r):
     """microwave dish under its cover"""
-    d = V((math.cos(a), math.sin(a), 0), float); p = V((x, y, z), float); mk.turned(p + d * .12, p + d * .75, [(0, 0), (r * .45, .02), (r * .8, r * .22), (r, r * .42), (r * 1.02, r * .42), (r * 1.02, r * .85), (r * .97, r * .88), (0, r * .95)], "radome", 24)
+    d = V((math.cos(a), math.sin(a), 0), float); p = V((x, y, z), float); mk.spun(p + d * .12, p + d * .75, [(0, 0), (r * .45, .02), (r * .8, r * .22), (r, r * .42), (r * 1.02, r * .42), (r * 1.02, r * .85), (r * .97, r * .88), (0, r * .95)], "radome", 24)
     if mk.lod < 2: mk.rod(p, p + d * .16, .05, "steel", 8); mk.rod(p + V((0, 0, -.35)), p + V((0, 0, .35)), .045, "steel", 8)
 
 
@@ -121,7 +121,7 @@ def guyed(mk, red):
         for f in (.33, .63, .93):
             p, q = (math.cos(a) * w, math.sin(a) * w, top * f), (*e, .45); mk.rod(p, q, (.010, .012, .02)[lod], "steel", (5, 3, 3)[lod], caps=False)
             if lod == 0:
-                for t in (.35, .7): c = V(p, float) * t + V(q, float) * (1 - t); mk.turned(c, c + (V(p, float) - V(q, float)) / math.dist(p, q) * .3, [(0, 0), (.05, .03), (.05, .27), (0, .3)], "porcelain", 8)
+                for t in (.35, .7): c = V(p, float) * t + V(q, float) * (1 - t); mk.spun(c, c + (V(p, float) - V(q, float)) / math.dist(p, q) * .3, [(0, 0), (.05, .03), (.05, .27), (0, .3)], "porcelain", 8)
     antennas(mk, w, top, 1, .5, [(top - 6.0, 2.2, .45), (top - 9.0, 4.4, .35)]); mk.rod((0, 0, top - .3), (0, 0, H), .035, "steel", 6, .012)
     q = mk.sub(); q.rbox(1.1, .6, -.6, .1, .02, "concrete"); q.rbox(1.0, .5, .1, 2.0, .03, "light_grey", top=.02); mk.put(q, (1.9, 1.9, 0))
 

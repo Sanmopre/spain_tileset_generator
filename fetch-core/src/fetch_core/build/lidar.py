@@ -49,7 +49,8 @@ MAX_DEM_CELLS = 400e6
 COVER_CELL = 8.0
 MARGIN = 40.0              # round a block, so that crowns and buildings on its edge are whole
 EDGE = 12.0                # width of the soft edge between the measured ground and the old model
-MAX_OFFSET = 1.5           # metres between the two grounds (median) that are still the same height system
+MAX_OFFSET = 1.5           # metres between the two grounds (median of all blocks) that are still the same height system
+MAX_DUG = 20.0             # the same in one block: a quarry or a gravel pit goes on digging between two flights
 FLOOR, GROUND_FLOOR = 3.0, 3.7
 MIN_ROOF_CELLS, MIN_ROOF_SHARE = 12, 0.35
 END, BRIDGE_REACH = 3.0, 14.0  # metres: how far from the ends of a mapped bridge, and to its sides, the ground under it is taken from the old model
@@ -317,8 +318,12 @@ def crowns(chm):
     return at[keep, 0], at[keep, 1], h[keep], np.clip(d, 1.2, 1.1 * h)[keep]
 
 
-def merge_trees(found, mapped, covered):
-    """found: [(x, y, height, crown)], mapped: [(x, y, row)], covered(x, y) -> bool
+COUNTED = 3.5   # m round a tree that a city has counted, where every crown is its own
+
+
+def merge_trees(found, mapped, covered, counted=()):
+    """found: [(x, y, height, crown)], mapped: [(x, y, row)], covered(x, y) -> bool, counted: the rows that a city has counted one by one (what
+    the points see between them is one of their crowns, not one more tree)
     -> [(x, y, row or None, height, crown, source)]: a mapped tree gives its place and species to the crown above it, one crown each;
     where the points saw no crown a mapped tree stays as it was (it may be young)"""
     out, used = [], set()
@@ -337,7 +342,7 @@ def merge_trees(found, mapped, covered):
         if i in mate:
             m = mapped[mate[i]]
             out.append((m[0], m[1], m[2], h, d, "map+lidar"))
-        else:
+        elif not any(mapped[j][2] in counted for j in (tree.query(shapely.Point(x, y), predicate="dwithin", distance=max(COUNTED, d / 2)) if mapped else ())):
             out.append((x, y, None, h, d, "lidar"))
     for j, m in enumerate(mapped):
         if j not in used:
@@ -483,14 +488,15 @@ def run(ws, log) -> dict:
         part = (slice(rs.start - r0, rs.stop - r0), slice(cs.start - c0, cs.stop - c0))
         was = np.full(gshape, np.nan, "float32")
         was[part] = base[rs, cs]
-        d = (gz - was)[seen & np.isfinite(was)]
+        d = (gz - was)[seen & (was > -0.5)]                 # (land: the model has the floor of the sea, the points its surface)
         if d.size:
             offsets.append((float(np.median(d)), d.size))
-            if abs(np.median(d)) > MAX_OFFSET:
+            if abs(np.median(d)) > MAX_DUG:
                 raise RuntimeError(f"block {x0:.0f}, {y0:.0f}: the points lie {np.median(d):.1f} m from the elevation model. They must have heights above "
                                    "sea level in the workspace's vertical datum (a geoid offset is about 50 m in Spain)")
         whole = fill(gz, int(60 / cell))                     # under buildings and crowns: from the ground round them
         whole = np.where(np.isfinite(whole), whole, was)
+        whole = np.where((was < -0.5) & (whole > was + 0.5) & (np.abs(whole) < 1.5), was, whole)     # the floor of the sea stays, the points saw its surface
         from scipy import ndimage as nd
         # a single low or high cell (a car, a cellar) goes, steps and banks stay
         med = nd.median_filter(whole, 3)
@@ -617,6 +623,9 @@ def run(ws, log) -> dict:
     if not stats["points"]:
         return {"skipped": "no points in the area"}
 
+    if offsets and abs(off := float(np.average([o for o, _ in offsets], weights=[k for _, k in offsets]))) > MAX_OFFSET:
+        raise RuntimeError(f"the points lie {off:.1f} m from the elevation model on average. They must have heights above sea level in the workspace's vertical datum "
+                           "(a geoid offset is about 50 m in Spain)")
     # ---- write
     ground = np.where(np.isfinite(ground), ground, NODATA).astype("float32")
     ell = np.where((ground != NODATA) & np.isfinite(lift), ground + lift, NODATA).astype("float32")
@@ -645,13 +654,16 @@ def run(ws, log) -> dict:
         if src == "osm_trees":
             write_layer(db, "osm_trees_map", [shapely.to_wkb(p) for p in tg], mcols, "Point", crs)
     seen_at = lambda px, py: bool(cover[min(max(int((ctr.f - py) / COVER_CELL), 0), chh - 1), min(max(int((px - ctr.c) / COVER_CELL), 0), cw - 1)])
-    trees = merge_trees(found, mapped, seen_at)
+    counted = {j for j, c in enumerate(mcols.get("counted", ())) if c == 1}
+    trees = merge_trees(found, mapped, seen_at, counted)
     tell = lambda k, t, empty: mcols[k][t[2]] if t[2] is not None and k in mcols else empty
     write_layer(db, "osm_trees", [shapely.to_wkb(shapely.Point(t[0], t[1])) for t in trees], {
         "osm_id": np.array([tell("osm_id", t, "") or f"lidar{j}" for j, t in enumerate(trees)], dtype=object),
         "leaf_type": np.array([tell("leaf_type", t, "") for t in trees], dtype=object),
         "species": np.array([tell("species", t, "") for t in trees], dtype=object),
-        "height": np.array([t[3] if np.isfinite(t[3]) else tell("height", t, np.nan) for t in trees], dtype=float),
+        "height": np.array([tell("height", t, np.nan) if t[2] in counted and np.isfinite(tell("height", t, np.nan)) else t[3] if np.isfinite(t[3]) else tell("height", t, np.nan)
+                            for t in trees], dtype=float),
+        "counted": np.array([float(t[2] in counted) for t in trees]),
         "crown_diameter": np.array([t[4] for t in trees], dtype=float),
         "source": np.array([t[5] for t in trees], dtype=object)}, "Point", crs)
 
