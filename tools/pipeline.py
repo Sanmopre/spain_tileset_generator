@@ -261,7 +261,8 @@ class Run:
         if kind == "fetch":
             if name == "init":
                 self.call([self.fetch, "init", "--aoi", str(ROOT / self.a.aoi), "--ws", str(self.ws), "--profile", self.profile,
-                           *([] if self.a.low_res else ["--ortho-res", str(self.photo_res())])], name)
+                           *([] if self.a.low_res else ["--ortho-res", str(self.photo_res())]),
+                           *([] if self.a.horizon is None else ["--horizon", str(self.a.horizon)])], name)
             else:
                 self.call([self.fetch, name, "--ws", str(self.ws), *(again if name == "build" else [])], name)
         elif name == "blender":
@@ -439,6 +440,8 @@ def arguments(argv=None) -> argparse.Namespace:
     p.add_argument("--status")
     p.add_argument("--low-res", action="store_true", help="background terrain for large areas: ~25 m elevation, ~4 m imagery, no assets")
     p.add_argument("--exclude", type=split, default=[], help="with --low-res: workspaces whose area is cut out of the terrain")
+    p.add_argument("--horizon", type=float, default=None, metavar="KM",
+                   help="how far the land around the area goes (default 200); 0: none, for an area inside another one's land")
     p.add_argument("--leaf-level", type=int, default=0, help="deepest imagery level (default: what the photo is good for, "
                    "18 at 0.25 m, 17 at 0.5 m; 14 with --low-res)")
     p.add_argument("--photo-res", type=float, default=0.0, metavar="M",

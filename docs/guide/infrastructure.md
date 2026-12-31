@@ -43,10 +43,17 @@ tile has a simple version for afar and a full one that replaces it within about 
   The crest is level, at the height of the IGN or of the ground, with parapets, lamps and joints between the blocks; the road on
   it lies on the slab (`tiler roads` takes the crest from the same code). The reservoir is drawn up to its face, and
   `tiler terrain` lowers the smeared ground there. An embankment keeps its grown-over side and gets rock armour
-  towards the water. Spillways, gates and intake towers are not drawn.
+  towards the water. Tall concrete dams get a **spillway**: openings
+  through the crest with radial gates between piers and a bridge over them, a chute down the face with side walls, a basin at its foot, and
+  an **intake tower** in the reservoir with a footbridge. Where the map says nothing about them, their places are chosen: the
+  spillway over the deepest ground downstream. In every opening lies a sheet of the material `falling_water`; its texture
+  coordinates say how far the gates must be open for it to run and how long the water has been falling, so that a viewer can
+  move it and open as many gates as it likes. Other viewers show it as standing white water.
 * Breakwaters, groynes, quays. Each stretch of the outline is land, a quay wall (kerb, slabs, bollards, fenders, ladders) or
   a slope of rock armour, chosen by the height behind it and how open the water in front is. Nearby, every stone is an
   instance of 16 broken blocks.
+* Quays, moles and breakwaters carry their outline as the property `solid_outline` (longitude and latitude by turns): waves stop
+  there. Piers on piles let them through.
 * Piers. `floating=yes`: pontoons with guide piles, cleats, posts and a gangway; otherwise a timber or concrete deck on piles down
   to the sea floor.
 * Tagged `height`, `width` and `material` win over the defaults. Workspaces built before this layer need `spain-fetch build` again.

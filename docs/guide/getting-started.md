@@ -43,6 +43,7 @@ python -m http.server 8000 --directory tiles\manzanares   # then http://localhos
 | `-Compress` | `--compress` | pictures that take much less memory on the graphics card ([compression](tiles.md#compression-terrain-normal-maps-and-sensor-materials)) |
 | `-Sidewalks` | `--sidewalks` | raised pavements along town streets |
 | `-BuildingProfile metropolis` | `--building-profile metropolis` | the look of the buildings outside the [zones](buildings.md) |
+| `-Horizon 200` | `--horizon 200` | km of [land around the area](low-resolution.md), 0: none |
 | `-LowRes -Exclude a,b` | `--low-res --exclude a,b` | [background terrain](low-resolution.md) |
 | `-Buildings blender -District f.json` | `--buildings blender --district f.json` | [detailed districts](detailed-buildings.md) |
 | `-UpdateGenerator` | `--generator newest` | the newest Blender generator instead of the recorded one |
@@ -78,8 +79,8 @@ The pipeline calls these; the [list of steps](../../tiler/layers.json) has the o
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry,lidar_grids,sentinel2]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest,crops,industry,plots,seasons] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry,lidar_grids,sentinel2,horizon]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest,crops,industry,plots,seasons,horizon] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
@@ -93,6 +94,9 @@ tiler water     --ws ws/manzanares --out tiles/manzanares [--waterways river can
 tiler roads     --ws ws/manzanares --out tiles/manzanares [--textures assets/textures] [--view-error 40]
 tiler furniture --ws ws/manzanares --out tiles/manzanares [--assets assets/models] [--view-error 20]
 tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
+tiler waterside --ws ws/huelva --out tiles/huelva [--assets assets/waterside]
+tiler horizon   --ws ws/huelva --out tiles/huelva [--exclude <polygon or ws>]
+tiler horizon_water --ws ws/huelva --out tiles/huelva [--exclude <polygon or ws>]
 tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler plots     --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--view-error 50] [--detail-error 5]
 tiler pools     --ws ws/huelva --out tiles/huelva [--textures assets/textures]   (then terrain: it is cut out over the pools)
