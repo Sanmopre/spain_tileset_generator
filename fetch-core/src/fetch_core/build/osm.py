@@ -263,6 +263,41 @@ def intermittent(tags: dict) -> str:
     return "yes" if seasonal and seasonal != "no" else ""
 
 
+SAME_TREE = 4.0   # m between a tree of the map and the one that the city counted
+
+
+def counted_trees(ws, geoms: list, cols: dict, log) -> tuple[list, dict]:
+    """The trees that a city has counted one by one (raw/city_trees/*.geojson: points in WGS84 with species, height, ref) join those of the
+    map, with `counted` = 1; where both have a tree, the city's stays."""
+    files = sorted(ws.p("raw", "city_trees").glob("*.geojson"))
+    if not files:
+        return geoms, cols
+    to = Transformer.from_crs("OGC:CRS84", ws.crs, always_xy=True)
+    rows, credits = [], ws.manifest.setdefault("attribution", [])
+    for f in files:
+        doc = json.loads(f.read_text(encoding="utf-8"))
+        rows += doc["features"]
+        if doc["features"] and doc.get("credit") and doc["credit"] not in credits:
+            credits.append(doc["credit"])
+    if not rows:
+        return geoms, cols
+    xy = np.array([r["geometry"]["coordinates"][:2] for r in rows], float)
+    points = shapely.points(*to.transform(xy[:, 0], xy[:, 1]))
+    old = shapely.from_wkb(np.array(geoms, dtype=object)) if geoms else np.empty(0, object)
+    twice = set(shapely.STRtree(points).query(old, predicate="dwithin", distance=SAME_TREE)[0].tolist()) if len(old) else set()
+    stay = [i for i in range(len(geoms)) if i not in twice]
+    out = {k: [v[i] for i in stay] for k, v in cols.items()}
+    for r in rows:
+        p = r["properties"]
+        out["osm_id"].append(str(p.get("ref") or ""))
+        out["leaf_type"].append("")
+        out["species"].append(p.get("species") or "")
+        out["height"].append(_f(p.get("height")))
+        out["counted"].append(1.0)
+    log(f"  {len(rows)} trees counted by the city, {len(stay)} more on the map ({len(twice)} on both)")
+    return [geoms[i] for i in stay] + [shapely.to_wkb(p) for p in points], out
+
+
 def turn_restrictions(pbf, log) -> list:
     """Forbidden and only allowed turns (relations type=restriction) as [((x, y) just before the junction, (x, y) of it, (x, y) just
     after, "no" or "only")], WGS84. GDAL gives relations without the roles of their members, so this reads the file with osmium."""
@@ -729,7 +764,9 @@ def run(ws, log) -> dict:
         t["leaf_type"].append(tags.get("leaf_type") or "")
         t["species"].append(tags.get("species") or tags.get("genus") or "")
         t["height"].append(_f(parse_length(tags.get("height"))))
-    write_layer(db, "osm_trees", t_geom, {k: np.array(v, dtype=object if k != "height" else float)
+    t["counted"] = [0.0] * len(t_geom)
+    t_geom, t = counted_trees(ws, t_geom, t, log)
+    write_layer(db, "osm_trees", t_geom, {k: np.array(v, dtype=float if k in ("height", "counted") else object)
                                           for k, v in t.items()}, "Point", ws.crs)
 
     write_layer(db, "osm_power_supports", ps_geom,

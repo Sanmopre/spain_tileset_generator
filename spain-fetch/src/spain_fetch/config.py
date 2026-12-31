@@ -32,7 +32,7 @@ PNOA_DEFAULT_RES_M = 0.5
 # "full": everything (terrain at 0.5 m imagery, buildings, trees, roads, furniture).
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
-ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "worldcover", "geoid", "coastline", "catastro", "parcels",
+ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "mfe", "city_trees", "worldcover", "geoid", "coastline", "catastro", "parcels",
                "hydro", "gsw", "bathymetry", "lidar_grids"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
@@ -113,6 +113,17 @@ LIDAR_ATTRIBUTION = "Lidar (PNOA-LiDAR): © Instituto Geográfico Nacional de Es
 CANOPY_ATTRIBUTION = ("Canopy height: Meta and World Resources Institute (WRI), Global Canopy Height Map v2, CC BY 4.0")
 MFE_ATTRIBUTION = ("Forest species and cover: Mapa Forestal de España 1:25.000 (MFE25), "
                    "© Ministerio para la Transición Ecológica y el Reto Demográfico (MITECO), CC BY 4.0")
+
+# The map service of the ministry with the stands of the forest map (fetcher mfe, build step forest); all kinds of forest are in this layer.
+MFE_WFS_URL = "https://iepnb.gob.es/geoserver/wfs"
+MFE_TYPENAME = "foto_fija_mfe:ff_uso"
+MFE_PAGE = 1000
+
+# --- Trees counted one by one (fetcher city_trees, build step osm) ------------------------------------------------
+# https://datos.madrid.es/dataset/300761-0-arbolado-especies: a new table every July
+MADRID_TREES_URL = "https://datos.madrid.es/dataset/300761-0-arbolado-especies/resource/300761-8-arbolado-especies/download/300761-6-arbolado-especies.csv"
+MADRID_BOUNDS = (-3.89, 40.31, -3.51, 40.65)
+MADRID_TREES_ATTRIBUTION = "Trees of Madrid: © Ayuntamiento de Madrid (datos.madrid.es), CC BY 4.0"
 
 ATTRIBUTION = [
     "Elevation (MDT05) and orthophotos (PNOA): © Instituto Geográfico Nacional de España, CC BY 4.0, scne.es",

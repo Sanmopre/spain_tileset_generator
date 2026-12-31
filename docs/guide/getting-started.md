@@ -77,7 +77,7 @@ The pipeline calls these; the [list of steps](../../tiler/layers.json) has the o
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry,lidar_grids]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,mfe,city_trees,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry,lidar_grids]
 spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest,crops,industry,plots,countryside] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)

@@ -12,16 +12,15 @@ Where the trees and crops come from and how they are drawn.
    it, and the canopy over buildings is cleared, since the model takes some roofs for crowns. So is the canopy
    inside a hand-drawn land-cover override of a class other than forest or shrub (`regions/es/overrides/landcover/`, such as
    the cleared sand at CEUS), or the canopy would put back the trees the override removed.
-2. **Species group** of the stand's dominant species (SP1), from the Mapa Forestal de España 1:25.000 (MFE25,
+2. **Species** of the stand: the number of a group or of a mix, from the Mapa Forestal de España 1:25.000 (MFE25,
    MITECO, CC BY 4.0). The groups are pine, other conifer, juniper, evergreen oak, deciduous oak, eucalyptus,
    riparian, small Mediterranean (olive, carob, strawberry tree), palm and other broadleaf.
 3. **Canopy cover** of the stand (MFE25 `FCCARB`, %).
 
-MFE25 has no scriptable download (the MITECO download page asks for an ALTCHA anti-bot check; one zip per
-region: `mfe_madrid.zip`, `mfe_andalucia.zip`...). Download the province files from the
-[MITECO download page](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe.html) (zip,
-shapefile or geopackage, kept as downloaded) into `data/mfe25/`, or point `SPAIN_MFE_DIR` at them. The step reads
-every file there, clips it to the workspace, and also writes the stands to the database as `forest_stands`.
+The stands come from the ministry's map service (source `mfe`: the forest map as of 2021, `iepnb.gob.es`) with up to three species each and
+their shares. For work without network, or for another edition, the province files do too: download them from the
+[MITECO download page](https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe.html) (it asks for an anti-bot
+check) into `data/mfe25/`, or point `SPAIN_MFE_DIR` at them. The step also writes the stands to the database as `forest_stands`.
 
 How `tiler trees` uses `forest.tif` (turn it off with `--no-canopy`):
 
@@ -40,6 +39,14 @@ How `tiler trees` uses `forest.tif` (turn it off with `--no-canopy`):
 - **Where the canopy map has a gap,** the class density is scaled by the MFE cover.
 
 In Bernabéu, 115,800 of the 128,554 trees came from the canopy map.
+
+### Trees counted one by one
+
+Madrid publishes each of the 800,000 trees of its streets and parks with place, species and height (source `city_trees`, a table of 75 MB
+of which only the trees in the area are kept, in `raw/city_trees/madrid.geojson`). The build step `osm` puts them into `osm_trees`
+(`counted` = 1) in place of the map's trees within 4 m, and the step `lidar` takes the crowns it sees between them for theirs. 99.7 % of
+them have a model of their species or genus. Another city's list works too: points in WGS84 with `species`, `height` and `ref`, and a
+`credit` at the top, as `raw/city_trees/<city>.geojson`; then `--steps osm`.
 
 ## Farmland: olive groves, vineyards, orchards and arable fields
 

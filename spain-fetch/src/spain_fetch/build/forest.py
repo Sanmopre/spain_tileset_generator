@@ -224,7 +224,7 @@ def run(ws, log) -> dict:
     to_geo = Transformer.from_crs(config.WORK_CRS, config.GEO_CRS, always_xy=True)
 
     # MFE25 stands
-    geoms, groups, cover, sp, occ, forarb, srcs, mixes = load_stands(bounds, log, ws.raw("mfe") / "stands.geojson")
+    geoms, groups, closed, sp, occ, forarb, srcs, mixes = load_stands(bounds, log, ws.raw("mfe") / "stands.geojson")
     palette = Palette(SPECIES_GROUPS)
     numbers = [palette.number(m, int(g)) if g else 0 for m, g in zip(mixes, groups)]
     if geoms:
@@ -235,7 +235,7 @@ def run(ws, log) -> dict:
             write_layer(ws.db_path, "forest_stands", [shapely.to_wkb(g) for g in geoms],
                         {"species_code": np.array(sp, dtype=np.int32), "occupation_pct": np.array(occ, dtype=np.int32),
                          "species_group": np.array(names, dtype=object),
-                         "canopy_cover_pct": np.where(cover == NODATA, -1, cover).astype(np.int32),
+                         "canopy_cover_pct": np.where(closed == NODATA, -1, closed.astype(np.int32)),
                          "formation": np.array(forarb, dtype=np.int32)}, "MultiPolygon", ws.crs)
     else:
         log(f"  MFE25: no stand files in {mfe_dir()} (species and cover left empty; see forest.py)")
@@ -317,7 +317,7 @@ def run(ws, log) -> dict:
                     stands = rasterize(((geoms[i], int(numbers[i])) for i in idx), out_shape=(size, size), transform=ct,
                                        fill=0, dtype="uint8")
                     sg = np.where(stands > 0, stands, sg)
-                    cv = rasterize(((geoms[i], int(cover[i])) for i in idx), out_shape=(size, size), transform=ct,
+                    cv = rasterize(((geoms[i], int(closed[i])) for i in idx), out_shape=(size, size), transform=ct,
                                    fill=NODATA, dtype="uint8")
             canopy_px += int((chm != NODATA).sum())
             covered_px += int(((chm != NODATA) & (chm >= 3)).sum())
