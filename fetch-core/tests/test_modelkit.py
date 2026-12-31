@@ -106,3 +106,19 @@ def test_a_landmark_script_draws_a_solid_model(tmp_path):
     m = modelkit.make(LIST.parent / "models/torre_del_oro.py", tmp_path / "oro.glb")
     pts = landmarks.model_points(tmp_path / "oro.glb")
     assert m.triangles > 5000 and 35 < pts[:, 2].max() < 40 and math.isclose(pts[:, 2].min(), 0, abs_tol=0.3)
+
+
+@pytest.mark.parametrize("name", ["faro_moncloa", "san_francisco"])
+def test_normals_and_tangents_have_length_1(tmp_path, name):    # or the validator stops the pipeline
+    modelkit.make(LIST.parent / f"models/{name}.py", tmp_path / "a.glb")
+    doc, buffers = landmarks._read_gltf(tmp_path / "a.glb")
+    seen = set()
+    for p in doc["meshes"][0]["primitives"]:
+        for what, k in (("NORMAL", 3), ("TANGENT", 4)):
+            if what in p["attributes"]:
+                a = doc["accessors"][p["attributes"][what]]
+                view = doc["bufferViews"][a["bufferView"]]
+                x = np.frombuffer(buffers[0], "<f4", a["count"] * k, view["byteOffset"] + a.get("byteOffset", 0)).reshape(-1, k)
+                np.testing.assert_allclose(np.linalg.norm(x[:, :3], axis=1), 1, atol=2e-3)
+                seen.add(what)
+    assert seen == {"NORMAL", "TANGENT"}
