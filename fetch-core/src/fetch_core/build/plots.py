@@ -462,6 +462,7 @@ def run(ws, log) -> dict:
     wet += [g.buffer(1.5) for n in ("osm_waterways", "osm_railways") for g, _ in _rows(db, n, ["osm_id"])]
     wet += [g.buffer(0.35) for g, part, _ in ground if part == "coping"] + [g.buffer(0.1) for g, part, _ in ground if part != "coping"]
     wet += [g.buffer(0.5) for g, _ in _rows(db, "industry_areas", ["kind"])]
+    wet += [g.buffer(0.4) for g, _ in _rows(db, "grounds_areas", ["kind"])]        # courts, playgrounds, building sites
     wet += [g.buffer(r["width"] / 2 + 0.5 if np.isfinite(r["width"]) else 1.0) for g, r in _rows(db, "industry_lines", ["width"])]
     wet += [g.buffer(max([v for v in (r["radius"], r["length"] / 2, r["width"] / 2) if np.isfinite(v)], default=1.0) + 0.5)
             for g, r in _rows(db, "industry_objects", ["radius", "length", "width"])]

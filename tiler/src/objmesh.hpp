@@ -59,6 +59,7 @@ class Mesh {
 public:
     float feature = 0;  // feature id given to the vertices added from now on
     Mesh* close = nullptr;  // where the smallest parts of a detail mesh go (LayerSpec::closeError); none: into the mesh itself
+    bool farAway = false;   // the mesh of LayerSpec::farLevel: fine lines are drawn wider there, or they would vanish
     std::map<int, std::vector<Placed>> placed;  // model index (LayerSpec::models) -> copies
 
     std::vector<std::array<double, 3>>* columns = nullptr;  // where the columns of bridge piers go down: x, y, radius (structures::pier)

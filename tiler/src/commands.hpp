@@ -315,6 +315,20 @@ struct IndustryOptions {
 int runIndustry(const IndustryOptions& o);
 int runShips(const IndustryOptions& o);  // the ships at their quays, at anchor and in marinas
 
+// Sports grounds and playgrounds, and building sites.
+struct GroundsOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path textures = "assets/textures";  // sports/, plots/, industry/ ...; "" = plain colours
+    int contentLevel = 16;
+    double viewError = 160.0;    // per-tile parents: the layer loads within ~29x this (m); building sites at least 300
+    int farLevel = 14;           // beyond the detail distance the tiles in one of this level are drawn as one
+    double detailError = 8.0;    // nets, baskets, seats, ropes, machinery within ~29x this
+    double closeError = 5.0;     // the finest parts within ~29x this
+    unsigned threads = 0;
+};
+int runSports(const GroundsOptions& o);
+int runSites(const GroundsOptions& o);
+
 struct LandmarksOptions {
     std::filesystem::path ws, out;
     std::filesystem::path clip;                  // keep landmarks anchored inside (default: the buffered AOI)

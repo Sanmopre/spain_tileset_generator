@@ -22,11 +22,13 @@ import json
 import math
 import urllib.request
 import warnings
+import zlib
 import zipfile
 from pathlib import Path
 
 import numpy as np
 import rasterio
+import facades
 from rasterio.enums import Resampling
 from rasterio.errors import NotGeoreferencedWarning
 from rasterio.io import MemoryFile
@@ -41,6 +43,15 @@ MATERIALS = {
     # blotches that would show the repeat
     "white_plaster_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.72, "colour": 0.4, "contrast": 0.35, "flatten": True, "use": "rendered walls"},
     "red_brick_03": {"size_m": [1.0, 1.0], "polyhaven": True, "mean": 0.23, "colour": 0.95, "contrast": 0.85, "use": "exposed brick"},
+    "yellow_brick": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.33, "colour": 0.75, "contrast": 0.7, "use": "pale brick of the sixties"},
+    "factory_brick": {"size_m": [1.0, 1.0], "polyhaven": True, "mean": 0.21, "colour": 1.0, "contrast": 0.8, "use": "dark brick"},
+    "stone_tile_wall": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.42, "colour": 0.8, "contrast": 0.9, "use": "ashlar and stone cladding"},
+    "rectangular_facade_tiles": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.30, "colour": 0.5, "contrast": 0.9, "roughness": 0.45, "use": "ceramic cladding"},
+    "rectangular_facade_tiles_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.24, "colour": 0.9, "contrast": 0.9, "roughness": 0.4, "use": "glazed tiles of the seventies"},
+    "exterior_wall_cladding_03": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.6, "colour": 0.6, "contrast": 0.9, "roughness": 0.6, "use": "panels"},
+    "rustic_stone_wall": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.27, "colour": 0.55, "contrast": 0.9, "use": "stone houses of villages"},
+    "grey_roof_tiles_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.13, "colour": 0.8, "contrast": 0.8, "roughness": 0.6, "use": "slate roofs"},
+    "tarred_gravel": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.17, "colour": 0.7, "contrast": 0.8, "use": "flat roofs of gravel and tar"},
     "medieval_blocks_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.30, "colour": 0.2, "contrast": 0.9, "use": "rubble masonry of villages and churches"},
     "corrugated_iron_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.42, "colour": 0.3, "contrast": 0.8, "roughness": 0.5, "use": "industrial cladding"},
     "clay_roof_tiles_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.17, "colour": 0.62, "contrast": 0.8, "use": "curved clay tiles (teja)"},
@@ -54,38 +65,131 @@ MATERIALS = {
     "Ground054": {"size_m": [4.0, 4.0], "use": "granitic sand tracks"},
 }
 
-# Facades: wall material, colour multiplier (sRGB, applied to the material), layout, window style.
-#   bays x floors windows per texture repeat; each window is centred in its bay.
+# Facades: wall material, colour multiplier (sRGB, applied to the material), layout, window (tools/facades.py draws them).
+#   bays x floors windows per picture; each window is centred in its bay. The canvas is a whole number of repeats of the material.
+#   window: w, h: the opening; y: its lower edge above the storey's floor; rise: of the arch; frame, blind, shutter: colours;
+#   blind_open: how far blinds are up, picked for each window; surround: width of the stone or plaster band around it
+#   years: when such houses were built (assignTextures in tiler/src/buildings.cpp goes by the rules below, not by this)
+WHITE, CREAM, ALU, BRONZE, DARK, WOOD, GREEN = [238, 238, 234], [226, 218, 200], [196, 198, 200], [84, 66, 50], [52, 55, 58], [92, 60, 36], [46, 74, 56]
+OLD = {"w": 1.05, "h": 2.4, "y": 0.10, "frame": WOOD, "casements": 2, "panes": 3, "panel": 0.5, "reveal": 0.22, "curtain": 0.45, "sill": False, "railing": 1.02}
 FACADES = {
-    "plaster_white": {"material": "white_plaster_02", "tint": [1.0, 0.99, 0.96], "bay_m": 4.0, "bays": 2, "floor_m": 3.0, "floors": 2,
-                      "window": {"style": "shutters", "w": 1.0, "h": 1.3, "sill": 0.95, "frame": [236, 234, 226],
-                                 "shutter": [62, 84, 62]}},
-    "plaster_cream": {"material": "white_plaster_02", "tint": [0.98, 0.90, 0.74], "bay_m": 4.0, "bays": 2, "floor_m": 3.0, "floors": 2,
-                      "window": {"style": "blinds", "w": 1.2, "h": 1.35, "sill": 0.9, "frame": [238, 238, 236],
-                                 "blind": [205, 200, 188], "blind_open": [0.15, 0.55, 0.3, 0.85]}},
-    "granite_village": {"material": "medieval_blocks_02", "tint": [1.0, 1.0, 1.0], "bay_m": 4.0, "bays": 2, "floor_m": 3.0, "floors": 2,
-                        "window": {"style": "wood", "w": 0.9, "h": 1.15, "sill": 1.0, "frame": [92, 62, 38],
-                                   "lintel": [196, 190, 176]}},
-    "brick_apartments": {"material": "red_brick_03", "tint": [1.0, 1.0, 1.0], "bay_m": 3.5, "bays": 2, "floor_m": 3.0, "floors": 2,
-                         "window": {"style": "blinds", "w": 1.5, "h": 1.4, "sill": 0.9, "frame": [200, 202, 204],
-                                    "blind": [190, 186, 176], "blind_open": [0.6, 0.2, 0.4, 0.0], "slab": [214, 210, 200]}},
-    "render_modern": {"material": "white_plaster_02", "tint": [0.90, 0.92, 0.94], "bay_m": 4.0, "bays": 2, "floor_m": 3.0, "floors": 2,
-                      "window": {"style": "blinds", "w": 1.8, "h": 1.5, "sill": 0.85, "frame": [58, 61, 64],
-                                 "blind": [122, 124, 126], "blind_open": [0.9, 0.35, 1.0, 0.6], "slab": [206, 206, 204]}},
-    "office_glass": {"material": "concrete_floor_02", "tint": [0.8, 0.8, 0.8], "bay_m": 3.0, "bays": 4, "floor_m": 3.5, "floors": 4,
+    # --- before 1900 and up to the 1930s: tall french windows, balconies, plaster in earth colours
+    "plaster_old": {"material": "white_plaster_02", "tint": [0.93, 0.76, 0.50], "bay_m": 3.0, "bays": 4, "floor_m": 3.5, "floors": 4, "ppm": 96,
+                    "bands": [{"y": 3.32, "h": 0.18, "colour": [222, 212, 190], "z": 0.06}],
+                    "window": {**OLD, "style": "opening", "surround": 0.17, "surround_colour": [224, 215, 196], "lintel": "cornice", "shutter": GREEN, "leaves": "mixed"}},
+    "plaster_noble": {"material": "white_plaster_02", "tint": [0.84, 0.62, 0.52], "bay_m": 3.0, "bays": 4, "floor_m": 3.5, "floors": 4, "ppm": 96,
+                      "bands": [{"y": 3.28, "h": 0.22, "colour": [214, 208, 194], "z": 0.08}], "pilasters": {"w": 0.34, "colour": [214, 208, 194]},
+                      "window": {**OLD, "style": "opening", "h": 2.3, "surround": 0.15, "surround_colour": [214, 208, 194], "lintel": "pediment", "belly": True,
+                                 "frame": [214, 210, 200], "shutter": [206, 202, 192], "leaves": "mixed"}},
+    "stone_ensanche": {"material": "stone_tile_wall", "tint": [1.0, 0.96, 0.88], "bay_m": 3.0, "bays": 4, "floor_m": 3.5, "floors": 4, "ppm": 96,
+                       "bands": [{"y": 3.24, "h": 0.26, "colour": [198, 190, 172], "z": 0.10}],
+                       "window": {**OLD, "style": "opening", "rise": 0.28, "surround": 0.2, "surround_colour": [208, 200, 182], "lintel": "beam", "lintel_h": 0.12, "keystone": True,
+                                  "frame": [226, 224, 216], "belly": True}},
+    "brick_moorish": {"material": "factory_brick", "tint": [1.08, 0.98, 0.90], "bay_m": 3.0, "bays": 4, "floor_m": 3.5, "floors": 4, "ppm": 96,
+                      "bands": [{"y": 3.12, "h": 0.36, "colour": [132, 74, 52], "second": [196, 168, 120], "pattern": "diamond", "z": 0.04},
+                                {"y": 0.0, "h": 0.12, "colour": [120, 66, 48], "second": [178, 146, 104], "pattern": "teeth", "z": 0.05}],
+                      "window": {**OLD, "style": "opening", "h": 2.45, "rise": 0.5, "brick_arch": [150, 88, 62], "frame": [64, 74, 58]}},
+    "whitewash": {"material": "white_plaster_02", "tint": [1.06, 1.06, 1.05], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 2, "ppm": 96,
+                  "window": {"style": "opening", "w": 0.95, "h": 1.35, "y": 0.85, "frame": WOOD, "casements": 2, "panes": 2, "reveal": 0.2, "bars": True, "surround": 0.12,
+                             "surround_colour": [206, 158, 70], "curtain": 0.4, "shutter": None, "reveal_colour": [214, 212, 206]}},
+    "stone_village": {"material": "rustic_stone_wall", "tint": [1.05, 1.02, 0.98], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 2, "ppm": 96,
+                      "window": {"style": "opening", "w": 0.9, "h": 1.2, "y": 0.95, "frame": WOOD, "casements": 2, "panes": 2, "reveal": 0.24, "surround": 0.16, "surround_colour": [168, 160, 146],
+                                 "surround_foot": True, "lintel": "beam", "lintel_h": 0.2, "lintel_over": 0.1, "shutter": [84, 54, 34], "leaves": "mixed", "curtain": 0.3}},
+    # --- 1940 to 1965
+    "brick_postwar": {"material": "factory_brick", "tint": [0.98, 0.90, 0.86], "bay_m": 3.0, "bays": 4, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                      "window": {"style": "opening", "w": 1.1, "h": 1.45, "y": 0.85, "frame": [222, 220, 212], "casements": 2, "panes": 2, "surround": 0.13, "surround_colour": [212, 206, 192], "quoins": True,
+                                 "blind": [96, 112, 88], "blind_open": [0.0, 0.25, 0.6, 0.85, 1.0, 1.0], "curtain": 0.3}},
+    "plaster_postwar": {"material": "white_plaster_02", "tint": [0.92, 0.88, 0.78], "bay_m": 3.0, "bays": 4, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                        "bands": [{"y": 0.0, "h": 0.10, "colour": [196, 188, 170], "z": 0.04}],
+                        "window": {"style": "opening", "w": 1.15, "h": 1.4, "y": 0.9, "frame": [120, 86, 58], "casements": 2, "panes": 2,
+                                   "blind": [150, 118, 84], "blind_open": [0.0, 0.3, 0.7, 0.9, 1.0], "curtain": 0.35}},
+    # --- 1960 to 1985: the big estates
+    "brick_sixties": {"material": "yellow_brick", "tint": [1.0, 0.94, 0.86], "bay_m": 3.5, "bays": 4, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                      "bands": [{"y": 0.0, "h": 0.24, "colour": [190, 184, 172], "z": 0.04}],
+                      "window": {"style": "opening", "w": 1.75, "h": 1.25, "y": 0.98, "frame": ALU, "casements": 2, "blind": [208, 202, 186], "blind_open": [0.0, 0.2, 0.45, 0.7, 1.0, 1.0], "curtain": 0.4,
+                                 "small_every": 4, "small": {"w": 0.75, "h": 0.9, "y": 1.33, "casements": 1}}},
+    "brick_apartments": {"material": "red_brick_03", "tint": [1.0, 1.0, 1.0], "bay_m": 3.5, "bays": 4, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                         "bands": [{"y": 0.0, "h": 0.22, "colour": [214, 210, 200], "z": 0.03}],
+                         "window": {"style": "opening", "w": 1.5, "h": 1.4, "y": 0.9, "frame": [200, 202, 204], "casements": 2,
+                                    "blind": [190, 186, 176], "blind_open": [0.0, 0.2, 0.4, 0.6, 1.0, 1.0], "curtain": 0.4}},
+    "tile_seventies": {"material": "rectangular_facade_tiles_02", "tint": [1.0, 0.98, 0.96], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                       "bands": [{"y": 0.0, "h": 0.28, "colour": [206, 202, 192], "z": 0.05}],
+                       "window": {"style": "opening", "w": 2.3, "h": 1.35, "y": 0.95, "frame": BRONZE, "casements": 3, "blind": [168, 150, 122], "blind_open": [0.0, 0.3, 0.55, 0.9, 1.0], "curtain": 0.45}},
+    "plaster_cream": {"material": "white_plaster_02", "tint": [0.98, 0.90, 0.74], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                      "window": {"style": "opening", "w": 1.3, "h": 1.35, "y": 0.9, "frame": WHITE, "casements": 2, "blind": [205, 200, 188], "blind_open": [0.0, 0.15, 0.55, 0.3, 0.85, 1.0], "curtain": 0.35}},
+    # --- 1980 to 2005
+    "brick_eighties": {"material": "red_brick_03", "tint": [1.22, 1.06, 0.92], "bay_m": 3.5, "bays": 4, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                       "bands": [{"y": 0.0, "h": 0.34, "colour": [226, 222, 210], "z": 0.05}, {"y": 0.86, "h": 0.07, "colour": [226, 222, 210], "z": 0.04}],
+                       "window": {"style": "opening", "w": 1.6, "h": 1.3, "y": 0.95, "frame": WHITE, "casements": 2, "blind": WHITE, "blind_open": [0.0, 0.3, 0.6, 1.0, 1.0], "curtain": 0.4,
+                                  "small_every": 4, "small_step": 0, "small": {"w": 0.8, "h": 1.3, "casements": 1}}},
+    "brick_nineties": {"material": "factory_brick", "tint": [1.16, 0.96, 0.84], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                       "window": {"style": "opening", "w": 1.5, "h": 1.45, "y": 0.85, "frame": GREEN, "casements": 2, "surround": 0.16, "surround_colour": [214, 202, 178], "surround_foot": True,
+                                  "blind": [212, 206, 190], "blind_open": [0.0, 0.35, 0.7, 1.0, 1.0], "curtain": 0.4}},
+    # --- since 2000
+    "render_modern": {"material": "white_plaster_02", "tint": [0.90, 0.92, 0.94], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                      "bands": [{"y": 0.0, "h": 0.22, "colour": [206, 206, 204], "z": 0.03}],
+                      "window": {"style": "opening", "w": 1.8, "h": 1.5, "y": 0.85, "frame": DARK, "casements": 2, "sill": False, "blind": [122, 124, 126], "blind_open": [0.9, 0.35, 1.0, 0.6, 1.0]}},
+    "modern_white": {"material": "exterior_wall_cladding_03", "tint": [1.12, 1.13, 1.12], "bay_m": 3.5, "bays": 4, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                     "window": {"style": "opening", "w": 1.15, "h": 2.2, "y": 0.25, "frame": DARK, "casements": 1, "sill": False, "shift": 0.62, "reveal_colour": [96, 98, 100], "reveal": 0.24,
+                                "railing": 0.95, "railing_colour": [72, 75, 78], "blind": [104, 106, 108], "blind_open": [0.0, 0.4, 0.75, 1.0, 1.0, 1.0], "curtain": 0.3}},
+    "modern_stone": {"material": "stone_tile_wall", "tint": [0.98, 0.93, 0.84], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                     "bands": [{"y": 0.0, "h": 0.16, "colour": [92, 94, 96], "z": 0.05}],
+                     "window": {"style": "opening", "w": 2.4, "h": 1.7, "y": 0.75, "frame": DARK, "casements": 2, "sill": False, "reveal": 0.24, "reveal_colour": [88, 90, 92],
+                                "blind": [150, 152, 152], "blind_open": [0.2, 0.5, 0.8, 1.0, 1.0], "curtain": 0.35}},
+    "modern_ceramic": {"material": "rectangular_facade_tiles", "tint": [1.0, 1.0, 1.02], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 4, "ppm": 96,
+                       "bands": [{"y": 0.0, "h": 0.3, "colour": [224, 224, 220], "z": 0.06}],
+                       "window": {"style": "opening", "w": 2.0, "h": 2.15, "y": 0.35, "frame": WHITE, "casements": 2, "sill": False, "surround": 0.08, "surround_colour": [230, 230, 226], "reveal": 0.22,
+                                  "railing": 0.7, "railing_colour": [214, 214, 212], "blind": [226, 226, 222], "blind_open": [0.0, 0.4, 0.8, 1.0, 1.0], "curtain": 0.35}},
+    # --- houses
+    "plaster_white": {"material": "white_plaster_02", "tint": [1.0, 0.99, 0.96], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 2, "ppm": 96,
+                      "window": {"style": "opening", "w": 1.05, "h": 1.3, "y": 0.95, "frame": [236, 234, 226], "casements": 2, "panes": 2, "shutter": [62, 84, 62], "curtain": 0.4}},
+    "granite_village": {"material": "medieval_blocks_02", "tint": [1.0, 1.0, 1.0], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 2, "ppm": 96,
+                        "window": {"style": "opening", "w": 0.9, "h": 1.15, "y": 1.0, "frame": WOOD, "casements": 2, "panes": 2, "lintel": "beam", "lintel_h": 0.25, "lintel_over": 0.15, "reveal": 0.22,
+                                   "surround_colour": [196, 190, 176], "curtain": 0.35}},
+    "villa_brick": {"material": "white_plaster_02", "tint": [0.98, 0.93, 0.82], "bay_m": 4.0, "bays": 3, "floor_m": 3.0, "floors": 2, "ppm": 96,
+                    "bands": [{"y": 2.9, "h": 0.1, "colour": [158, 92, 64], "second": [128, 70, 50], "pattern": "teeth", "z": 0.04}],
+                    "window": {"style": "opening", "w": 1.35, "h": 1.4, "y": 0.9, "rise": 0.2, "brick_arch": [160, 94, 66], "frame": WHITE, "casements": 2, "panes": 2, "bars": True,
+                               "blind": [226, 224, 216], "blind_open": [0.2, 0.6, 1.0, 1.0], "curtain": 0.4}},
+    # --- offices
+    "office_glass": {"material": "concrete_floor_02", "tint": [0.8, 0.8, 0.8], "bay_m": 3.0, "bays": 4, "floor_m": 3.5, "floors": 4, "ppm": 96,
                      "window": {"style": "curtain", "pane_m": 1.5, "spandrel": 0.95, "frame": [74, 78, 82]}},
-    "office_ribbon": {"material": "white_plaster_02", "tint": [0.90, 0.89, 0.87], "bay_m": 4.0, "bays": 2, "floor_m": 3.5, "floors": 4,
+    "office_blue": {"material": "concrete_floor_02", "tint": [0.8, 0.8, 0.8], "bay_m": 3.0, "bays": 4, "floor_m": 3.5, "floors": 4, "ppm": 96,
+                    "window": {"style": "curtain", "pane_m": 1.0, "spandrel": 0.8, "frame": [150, 156, 160], "tone": [44, 72, 98], "band": [58, 86, 108], "blinds": 0.18}},
+    "office_fins": {"material": "concrete_floor_02", "tint": [0.8, 0.8, 0.8], "bay_m": 3.0, "bays": 4, "floor_m": 3.5, "floors": 4, "ppm": 96,
+                    "window": {"style": "curtain", "pane_m": 1.5, "spandrel": 0.7, "frame": [58, 60, 62], "tone": [40, 50, 52], "band": [66, 64, 60], "fins": 0.75, "fin_colour": [196, 188, 172], "blinds": 0.2}},
+    "office_ribbon": {"material": "white_plaster_02", "tint": [0.90, 0.89, 0.87], "bay_m": 4.0, "bays": 3, "floor_m": 3.5, "floors": 4, "ppm": 96,
                       "window": {"style": "ribbon", "pane_m": 1.0, "spandrel": 1.55, "frame": [96, 98, 100]}},
-    "metal_white": {"material": "corrugated_iron_02", "tint": [1.32, 1.33, 1.30], "bay_m": 4.0, "bays": 1, "floor_m": 4.0,
-                    "floors": 1, "window": None},
-    "concrete_panels": {"material": "white_plaster_02", "tint": [0.80, 0.79, 0.76], "bay_m": 4.0, "bays": 2, "floor_m": 4.0, "floors": 2,
-                        "window": None, "joints_m": [4.0, 2.0]},
-    "metal_industrial": {"material": "corrugated_iron_02", "tint": [0.95, 0.97, 1.0], "bay_m": 4.0, "bays": 1, "floor_m": 4.0,
-                         "floors": 1, "window": None},
-    "plaster_plain": {"material": "white_plaster_02", "tint": [0.97, 0.95, 0.90], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1,
-                      "window": None},
-    "granite_plain": {"material": "medieval_blocks_02", "tint": [1.0, 1.0, 1.0], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1,
-                      "window": None},
+    "office_stone": {"material": "stone_tile_wall", "tint": [0.96, 0.92, 0.86], "bay_m": 3.0, "bays": 4, "floor_m": 3.5, "floors": 4, "ppm": 96,
+                     "window": {"style": "grid", "pier": 0.7, "spandrel": 0.75, "frame": [70, 66, 60]}},
+    # --- halls, and walls without windows
+    "metal_white": {"material": "corrugated_iron_02", "tint": [1.32, 1.33, 1.30], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+    "metal_blue": {"material": "corrugated_iron_02", "tint": [0.46, 0.66, 0.95], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+    "metal_cream": {"material": "corrugated_iron_02", "tint": [1.30, 1.20, 0.96], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+    "concrete_panels": {"material": "white_plaster_02", "tint": [0.80, 0.79, 0.76], "bay_m": 4.0, "bays": 2, "floor_m": 4.0, "floors": 2, "window": None, "joints_m": [4.0, 2.0]},
+    "metal_industrial": {"material": "corrugated_iron_02", "tint": [0.95, 0.97, 1.0], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+    "brick_hall": {"material": "factory_brick", "tint": [1.0, 0.94, 0.9], "bay_m": 4.0, "bays": 2, "floor_m": 5.0, "floors": 1, "ppm": 96,
+                   "bands": [{"y": 4.7, "h": 0.3, "colour": [150, 96, 72], "second": [120, 70, 52], "pattern": "teeth", "z": 0.05}], "pilasters": {"w": 0.5, "colour": [128, 78, 60], "alpha": 0.35},
+                   "window": {"style": "opening", "w": 2.0, "h": 2.6, "y": 1.6, "rise": 0.35, "brick_arch": [150, 92, 66], "frame": [70, 78, 74], "casements": 4, "panes": 5}},
+    "plaster_plain": {"material": "white_plaster_02", "tint": [0.97, 0.95, 0.90], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+    "brick_plain": {"material": "red_brick_03", "tint": [1.0, 1.0, 1.0], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+    "brick_dark_plain": {"material": "factory_brick", "tint": [1.05, 0.95, 0.88], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+    "brick_pale_plain": {"material": "yellow_brick", "tint": [1.0, 0.94, 0.86], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+    "stone_plain": {"material": "stone_tile_wall", "tint": [0.99, 0.95, 0.87], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+    "granite_plain": {"material": "medieval_blocks_02", "tint": [1.0, 1.0, 1.0], "bay_m": 4.0, "bays": 1, "floor_m": 4.0, "floors": 1, "window": None},
+}
+# Colours that a building's wall may be painted in (linear multipliers of the picture), picked by its osm_id.
+PAINT = {
+    "plaster_old": [[1, 1, 1], [1.05, 1.12, 1.3], [1.0, 0.8, 0.72], [1.06, 1.18, 1.55], [0.92, 0.95, 1.1], [1.0, 0.9, 0.7]],
+    "plaster_noble": [[1, 1, 1], [1.12, 1.35, 1.45], [1.15, 1.3, 1.1], [0.95, 0.95, 1.0]],
+    "plaster_postwar": [[1, 1, 1], [1.05, 1.08, 1.12], [0.98, 0.9, 0.8], [0.9, 0.92, 0.95]],
+    "plaster_cream": [[1, 1, 1], [1.02, 1.08, 1.25], [1.0, 0.93, 0.85], [0.92, 0.97, 1.1]],
+    "whitewash": [[1, 1, 1], [1, 1, 1], [1.0, 0.97, 0.9]],
+    "plaster_white": [[1, 1, 1], [1.0, 0.96, 0.86], [1.0, 0.92, 0.8], [0.94, 0.95, 0.97]],
+    "villa_brick": [[1, 1, 1], [1.04, 1.08, 1.18], [1.0, 0.9, 0.78]],
+    "render_modern": [[1, 1, 1], [1.08, 1.06, 1.02], [0.8, 0.79, 0.77]],
+    "brick_apartments": [[1, 1, 1], [1.1, 1.0, 0.92], [0.86, 0.82, 0.8]],
+    "brick_eighties": [[1, 1, 1], [0.92, 0.9, 0.88], [1.05, 1.08, 1.08]],
+    "metal_white": [[1, 1, 1], [0.92, 0.96, 1.0], [0.9, 0.9, 0.86]],
 }
 
 # Roofs: material, size of one texture repeat, and the roof shapes the tiler builds with it.
@@ -94,6 +198,10 @@ FACADES = {
 ROOFS = {
     "clay_tile": {"material": "clay_roof_tiles_02", "size_m": [4.0, 4.0], "tint": [1.0, 0.97, 0.95],
                   "shapes": ["hipped", "gabled", "gabled"], "pitch_deg": 24, "max_rise_m": 5.0},
+    "slate": {"material": "grey_roof_tiles_02", "size_m": [4.0, 4.0], "tint": [1.0, 1.0, 1.02],
+              "shapes": ["hipped", "hipped", "gabled"], "pitch_deg": 38, "max_rise_m": 6.0},
+    "gravel_flat": {"material": "tarred_gravel", "size_m": [4.0, 4.0], "tint": [1.0, 0.99, 0.97],
+                    "shapes": ["flat"], "pitch_deg": 0, "max_rise_m": 0.0},
     "concrete_flat": {"material": "concrete_floor_02", "size_m": [4.0, 4.0], "tint": [0.92, 0.92, 0.92],
                       "shapes": ["flat"], "pitch_deg": 0, "max_rise_m": 0.0},
     "metal_sheet": {"material": "corrugated_iron_02", "size_m": [4.0, 4.0], "tint": [0.85, 0.87, 0.9],
@@ -142,30 +250,51 @@ ROAD_MARKINGS = {
 # Pitched roofs need a roughly rectangular footprint: footprint area / minimum-area-rectangle area at least this.
 MIN_RECTANGULARITY = 0.6
 
-# First matching rule wins. A rule matches on the OSM building=* type, the footprint area and, with "profiles", the
-# building's area profile (regions/es/zones/profiles.json; rules without it match any profile). facades/roofs are
-# weighted lists (repeat an entry to weight it); the tiler picks by a hash of osm_id, so the choice is stable.
+# First matching rule wins. A rule matches on the OSM building=* type, the footprint area, with "profiles" the building's area
+# profile (regions/es/zones/profiles.json; rules without it match any profile) and with "years" the year of construction [from, to):
+# the cadastre's, or where nobody knows it a guess from the building's size and neighbours (guessYear in tiler/src/buildings.cpp).
+# facades/roofs are weighted lists (repeat an entry to weight it); the tiler picks by a hash of osm_id, so the choice is stable.
 # Buildings lower than min_windows_height_m get the facade's plain variant (no half windows on sheds).
+FLATS = ["yes", "apartments", "residential", "commercial", "retail", "hotel", "civic", "public", "government", "school", "college", "university", "dormitory", "mixed_use", "construction", "kindergarten"]
+FLAT, TILES = ["concrete_flat", "gravel_flat", "gravel_flat"], ["clay_tile"]
 RULES = [
+    {"types": ["industrial", "warehouse", "factory", "manufacture", "hangar", "transformer_tower", "service"], "years": [0, 1955], "facades": ["brick_hall"], "roofs": ["clay_tile", "metal_sheet"]},
     {"types": ["industrial", "warehouse", "factory", "manufacture", "hangar", "transformer_tower", "service"],
-     "facades": ["metal_industrial", "metal_white", "metal_white", "concrete_panels"], "roofs": ["metal_sheet"]},
-    {"types": ["office"], "facades": ["office_glass", "office_ribbon", "office_ribbon", "render_modern"], "roofs": ["concrete_flat"]},
-    {"types": ["commercial", "hospital", "hotel", "civic"], "facades": ["office_ribbon", "render_modern", "brick_apartments"], "roofs": ["concrete_flat"]},
-    {"types": ["apartments", "school", "public", "retail"],
-     "facades": ["brick_apartments", "plaster_cream", "render_modern"], "roofs": ["concrete_flat"]},
-    {"types": ["church", "chapel", "cathedral", "ruins", "wall"], "facades": ["granite_plain"], "roofs": ["clay_tile"]},
+     "facades": ["metal_industrial", "metal_white", "metal_white", "metal_blue", "metal_cream", "concrete_panels"], "roofs": ["metal_sheet"]},
+    {"types": ["office"], "years": [0, 1950], "facades": ["stone_ensanche"], "roofs": ["concrete_flat", "slate"]},
+    {"types": ["office"], "years": [1950, 1985], "facades": ["office_ribbon", "office_stone", "office_stone"], "roofs": FLAT},
+    {"types": ["office"], "facades": ["office_glass", "office_blue", "office_fins", "office_stone", "office_ribbon"], "roofs": FLAT},
+    {"types": ["hospital", "commercial", "hotel", "civic"], "years": [1965, 9999], "profiles": ["town", "rural"], "facades": ["office_ribbon", "render_modern", "brick_apartments", "brick_eighties"], "roofs": FLAT},
+    {"types": ["hospital"], "facades": ["brick_apartments", "office_ribbon", "brick_eighties"], "roofs": FLAT},
+    {"types": ["church", "chapel", "cathedral", "ruins", "wall"], "facades": ["granite_plain", "granite_plain", "stone_plain"], "roofs": TILES},
     {"types": ["shed", "garage", "garages", "barn", "farm_auxiliary", "stable", "hut", "cabin", "roof", "cowshed"],
-     "facades": ["granite_plain", "plaster_plain"], "roofs": ["clay_tile", "clay_tile", "metal_sheet"]},
-    # city profile (regions/es/zones/profiles.json): blocks of flats, offices and shops with flat roofs, also when large
-    {"types": ["yes", "apartments", "residential", "commercial", "retail", "office", "hotel", "civic", "public", "government", "hospital", "school", "college", "university", "dormitory", "mixed_use", "construction", "kindergarten"],
-     "profiles": ["metropolis"], "facades": ["brick_apartments", "brick_apartments", "plaster_cream", "render_modern",
-                                             "plaster_white"], "roofs": ["concrete_flat"]},
-    {"types": ["*"], "min_area_m2": 1500, "facades": ["metal_industrial", "metal_white", "concrete_panels"], "roofs": ["metal_sheet"]},
-    {"types": ["*"], "min_area_m2": 600, "facades": ["brick_apartments", "plaster_cream"], "roofs": ["concrete_flat"]},
-    {"types": ["*"], "facades": ["plaster_white", "plaster_white", "plaster_cream", "granite_village"], "roofs": ["clay_tile"]},
+     "facades": ["granite_plain", "plaster_plain", "plaster_plain", "brick_plain"], "roofs": ["clay_tile", "clay_tile", "metal_sheet"]},
+    # city profile: blocks of flats, offices and shops, also when large
+    {"types": FLATS, "profiles": ["metropolis"], "years": [0, 1900], "facades": ["plaster_old", "plaster_old", "plaster_noble"], "roofs": ["clay_tile"]},
+    {"types": FLATS, "profiles": ["metropolis"], "years": [1900, 1940], "facades": ["stone_ensanche", "plaster_noble", "brick_moorish", "plaster_old"], "roofs": ["clay_tile", "concrete_flat", "slate"]},
+    {"types": FLATS, "profiles": ["metropolis"], "years": [1940, 1960], "facades": ["brick_postwar", "brick_postwar", "plaster_postwar"], "roofs": ["clay_tile", "concrete_flat"]},
+    {"types": FLATS, "profiles": ["metropolis"], "years": [1960, 1980], "facades": ["brick_sixties", "brick_apartments", "brick_apartments", "tile_seventies", "plaster_cream"], "roofs": FLAT},
+    {"types": FLATS, "profiles": ["metropolis"], "years": [1980, 2002], "facades": ["brick_eighties", "brick_eighties", "brick_nineties", "render_modern"], "roofs": FLAT},
+    {"types": FLATS, "profiles": ["metropolis"], "facades": ["modern_white", "modern_stone", "modern_ceramic", "render_modern"], "roofs": FLAT},
+    # towns: blocks of flats
+    {"types": ["apartments", "school", "public", "retail"], "years": [0, 1945], "facades": ["plaster_old", "plaster_old", "brick_moorish"], "roofs": TILES},
+    {"types": ["apartments", "school", "public", "retail"], "years": [1945, 1962], "facades": ["brick_postwar", "plaster_postwar"], "roofs": ["concrete_flat", "clay_tile"]},
+    {"types": ["apartments", "school", "public", "retail"], "years": [1962, 1982], "facades": ["brick_sixties", "brick_apartments", "plaster_cream", "tile_seventies"], "roofs": FLAT},
+    {"types": ["apartments", "school", "public", "retail"], "years": [1982, 2002], "facades": ["brick_eighties", "brick_nineties", "plaster_cream"], "roofs": FLAT},
+    {"types": ["apartments", "school", "public", "retail", "commercial", "hotel", "civic"], "facades": ["render_modern", "modern_white", "modern_stone"], "roofs": FLAT},
+    {"types": ["*"], "min_area_m2": 1500, "facades": ["metal_industrial", "metal_white", "metal_cream", "concrete_panels"], "roofs": ["metal_sheet"]},
+    {"types": ["*"], "min_area_m2": 600, "years": [0, 1945], "facades": ["plaster_old", "stone_village"], "roofs": TILES},
+    {"types": ["*"], "min_area_m2": 600, "facades": ["brick_apartments", "plaster_cream", "brick_eighties"], "roofs": FLAT},
+    # houses
+    {"types": ["*"], "years": [0, 1950], "facades": ["whitewash", "granite_village", "stone_village", "plaster_white"], "roofs": TILES},
+    {"types": ["*"], "years": [1950, 1980], "facades": ["plaster_white", "plaster_cream", "whitewash", "granite_village"], "roofs": TILES},
+    {"types": ["*"], "years": [1980, 2006], "facades": ["villa_brick", "plaster_white", "brick_nineties", "granite_village"], "roofs": TILES},
+    {"types": ["*"], "facades": ["plaster_white", "render_modern", "modern_stone", "villa_brick"], "roofs": ["clay_tile", "clay_tile", "concrete_flat"]},
 ]
-PLAIN = {"plaster_white": "plaster_plain", "plaster_cream": "plaster_plain", "granite_village": "granite_plain",
-         "brick_apartments": "plaster_plain", "render_modern": "plaster_plain"}
+PLAIN = {**{f: "plaster_plain" for f in ("plaster_white", "plaster_cream", "plaster_old", "plaster_noble", "plaster_postwar", "whitewash", "villa_brick", "render_modern", "modern_white", "office_ribbon")},
+         **{f: "brick_plain" for f in ("brick_apartments", "brick_eighties", "tile_seventies")}, "brick_sixties": "brick_pale_plain",
+         **{f: "brick_dark_plain" for f in ("brick_moorish", "brick_postwar", "brick_nineties", "brick_hall")},
+         **{f: "stone_plain" for f in ("stone_ensanche", "modern_stone", "modern_ceramic", "office_stone")}, "granite_village": "granite_plain", "stone_village": "granite_plain"}
 MIN_WINDOWS_HEIGHT_M = 3.5
 
 
@@ -393,84 +522,6 @@ def rect(img, x0, y0, x1, y1, color, alpha=1.0, z=None, rough=None):
     img[:3, y0:y1, x0:x1] = img[:3, y0:y1, x0:x1] * (1 - alpha) + c * alpha
 
 
-def draw_window(img, cx, top, spec, rng, ppm):
-    """One window, centred at cx (px), top edge at `top` (px)."""
-    m = lambda v: v * ppm
-    w, h = m(spec["w"]), m(spec["h"])
-    x0, x1, y0, y1 = cx - w / 2, cx + w / 2, top, top + h
-    style = spec["style"]
-    if style == "wood" and "lintel" in spec:  # granite lintel block above the opening
-        rect(img, x0 - m(0.15), y0 - m(0.25), x1 + m(0.15), y0, spec["lintel"], 0.9, z=0.02)
-        rect(img, x0 - m(0.15), y0 - m(0.03), x1 + m(0.15), y0, [40, 36, 30], 0.35)
-    # opening: the reveal (wall thickness) is in shadow at the top and left
-    rect(img, x0, y0, x1, y1, [70, 66, 60], z=-0.08)
-    rect(img, x0, y0, x1, y0 + m(0.12), [30, 28, 26], 0.7)
-    rect(img, x0, y0, x0 + m(0.07), y1, [40, 38, 34], 0.6)
-    # frame and glass, set back inside the reveal
-    fi = m(0.07)
-    fx0, fx1, fy0, fy1 = x0 + fi, x1 - fi * 0.6, y0 + fi * 1.4, y1 - fi * 0.4
-    rect(img, fx0, fy0, fx1, fy1, spec["frame"], z=-0.05, rough=0.45)
-    ft = m(0.055)
-    gx0, gx1, gy0, gy1 = fx0 + ft, fx1 - ft, fy0 + ft, fy1 - ft
-    # glass: dark, slightly blue, with a sky reflection fading down
-    rect(img, gx0, gy0, gx1, gy1, None, z=-0.07, rough=0.06)
-    gh = int(round(gy1 - gy0))
-    for i in range(max(gh, 1)):
-        t = i / max(gh - 1, 1)
-        rect(img, gx0, gy0 + i, gx1, gy0 + i + 1, [58 - 30 * t, 70 - 34 * t, 84 - 38 * t])
-    # diagonal highlight
-    for i in range(int(m(0.25))):
-        rect(img, gx0 + m(0.1) + i, gy0 + i * 1.6, gx0 + m(0.16) + i, gy0 + i * 1.6 + 2, [150, 165, 180], 0.25)
-    mid = (gx0 + gx1) / 2
-    rect(img, mid - ft / 2, gy0, mid + ft / 2, gy1, spec["frame"], z=-0.05, rough=0.45)  # mullion: two casements
-    if style == "blinds":
-        open_frac = rng.choice(spec["blind_open"])
-        bh = (gy1 - gy0) * (1 - open_frac)
-        rect(img, gx0, gy0, gx1, gy0 + bh, spec["blind"], z=-0.045, rough=0.6)
-        for y in np.arange(gy0, gy0 + bh, m(0.045)):
-            rect(img, gx0, y, gx1, y + 1, [120, 116, 108], 0.5, z=-0.052)
-        rect(img, gx0, gy0 + bh - 2, gx1, gy0 + bh, [90, 86, 80], 0.8)
-        rect(img, fx0, fy0 - m(0.16), fx1, fy0, [160, 156, 148], 0.8, z=-0.03)  # blind box
-    if style == "shutters":  # two wooden leaves, open against the wall
-        c = spec["shutter"]
-        sw = (x1 - x0) / 2
-        for sx0 in (x0 - sw - m(0.02), x1 + m(0.02)):
-            rect(img, sx0 + m(0.04), y0 + m(0.04), sx0 + sw + m(0.04), y1 + m(0.04), [0, 0, 0], 0.25)  # shadow
-            rect(img, sx0, y0, sx0 + sw, y1, c, z=0.03, rough=0.6)
-            for y in np.arange(y0 + m(0.06), y1 - m(0.04), m(0.06)):
-                rect(img, sx0 + m(0.04), y, sx0 + sw - m(0.04), y + 2, [c[0] * 0.6, c[1] * 0.6, c[2] * 0.6], 0.7, z=0.02)
-    # sill, with its shadow on the wall
-    rect(img, x0 - m(0.06), y1, x1 + m(0.06), y1 + m(0.06), [214, 208, 196], z=0.05)
-    rect(img, x0 - m(0.06), y1 + m(0.06), x1 + m(0.06), y1 + m(0.12), [0, 0, 0], 0.25)
-
-
-def draw_glazing(img, spec, bays, floor_top, floor_bottom, rng, ppm):
-    """A floor of a glass front: panes between mullions, over a band that hides the slab (curtain) or a wall (ribbon)."""
-    m, win = lambda v: v * ppm, spec["window"]
-    w, curtain = img.shape[2], win["style"] == "curtain"
-    band = floor_bottom - m(win["spandrel"])
-    top = floor_top + m(0.0 if curtain else 0.35)
-    if not curtain:
-        rect(img, 0, top, w, band, [40, 42, 44], z=-0.10)
-    n = int(round(w / m(win["pane_m"])))
-    for i in range(n):
-        x0, x1 = i * w / n, (i + 1) * w / n
-        dark, blind = rng.uniform(0.75, 1.15), rng.random() < 0.28
-        for a, b, tone in ([(top, band, (46, 60, 70))] + ([(band, floor_bottom, (36, 46, 54))] if curtain else [])):
-            rect(img, x0, a, x1, b, win["frame"], z=0.0 if curtain else -0.08, rough=0.4)
-            e = m(0.03)
-            gh = int(b - a - 2 * e)
-            for k in range(max(gh, 1)):  # the sky in it fades downwards
-                t = k / max(gh - 1, 1)
-                rect(img, x0 + e, a + e + k, x1 - e, a + e + k + 1, [tone[0] * dark * (1.35 - 0.5 * t), tone[1] * dark * (1.35 - 0.5 * t), tone[2] * dark * (1.35 - 0.5 * t)],
-                     z=-0.04 if curtain else -0.10, rough=0.05 if a == top else 0.12)
-            if blind and a == top:
-                rect(img, x0 + e, a + e, x1 - e, a + e + (b - a) * rng.uniform(0.25, 0.8), [150, 150, 146], 0.55)
-    if not curtain:
-        rect(img, 0, band, w, band + m(0.05), [170, 172, 172], z=0.05, rough=0.4)
-        rect(img, 0, band + m(0.05), w, band + m(0.10), [0, 0, 0], 0.25)
-
-
 def relief(nrm, height, ppm):
     """The material's normals with the steps of the drawn height (metres) added."""
     h = periodic_blur(height[None].astype(np.float64), 0.9)[0]
@@ -485,31 +536,26 @@ def relief(nrm, height, ppm):
 
 
 def make_facade(name, spec, materials, rng):
-    canvas = [spec["bay_m"] * spec["bays"], spec["floor_m"] * spec["floors"]]
-    mat = MATERIALS[spec["material"]]
-    img = tiled(materials[spec["material"]], mat["size_m"], canvas, PPM, spec["tint"])
-    img = np.concatenate([np.clip(img, 0, 250), np.zeros((1,) + img.shape[1:], np.float32), np.full((1,) + img.shape[1:], mat.get("roughness", 0.92), np.float32)])
-    for axis, step in enumerate(spec.get("joints_m", [])):   # joints between panels
-        for k in range(int(round(canvas[axis] / step))):
-            q = k * step * PPM
-            box = (q, 0, q + 2, img.shape[1]) if axis == 0 else (0, q, img.shape[2], q + 2)
-            rect(img, *box, [58, 56, 52], 0.8, z=-0.015)
-    win = spec.get("window")
-    if win:
-        for f in range(spec["floors"]):
-            floor_top = (spec["floors"] - 1 - f) * spec["floor_m"] * PPM  # image row 0 is the top
-            floor_bottom = floor_top + spec["floor_m"] * PPM
-            if win["style"] in ("curtain", "ribbon"):
-                draw_glazing(img, spec, spec["bays"], floor_top, floor_bottom, rng, PPM)
-                continue
-            if "slab" in win:  # floor slab band at the bottom of each floor
-                rect(img, 0, floor_bottom - 0.22 * PPM, img.shape[2], floor_bottom, win["slab"], 0.95, z=0.03)
-                rect(img, 0, floor_bottom, img.shape[2], floor_bottom + 0.05 * PPM, [0, 0, 0], 0.2)
-            for b in range(spec["bays"]):
-                cx = (b + 0.5) * spec["bay_m"] * PPM
-                top = floor_bottom - (win["sill"] + win["h"]) * PPM
-                draw_window(img, cx, top, win, rng, PPM)
-    return img, canvas
+    mat, ppm = MATERIALS[spec["material"]], spec.get("ppm", PPM)
+    colour = tiled(materials[spec["material"]], mat["size_m"], [spec["bay_m"] * spec["bays"], spec["floor_m"] * spec["floors"]], ppm, spec["tint"])
+    return facades.draw(spec, colour, mat.get("roughness", 0.92), ppm, rng)
+
+
+def window_of(spec):
+    """What a client needs to put rooms behind the glass: [bays, storeys, sill, head, width] of the picture, the last three as shares of a
+    storey's height and of a bay; glass fronts have panes from pier to pier."""
+    win, floor = spec["window"], spec["floor_m"]
+    if win["style"] == "opening":
+        return [spec["bays"], spec["floors"], round(win["y"] / floor, 3), round((win["y"] + win["h"]) / floor, 3), round(win["w"] / spec["bay_m"], 3)]
+    return [spec["bays"], spec["floors"], round(win["spandrel"] / floor, 3), 1.0 if win["style"] == "curtain" else 0.9, 1.0]
+
+
+def surface_of(spec):
+    """What it is made of, for sensors (an id of tiler/src/materials.cpp)."""
+    if (spec.get("window") or {}).get("style") == "curtain":
+        return "glass"
+    return next(s for key, s in (("brick", "brick"), ("facade_tiles", "brick"), ("roof_tiles", "roof_tile"), ("iron", "metal_sheet"), ("gravel", "gravel"), ("concrete", "concrete"),
+                                 ("stone", "stone"), ("blocks", "stone"), ("", "plaster")) if key in spec["material"])
 
 
 def page(a):
@@ -542,14 +588,14 @@ def main():
     materials = {a: load_material(a, args.cache) for a, m in MATERIALS.items() if m.get("polyhaven")}
     normals = {a: load_maps(a, args.cache)[1] for a in materials}
 
-    def write_maps(folder, name, material, canvas, ppm, height, rough):
-        """<name>_n.jpg: normals; <name>_r.jpg: roughness in green (glTF), both at half the size of the colour"""
+    def write_maps(folder, name, material, canvas, ppm, height, rough, red=None):
+        """<name>_n.jpg: normals; <name>_r.jpg: roughness in green (glTF), in red the depth behind the wall (facades.py), both at half the size of the colour"""
         n = tiled(normals[material], MATERIALS[material]["size_m"], canvas, ppm, [1, 1, 1])
         n = relief(n, height, ppm)
         h, w = height.shape[0] // 2, height.shape[1] // 2
         write_jpg(normal_to_rgb(n, h, w), out / folder / f"{name}_n.jpg", quality=90)
-        r = resize(np.stack([np.full_like(rough, 1.0), rough, np.zeros_like(rough)]).astype(np.float32), h, w) * 255
-        write_jpg(np.clip(r, 0, 255), out / folder / f"{name}_r.jpg", quality=88)
+        r = resize(np.stack([np.full_like(rough, 1.0) if red is None else red, rough, np.zeros_like(rough)]).astype(np.float32), h, w) * 255
+        write_jpg(np.clip(r, 0, 255), out / folder / f"{name}_r.jpg", quality=88 if red is None else 95)
         return {"normal_file": f"{folder}/{name}_n.jpg", "roughness_file": f"{folder}/{name}_r.jpg"}
     manifest = {
         "version": 1,
@@ -566,12 +612,20 @@ def main():
         "road_markings": ROAD_MARKINGS,
     }
     for name, spec in FACADES.items():
-        img, canvas = make_facade(name, spec, materials, rng)
+        img, canvas = make_facade(name, spec, materials, np.random.default_rng([args.seed, zlib.crc32(name.encode())]))
         f = out / "facades" / f"{name}.jpg"
         write_jpg(img[:3], f)
-        manifest["facades"][name] = {**write_maps("facades", name, spec["material"], canvas, PPM, img[3], img[4]), "file": f"facades/{name}.jpg", "size_m": canvas, "bay_m": spec["bay_m"],
-                                     "floor_m": spec["floor_m"], "windows": spec.get("window") is not None,
-                                     "material": spec["material"], "avg_color_linear": average_linear(img)}
+        entry = {**write_maps("facades", name, spec["material"], canvas, spec.get("ppm", PPM), img[3], img[4], facades.depth_to_red(img[5]) if spec.get("window") else None),
+                 "file": f"facades/{name}.jpg", "size_m": canvas, "bay_m": spec["bay_m"], "floor_m": spec["floor_m"], "windows": spec.get("window") is not None,
+                 "material": spec["material"], "surface": surface_of(spec), "avg_color_linear": average_linear(img)}
+        if spec.get("window"):
+            entry["window"] = window_of(spec)
+            entry["rooms"] = 1 if name.startswith("office_") else 2 if name.endswith("_hall") else 0  # homes, offices, halls
+            if name.startswith("office_") or "shift" in spec["window"]:
+                entry["balconies"] = False
+        if name in PAINT:
+            entry["paint"] = PAINT[name]
+        manifest["facades"][name] = entry
         print(f"facade {name:17s} {img.shape[2]}x{img.shape[1]} px  {canvas[0]:.1f} x {canvas[1]:.1f} m  {f.stat().st_size // 1024} KB")
     # 1 m of balcony railing, 1 m high: upright bars between two rails, on a clear ground
     n, k = 512, 4
@@ -591,7 +645,7 @@ def main():
         f = out / "roofs" / f"{name}.jpg"
         write_jpg(img, f)
         flat = np.zeros(img.shape[1:], np.float32)
-        manifest["roofs"][name] = {**write_maps("roofs", name, spec["material"], spec["size_m"], roof_ppm, flat, flat + mat.get("roughness", 0.9)), "file": f"roofs/{name}.jpg", "size_m": spec["size_m"], "material": spec["material"],
+        manifest["roofs"][name] = {**write_maps("roofs", name, spec["material"], spec["size_m"], roof_ppm, flat, flat + mat.get("roughness", 0.9)), "file": f"roofs/{name}.jpg", "size_m": spec["size_m"], "material": spec["material"], "surface": surface_of(spec),
                                    "shapes": spec["shapes"], "pitch_deg": spec["pitch_deg"], "max_rise_m": spec["max_rise_m"],
                                    "avg_color_linear": average_linear(img)}
         print(f"roof   {name:17s} {img.shape[2]}x{img.shape[1]} px  {spec['size_m'][0]:.1f} x {spec['size_m'][1]:.1f} m  {f.stat().st_size // 1024} KB")

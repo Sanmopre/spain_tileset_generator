@@ -1,0 +1,71 @@
+{
+ "source": "Poly Haven (polyhaven.com), CC0 1.0; turf and net computed by tools/import_sport_textures.py",
+ "materials": {
+  "rubber": {
+   "file": "rubber.jpg",
+   "normal_file": "rubber_n.jpg",
+   "size_m": 1.5,
+   "roughness": 0.92,
+   "asset": "rubberized_track",
+   "url": "https://polyhaven.com/a/rubberized_track"
+  },
+  "clay": {
+   "file": "clay.jpg",
+   "normal_file": "clay_n.jpg",
+   "size_m": 3.0,
+   "roughness": 0.97,
+   "asset": "red_sand",
+   "url": "https://polyhaven.com/a/red_sand"
+  },
+  "sand": {
+   "file": "sand.jpg",
+   "normal_file": "sand_n.jpg",
+   "size_m": 2.0,
+   "roughness": 0.97,
+   "asset": "playground_sand",
+   "url": "https://polyhaven.com/a/playground_sand"
+  },
+  "earth": {
+   "file": "earth.jpg",
+   "normal_file": "earth_n.jpg",
+   "size_m": 3.0,
+   "roughness": 0.97,
+   "asset": "brown_mud_dry",
+   "url": "https://polyhaven.com/a/brown_mud_dry"
+  },
+  "court": {
+   "file": "court.jpg",
+   "normal_file": "court_n.jpg",
+   "size_m": 2.5,
+   "roughness": 0.85,
+   "asset": "brushed_concrete",
+   "url": "https://polyhaven.com/a/brushed_concrete"
+  },
+  "plywood": {
+   "file": "plywood.jpg",
+   "normal_file": "plywood_n.jpg",
+   "size_m": 1.25,
+   "roughness": 0.8,
+   "asset": "plywood",
+   "url": "https://polyhaven.com/a/plywood"
+  },
+  "grass": {
+   "file": "grass.jpg",
+   "normal_file": "grass_n.jpg",
+   "size_m": 1.6,
+   "roughness": 0.95
+  },
+  "turf": {
+   "file": "turf.jpg",
+   "normal_file": "turf_n.jpg",
+   "size_m": 1.6,
+   "roughness": 0.95
+  },
+  "net": {
+   "file": "net.png",
+   "normal_file": "",
+   "size_m": 0.48,
+   "roughness": 0.9
+  }
+ }
+}
