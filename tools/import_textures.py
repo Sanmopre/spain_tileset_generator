@@ -335,6 +335,10 @@ def track_maps(cache, rng):
     off = np.abs(np.abs(x + wander) - TRACK["wheels_m"])                                                 # m from the nearer wheel
     bare = 1 / (1 + np.exp((off - 0.27 + 0.055 * rough) / 0.022))
     bare = np.maximum(bare, 0.6 / (1 + np.exp(-(periodic_noise(H, W, 0.16 * ROAD_PPM, rng) + 0.9 * rough - 1.5) / 0.22)))  # and bald places between
+    verge = TRACK["size_m"][0] / 2 - 0.34                                                                # it runs out into the bare edge of the field
+    bare = np.maximum(bare, 0.85 / (1 + np.exp((verge - np.abs(x) - 0.16 * periodic_noise(H, W, 0.35 * ROAD_PPM, rng) - 0.10 * rough) / 0.05)))
+    grey = grass.mean(axis=0, keepdims=True) * np.array([1.05, 1.0, 0.86], np.float32)[:, None, None]
+    grass = grass * 0.5 + grey * 0.5                                                                     # (dry grass is paler than its scan)
     lin = srgb_to_linear(earth) * (1 + 0.16 * np.exp(-(off / 0.16) ** 2))[None] * bare + srgb_to_linear(grass) * (1 - bare)
     edge = np.exp(-((off - 0.27) / 0.07) ** 2)                                                           # damp, crumbled edge of the rut
     lin = lin * (1 - 0.18 * edge * (0.6 + 0.4 * np.clip(rough, -1, 1)))

@@ -488,7 +488,7 @@ def run(ws, log) -> dict:
         part = (slice(rs.start - r0, rs.stop - r0), slice(cs.start - c0, cs.stop - c0))
         was = np.full(gshape, np.nan, "float32")
         was[part] = base[rs, cs]
-        d = (gz - was)[seen & np.isfinite(was)]
+        d = (gz - was)[seen & (was > -0.5)]                 # (land: the model has the floor of the sea, the points its surface)
         if d.size:
             offsets.append((float(np.median(d)), d.size))
             if abs(np.median(d)) > MAX_DUG:
@@ -496,6 +496,7 @@ def run(ws, log) -> dict:
                                    "sea level in the workspace's vertical datum (a geoid offset is about 50 m in Spain)")
         whole = fill(gz, int(60 / cell))                     # under buildings and crowns: from the ground round them
         whole = np.where(np.isfinite(whole), whole, was)
+        whole = np.where((was < -0.5) & (whole > was + 0.5) & (np.abs(whole) < 1.5), was, whole)     # the floor of the sea stays, the points saw its surface
         from scipy import ndimage as nd
         # a single low or high cell (a car, a cellar) goes, steps and banks stay
         med = nd.median_filter(whole, 3)

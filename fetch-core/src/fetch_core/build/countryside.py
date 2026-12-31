@@ -535,7 +535,7 @@ def run(ws, log, country: Country | None = None) -> dict:
     n_herds = herds(pastures, ground, animals)
     flocks: list[dict] = []
     squares = [(g, r["tags"], r["osm_id"]) for g, r in rural.get("square", []) if g.geom_type in ("Polygon", "MultiPolygon")]
-    harbour = [(g, r["osm_id"]) for g, r in _rows(db, "osm_waterworks", ["osm_id", "kind"]) if r["kind"] in ("pier", "breakwater", "quay") and g.length > 60]
+    harbour = [(g, r["osm_id"]) for n in ("osm_waterworks", "osm_waterworks_areas") for g, r in _rows(db, n, ["osm_id", "kind"]) if r["kind"] in ("pier", "breakwater", "quay") and g.length > 60]
     birds(db, houses, squares, harbour[:40], flocks)
     text, num = object, float
     for t in things:
