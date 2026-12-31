@@ -1,6 +1,29 @@
-# Low-resolution background areas
+# The horizon, and low-resolution background areas
 
 The space around the detailed areas.
+
+## The horizon
+
+Every area gets the land around it, 200 km far: enough to stand on a mountain or to fly without seeing where the tiles end. It is
+made of free data that covers the whole Earth, so it goes on past the coast and into Portugal, France and Morocco:
+
+* **Heights** of the Copernicus DEM (30 m near the area, coarser grids further out), moved to the ellipsoid with EGM2008. Next to
+  the area they are bent to its own ground, so the two meet without a step.
+* **A photo**: the yearly Sentinel-2 composite of ESA WorldCover (10 m near the area). Its colours are fitted to the area's own
+  aerial photo, and what is left of the difference fades out past the edge.
+* **Land cover** of ESA WorldCover, for the materials of the infrared camera.
+* **Water**: the sea around the area is the same water as the sea in it (layer `horizon_water`), so no line shows where the
+  area's sea ends. Large lakes are water in the finer tiles, and rivers near the area.
+
+The steps are `horizon` of `spain-fetch fetch` and `build` (`raw/horizon`, `norm/horizon`), and the layers `horizon` and
+`horizon_water`. It takes some 100 to 200 MB of downloads and a few minutes. `--horizon 50` (`-Horizon 50`) sets another distance in km,
+and `--horizon 0` leaves it out. In a world of several areas, only one may have a horizon: make the others with `--horizon 0`,
+and cut them out of the land of the first with `tiler horizon --exclude ws/other` and `tiler horizon_water --exclude ws/other`.
+
+An existing workspace gets it with `spain-fetch fetch --only horizon`, `spain-fetch build --steps horizon`, `tiler horizon`,
+`tiler horizon_water` and `tiler assemble`.
+
+## Low-resolution areas
 
 To fill the space around the detailed areas, a workspace can use the `lowres` profile: terrain only, with MDT25
 elevation (25 m), 4 m PNOA imagery and ESA WorldCover land cover (10 m). There are no buildings, trees, roads or

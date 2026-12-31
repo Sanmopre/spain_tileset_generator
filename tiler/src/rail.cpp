@@ -22,6 +22,7 @@
 #include "structures.hpp"
 #include "tracks.hpp"
 #include "vectors.hpp"
+#include "waterside.hpp"
 
 namespace st {
 
@@ -368,6 +369,19 @@ int runRail(const ObjectLayerOptions& o) {
         if (it.way < 0) structures::portal(m, portals[it.portal], true);
         else emitPiece(ways[it.way], it.i0, it.i1, m, true);
     };
+    std::vector<std::string> inWater(ways.size());
+    if (sampler.hasWater()) {
+        const Projector proj(ws);
+        for (size_t i = 0; i < ways.size(); ++i) {
+            const Way& w = ways[i];
+            if (!w.bridge || std::none_of(w.c.begin(), w.c.end(), [&](const Pt& q) { return std::isfinite(dem.waterLevel(q[0], q[1])); })) continue;
+            obj::Mesh m;
+            std::vector<std::array<double, 3>> columns;
+            m.columns = &columns;
+            emitPiece(w, 0, w.c.size() - 1, m, false);
+            inWater[i] = structures::pillarsInWater(columns, dem, proj);
+        }
+    }
     spec.classProps = {{"osm_id", {{"type", "STRING"}}},
                        {"railway", {{"type", "STRING"}, {"description", "OSM railway=* (rail, tram, ...), 'portal' for tunnel portals"}}},
                        {"name", {{"type", "STRING"}}},
@@ -375,7 +389,8 @@ int runRail(const ObjectLayerOptions& o) {
                        {"electrified", {{"type", "STRING"}}},
                        {"gauge", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"description", "m"}}},
                        {"tracks", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},
-                       {"bridge", {{"type", "BOOLEAN"}}}};
+                       {"bridge", {{"type", "BOOLEAN"}}},
+                       {"in_water", {{"type", "STRING"}, {"description", waterside::kInWaterMeaning}}}};
     spec.columns = [&](GltfBuilder& g, const std::vector<int>& rows) {
         std::vector<std::string> ids, kinds, names, usages, el;
         std::vector<float> gauges, tracks;
@@ -394,6 +409,10 @@ int runRail(const ObjectLayerOptions& o) {
         json p = {{"osm_id", g.stringColumn(ids)}, {"railway", g.stringColumn(kinds)}, {"gauge", g.floatColumn(gauges)},
                   {"tracks", g.floatColumn(tracks)}, {"bridge", g.boolColumn(br)}};
         if (obj::anyText(names)) p["name"] = g.stringColumn(names);
+        if (std::vector<std::string> water; !inWater.empty()) {
+            for (int r : rows) water.push_back(r < int(ways.size()) ? inWater[size_t(r)] : "");
+            if (obj::anyText(water)) p["in_water"] = g.stringColumn(water);
+        }
         if (obj::anyText(usages)) p["usage"] = g.stringColumn(usages);
         if (obj::anyText(el)) p["electrified"] = g.stringColumn(el);
         return p;

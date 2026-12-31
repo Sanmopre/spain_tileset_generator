@@ -11,6 +11,7 @@
 #include "common.hpp"
 #include "district.hpp"
 #include "gltf.hpp"
+#include "ground_tile.hpp"
 #include "ktx2.hpp"
 #include "materials.hpp"
 #include "mask.hpp"
@@ -19,6 +20,7 @@
 #include "tile_journal.hpp"
 #include "grounds.hpp"
 #include "industry.hpp"
+#include "waterside.hpp"
 #include "waterworks.hpp"
 #include "workspace.hpp"
 
@@ -46,11 +48,7 @@ double geometricError(int z, int geomLevel, double base, int tex, double lat, do
 
 double skirtDepth(int z, int geomLevel, double base) { return std::clamp(2.0 * meshError(z, geomLevel, base) + 5.0, 5.0, 20.0); }
 
-struct TileResult {
-    bool ok = false;
-    Region region;
-    size_t vertices = 0, triangles = 0, bytes = 0;
-};
+}  // namespace
 
 // Fill NaN samples with a value far below the valid ones: RTIN then refines down to the data border
 // (any triangle touching a hole has a huge error) and those triangles are dropped afterwards.
@@ -64,6 +62,8 @@ void markHoles(std::vector<float>& h, std::vector<uint8_t>& valid) {
     for (size_t i = 0; i < h.size(); ++i)
         if (!valid[i]) h[i] = lo - 10000.f;
 }
+
+namespace {
 
 json classPropertyTable(GltfBuilder& g, const Workspace& ws) {
     std::vector<std::string> names, mats;
@@ -108,14 +108,15 @@ json classPropertyTable(GltfBuilder& g, const Workspace& ws) {
     return {{"schema", schema}, {"propertyTables", json::array({table})}};
 }
 
+}  // namespace
+
 // Tangent-space normal map of the DEM over the tile: tangent = east, bitangent = north (image up), normal = up.
 // Each pixel takes the slope of the 2 x 2 height samples at its corners. Holes stay flat.
-std::vector<uint8_t> normalMap(const GeoRect& r, int z, int px, Sampler& sampler) {
+std::vector<uint8_t> normalMap(const GeoRect& r, int z, int px, const std::vector<float>& h) {
     std::vector<uint8_t> out(size_t(px) * px * 3);
     for (size_t i = 0; i < out.size(); i += 3) { out[i] = 128; out[i + 1] = 128; out[i + 2] = 255; }
-    std::vector<float> h;
     const int n = px + 1;
-    if (!sampler.heights(r, n, h)) return out;
+    if (h.size() != size_t(n) * n) return out;
     const double lat = (r.south + r.north) / 2;
     const double dx = tileWidthM(z, lat) / px, dy = tileHeightM(z) / px;
     auto H = [&](int x, int y) { return h[size_t(y) * n + x]; };
@@ -132,6 +133,8 @@ std::vector<uint8_t> normalMap(const GeoRect& r, int z, int px, Sampler& sampler
         }
     return out;
 }
+
+namespace {
 
 // Per grid sample: `scale` where a road pixel (1 m class map) lies within one grid cell of the sample, else 1. Empty
 // when the tile has no road.
@@ -250,7 +253,7 @@ std::vector<uint8_t> inYard(const std::vector<Sunk>& yards, const GeoRect& r, in
     return in;
 }
 
-TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler,
+TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler, const Projector& proj,
                      std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const std::vector<Sunk>& sunk, const std::vector<Sunk>& yards, const std::vector<Pit>& pits,
                      const fs::path& outDir, int roadClass, const std::vector<int>& fieldClasses) {
     TileResult res;
@@ -373,12 +376,37 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
         segs.insert(segs.end(), seam.begin(), seam.end());
     }
 
+    GroundTile g{t, std::move(vs), std::move(tris), std::move(segs), skirtDepth(t.z, o.geomLevel, o.meshError)};
+    g.tex = o.tex; g.classTex = o.classTex; g.jpegQuality = o.jpegQuality;
+    g.unlit = o.unlit; g.metadata = o.metadata; g.ktx2 = o.ktx2;
+    sampler.ortho(r, o.tex, g.rgb);
+    if (o.wetBanks) waterside::wetBanks(sampler, proj, r, o.tex, g.rgb);
+    const bool coarse = (tileHeightM(t.z) / o.classTex) > 2.0;  // texel much larger than the 1 m class raster
+    sampler.classes(r, o.classTex, coarse, g.cls);
+    if (o.normalPx > 0 && !o.unlit) {
+        std::vector<float> fine;
+        if (!sampler.heights(r, o.normalPx + 1, fine)) fine.clear();
+        g.normalPx = o.normalPx;
+        g.normals = normalMap(r, t.z, o.normalPx, fine);
+    }
+    return writeGroundTile(g, ws, outDir);
+}
+
+}  // namespace
+
+TileResult writeGroundTile(GroundTile& o, const Workspace& ws, const fs::path& outDir) {
+    TileResult res;
+    const TileId& t = o.id;
+    const GeoRect r = tileRect(t);
+    const std::vector<MaskVertex>& vs = o.vs;
+    std::vector<uint32_t>& tris = o.tris;
+    const std::vector<MaskSeg>& segs = o.segs;
     const double cLon = (r.west + r.east) / 2, cLat = (r.south + r.north) / 2;
     double hMin = 1e9, hMax = -1e9;
     for (auto& v : vs) { hMin = std::min(hMin, v.h); hMax = std::max(hMax, v.h); }
     const Vec3 center = geodeticToEcef(cLon, cLat, (hMin + hMax) / 2);
 
-    const bool normals = o.normalPx > 0 && !o.unlit;
+    const bool normals = !o.normals.empty();
     std::vector<float> pos, nrm, uv, tan;
     auto pushVertex = [&](double lon, double lat, double hh) {
         const Vec3 p = toYUp(geodeticToEcef(lon, lat, hh) - center);
@@ -405,7 +433,7 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     // Skirts: walls lowered by `depth` under the open edges of the surface that lie on the tile border (they hide
     // cracks between neighbouring tiles of different levels) or on a mask edge (the seam with the tileset on the
     // other side). Open edges around data holes get none.
-    const double depth = skirtDepth(t.z, o.geomLevel, o.meshError);
+    const double depth = o.skirt;
     const uint32_t baseCount = uint32_t(vs.size());
     std::map<std::pair<uint32_t, uint32_t>, std::pair<int, std::pair<uint32_t, uint32_t>>> edges;
     for (size_t i = 0; i < tris.size(); i += 3)
@@ -446,11 +474,7 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     if (tris.size() > surfaceTris) hMin -= depth;
 
     // Textures
-    std::vector<uint8_t> rgb, cls;
-    sampler.ortho(r, o.tex, rgb);
-    const bool coarse = (tileHeightM(t.z) / o.classTex) > 2.0;  // texel much larger than the 1 m class raster
-    sampler.classes(r, o.classTex, coarse, cls);
-
+    const std::vector<uint8_t>&rgb = o.rgb, &cls = o.cls, &nm = o.normals;
     GltfBuilder g;
     const int posAcc = g.addVec3(pos, true);
     const int nrmAcc = g.addVec3(nrm, false);
@@ -469,7 +493,6 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
                  {{"baseColorTexture", {{"index", colorTex}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 1.0}}},
                 {"extras", {{"landcover_class_texture", classTex}}}};
     if (normals) {
-        const auto nm = normalMap(r, t.z, o.normalPx, sampler);
         const int img = ktx2 ? g.addImage(encodeKtx2(nm, o.normalPx, o.normalPx, 3, false, true), "image/ktx2")
                              : g.addImage(encodeJpeg(nm, o.normalPx, o.normalPx, 92), "image/jpeg");
         mat["normalTexture"] = {{"index", ktx2 ? g.addTextureBasisu(img, linear) : g.addTexture(img, linear)}};
@@ -512,6 +535,8 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
     res.bytes = glb.size();
     return res;
 }
+
+namespace {
 
 // What the tiles depend on: the options and the build of the workspace (its steps carry the time they ran).
 std::string journalKey(const TerrainOptions& o, const Workspace& ws) {
@@ -605,8 +630,9 @@ int runTerrain(const TerrainOptions& o) {
     // Generate in parallel. One Sampler (GDAL handles) per thread.
     const unsigned threads = o.threads ? o.threads : defaultThreads();
     std::vector<std::unique_ptr<Sampler>> samplers;
+    std::vector<std::unique_ptr<Projector>> projectors;
     std::vector<std::map<int, Rtin>> rtins(threads);
-    for (unsigned i = 0; i < threads; ++i) samplers.push_back(std::make_unique<Sampler>(ws));
+    for (unsigned i = 0; i < threads; ++i) samplers.push_back(std::make_unique<Sampler>(ws)), projectors.push_back(std::make_unique<Projector>(ws));
     TileJournal journal(tdir / "unfinished.txt", journalKey(o, ws), o.resume);
     if (o.resume) std::printf("terrain: continuing, %zu tiles are already there\n", journal.size());
     std::vector<TileResult> results(all.size());
@@ -618,7 +644,7 @@ int runTerrain(const TerrainOptions& o) {
             if (const auto* e = journal.find(path, tdir / (path + ".glb"))) {
                 results[i] = {e->bytes > 0, e->region, e->vertices, e->triangles, e->bytes};
             } else {
-                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], rtins[t], mask, districts, sunk, yards, pits, tdir, roadClass, fieldClasses);
+                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], *projectors[t], rtins[t], mask, districts, sunk, yards, pits, tdir, roadClass, fieldClasses);
                 journal.add(path, {r.region, r.vertices, r.triangles, r.bytes});
             }
         } catch (const std::exception& e) {

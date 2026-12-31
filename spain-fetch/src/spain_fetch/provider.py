@@ -42,6 +42,7 @@ FOLLOWUPS = [
     (("grounds",), ("landcover", "heights", "stations", "motorway", "plots"), "the ground under courts is levelled, and walls keep off them"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
     (("ortho",), ("crops",), "the orthophoto changed"),
+    (("dem", "lidar", "airport", "landmarks", "ortho"), ("horizon",), "the horizon joins the area's ground and photo"),
     (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "stations", "motorway", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
 ]
 

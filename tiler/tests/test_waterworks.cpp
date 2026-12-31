@@ -189,6 +189,7 @@ TEST(Waterworks, HarbourLayer) {
     EXPECT_EQ(all.find("way_5"), std::string::npos);
     for (const char* how : {"rubble", "floating", "timber"}) EXPECT_NE(all.find(how), std::string::npos) << how;
     EXPECT_NE(all.find("EXT_mesh_gpu_instancing"), std::string::npos);  // the stones
+    EXPECT_NE(all.find("solid_outline"), std::string::npos);  // what the waves of the sea stop at
     fs::remove_all(ws);
     fs::remove_all(out);
 }

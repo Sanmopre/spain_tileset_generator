@@ -4,6 +4,7 @@
 // references them as external tilesets, with relative URIs, so the folders must keep their relative positions.
 // Areas must not overlap: a low-resolution background has the high-resolution areas cut out of its terrain
 // (`terrain --exclude`), and those areas keep only the inside of the same polygons (`terrain --clip`).
+#include <algorithm>
 #include <cstdio>
 
 #include "commands.hpp"
@@ -38,6 +39,12 @@ int runWorld(const WorldOptions& o) {
         areas.push_back({{"name", p.parent_path().filename().string()}, {"uri", uri}, {"layers", layers}});
         std::printf("world: %-40s %s, geometric error %.0f m\n", uri.c_str(), layers.dump().c_str(), ge);
     }
+    // each horizon goes over the other areas: only one may have one
+    const auto rings = std::count_if(areas.begin(), areas.end(), [](const json& a) {
+        return std::any_of(a["layers"].begin(), a["layers"].end(), [](const json& l) { return l == "horizon"; }); });
+    if (rings > 1 || (rings == 1 && areas.size() > 1))
+        std::printf("world: %d of %zu areas have land around them (layer horizon). It must leave out the other areas "
+                    "(tiler horizon and horizon_water --exclude), and only one area should have it\n", static_cast<int>(rings), areas.size());
     if (children.empty()) throw std::runtime_error("no area tilesets given");
     // The root has no content: its error must not be below anything under it (cesium-native would treat it as a
     // "nothing here" placeholder), so it takes the largest area error, doubled at the top level.

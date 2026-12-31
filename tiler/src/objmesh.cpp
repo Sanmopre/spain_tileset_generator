@@ -262,6 +262,11 @@ json gltfMaterial(const std::string& name) {
         pbr["baseColorFactor"] = {0.02, 0.25, 0.34, 0.40};
         pbr["roughnessFactor"] = 0.03;
         m["alphaMode"] = "BLEND";
+    } else if (id == "falling_water") {
+        pbr["baseColorFactor"] = {1.0, 1.0, 1.0, 0.85};
+        pbr["roughnessFactor"] = 0.35;
+        m["alphaMode"] = "BLEND";
+        m["extras"]["cast_shadows"] = false;
     } else if (id == "painted_metal") {
         pbr["roughnessFactor"] = 0.45;
     } else if (id == "vegetation" || id == "gravel" || id == "soil") {
@@ -298,7 +303,8 @@ std::string assetName(const std::string& file) {
 
 // Whole copies of the picture are taken away, so the pattern goes on in the next tile. For each connected piece by itself: one may
 // count metres along a wall, another workspace coordinates (millions), and a float holds both only near zero.
-std::vector<float> textureCoordinates(const Part& p, double size) {
+// (`says`: the coordinates of falling water tell a client which opening it is and how long it has fallen: they stay.)
+std::vector<float> textureCoordinates(const Part& p, double size, bool says) {
     std::vector<uint32_t> piece(p.pos.size());
     for (uint32_t i = 0; i < piece.size(); ++i) piece[i] = i;
     auto root = [&](uint32_t i) {
@@ -312,11 +318,12 @@ std::vector<float> textureCoordinates(const Part& p, double size) {
         Pt& l = low[root(i)];
         l = {std::min(l[0], p.uv[i][0]), std::min(l[1], p.uv[i][1])};
     }
+
     std::vector<float> uv;
     for (uint32_t i = 0; i < piece.size(); ++i) {
         const Pt& l = low[root(i)];
-        uv.push_back(float(p.uv[i][0] / size - std::floor(l[0] / size)));
-        uv.push_back(float(p.uv[i][1] / size - std::floor(l[1] / size)));
+        uv.push_back(float(p.uv[i][0] / size - (says ? 0.0 : std::floor(l[0] / size))));
+        uv.push_back(float(p.uv[i][1] / size - (says ? 0.0 : std::floor(l[1] / size))));
     }
     return uv;
 }
@@ -392,7 +399,7 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
             for (auto& q : p.uv) uv.insert(uv.end(), {float(q[0]), float(q[1])});
             a["TEXCOORD_0"] = g.addVec2(uv);
         } else if (auto t = spec.textures.find(mat); t != spec.textures.end()) {
-            const std::vector<float> uv = textureCoordinates(p, t->second.size);
+            const std::vector<float> uv = textureCoordinates(p, t->second.size, mat == "falling_water");
             a["TEXCOORD_0"] = g.addVec2(uv);
             if (!t->second.normalFile.empty()) a["TANGENT"] = g.addVec4(computeTangents(pos, nr, uv, p.idx));
         }

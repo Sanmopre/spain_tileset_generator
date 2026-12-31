@@ -40,6 +40,15 @@ The build step `hydro` (after `osm`, before `landcover`) fuses them with OSM int
   `<ws>/raw/bathymetry/inland/` and run `spain-fetch build --steps hydro` again.
 * **Wetlands.** IGN wetlands are painted as wetland where SIOSE says bare ground or sand (tidal mud flats).
 
+**The shore** (`tiler waterside`, `tiler terrain`):
+
+* **Reeds, cattails and rushes** stand along quiet fresh water: ponds, lakes, slow stretches of rivers. Not on rock, in
+  towns or at weirs, and hardly any at reservoirs, whose level goes up and down. They move in the wind like the crops.
+* **Rocks** lie in the bed where a river falls (weirs, rapids), and at its banks.
+* **Wet banks.** The ground up to about half a metre above the water is darker and smoother (`--no-wet-banks` leaves it as it is).
+* **What stands in the water.** Bridge piers (`structures`, `rail`) and rocks carry the property `in_water`: "longitude latitude
+  height radius" in degrees and metres, with a ";" after each. A viewer can draw the current around them.
+
 In the tiler, a standing body whose IGN level is above the DEM's median, by at most `--max-level-raise` (10 m)
 and not above its dam's crest, is drawn at the IGN level: the water reaches the mapped shore instead of the
 drought-time one in the photo. Each water feature's metadata says `source` (osm, ign, osm+ign, gsw, coastline),

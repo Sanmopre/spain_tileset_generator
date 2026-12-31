@@ -103,7 +103,14 @@ def test_a_low_resolution_run(town):
     code, calls = town.run("--low-res", "--exclude", "madrid,huelva", "--jobs", "1")
     assert code == 0 and calls == [n for n, s in STEPS.items() if "lowres" in s["profiles"]]
     terrain = next(c for s, c in town.calls if s == "terrain")
+    assert "--horizon" not in next(c for s, c in town.calls if s == "init")
     assert terrain.count("--exclude") == 2 and terrain[terrain.index("--leaf-level") + 1] == "14"
+
+
+def test_an_area_without_a_horizon(town):
+    town.run("--horizon", "0", "--jobs", "1")
+    init = next(c for s, c in town.calls if s == "init")
+    assert float(init[init.index("--horizon") + 1]) == 0
 
 
 def test_the_deepest_imagery_follows_the_photo(town):

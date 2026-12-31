@@ -162,7 +162,7 @@ def test_changing_your_mind_about_the_pause(jobs):
 
 def test_what_the_page_shows_while_it_works(jobs):
     j = start(jobs)
-    assert jobs.progress(j)["fetch"]["source"] == "pnoa"
+    until(lambda: jobs.progress(j)["fetch"]["source"] == "pnoa")  # the pipeline runs before its first line is in the log
     go("fetch"), go("build")
     until(lambda: jobs.progress(j)["current"] == "terrain")
     made = atlas.TILES_DIR / "town" / ".building" / "terrain" / "14"

@@ -62,6 +62,7 @@ public:
     bool farAway = false;   // the mesh of LayerSpec::farLevel: fine lines are drawn wider there, or they would vanish
     std::map<int, std::vector<Placed>> placed;  // model index (LayerSpec::models) -> copies
 
+    std::vector<std::array<double, 3>>* columns = nullptr;  // where the columns of bridge piers go down: x, y, radius (structures::pier)
     std::vector<FromLibrary> library;  // models with levels of detail of their own (LayerSpec::library)
     // Upright, its front towards a horizontal direction.
     void model(const std::string& name, const V3& p, const Pt& front, const std::array<float, 3>& scale = {1, 1, 1});
