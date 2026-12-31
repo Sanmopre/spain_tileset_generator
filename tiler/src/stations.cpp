@@ -349,12 +349,16 @@ int runStations(const ObjectLayerOptions& o) {
     spec.anchor = [&](size_t i) { return items[i].anchor; };
     spec.featureOf = [&](size_t i) { return items[i].row; };
     spec.library = &library;
-    // Points of light like those of street lamps, so that clients light the platforms
-    for (const Object& q : objects)
-        if (const double h = q.kind == "platform_lamp" ? 6.75 : q.kind == "canopy_island" || q.kind == "canopy_side" ? 3.5 : 0; h > 0) {
-            const double out = q.kind == "canopy_side" ? 1.7 : 0;
-            spec.lamps.push_back({{q.p[0] + q.front[0] * out, q.p[1] + q.front[1] * out, q.z + h - (h < 4 ? lighting::kUnderRoof : 0)}, 0.05, lighting::lamp(lighting::kNeutral, h)});
-        }
+    // Points of light like those of street lamps, so that clients light the platforms. A bay of a canopy has two tubes, each with
+    // half the light.
+    for (const Object& q : objects) {
+        auto light = [&](double across, double out, double up, double height) {
+            spec.lamps.push_back({{q.p[0] - q.front[1] * across + q.front[0] * out, q.p[1] + q.front[0] * across + q.front[1] * out, q.z + up}, 0.05, lighting::lamp(lighting::kNeutral, height)});
+        };
+        if (q.kind == "platform_lamp") light(0, 0, 6.75, 6.75);
+        if (q.kind == "canopy_side") light(0, 1.7, 3.5 - lighting::kUnderRoof, 3.5);
+        if (q.kind == "canopy_island") light(-1.5, 0, 3.3, 2.5), light(1.5, 0, 3.3, 2.5);
+    }
     spec.emit = [&](size_t i, obj::Mesh& m) { items[i].make(m, false); };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { items[i].make(m, true); };
     if (!o.textures.empty() && fs::exists(o.textures / "roads" / "concrete.jpg")) {
