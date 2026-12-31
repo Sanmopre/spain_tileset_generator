@@ -701,7 +701,18 @@ def _ships(ws, db, fleet, water, roads, rails, quays, landuse, yards, features) 
     seen = fleet.look(ws, water.buffer(-1.0).difference(solid.buffer(1.5)), shapely.union_all([water.envelope.buffer(100).difference(water), solid]))
     ports = [g for g, t in landuse if "port" in (t.get("industrial"), t.get("landuse")) or t.get("landuse") == "harbour"] + yards
     found = [] if seen or not (quays or ports) else berths(union(ports + [q.buffer(20) for q in quays]).buffer(40), floats, quays, 40.0)
-    return fleet.make(seen, floats, solid, sea, h, found, piers, marinas, fleet.busy(ws, piers) if seen else ())
+    open_water = fleet.reach(water, sea, ports, lambda p: _level(ws, p))
+    return fleet.make(seen, floats, solid, sea, h, found, piers, marinas, fleet.busy(ws, piers) if seen else (), open_water)
+
+
+def _level(ws, p) -> float:
+    """Height above the sea at a point, m; endless where it is not known"""
+    path = ws.norm("dem_orthometric.tif")
+    if not path.exists():
+        return math.inf
+    with rasterio.open(path) as ds:
+        v = float(next(ds.sample([(p.x, p.y)], masked=True)).filled(np.nan)[0])
+    return v if math.isfinite(v) else math.inf
 
 
 def run(ws, log) -> dict:
