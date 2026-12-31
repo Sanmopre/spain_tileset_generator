@@ -437,7 +437,8 @@ def rails(plan, ground, ways, mapped, tree):
                 run = []
     cut = shapely.union_all([ground.paved.buffer(.3)] + [m.buffer(3) for m in mapped] + [t.buffer(.25) for t in things])
     for line in out:
-        for q in shapely.get_parts(line.difference(cut)):
+        walls = ground.solid.geometries[ground.solid.query(line, predicate="dwithin", distance=.3)]                 # a wall there does the work of a rail
+        for q in shapely.get_parts(line.difference(shapely.union_all([cut] + [b.buffer(.3) for b in walls]))):
             if q.geom_type == "LineString" and q.length > 14:
                 plan.lines.append((q, {"kind": "guard_rail", "height": .75, "estimated": 1}))
     return out

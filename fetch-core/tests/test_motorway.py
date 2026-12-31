@@ -108,3 +108,13 @@ def test_pumps_stand_beside_the_lane_under_the_roof():
     _, plan, _ = world(stations=[(lot, "Repsol")], houses=[(roof, "roof")], ways=[way([(-300, 0), (300, 0)], "a", "b", "primary", 7.0), lane])
     pumps = [o for o in plan.objects if o["kind"] == "fuel_pump"]
     assert pumps and all(abs(o["y"] + 53) > 1.75 + 0.6 for o in pumps)
+
+
+def test_no_guard_rail_inside_a_wall():
+    _, plan, _ = world()
+    rails = [g for g, m in plan.lines if m["kind"] == "guard_rail"]
+    m = rails[0].interpolate(rails[0].length / 2)
+    wall = shapely.LineString([(m.x - 60, m.y), (m.x + 60, m.y)]).buffer(.4)
+    _, plan, _ = world(houses=[(wall, "wall")])
+    after = [g for g, m in plan.lines if m["kind"] == "guard_rail"]
+    assert after and any(g.intersects(wall) for g in rails) and not any(g.dwithin(wall, .25) for g in after)
