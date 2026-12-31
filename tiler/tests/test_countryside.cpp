@@ -35,7 +35,7 @@ struct Place {
 
 }  // namespace
 
-TEST(Countryside, MachinesFencesAndAnimals) {
+TEST(Countryside, MachinesFencesAndBirds) {
     GDALAllRegister();
     Place p("countryside");
     ASSERT_NE(p.db, nullptr);
@@ -43,8 +43,6 @@ TEST(Countryside, MachinesFencesAndAnimals) {
                                     {{{"model", "heap_sand"}, {"heading", "0"}, {"size", "5"}, {"group", "quarry"}, {"ref", "pit_1"}}, at(90, 500)}});
     addLayer(p.db, "rural_lines", {{{{"kind", "cattle_fence"}, {"height", "1.25"}, {"ref", "field_1"}}, line(20, 400, 180, 400)},
                                    {{{"kind", "dry_stone_wall"}, {"height", "1.05"}, {"ref", "field_2"}}, line(20, 450, 180, 450)}});
-    addLayer(p.db, "animal_paths", {{{{"species", "sheep"}, {"ref", "field_1"}}, line(40, 420, 60, 430)}, {{{"species", "sheep"}, {"ref", "field_1"}}, line(45, 420, 65, 430)},
-                                    {{{"species", "cow"}, {"ref", "far"}}, line(40, -90000, 60, -90000)}});
     addLayer(p.db, "bird_places", {{{{"species", "pigeon"}, {"count", "12"}, {"ref", "square"}}, "POLYGON" + box(100, 300, 140, 340)}});
     p.done();
     ObjectLayerOptions o;
@@ -55,10 +53,7 @@ TEST(Countryside, MachinesFencesAndAnimals) {
     ASSERT_EQ(runCountryside(o), 0);
     const std::string all = glbText(p.out / "countryside");
     for (const char* id : {"yard_1", "pit_1", "field_1", "field_2"}) EXPECT_NE(all.find(id), std::string::npos) << id;
-    const json j = json::parse(std::ifstream(p.out / "countryside" / "animals.json"));
-    ASSERT_EQ(j["herds"].size(), 1u);  // (the cow lives outside the area)
-    EXPECT_EQ(j["herds"][0]["paths"].size(), 2u);
-    EXPECT_NEAR(j["herds"][0]["paths"][0][0][2].get<double>(), 3.0, 0.01);  // on the ground
+    const json j = json::parse(std::ifstream(p.out / "countryside" / "birds.json"));
     ASSERT_EQ(j["birds"].size(), 1u);
     EXPECT_EQ(j["birds"][0]["count"], 12);
     EXPECT_NEAR(j["birds"][0]["radius"].get<double>(), 28.3, 0.1);

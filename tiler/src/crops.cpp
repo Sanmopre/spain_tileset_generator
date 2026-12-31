@@ -380,7 +380,7 @@ int runCrops(const CropsOptions& o) {
 
     Projector proj(ws);
     const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "trees");  // detailed districts have their own plants
-    const plots::KeepOut taken = plots::KeepOut::load(ws, 0.8, false);  // swimming pools, walls and fences between plots, farm things (animals graze on the stubble)
+    const plots::KeepOut taken = plots::KeepOut::load(ws, 0.8);  // swimming pools, walls and fences between plots, farm things
     auto wanted = [&](double x, double y, double& lon, double& lat) {
         if (replaced.covers({x, y}) || taken.covers({x, y})) return false;
         lon = x; lat = y;
