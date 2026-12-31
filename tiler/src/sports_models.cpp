@@ -21,10 +21,11 @@ struct Brush {
     Pen p;
     Rgb c = kPaintWhite;
     double w = 0.05, z = kMark;
+    double wide() const { return p.m.farAway ? std::max(3 * w, 0.18) : w; }  // (a line of 5 cm is gone at 300 m; one of 18 cm looks as it should)
     void line(double x0, double y0, double x1, double y1) {
         const double dx = x1 - x0, dy = y1 - y0, l = std::hypot(dx, dy);
         if (l < 1e-6) return;
-        const double ux = dx / l * w / 2, uy = dy / l * w / 2;  // lines overlap at their corners
+        const double ux = dx / l * wide() / 2, uy = dy / l * wide() / 2;  // lines overlap at their corners
         p.face(kLine, {x0 - ux + uy, y0 - uy - ux, z}, {x1 + ux + uy, y1 + uy - ux, z}, {x1 + ux - uy, y1 + uy + ux, z}, {x0 - ux - uy, y0 - uy + ux, z}, c);
     }
     void rect(double x0, double y0, double x1, double y1) { line(x0, y0, x1, y0); line(x1, y0, x1, y1); line(x1, y1, x0, y1); line(x0, y1, x0, y0); }
@@ -33,7 +34,7 @@ struct Brush {
         for (int i = 0; i < n; ++i) {
             if (dashed && i % 2) continue;
             const double t0 = (a0 + (a1 - a0) * i / n) * kPi / 180, t1 = (a0 + (a1 - a0) * (i + 1) / n) * kPi / 180;
-            const double a = r - w / 2, b = r + w / 2;
+            const double a = r - wide() / 2, b = r + wide() / 2;
             p.face(kLine, {cx + b * std::cos(t0), cy + b * std::sin(t0), z}, {cx + b * std::cos(t1), cy + b * std::sin(t1), z}, {cx + a * std::cos(t1), cy + a * std::sin(t1), z},
                    {cx + a * std::cos(t0), cy + a * std::sin(t0), z}, c);
         }

@@ -161,6 +161,8 @@ def surface_of(design: str, tags: dict, rgb) -> tuple[str, str]:
     """(what a pitch is made of, its paint)"""
     seen = paint_of(rgb)
     kind = SURFACES.get(tags.get("surface", "").split(";")[0].split(":")[0], "")
+    if kind == "sand" and design in ("football", "rugby") and seen == "green":
+        kind = "turf"  # it has had a new surface since it was mapped
     if not kind:
         if design in ("football", "rugby"):
             kind = "sand" if seen in ("sand", "clay") else "turf" if seen in ("green", "grass", "") else "rubber"

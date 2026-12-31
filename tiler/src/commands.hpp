@@ -293,7 +293,7 @@ struct GroundsOptions {
     int contentLevel = 16;
     double viewError = 160.0;    // per-tile parents: the layer loads within ~29x this (m); building sites at least 300
     int farLevel = 14;           // beyond the detail distance the tiles in one of this level are drawn as one
-    double detailError = 14.0;   // nets, baskets, seats, ropes, machinery within ~29x this
+    double detailError = 8.0;    // nets, baskets, seats, ropes, machinery within ~29x this
     double closeError = 5.0;     // the finest parts within ~29x this
     unsigned threads = 0;
 };
