@@ -371,16 +371,15 @@ Sheet sheet(const Relief& f, const GeoRect& r, uint8_t what, const Rtin& rtin, c
     if (!segs.empty() && !s.tris.empty()) clipMesh(m.mask, segs, s.vs, s.tris);
     // The neighbour can be a coarser tile, whose edge runs a little higher or lower: a strip hangs down from the edges where the
     // sheet is cut, at the tile's sides and at the area, so that no gap shows between them. (The shore is under the land.)
-    std::map<std::pair<uint32_t, uint32_t>, int> uses;
+    // It also reaches a few metres under the neighbour: two outlines of the area can differ by a hand's breadth.
+    struct Side { int uses = 0; uint32_t third = 0; };
+    std::map<std::pair<uint32_t, uint32_t>, Side> sides;
     for (size_t t = 0; t < s.tris.size(); t += 3)
-        for (int k = 0; k < 3; ++k) ++uses[std::minmax(s.tris[t + k], s.tris[t + (k + 1) % 3])];
-    const double depth = 1.0 + 6 * r.height() * 111320.0 / (what == kSea ? 1e5 : 2e4);
-    std::map<uint32_t, uint32_t> below;
-    auto under = [&](uint32_t v) {
-        const auto [it, fresh] = below.try_emplace(v, uint32_t(s.vs.size()));
-        if (fresh) { MaskVertex w = s.vs[v]; w.h -= depth; s.vs.push_back(w); }
-        return it->second;
-    };
+        for (int k = 0; k < 3; ++k) {
+            Side& side = sides[std::minmax(s.tris[t + k], s.tris[t + (k + 1) % 3])];
+            ++side.uses;
+            side.third = s.tris[t + (k + 2) % 3];
+        }
     auto cut = [&](const MaskVertex& a, const MaskVertex& b) {
         const double ax = (a.lon - r.west) / dLon, ay = (r.north - a.lat) / dLat, bx = (b.lon - r.west) / dLon, by = (r.north - b.lat) / dLat;
         auto near = [](double u, double v) { return std::abs(u - v) < 1e-3; };
@@ -389,12 +388,28 @@ Sheet sheet(const Relief& f, const GeoRect& r, uint8_t what, const Rtin& rtin, c
         auto whole = [&](double u) { return near(u, std::round(u)); };
         return !(whole(ax) && whole(ay) && whole(bx) && whole(by));
     };
-    for (const auto& [edge, count] : uses)
-        if (count == 1 && cut(s.vs[edge.first], s.vs[edge.second])) {
-            const auto [a, b] = edge;
-            const uint32_t c = under(a), d = under(b);
-            s.tris.insert(s.tris.end(), {a, b, d, a, d, c});
-        }
+    const double depth = 1.0 + 6 * r.height() * 111320.0 / (what == kSea ? 1e5 : 2e4);
+    constexpr double kUnder = 6.0;  // metres
+    const double lonM = 111320.0 * std::cos((r.south + r.north) / 2 * kDeg), latM = 111320.0;
+    std::map<uint32_t, uint32_t> below;
+    auto under = [&](uint32_t v, double x, double y) {  // (x, y): away from the sheet; at a corner both ways
+        const auto [it, fresh] = below.try_emplace(v, uint32_t(s.vs.size()));
+        if (fresh) { MaskVertex w = s.vs[v]; w.h -= depth; s.vs.push_back(w); }
+        MaskVertex& w = s.vs[it->second];
+        const double dx = (w.lon - s.vs[v].lon) * lonM, dy = (w.lat - s.vs[v].lat) * latM;
+        if (dx * x + dy * y < 0.9 * kUnder) { w.lon += x * kUnder / lonM; w.lat += y * kUnder / latM; }
+        return it->second;
+    };
+    for (const auto& [edge, side] : sides) {
+        const auto [a, b] = edge;
+        if (side.uses != 1 || !cut(s.vs[a], s.vs[b])) continue;
+        const double ex = (s.vs[b].lon - s.vs[a].lon) * lonM, ey = (s.vs[b].lat - s.vs[a].lat) * latM, len = std::hypot(ex, ey);
+        if (len < 1e-3) continue;
+        const double tx = (s.vs[side.third].lon - s.vs[a].lon) * lonM, ty = (s.vs[side.third].lat - s.vs[a].lat) * latM;
+        const double turn = (tx * ey - ty * ex) > 0 ? -1.0 : 1.0;
+        const uint32_t c = under(a, turn * ey / len, -turn * ex / len), d = under(b, turn * ey / len, -turn * ex / len);
+        s.tris.insert(s.tris.end(), {a, b, d, a, d, c});
+    }
     return s;
 }
 
