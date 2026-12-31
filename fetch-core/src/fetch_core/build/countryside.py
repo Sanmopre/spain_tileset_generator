@@ -278,6 +278,14 @@ def firebreaks(cut) -> list[dict]:
     return out
 
 
+def outside(pastures: list[Pasture], pits: list) -> list[Pasture]:
+    """Pastures end where a quarry begins, whatever the declared plot says."""
+    if not pits:
+        return pastures
+    pits = shapely.union_all([g.buffer(5.0) for g in pits])
+    return [replace(p, geom=q) for p in pastures if not (q := shapely.difference(p.geom, pits)).is_empty]
+
+
 def under_trees(pastures: list[Pasture], trees: list) -> list[Pasture]:
     """The plots with a scatter of trees are dehesa too, whatever was declared."""
     if not trees or not pastures:
@@ -515,6 +523,8 @@ def run(ws, log, country: Country | None = None) -> dict:
     trees = [g for g, _ in _rows(db, "osm_trees", [])]
     pastures = country.pastures or [Pasture(g, r["osm_id"]) for g, r in rural.get("pasture", [])]
     sown = [Pasture(g, r["ref"]) for g, r in _rows(db, "crop_fields", ["ref", "species"]) if r["species"] in ("stubble", "fallow") and g.area > 5000]
+    pits = [g for g, _ in rural.get("quarry", []) if g.geom_type in ("Polygon", "MultiPolygon")]
+    pastures, sown = outside(pastures, pits), outside(sown, pits)
     pastures = merged(under_trees(pastures, trees) + [p for p in under_trees(sown, trees) if p.wooded])   # (oaks on a field: grazed stubble)
     near = Near([p.geom for p in pastures])
     farm = yards([(g, r["osm_id"]) for g, r in rural.get("farmyard", [])], houses)

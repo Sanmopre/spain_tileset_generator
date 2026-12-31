@@ -102,3 +102,9 @@ def test_the_width_of_a_firebreak():
 
 def test_footprints_turn_with_the_model():
     assert C.footprint(10, 10, 90, 4, 2).equals_exact(shapely.box(9, 8, 11, 12), 0.01) or C.footprint(10, 10, 90, 4, 2).symmetric_difference(shapely.box(9, 8, 11, 12)).area < 0.01
+
+
+def test_no_herd_grazes_in_a_quarry():
+    fields = [C.Pasture(box(0, 0, 200, 100), "a"), C.Pasture(box(110, 10, 140, 40), "b")]
+    kept = C.outside(fields, [box(100, 0, 200, 100)])
+    assert [p.ref for p in kept] == ["a"] and kept[0].geom.bounds[2] == 95
