@@ -175,7 +175,8 @@ def chimney(H, brick):
         else: mk.lathe([(r0 * 1.25, -1.2), (r0 * 1.25, .35), (r0, .4)], 0, 0, m, n)
         for a, b in bands(red, H, -.5 if not red else .0, H - .9): mk.lathe([(r(max(a, 0)), a), (r(b), b)], 0, 0, paint(red, H, (a + b) / 2, m), n)
         rim = H - .9; e = r(H); mk.lathe([(r(rim), rim)] + ([(e + .10, rim + .1), (e + .10, rim + .28), (e + .22, rim + .36), (e + .22, rim + .62), (e + .10, rim + .7)] if brick else [(e + .14, rim + .08), (e + .14, H - .1)]) + [(e + .10, H), (e - .28, H)], 0, 0, "red" if red else m, n)
-        mk.lathe([(e - .28, H), (e - .34, H - 2.2), (0, H - 2.2)] if lod < 2 else [(e - .28, H), (0, H - .3)], 0, 0, "soot", n)
+        mk.lathe([(e - .28, H), (e - .34, H - 2.2), (e * .6, H - 2.2)] if lod < 2 else [(e - .28, H), (e * .6, H - .3)], 0, 0, "soot", n)
+        z = H - (2.2 if lod < 2 else .3); mk.lathe([(e * .6, z), (0, z + .002)], 0, 0, "flue", 8)              # what smokes: as wide as its plume begins
         if lod < 2:
             if brick: [mk.lathe([(r(z) + .002, z - .05), (r(z) + .018, z - .05), (r(z) + .018, z + .05), (r(z) + .002, z + .05)], 0, 0, "iron", n) for z in [H * f for f in (.25, .4, .55, .7, .85)]]
             else: [platform(mk, z, r(z), r(z) + 1.0, 18) for z in ((H - 3.2,) if H < 60 else (H * .5, H - 4))]

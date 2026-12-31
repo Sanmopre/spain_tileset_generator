@@ -21,6 +21,8 @@ HERE = Path(__file__).resolve().parent
 sys.path[:] = [str(HERE / "models")] + [p for p in sys.path if "scripts" not in Path(p).parts]        # (a helper process inherits what bpy added, and would find that one's folder in place of bpy)
 OUT = HERE.parent / "assets" / "models"
 SETS = ("street", "power", "energy", "masts", "rail")
+# models that move as a whole (docs/guide/moving.md)
+MOTION = {"turbine_rotor": ["rotor", 4.0, 16.0], "turbine_nacelle": ["yaw"], "wire_ball": ["on_wire"], "wire_spacer": ["on_wire"]}
 
 
 def kits():
@@ -42,7 +44,7 @@ def one(name):
         if lod == 0: P = np.concatenate([e["p"] for e in d.values()])
     lo, hi = P.min(0), P.max(0)
     tri = [core.triangles(l) for l in levels]
-    return name, {"height_m": round(float(hi[2]), 3), "width_m": round(float(hi[0] - lo[0]), 3), "half_extent_m": round(float(np.abs(P[:, :2]).max()), 3), "triangles": tri, "levels": levels}, hidden, time.time() - t
+    return name, {"height_m": round(float(hi[2]), 3), "width_m": round(float(hi[0] - lo[0]), 3), "half_extent_m": round(float(np.abs(P[:, :2]).max()), 3), "triangles": tri, "levels": levels, **({"motion": MOTION[name]} if name in MOTION else {})}, hidden, time.time() - t
 
 
 def main():

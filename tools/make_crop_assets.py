@@ -411,7 +411,7 @@ def write(name, levels, mats):
             sel = D["mat"] == mat; q = D["q"][sel]; uv = D["uv"][sel].reshape(-1, 2); no = D["no"][sel].reshape(-1, 3); p = D["v"][q].reshape(-1, 3)
             key = np.round(np.concatenate([p * 1e4, uv * 1e4, no * 50], 1)).astype(np.int64); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.reshape(-1, 4)
             p, uv, no = p[first], uv[first], no[first]; no = no / np.maximum(np.linalg.norm(no, axis=1, keepdims=True), 1e-9)
-            p, no = (np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1).astype("<f4") for a in (p, no)); uv = np.stack([uv[:, 0], uv[:, 1] if names[mat] == "far" else 1 - uv[:, 1]], 1).astype("<f4")
+            p, no = (np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1).astype("<f4") for a in (p, no)); uv = np.stack([uv[:, 0], uv[:, 1] if names[mat].startswith("far") else 1 - uv[:, 1]], 1).astype("<f4")
             tri = np.concatenate([inv[:, [0, 1, 2]], inv[:, [0, 2, 3]]]); a, b, c = (p[tri[:, k]] for k in range(3)); tri = tri[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-10].astype("<u4")
             e = {"material": names[mat], "vertex_count": len(p), "index_count": int(tri.size), "min": p.min(0).tolist(), "max": p.max(0).tolist(), "offsets": {}}
             for k, arr in (("POSITION", p), ("NORMAL", no), ("TEXCOORD_0", uv), ("indices", tri)):
@@ -450,7 +450,7 @@ def main():
         mats[f"leaf_{k}"] = {"texture": f"leaf_{k}.png", "cutoff": .5, "surface": "vegetation"}
         mats[f"leaf_{k}_in"] = {"texture": f"leaf_{k}.png", "cutoff": .5, "factor": [deep] * 3, "surface": "vegetation"}
     mats["fruit"] = {"factor": [.88, .30, .02], "surface": "vegetation"}
-    mats["far"] = {"texture": "far.png", "cutoff": .4, "surface": "vegetation"}
+    for k in ("far", "far_fruit", "far_vine"): mats[k] = {"texture": "far.png", "cutoff": .4, "surface": "vegetation"}     # those of plants that lose their leaves apart
     mats["steel"] = {"factor": [.42, .42, .40], "surface": "metal_sheet"}
     mats["post"] = {"factor": [.30, .22, .15], "surface": "wood"}
     mats["soil"] = {"texture": "soil.jpg", "normal": "soil_n.jpg", "tint": True, "shadows": False, "surface": "soil", "mean": np.round(TP.linear(a).mean((0, 1)), 4).tolist()}
@@ -474,7 +474,7 @@ def main():
     else:
         grown = [g() for g in GROW]
     for (name, leaf, strip, _), L in zip(todo, grown):
-        names = [f"bark_{leaf}", f"leaf_{leaf}", f"leaf_{leaf}_in", "fruit"]; card2 = far.model(L[0], pic(leaf), strip); models[name] = ([*L, card2], [names, names, ["far"]])
+        names = [f"bark_{leaf}", f"leaf_{leaf}", f"leaf_{leaf}_in", "fruit"]; card2 = far.model(L[0], pic(leaf), strip); models[name] = ([*L, card2], [names, names, [f"far_{leaf}" if leaf in ("fruit", "vine") else "far"]])
     H = far.save()
     for n, (L, _) in models.items(): L[2]["uv"][..., 1] /= H
     models["vine_post"] = ([*post(), None], [["post"]] * 3); models["vine_wires"] = ([*wires(), None], [["steel"]] * 3)
