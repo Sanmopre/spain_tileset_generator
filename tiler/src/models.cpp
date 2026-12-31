@@ -139,6 +139,10 @@ std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int 
         json pbr = {{"baseColorFactor", c}, {"metallicFactor", m.value("metallic", 0.0)}, {"roughnessFactor", m.value("roughness", 0.9)}};
         if (m.contains("texture")) pbr["baseColorTexture"] = {{"index", texture(m["texture"])}};
         json o = {{"name", name}, {"pbrMetallicRoughness", pbr}, {"extras", {{"surface_material", m.at("surface")}}}};
+        if (m.contains("emissive")) {  // screens, signals, bulbs
+            o["emissiveFactor"] = m["emissive"];
+            if (m.contains("texture")) o["emissiveTexture"] = {{"index", texture(m["texture"])}};
+        }
         if (m.value("double_sided", false)) o["doubleSided"] = true;
         if (m.contains("cutoff")) { o["alphaMode"] = "MASK"; o["alphaCutoff"] = m["cutoff"]; }
         if (m.contains("alpha")) { o["alphaMode"] = "BLEND"; o["extras"]["cast_shadows"] = false; }

@@ -33,7 +33,7 @@ PNOA_DEFAULT_RES_M = 0.5
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
 ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "worldcover", "geoid", "coastline", "catastro", "parcels",
-               "hydro", "gsw", "bathymetry", "lidar_grids"]
+               "hydro", "transport", "gsw", "bathymetry", "lidar_grids"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
 # lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_streets the decks;
@@ -42,9 +42,11 @@ EXTRA_SOURCES = ["overture"]
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints;
 # crops reads the farmland off the orthophoto (after the streets, the water and the canopy heights);
 # industry places tanks, cranes and container stacks between all of that, so it comes after them;
+# stations places platforms, signals and parked trains, motorway the signs, tolls and petrol stations: both between all of that too;
 # plots closes the plots (walls, fences) clear of everything above, and places the pools
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "airport", "landmarks", "roadnet", "lidar_streets",
-                   "hydro", "landcover", "heights", "forest", "crops", "industry", "plots"]
+                   "hydro", "landcover", "heights", "forest", "crops", "industry", "stations",
+                   "motorway", "plots"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},
@@ -80,6 +82,7 @@ HYDRO_COLLECTIONS = ["standingwater", "watercourse", "wetland", "damorweir"]
 HYDRO_PAGE = 1000
 HYDRO_ATTRIBUTION = ("Hydrography (lakes, reservoirs, watercourses, wetlands, dams): "
                      "© Instituto Geográfico Nacional de España, CC BY 4.0, scne.es")
+TRANSPORT_ATTRIBUTION = "Kilometre posts and railways: Redes de Transporte CC BY 4.0 ign.es (Instituto Geográfico Nacional, Spain)"
 # Fusion thresholds (build step hydro, see build/hydro.py)
 HYDRO_MATCH_SHARE = 0.3        # an IGN body overlapping OSM water by this share of the smaller one is the same body
 HYDRO_NEW_SHARE = 0.5          # an IGN body is new when less than this share of it is OSM water already

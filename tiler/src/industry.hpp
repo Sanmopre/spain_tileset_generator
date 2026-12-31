@@ -9,6 +9,8 @@
 #include "lights.hpp"
 #include "objmesh.hpp"
 
+namespace st { class VectorFile; }
+
 namespace st::industry {
 
 using obj::Pt;
@@ -64,6 +66,15 @@ inline const std::string kContainer = "painted_metal#container", kTank = "painte
 nlohmann::json lampMaterial(const std::string& name);  // of the four lamps
 nlohmann::json flameMaterial();
 void setPictures(obj::LayerSpec& spec, const std::filesystem::path& textures);  // those of containers and lettering; "" = no lettering
+
+// Paved ground: the yards of ports (industry_areas), forecourts of petrol stations and toll plazas (motorway_areas).
+struct Yard {
+    std::vector<std::vector<Pt>> rings;
+    double heading = 0, tone = 0.62;
+};
+inline constexpr double kBlock = 100, kPaving = 0.17;  // side of the squares that a yard is drawn in; its height above the DEM
+std::vector<Yard> loadYards(const VectorFile& db, const char* table);
+void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by);  // the part in one square, of material kYard
 
 // The paved yards of a workspace (rings, exterior first, workspace CRS): the terrain keeps clear of their paving.
 std::vector<std::vector<std::vector<Pt>>> pavedYards(const Workspace& ws);

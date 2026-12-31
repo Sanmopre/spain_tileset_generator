@@ -86,7 +86,7 @@ def insulator(mk, a, b, n=7):
     if mk.lod: mk.rod(a, b, .04, "porcelain", 6); return
     for i in range(n):
         z = l * (i + .5) / n; prof += [(.020, z - .018), (.052, z - .006), (.052, z), (.020, z + .012)]
-    mk.turned(a, b, prof + [(.016, l)], "porcelain", 12)
+    mk.spun(a, b, prof + [(.016, l)], "porcelain", 12)
 
 
 @kit
@@ -117,4 +117,4 @@ def guard_post(mk):
     P = [(-.03, -.06), (.03, -.06), (.03, -.045), (-.022, -.045), (-.022, .045), (.03, .045), (.03, .06), (-.03, .06)]
     mk.add([(x, y, z) for z in (-.3, H) for x, y in P], [tuple(range(8, 16))] + [(i, (i + 1) % 8, (i + 1) % 8 + 8, i + 8) for i in range(8)], "steel", closed=False)
     mk.box(-.035, .035, .06, .10, .48, .70, "steel", .004 if mk.lod == 0 else 0)
-    if mk.lod == 0: mk.turned((0, .10, .595), (0, .122, .595), [(0, 0), (.018, 0), (.018, .012), (.010, .022), (0, .022)], "steel", 8)
+    if mk.lod == 0: mk.spun((0, .10, .595), (0, .122, .595), [(0, 0), (.018, 0), (.018, .012), (.010, .022), (0, .022)], "steel", 8)

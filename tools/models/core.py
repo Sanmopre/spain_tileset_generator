@@ -45,19 +45,20 @@ class Mesh(meshkit.Mesh):
             last = any(i == k - 1 and k > 1 for i, k, _, _ in c); full = max(k for _, k, _, _ in c); g = max(q[2] for q in c); mid = [((i or k) if last else i) / k for i, k, _, _ in c if k > 1]
             self.uv[f] = [((((i or k) if last else i) / k if k > 1 else sum(mid) / len(mid)) * g / size, h / size) for i, k, _, h in c]
 
-    def lathe(self, prof, x, y, mat, seg=12, z=0.0, axis="z", smooth=True):
-        f0, b = len(self.f), len(self.v); super().lathe(prof, x, y, mat, seg, z, axis, smooth); k = (len(self.v) - b) // len(prof); h, rows = 0.0, []
-        for i, (r, q) in enumerate(prof):
-            if i: h += math.hypot(r - prof[i - 1][0], q - prof[i - 1][1])
-            rows.append((i * k, k, TAU * max(p[0] for p in prof), h))
+    def _rings(self, f0, b, mat):
+        """the same for the rings of points that meshkit's lathe and tube have made from vertex b on"""
+        k = abs(self.f[f0][-1] - self.f[f0][0]); P = V(self.v[b:], float).reshape(-1, k, 3); c = P.mean(1); r = np.linalg.norm(P - c[:, None], axis=2).max(1); h, rows = 0.0, []
+        for i in range(len(P)):
+            if i: h += math.hypot(r[i] - r[i - 1], np.linalg.norm(c[i] - c[i - 1]))
+            rows.append((i * k, k, TAU * r.max(), h))
         self._around(f0, b, rows, mat)
 
+    def lathe(self, prof, x, y, mat, seg=12, z=0.0, axis="z", smooth=True):
+        f0, b = len(self.f), len(self.v); super().lathe(prof, x, y, mat, seg, z, axis, smooth); self._rings(f0, b, mat)
+
     def tube(self, path, r, mat, res=8, closed=False):
-        f0, b = len(self.f), len(self.v); super().tube(path, r, mat, res, closed); k = (len(self.v) - b) // len(path); h, rows = 0.0, []
-        for i, p in enumerate(path):
-            if i: h += math.dist(p, path[i - 1])
-            rows.append((i * k, k, TAU * r, h))
-        if not closed: self._around(f0, b, rows, mat)
+        f0, b = len(self.f), len(self.v); super().tube(path, r, mat, res, closed)
+        if not closed: self._rings(f0, b, mat)
 
     def loft(self, rings, mat, seg=3, caps=(True, True), smooth=True):
         """body of rounded rectangles, one above the other: rings = [(z, half x, half y, radius[, x, y])]"""
@@ -114,7 +115,7 @@ class Mesh(meshkit.Mesh):
         self.bar(a, b, p(r), mat, prof2=p(r if r2 is None else r2), smooth=seg > 4, caps=caps)
         self._around(f0, v0, [(0, seg, TAU * r, 0.0), (seg, seg, TAU * r, math.dist(a, b))], mat)
 
-    def turned(self, a, b, prof, mat, seg=12):
+    def spun(self, a, b, prof, mat, seg=12):
         """turned body along any axis: prof = [(radius, distance from a)]; a radius of 0 closes it"""
         seg = self.num(seg); a, b, t, s, u = self.frame(a, b); vs, fs, rows, un = [], [], [], []; f0, v0 = len(self.f), len(self.v); run, last = 0.0, None
         for r, h in prof:

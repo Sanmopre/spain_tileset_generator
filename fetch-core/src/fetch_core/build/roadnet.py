@@ -101,6 +101,15 @@ def run(ws, log) -> dict:
     ways = []
     for g, r in _rows(db, "osm_roads", ["osm_id", "tags"]):
         ways += [(r["osm_id"], json.loads(r["tags"] or "{}"), shapely.get_coordinates(p)) for p in getattr(g, "geoms", [g])]
+    # a way through a toll booth is one lane; what the map does not say of a motorway's lanes, the photo does
+    from .motorway import lanes_from_photo
+    booths = shapely.STRtree([shapely.make_valid(g) for t in ("points", "areas") for g, r in _rows(db, f"osm_transport_{t}", ["kind"]) if r["kind"] == "toll_booth"])
+    for _, t, c in ways:
+        if len(booths.geometries) and len(c) > 1 and t.get("oneway") == "yes" and len(booths.query(shapely.LineString(c), predicate="dwithin", distance=0.6)):
+            t["lanes"] = "1"
+            if t.get("highway") in ("motorway", "trunk"):
+                t["highway"] += "_link"
+    lanes_from_photo(ws, ways, log)
     buildings = [p for g, _ in _rows(db, "osm_buildings", ["osm_id"]) for p in ([shapely.make_valid(g)] if not g.is_valid else [g])]
     points, crossings = [], []
     for g, r in _rows(db, "osm_street_furniture", ["kind", "tags"]):
