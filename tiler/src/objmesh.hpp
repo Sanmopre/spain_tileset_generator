@@ -81,7 +81,11 @@ public:
     // Square-section bar from a to b, half thickness ta at a and tb at b (sides only).
     void beam(const std::string& mat, const V3& a, const V3& b, double ta, double tb, const Rgb& c);
     // Tube with `sides` faces along a polyline, smooth normals.
-    void tube(const std::string& mat, const std::vector<V3>& line, double r, const Rgb& c, int sides = 3);
+    // `own`: texture coordinates of each point of the line, for a material that moves (materials "...#wire").
+    void tube(const std::string& mat, const std::vector<V3>& line, double r, const Rgb& c, int sides = 3, const std::vector<Pt>* own = nullptr);
+    // What smokes or steams (materials "...#smoke", "...#steam"): a small disc from which clients draw the plume, `radius` m wide where
+    // it begins, `above` m over the disc (docs/guide/moving.md).
+    void flue(const std::string& mat, const V3& p, double size, double radius, double above, const Rgb& c);
     // Tapered round column from a (radius ra) to b (radius rb), smooth sides, optional top cap.
     void column(const std::string& mat, const V3& a, const V3& b, double ra, double rb, const Rgb& c, int sides = 8,
                 bool cap = true);
@@ -101,6 +105,7 @@ private:
 // glTF material for a catalogue id, or for a kind of it with pictures of its own ("painted_metal#tank"): vertex-coloured
 // PBR (white base), with the id in extras.surface_material.
 json gltfMaterial(const std::string& name);
+std::string motionOf(const std::string& name);
 
 // Tiling pictures of a material: files relative to LayerSpec::textureDir, metres covered by one copy.
 struct Texture {

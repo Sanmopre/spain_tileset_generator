@@ -339,6 +339,7 @@ void chimney(Pen& far, Pen& near, const Thing& t) {  // a tall one of concrete, 
         far.lathe(kPaint, 0, 0, {{at(a), a}, {at(b), b}}, i % 2 ? kWhite : Rgb{0.50f, 0.05f, 0.03f}, 32);
     }
     far.lathe(kPaint, 0, 0, {{top, H}, {top - 0.35, H}, {top - 0.35, H - 4}, {0, H - 4}}, kDark, 32);
+    far.flue("concrete#smoke", 0, 0, H - 3.98, top * 0.6, top - 0.35, 3.98);
     for (double z : {H * 0.5, H * 0.75, H - 3}) platform(near, 0, 0, at(z), z, 0, 6.28);
     near.ladder({r + 0.25, 0, 2}, {top + 0.35, 0, H - 2}, {0, 1, 0}, {1, 0, 0}, kGalvanised, true);
 }
@@ -355,6 +356,7 @@ void coolingCells(Pen& far, Pen& near, const Thing& t) {  // a row of fans over 
         for (double y : {-W / 2 + 0.2, W / 2 - 0.2}) for (double e : {-4.8, 4.8}) far.bar(kPaint, {x + e, y, 0.8}, {x + e, y, 4.3}, 0.25, 0.25, kGrey, {0, 1, 0});
         far.lathe(kPaint, x, 0, {{3.9, H}, {3.55, H + 1.0}, {3.75, H + 2.6}}, {0.70f, 0.70f, 0.66f}, 28, true);
         far.lathe(kPaint, x, 0, {{3.75, H + 2.6}, {3.65, H + 2.6}, {3.45, H + 1.0}, {3.45, H + 0.3}, {0, H + 0.3}}, kDark, 28);
+        far.flue("concrete#steam", x, 0, H + 0.32, 1.0, 3.5, 2.3);
         for (int k = 0; k < 6; ++k) far.bar("aluminium", {x, 0, H + 1.3}, add(V3{x, 0, 0}, polar(3.35, k * kPi / 3 + i, H + 1.3)), 0.55, 0.06, kGalvanised, {0.25, 0.1, 1});
         far.wheel(kPaint, {x, 0, H + 1.1}, {x, 0, H + 1.55}, 0.5, kGrey, 12);
         lamp(far, {x + 4.6, -W / 2 + 0.3, H + 1.2});

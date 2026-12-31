@@ -28,7 +28,7 @@ add_library(tiler_core STATIC
   "${_embedded}" src/layers.cpp src/stage.cpp
   src/geo.cpp src/rtin.cpp src/gltf.cpp src/workspace.cpp
   src/terrain.cpp src/horizon.cpp src/buildings.cpp src/building_profiles.cpp src/building_details.cpp src/trees.cpp src/crops.cpp src/water.cpp
-    src/roads.cpp src/models.cpp src/furniture.cpp src/power.cpp src/power_layout.cpp src/airport.cpp src/landmarks.cpp src/district.cpp src/query.cpp src/assemble.cpp src/mask.cpp src/world.cpp
+    src/roads.cpp src/models.cpp src/furniture.cpp src/street_lighting.cpp src/power.cpp src/power_layout.cpp src/airport.cpp src/landmarks.cpp src/district.cpp src/query.cpp src/assemble.cpp src/mask.cpp src/world.cpp
     src/materials.cpp src/objmesh.cpp src/lights.cpp src/masts.cpp src/structures.cpp src/waterworks.cpp src/waterside.cpp src/industry.cpp src/industry_models.cpp src/plant_models.cpp src/ships.cpp src/ship_models.cpp src/rail.cpp src/barriers.cpp src/fences.cpp src/plots.cpp src/pools.cpp src/greenhouses.cpp src/energy.cpp src/ktx2.cpp)
 
 # The version of the Blender generator's packages that district.cpp reads.

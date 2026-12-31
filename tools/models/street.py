@@ -83,9 +83,9 @@ def traffic_signals(mk):
     if mk.lod == 0:
         for i in range(4): mk.bolt(.135 * math.cos(math.pi / 4 + i * TAU / 4), .135 * math.sin(math.pi / 4 + i * TAU / 4), .02, .014, .03)
         mk.box(-.05, .05, .078, .09, .16, .46, "anthracite", .004)
-    signal_head(mk, 2.36, .16, ("lens_red", "lens_off_amber", "lens_off_green"))
+    signal_head(mk, 2.36, .16, ("signal_red", "signal_amber", "signal_green"))
     for z in (2.5, 2.95): mk.box(-.025, .025, .04, .11, z - .025, z + .025, "steel_dark") if mk.lod < 2 else None
-    t = mk.sub(); signal_head(t, 0, .15, ("lens_off_red", "lens_green"), .125, .11, .21, 14, .085); mk.put(t, (0, 0, 2.05), math.pi / 2)              # for those on foot
+    t = mk.sub(); signal_head(t, 0, .15, ("signal_stop", "signal_walk"), .125, .11, .21, 14, .085); mk.put(t, (0, 0, 2.05), math.pi / 2)              # for those on foot
     if mk.lod == 0: t = mk.sub(); t.rbox(.05, .035, 1.02, 1.24, .02, "yellow", y=.09, top=.01); t.turned((0, .12, 1.10), (0, 1, 1.10), [(.026, 0), (.026, .008), (0, .014)], "p_black", 12); mk.put(t, (0, 0, 0), math.pi / 2)
 
 
@@ -134,6 +134,33 @@ def street_lamp_old(mk):
     if mk.lod == 0:
         for i in range(4): t = i * TAU / 4; mk.tube([(math.cos(t) * r, math.sin(t) * r, z) for r, z in ((.07, 2.83), (.17, 2.90), (.20, 3.02), (.15, 3.10), (.12, 3.18))], .010, "iron", 6)
         for i in range(8): t = i * TAU / 8; mk.rod((.155 * math.cos(t), .155 * math.sin(t), .10), (.155 * math.cos(t), .155 * math.sin(t), .42), .012, "iron", 5)
+
+
+@kit
+def road_lamp(mk):
+    """10 m column of main roads and motorways, its arm 2 m out over the road (+y)"""
+    h, arm = 9.7, 2.0; s = "steel"
+    mk.lathe([(.11, .02), (.11, 1.25), (.10, 1.3), (.05, h - .8)], 0, 0, s, (16, 10, 6)[mk.lod])
+    k = (8, 4, 2)[mk.lod]; bend = [(0, .9 * (1 - math.cos(i / k * 1.42)), h - .8 + .9 * math.sin(i / k * 1.42)) for i in range(k + 1)]
+    mk.tube(bend + [(0, arm - .28, h + .22)], .042, s, (10, 8, 8)[mk.lod]); lamp_head(mk, arm, h + .19)
+    if mk.lod < 2: mk.box(-.21, .21, -.21, .21, 0, .025, s, .003); mk.box(-.05, .05, .098, .118, .5, .95, "anthracite", .004)
+    if mk.lod == 0: [mk.bolt(x, y, .025, .02, .04) for x in (-.16, .16) for y in (-.16, .16)]
+
+
+@kit
+def wall_lantern(mk):
+    """the lantern of narrow streets, on a cast-iron arm 4 m up on a wall (the wall is at y = 0, the street at +y)"""
+    y, z0, z1 = .62, 3.92, 4.40; i_ = "iron"
+    mk.box(-.05, .05, 0, .03, 3.95, 4.75, i_, .006 if mk.lod == 0 else 0)
+    k = (8, 4, 2)[mk.lod]; mk.tube([(0, .02 + (y - .02) * t / k, 4.62 + .20 * math.sin(math.pi * .72 * t / k)) for t in range(k + 1)], .020, i_, (8, 6, 4)[mk.lod])
+    if mk.lod < 2: mk.tube([(0, .02 + .34 * t / k, 4.05 + .62 * math.sin(math.pi / 2 * t / k)) for t in range(k + 1)], .013, i_, 6)
+    a, b = .11, .19; c = lambda q, z: [(q * x, y + q * w, z) for x, w in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; lo, hi = c(a, z0), c(b, z1)
+    for i in range(4):
+        j = (i + 1) % 4
+        if mk.lod < 2: mk.rod(lo[i], hi[i], .009, i_, 5); mk.rod(hi[i], hi[j], .011, i_, 5); mk.rod(lo[i], lo[j], .011, i_, 5)
+        mk.add([lo[i], lo[j], hi[j], hi[i]], [(0, 1, 2, 3)], "pane", closed=False)
+    t = mk.sub(); t.loft([(z1, .21, .21, .01), (z1 + .02, .22, .22, .01), (z1 + .16, .08, .08, .01), (z1 + .24, .03, .03, .01), (z1 + .36, .02, .02, .005)][: 5 if mk.lod < 2 else 3], i_, 0, smooth=False)
+    t.lathe([(.03, z0 + .06), (.055, z0 + .12), (.055, z0 + .26), (.03, z0 + .34)], 0, 0, "bulb", (12, 8, 5)[mk.lod]); mk.put(t, (0, y, 0), 0)
 
 
 # ------------------------------------------------------------------ buses
@@ -263,11 +290,13 @@ def fountain(mk):
     """basin of granite with a bowl on a column"""
     n = (40, 20, 10)[mk.lod]
     mk.lathe([(1.60, 0), (1.60, .08), (1.50, .10), (1.50, .40), (1.56, .44), (1.58, .50), (1.55, .54), (1.34, .54), (1.32, .50), (1.32, .30)], 0, 0, "granite", n, smooth=True)
-    mk.lathe([(1.33, .40), (1.33, .405)], 0, 0, "water", n); k = (24, 12, 7)[mk.lod]
+    mk.lathe([(1.33, .40), (1.33, .405)], 0, 0, "ripples", n); k = (24, 12, 7)[mk.lod]
     mk.lathe([(.34, .38), (.34, .52), (.24, .58), (.17, .70), (.15, .95), (.20, 1.06), (.27, 1.12)], 0, 0, "granite", k); mk.lathe([(.12, 1.08), (.42, 1.14), (.64, 1.26), (.68, 1.33), (.67, 1.36), (.61, 1.35), (.40, 1.24), (.10, 1.20)], 0, 0, "granite", k)
-    mk.lathe([(.60, 1.315), (.60, 1.32)], 0, 0, "water", k); mk.lathe([(.10, 1.20), (.08, 1.42), (.12, 1.48), (.11, 1.55), (.05, 1.62), (.03, 1.70), (.05, 1.74), (.02, 1.80)], 0, 0, "granite", (16, 8, 5)[mk.lod])
-    if mk.lod == 0:
-        for i in range(4): a = i * TAU / 4 + .4; mk.tube([(math.cos(a) * r, math.sin(a) * r, z) for r, z in ((.62, 1.34), (.74, 1.32), (.82, 1.18), (.87, .95), (.90, .68), (.92, .41))], .010, "pane", 6)
+    mk.lathe([(.60, 1.315), (.60, 1.32)], 0, 0, "ripples", k); mk.lathe([(.10, 1.20), (.08, 1.42), (.12, 1.48), (.11, 1.55), (.05, 1.62), (.03, 1.70), (.05, 1.74), (.02, 1.80)], 0, 0, "granite", (16, 8, 5)[mk.lod])
+    if mk.lod < 2:                                                                                    # water that runs over the rim and one jet at the top
+        w = (.014, .022)[mk.lod]
+        for i in range(8): a = i * TAU / 8 + .4; mk.tube([(math.cos(a) * r, math.sin(a) * r, z) for r, z in ((.62, 1.34), (.74, 1.32), (.82, 1.18), (.87, .95), (.90, .68), (.92, .41))], w, "jet", (6, 4)[mk.lod])
+        for i in range(6): a = i * TAU / 6; mk.tube([(math.cos(a) * r, math.sin(a) * r, z) for r, z in ((.02, 1.79), (.06, 2.10), (.12, 2.24), (.19, 2.22), (.27, 1.98), (.34, 1.60), (.37, 1.34))], w * .7, "jet", (5, 3)[mk.lod])
 
 
 @kit
@@ -434,5 +463,5 @@ def flagpole(mk):
     u0, v0, u1, v1 = __import__("pictures").cell("flag"); a, b = (22, 6, 2)[mk.lod], (6, 2, 1)[mk.lod]; w, h = 1.8, 1.2                    # moves in the wind: folds that grow towards the free end
     P = [(-.035 - w * .94 * i / a, .17 * (i / a) ** .7 * math.sin(i / a * 8.5 + j / b * .8), 7.80 - h * j / b - .16 * (i / a) ** 1.6) for j in range(b + 1) for i in range(a + 1)]; k = a + 1
     U = [(u0 + i / a * (u1 - u0), v1 - j / b * (v1 - v0)) for j in range(b + 1) for i in range(a + 1)]; F = [(j * k + i, j * k + i + 1, (j + 1) * k + i + 1, (j + 1) * k + i) for j in range(b) for i in range(a)]
-    mk.add([(x, y - .003, z) for x, y, z in P], F, "print", uvs=U, smooth=True, closed=False); mk.add([(x, y + .003, z) for x, y, z in P], [f[::-1] for f in F], "print", uvs=U, smooth=True, closed=False)
+    mk.add([(x, y - .003, z) for x, y, z in P], F, "flag", uvs=U, smooth=True, closed=False); mk.add([(x, y + .003, z) for x, y, z in P], [f[::-1] for f in F], "flag", uvs=U, smooth=True, closed=False)
     if mk.lod == 0: mk.rod((-.045, 0, 1.2), (-.036, 0, 7.85), .004, "cable", 4); mk.box(-.075, -.05, -.012, .012, 1.15, 1.30, "steel", .003)

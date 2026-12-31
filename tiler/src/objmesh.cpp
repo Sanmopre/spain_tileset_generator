@@ -71,7 +71,17 @@ void Mesh::beam(const std::string& mat, const V3& a, const V3& b, double ta, dou
     quad(mat, cap(a, ta, 3), cap(a, ta, 2), cap(a, ta, 1), cap(a, ta, 0), c);
 }
 
-void Mesh::tube(const std::string& mat, const std::vector<V3>& line, double r, const Rgb& c, int sides) {
+void Mesh::flue(const std::string& mat, const V3& at, double size, double radius, double above, const Rgb& c) {
+    Part& p = part(mat);
+    uint32_t v[8];
+    for (int k = 0; k < 8; ++k) {
+        const double a = k * 3.14159265358979 / 4;
+        v[k] = vert(p, {at[0] + size * std::cos(a), at[1] + size * std::sin(a), at[2]}, {0, 0, 1}, c, {radius, above});
+    }
+    for (int k = 1; k < 7; ++k) p.idx.insert(p.idx.end(), {v[0], v[k], v[k + 1]});
+}
+
+void Mesh::tube(const std::string& mat, const std::vector<V3>& line, double r, const Rgb& c, int sides, const std::vector<Pt>* own) {
     const size_t n = line.size();
     if (n < 2) return;
     Part& p = part(mat);
@@ -93,7 +103,8 @@ void Mesh::tube(const std::string& mat, const std::vector<V3>& line, double r, c
         for (int k = 0; k < sides; ++k) {
             const double a = k * 2 * 3.14159265358979 / sides + 1.5707963267948966;
             const V3 o = add(mul(u, std::cos(a)), mul(v, std::sin(a)));
-            vert(p, add(line[i], mul(add(o, mul(m, dot(o, m) * wide)), r)), o, c);
+            const V3 x = add(line[i], mul(add(o, mul(m, dot(o, m) * wide)), r));
+            own ? vert(p, x, o, c, (*own)[i]) : vert(p, x, o, c);
         }
     }
     for (uint32_t i = 0; i + 1 < n; ++i)
@@ -206,6 +217,13 @@ void Mesh::wall(const std::string& mat, const std::vector<Pt>& line, const std::
     }
 }
 
+// How a material moves, by the end of its name (docs/guide/moving.md), or "".
+std::string motionOf(const std::string& name) {
+    const auto at = name.find('#');
+    const std::string end = at == std::string::npos ? "" : name.substr(at + 1);
+    return end == "wire" ? "hang" : end == "smoke" || end == "steam" ? end : "";
+}
+
 json gltfMaterial(const std::string& name) {
     const std::string id = name.substr(0, name.find('#'));
     json pbr = {{"baseColorFactor", {1, 1, 1, 1}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.85}};
@@ -255,7 +273,8 @@ json gltfMaterial(const std::string& name) {
         pbr["roughnessFactor"] = 0.95;
     }
     m["pbrMetallicRoughness"] = pbr;
-    m["extras"]["surface_material"] = id;
+    m["extras"] = {{"surface_material", id}};
+    if (const std::string how = motionOf(name); !how.empty()) models::setMotion(m, json::array({how}));
     return m;
 }
 
@@ -375,7 +394,11 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
         std::vector<float> col;
         for (auto& c : p.col) col.insert(col.end(), c.begin(), c.end());
         json a = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nr, false)}, {"COLOR_0", g.addColor(col)}};
-        if (auto t = spec.textures.find(mat); t != spec.textures.end()) {
+        if (!motionOf(mat).empty()) {  // (numbers for the movement, not a place in a picture)
+            std::vector<float> uv;
+            for (auto& q : p.uv) uv.insert(uv.end(), {float(q[0]), float(q[1])});
+            a["TEXCOORD_0"] = g.addVec2(uv);
+        } else if (auto t = spec.textures.find(mat); t != spec.textures.end()) {
             const std::vector<float> uv = textureCoordinates(p, t->second.size, mat == "falling_water");
             a["TEXCOORD_0"] = g.addVec2(uv);
             if (!t->second.normalFile.empty()) a["TANGENT"] = g.addVec4(computeTangents(pos, nr, uv, p.idx));

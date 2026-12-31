@@ -1,4 +1,4 @@
-"""The workshop of tools/make_model_assets.py: a mesh builder (that of the Blender generator, with a few more shapes), the shading
+"""The workshop of tools/make_model_assets.py: a mesh builder (meshkit.py, that of the Blender generator of 2026-12-29, with a few more shapes), the shading
 and clean-up of a finished model, and the files the tiler reads.
 
 A model is a function build(mk, M): it draws into mk (metres, z up, origin on the ground, front to +y) with mk.lod = 0 (seen from
@@ -7,20 +7,15 @@ close by), 1 or 2 (from far away). Materials are names of pictures.MATERIALS.
 from __future__ import annotations
 
 import math
-import sys
-from pathlib import Path
 
 import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-ROOT = Path(__file__).resolve().parents[2]
-GEN = ROOT / "external" / "blender_procedural_generation"
-sys.path.insert(0, str(GEN / "blender"))
-import meshkit                           # noqa: E402
-import pictures                          # noqa: E402
-from files import weld, write_level, triangles, dump          # noqa: E402, F401
+import meshkit
+import pictures
+from files import weld, write_level, triangles, dump          # noqa: F401
 
 V = np.array
 TAU = math.tau
@@ -39,8 +34,9 @@ class Mesh(meshkit.Mesh):
         size = pictures.MATERIALS[mat]["size"]; at = {}
         for v, k, g, h in rows:
             for i in range(k): at[b + v + i] = (i, k, g, h)
+        end = at[max(at)]                                                    # (the caps of a tube have points of their own)
         for f in range(f0, len(self.f)):
-            c = [at[i] for i in self.f[f]]
+            c = [at.get(i, end) for i in self.f[f]]
             if len({q[3] for q in c}) < 2 and len(c) != 4: continue          # a cap
             last = any(i == k - 1 and k > 1 for i, k, _, _ in c); full = max(k for _, k, _, _ in c); g = max(q[2] for q in c); mid = [((i or k) if last else i) / k for i, k, _, _ in c if k > 1]
             self.uv[f] = [((((i or k) if last else i) / k if k > 1 else sum(mid) / len(mid)) * g / size, h / size) for i, k, _, h in c]

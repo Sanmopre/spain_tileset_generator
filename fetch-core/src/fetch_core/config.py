@@ -53,6 +53,11 @@ WORLDCOVER_URL = (
 
 WORLDCOVER_ATTRIBUTION = ("ESA WorldCover 2021 v200: © ESA WorldCover project 2021 / Contains modified Copernicus "
                           "Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0")
+# --- Sentinel-2 L2A as Cloud Optimized GeoTIFFs (AWS open data, no account): fetcher sentinel2, build step seasons -----
+S2_URL = "https://sentinel-cogs.s3.us-west-2.amazonaws.com"
+S2_YEARS = (2023, 2024)
+S2_ATTRIBUTION = "Seasons of the ground: contains modified Copernicus Sentinel data (2023-2024)"
+
 OSM_ATTRIBUTION = "OpenStreetMap: © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
 
 # --- The horizon: the land around the area (fetcher and build step horizon) -----------------------------------------

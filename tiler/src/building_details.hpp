@@ -57,21 +57,37 @@ struct Mesh {
     std::vector<double> pos;  // local frame
     std::vector<float> nrm, col;
     std::vector<uint32_t> idx;
-    std::vector<float> uv;  // of Parts::rails only
+    std::vector<float> uv;  // of Parts::rails and Parts::shops only
     size_t triangles() const { return idx.size() / 3; }
     bool empty() const { return idx.empty(); }
     // The same with a picture on it: u from 0 (a, d) to u1 (b, c), v from 1 (a, b) to 0.
     void picture(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Rgb& color, float u1);
+    // The same with the part [u0, v0, u1, v1] of a picture (v down from its top): a and b at the bottom.
+    void picture(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const std::array<float, 4>& part);
     // Quad a-b-c-d, counter-clockwise seen from the side it faces; flat normal.
     void quad(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Rgb& color);
     enum Face : unsigned { PosU = 1, NegU = 2, PosV = 4, NegV = 8, Top = 16, Bottom = 32, All = 63 };
     void box(const Obb& o, double z0, double z1, const Rgb& color, unsigned faces = All);
 };
 
+// What shines at the front of a shop: how long it is open decides when (extras.lit_share: lit while more than this share of all
+// windows are; 0.42 is until about 11 at night, 0.2 until 2, 0.03 always).
+inline constexpr std::array<double, 3> kShopHours{0.42, 0.2, 0.03};
+struct ShopLight {
+    Vec3 at;             // local frame: under the sign, a little in front of it
+    int kind = 0;        // 0..7, the rooms of facades/shopfronts.jpg
+};
+// The light that falls out of a shop, by kind (linear).
+inline constexpr std::array<std::array<float, 3>, 8> kShopLight{{{1.0f, 0.70f, 0.40f}, {0.72f, 0.84f, 1.0f}, {1.0f, 0.80f, 0.62f}, {1.0f, 0.88f, 0.76f},
+                                                                 {1.0f, 0.78f, 0.52f}, {1.0f, 0.42f, 0.18f}, {1.0f, 0.52f, 0.24f}, {0.45f, 1.0f, 0.62f}}};
+inline int shopHours(int kind) { return kind == 7 ? 2 : kind >= 5 ? 1 : 0; }  // index into kShopHours
+
 struct Parts {
     Mesh solid;  // single-sided
     Mesh thin;   // double-sided: awnings, solar panels
     Mesh rails;  // double-sided, with the picture of 1 m of railing (textures.json "railing")
+    std::array<Mesh, 3> shops;  // by kShopHours: windows and signs, with the picture facades/shopfronts.jpg (tools/make_shop_textures.py)
+    std::vector<ShopLight> shopLights;
 };
 
 // What the close-up parts of a building outside the city blocks are: see trimParts.
@@ -87,6 +103,7 @@ struct Request {
     Rgb wall{0.8f, 0.78f, 0.74f};     // wall colour, for housings and cornices
     uint64_t seed = 0;
     bool balconies = false, shops = false;
+    bool shopPictures = false;        // the windows of the shops show rooms, and their signs say what they sell; else dark glass
     std::function<double(Pt)> roof;     // a pitched roof's height above the eaves; null: flat
     double overhang = 0, drop = 0;      // of the eaves: how far they stand out, how much lower their edge is
     std::function<bool(Pt)> open;       // nothing built at this local point; null: open everywhere

@@ -225,6 +225,7 @@ struct FurnitureOptions {
     std::filesystem::path assets = "assets/models";  // models.json (tools/make_model_assets.py), and furniture.json: what is drawn for which tags
     double viewError = 20.0;     // per-tile parents: multiplies how far away objects are seen (20: small ones to 450 m)
     double surfaceOffset = 0.25;  // objects standing on a road (gates, bridges) sit on the road surface
+    bool streetLamps = true;      // rows of lamps along the streets of towns where the map has none (street_lighting.hpp)
     unsigned threads = 0;
 };
 int runFurniture(const FurnitureOptions& o);

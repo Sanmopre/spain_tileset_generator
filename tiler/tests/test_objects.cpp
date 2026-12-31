@@ -340,3 +340,46 @@ TEST(Models, FarAwaySeveralTilesAreDrawnAsOne) {
     there(made.nodes[0]);
     std::filesystem::remove_all(dir);
 }
+
+json parseGlb(const std::vector<uint8_t>& glb) {
+    uint32_t n = 0;
+    std::memcpy(&n, glb.data() + 12, 4);
+    return json::parse(glb.begin() + 20, glb.begin() + 20 + n);
+}
+
+// What moves by itself carries its kind and its numbers (docs/guide/moving.md).
+TEST(Models, WhatMovesSaysHow) {
+    const auto lib = models::Library::load(std::filesystem::path(ASSETS_DIR) / "models/models.json");
+    const auto motions = [&](const char* model, int level) {
+        const models::Copy c{-4.0, 40.6, 900, {0, 0, 0, 1}, {1, 1, 1}, lib.at(model), 0};
+        std::map<std::string, json> out;
+        const json doc = parseGlb(models::glb(lib, {c}, level, "", models::Shadows::Own, nullptr));
+        for (const json& m : doc.at("materials")) out[m["name"]] = m["extras"];
+        return out;
+    };
+    for (int level : {0, 1, 2}) {
+        for (const auto& [name, extras] : motions("turbine_rotor", level)) {
+            EXPECT_EQ(extras.at("motion"), "rotor") << name;
+            EXPECT_EQ(extras.at("motion_values").size(), 2u) << name;
+        }
+        for (const auto& [name, extras] : motions("turbine_tower", level)) EXPECT_FALSE(extras.contains("motion")) << name;
+        EXPECT_EQ(motions("flagpole", level).at("flag").at("motion"), "flag");
+        EXPECT_EQ(motions("chimney_brick", level).at("flue").at("motion"), "smoke");
+        const auto lamps = motions("traffic_signals", level);
+        EXPECT_EQ(lamps.at("signal_green").at("motion_values"), json::array({2}));
+    }
+}
+
+TEST(ObjMesh, AWireCarriesHowFarItSwings) {
+    EXPECT_EQ(obj::motionOf("aluminium#wire"), "hang");
+    EXPECT_EQ(obj::motionOf("concrete#steam"), "steam");
+    EXPECT_EQ(obj::motionOf("painted_metal#tank"), "");
+    EXPECT_EQ(obj::gltfMaterial("aluminium#wire")["extras"]["motion"], "hang");
+    EXPECT_EQ(obj::gltfMaterial("aluminium#wire")["extras"]["surface_material"], "aluminium");
+    obj::Mesh m;
+    const std::vector<obj::Pt> swing{{0, 0.3}, {2.5, 0.3}, {0, 0.3}};
+    m.tube("aluminium#wire", {{0, 0, 10}, {50, 0, 7.5}, {100, 0, 10}}, 0.02, {1, 1, 1}, 3, &swing);
+    const obj::Part& p = m.parts().at("aluminium#wire");
+    ASSERT_EQ(p.uv.size(), 9u);
+    for (size_t i = 0; i < 9; ++i) EXPECT_EQ(p.uv[i], swing[i / 3]);
+}

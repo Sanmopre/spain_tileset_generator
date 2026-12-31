@@ -90,6 +90,7 @@ void warningLamps(std::vector<Lamp>& out, const std::string& kind, double height
 // <folder>/lamps/{z}/{x}/{y}.glb. Returns the tiles' nodes, to add to the layer's children, and adds their region to `total`.
 inline constexpr double kLampError = 700.0;  // lamps load within ~29x this (m)
 inline constexpr int kLampLevel = 12;
+inline constexpr double kTiny = 0.08;  // m: lamps below this radius (hidden in the head of a street lamp) are an octahedron
 json writeLampTiles(const Workspace& ws, const std::filesystem::path& folder, const std::vector<Lamp>& lamps, Region& total);
 
 }  // namespace st::lights
