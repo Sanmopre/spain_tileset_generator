@@ -32,7 +32,7 @@ has 5 points per m², in LAZ files of 1 x 1 km. Its download button asks for a r
 of the area by hand and put them in `data/lidar/` (or `SPAIN_LIDAR_DIR`, or `ws/<name>/raw/lidar/`), then
 
 ```
-pip install -e "fetch-core[lidar]"
+pip install -c constraints.txt -e "fetch-core[lidar]"
 spain-fetch build --ws ws/<name> --steps lidar
 ```
 

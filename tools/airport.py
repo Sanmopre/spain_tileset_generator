@@ -45,7 +45,10 @@ def contract_of(generator, python):
 def make_request(ws, spec, out):
     with open(ws / "manifest.json", encoding="utf-8") as f:
         crs = json.load(f)["workspace"]["crs"]
-    gpkg = next((ws / "db").glob("*.gpkg"))
+    gpkg = sorted((ws / "db").glob("*.gpkg"))
+    if not gpkg:
+        raise SystemExit(f"{ws}: no database (db/*.gpkg): fetch the workspace first")
+    gpkg = gpkg[0]
     everywhere = (-1e8, -1e8, 1e8, 1e8)
     if spec.get("center"):
         x, y = spec["center"]

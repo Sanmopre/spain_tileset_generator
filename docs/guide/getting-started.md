@@ -7,7 +7,7 @@
 ```powershell
 git submodule update --init external/talos-style
 python -m venv .venv
-.venv\Scripts\pip install -e "fetch-core[test,overture]" -e "spain-fetch[test,assets]"
+.venv\Scripts\pip install -c constraints.txt -e "fetch-core[test,overture]" -e "spain-fetch[test,assets]"
 tiler\build.cmd test                                  # the tiler; its libraries come from vcpkg.json (an hour, the first time)
 cd tools; npm ci --ignore-scripts; npm rebuild sharp; cd ..        # the validator
 ```
@@ -17,7 +17,7 @@ cd tools; npm ci --ignore-scripts; npm rebuild sharp; cd ..        # the validat
 ```bash
 git submodule update --init external/talos-style
 python3 -m venv .venv
-.venv/bin/pip install -e "fetch-core[test,overture]" -e "spain-fetch[test,assets]"
+.venv/bin/pip install -c constraints.txt -e "fetch-core[test,overture]" -e "spain-fetch[test,assets]"
 tiler/build.sh deps test                              # installs the libraries, builds, tests (minutes)
 (cd tools && npm ci --ignore-scripts && npm rebuild sharp)
 ```

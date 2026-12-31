@@ -1,0 +1,11 @@
+Spain tileset generator
+Copyright 2026 Sanmopre (https://github.com/Sanmopre)
+
+This product includes software developed by Sanmopre:
+https://github.com/Sanmopre/spain_tileset_generator
+
+The code is under the Apache License 2.0 (LICENSE). Whoever passes it on, changed or not, keeps this notice with it.
+
+The tilesets it makes are made from data of others (IGN, Catastro, OpenStreetMap, ESA and more), which keep their own
+licences and ask for their own credits: docs/guide/licences.md, and the ATTRIBUTION.txt written next to every tileset.
+Textures and models of others in assets/ keep theirs too (the LICENSE and CREDITS files there).

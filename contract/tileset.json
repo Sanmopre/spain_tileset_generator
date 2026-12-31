@@ -1,0 +1,4 @@
+{
+  "about": "The format number of the tilesets the tiler writes (asset.extras.digital_twin.format of every tileset.json): see contract/tileset.md. The tiler's tests fail when this differs from kTilesetFormat (tiler/src/common.hpp).",
+  "format": 1
+}
