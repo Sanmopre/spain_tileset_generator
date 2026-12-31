@@ -27,6 +27,7 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | Trees of Madrid (streets and parks, one by one) | place, species and height of trees (build step osm) | Ayuntamiento de Madrid, `datos.madrid.es` (dataset 300761) | CC BY 4.0 | Trees of Madrid: © Ayuntamiento de Madrid (datos.madrid.es) | yes, with attribution, saying that the data were changed |
 | ambientCG materials | road and sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
 | Poly Haven materials | concrete, rock and timber of dams, breakwaters and piers (`assets/textures/waterworks`); plaster, stone and blockwork, brick, wood, gravel of walls and fences (`assets/textures/plots`); facades and roofs; surfaces of `assets/models`; bark and leaves of `assets/trees` | polyhaven.com | CC0 1.0 | none required | yes |
+| Shop windows and signs | `assets/textures/facades/shopfronts*.jpg` | drawn by `tools/make_shop_textures.py` | project's own | – | yes |
 | Hand-drawn overrides (`regions/es/overrides/`) | land cover and aeroway fixes | this project | project's own | – | yes |
 | Landmark models (`landmarks/`) | placed 3D models, per entry | per entry in `landmarks.yaml` | per entry (the Bernabéu placeholder: "Camp Nou Stadium" by farhad.Guli, Sketchfab, CC BY 4.0) | per entry, written to `ATTRIBUTION.txt` | depends on the model; see below |
 

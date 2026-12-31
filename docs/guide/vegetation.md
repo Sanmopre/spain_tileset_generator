@@ -84,7 +84,7 @@ of vine rows and hedges, and 640 arable fields: 190 MB, 12 seconds of tiling aft
 
 ## The shared models: street furniture, trees, power, energy, masts, rail
 
-`assets/models` (129 models) and `assets/trees` (34 trees and shrubs) are written by scripts, with every model at three levels of
+`assets/models` (131 models) and `assets/trees` (34 trees and shrubs) are written by scripts, with every model at three levels of
 detail. Level 0 is for a few tens of metres, level 1 keeps the outline, level 2 is a handful of faces. Faces that can never be
 seen are left out, and small parts cast no shadow.
 

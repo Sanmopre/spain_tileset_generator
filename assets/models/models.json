@@ -5847,6 +5847,437 @@
     }
    ]
   },
+  "road_lamp": {
+   "height_m": 9.996,
+   "width_m": 0.42,
+   "half_extent_m": 2.32,
+   "triangles": [
+    1160,
+    195,
+    73
+   ],
+   "levels": [
+    {
+     "file": "models/road_lamp_0.bin",
+     "byte_length": 82948,
+     "primitives": [
+      {
+       "material": "anthracite",
+       "vertex_count": 448,
+       "index_count": 696,
+       "index_type": 5123,
+       "min": [
+        -0.15000000596046448,
+        0.49959999322891235,
+        0.09759999811649323
+       ],
+       "max": [
+        0.15000000596046448,
+        9.996399879455566,
+        2.319999933242798
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 5376,
+        "TEXCOORD_0": 10752,
+        "TANGENT": 14336,
+        "COLOR_0": 21504,
+        "indices": 23296
+       }
+      },
+      {
+       "material": "bulb",
+       "vertex_count": 20,
+       "index_count": 30,
+       "index_type": 5123,
+       "min": [
+        -0.10499999672174454,
+        9.883999824523926,
+        1.7999999523162842
+       ],
+       "max": [
+        0.10499999672174454,
+        9.890999794006348,
+        2.2200000286102295
+       ],
+       "offsets": {
+        "POSITION": 24688,
+        "NORMAL": 24928,
+        "TEXCOORD_0": 25168,
+        "COLOR_0": 25328,
+        "indices": 25408
+       }
+      },
+      {
+       "material": "glass",
+       "vertex_count": 720,
+       "index_count": 1152,
+       "index_type": 5123,
+       "min": [
+        -0.08500000089406967,
+        9.878000259399414,
+        1.8278756141662598
+       ],
+       "max": [
+        0.08399999886751175,
+        9.883999824523926,
+        2.182124376296997
+       ],
+       "offsets": {
+        "POSITION": 25468,
+        "NORMAL": 34108,
+        "TEXCOORD_0": 42748,
+        "COLOR_0": 48508,
+        "indices": 51388
+       }
+      },
+      {
+       "material": "steel",
+       "vertex_count": 501,
+       "index_count": 1602,
+       "index_type": 5123,
+       "min": [
+        -0.2101999968290329,
+        -0.00019999999494757503,
+        -0.2101999968290329
+       ],
+       "max": [
+        0.2101999968290329,
+        9.9605712890625,
+        1.725530743598938
+       ],
+       "offsets": {
+        "POSITION": 53692,
+        "NORMAL": 59704,
+        "TEXCOORD_0": 65716,
+        "TANGENT": 69724,
+        "COLOR_0": 77740,
+        "indices": 79744
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/road_lamp_1.bin",
+     "byte_length": 12404,
+     "primitives": [
+      {
+       "material": "anthracite",
+       "vertex_count": 136,
+       "index_count": 216,
+       "index_type": 5123,
+       "min": [
+        -0.15000000596046448,
+        0.49959999322891235,
+        0.09759999811649323
+       ],
+       "max": [
+        0.15000000596046448,
+        9.984999656677246,
+        2.319999933242798
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1632,
+        "TEXCOORD_0": 3264,
+        "COLOR_0": 4352,
+        "indices": 4896
+       }
+      },
+      {
+       "material": "bulb",
+       "vertex_count": 20,
+       "index_count": 30,
+       "index_type": 5123,
+       "min": [
+        -0.10499999672174454,
+        9.883999824523926,
+        1.7999999523162842
+       ],
+       "max": [
+        0.10499999672174454,
+        9.890999794006348,
+        2.2200000286102295
+       ],
+       "offsets": {
+        "POSITION": 5328,
+        "NORMAL": 5568,
+        "TEXCOORD_0": 5808,
+        "COLOR_0": 5968,
+        "indices": 6048
+       }
+      },
+      {
+       "material": "steel",
+       "vertex_count": 156,
+       "index_count": 339,
+       "index_type": 5123,
+       "min": [
+        -0.2101999968290329,
+        -0.00019999999494757503,
+        -0.2101999968290329
+       ],
+       "max": [
+        0.2101999968290329,
+        9.949426651000977,
+        1.7240114212036133
+       ],
+       "offsets": {
+        "POSITION": 6108,
+        "NORMAL": 7980,
+        "TEXCOORD_0": 9852,
+        "COLOR_0": 11100,
+        "indices": 11724
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/road_lamp_2.bin",
+     "byte_length": 5336,
+     "primitives": [
+      {
+       "material": "anthracite",
+       "vertex_count": 56,
+       "index_count": 84,
+       "index_type": 5123,
+       "min": [
+        -0.15000000596046448,
+        9.890000343322754,
+        1.6799999475479126
+       ],
+       "max": [
+        0.15000000596046448,
+        9.984999656677246,
+        2.319999933242798
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 672,
+        "TEXCOORD_0": 1344,
+        "COLOR_0": 1792,
+        "indices": 2016
+       }
+      },
+      {
+       "material": "bulb",
+       "vertex_count": 20,
+       "index_count": 30,
+       "index_type": 5123,
+       "min": [
+        -0.10499999672174454,
+        9.883999824523926,
+        1.7999999523162842
+       ],
+       "max": [
+        0.10499999672174454,
+        9.890999794006348,
+        2.2200000286102295
+       ],
+       "offsets": {
+        "POSITION": 2184,
+        "NORMAL": 2424,
+        "TEXCOORD_0": 2664,
+        "COLOR_0": 2824,
+        "indices": 2904
+       }
+      },
+      {
+       "material": "steel",
+       "vertex_count": 60,
+       "index_count": 105,
+       "index_type": 5123,
+       "min": [
+        -0.10999999940395355,
+        0.019999999552965164,
+        -0.10461621731519699
+       ],
+       "max": [
+        0.08899187296628952,
+        9.961615562438965,
+        1.7228364944458008
+       ],
+       "offsets": {
+        "POSITION": 2964,
+        "NORMAL": 3684,
+        "TEXCOORD_0": 4404,
+        "COLOR_0": 4884,
+        "indices": 5124
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "wall_lantern": {
+   "height_m": 4.837,
+   "width_m": 0.44,
+   "half_extent_m": 0.84,
+   "triangles": [
+    488,
+    188,
+    51
+   ],
+   "levels": [
+    {
+     "file": "models/wall_lantern_0.bin",
+     "byte_length": 42764,
+     "primitives": [
+      {
+       "material": "iron",
+       "vertex_count": 755,
+       "index_count": 1440,
+       "index_type": 5123,
+       "min": [
+        -0.2199999988079071,
+        3.9095382690429688,
+        -0.00019999999494757503
+       ],
+       "max": [
+        0.2199999988079071,
+        4.836820602416992,
+        0.8399999737739563
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 9060,
+        "TEXCOORD_0": 18120,
+        "TANGENT": 24160,
+        "COLOR_0": 36240,
+        "indices": 39260
+       }
+      },
+      {
+       "material": "pane",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -0.1899999976158142,
+        3.9200000762939453,
+        0.4300000071525574
+       ],
+       "max": [
+        0.1899999976158142,
+        4.400000095367432,
+        0.8100000023841858
+       ],
+       "offsets": {
+        "POSITION": 42140,
+        "NORMAL": 42332,
+        "TEXCOORD_0": 42524,
+        "COLOR_0": 42652,
+        "indices": 42716
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/wall_lantern_1.bin",
+     "byte_length": 14232,
+     "primitives": [
+      {
+       "material": "iron",
+       "vertex_count": 348,
+       "index_count": 540,
+       "index_type": 5123,
+       "min": [
+        -0.2199999988079071,
+        3.9104738235473633,
+        -0.00019999999494757503
+       ],
+       "max": [
+        0.2199999988079071,
+        4.835674285888672,
+        0.8399999737739563
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 4176,
+        "TEXCOORD_0": 8352,
+        "COLOR_0": 11136,
+        "indices": 12528
+       }
+      },
+      {
+       "material": "pane",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -0.1899999976158142,
+        3.9200000762939453,
+        0.4300000071525574
+       ],
+       "max": [
+        0.1899999976158142,
+        4.400000095367432,
+        0.8100000023841858
+       ],
+       "offsets": {
+        "POSITION": 13608,
+        "NORMAL": 13800,
+        "TEXCOORD_0": 13992,
+        "COLOR_0": 14120,
+        "indices": 14184
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/wall_lantern_2.bin",
+     "byte_length": 3800,
+     "primitives": [
+      {
+       "material": "iron",
+       "vertex_count": 81,
+       "index_count": 129,
+       "index_type": 5123,
+       "min": [
+        -0.2199999988079071,
+        3.9498000144958496,
+        -0.00019999999494757503
+       ],
+       "max": [
+        0.2199999988079071,
+        4.817741394042969,
+        0.8399999737739563
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 972,
+        "TEXCOORD_0": 1944,
+        "COLOR_0": 2592,
+        "indices": 2916
+       }
+      },
+      {
+       "material": "pane",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -0.1899999976158142,
+        3.9200000762939453,
+        0.4300000071525574
+       ],
+       "max": [
+        0.1899999976158142,
+        4.400000095367432,
+        0.8100000023841858
+       ],
+       "offsets": {
+        "POSITION": 3176,
+        "NORMAL": 3368,
+        "TEXCOORD_0": 3560,
+        "COLOR_0": 3688,
+        "indices": 3752
+       }
+      }
+     ]
+    }
+   ]
+  },
   "bus_stop": {
    "height_m": 2.97,
    "width_m": 0.67,

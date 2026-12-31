@@ -20,6 +20,7 @@
 #include "district.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
+#include "lights.hpp"
 #include "vectors.hpp"
 #include "workspace.hpp"
 
@@ -120,6 +121,7 @@ struct Textures {
     json source;
     std::vector<TexSet> facades, roofs;
     std::string railing;       // picture of 1 m of balcony railing
+    std::string shops, shopsLit;  // rooms and signs of shops: by day, and what shines at night
     std::map<int, int> plain;  // facade -> facade without windows
     double minWindowsHeight = 0;
     double minRectangularity = 0.6;
@@ -157,6 +159,10 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
     load(j.at("facades"), t.facades, fIdx);
     load(j.at("roofs"), t.roofs, rIdx);
     if (j.contains("railing")) t.railing = j.at("railing").at("file");
+    if (j.contains("shopfronts")) {
+        t.shops = j.at("shopfronts").at("file");
+        t.shopsLit = j.at("shopfronts").at("lit_file");
+    }
     const json plain = j.value("plain_variant", json::object());  // (named: items() refers to it)
     for (auto& [from, to] : plain.items()) t.plain[fIdx.at(from)] = fIdx.at(to.get<std::string>());
     t.minWindowsHeight = j.value("min_windows_height_m", 0.0);
@@ -594,6 +600,7 @@ struct DetailEnv {
     const FootprintIndex* index = nullptr;
     DemCache* dem = nullptr;  // per thread
     const RegionInfo* region = nullptr;
+    std::function<void(const Building&, const lights::Lamp&)> shopLight;  // told of every shop front of a detail tile; null: nobody asks
 };
 
 // Appends local-frame detail triangles (bdetail::Mesh) to a tile mesh: x, y metres along the workspace CRS axes from
@@ -622,6 +629,16 @@ void appendLocal(MeshOut& m, const bdetail::Mesh& d, const Pt& o, const Projecto
     }
     m.uv.insert(m.uv.end(), d.uv.begin(), d.uv.end());
     for (uint32_t k : d.idx) m.idx.push_back(base + k);
+}
+
+// The light in front of a shop: a little less than that of an old street lamp. Its group says how long it is open.
+lights::Light shopLamp(int kind) {
+    static const std::array<const char*, 3> kNames{"shop", "shop_evening", "shop_always"}, kGroups{"city/shops", "city/shops/evening", "city/shops/always"};
+    const size_t hours = size_t(bdetail::shopHours(kind));
+    lights::Light l{kNames[hours], bdetail::kShopLight[size_t(kind)], 3.0, kGroups[hours]};
+    l.hours = "night";
+    l.intensity = 0.8;
+    return l;
 }
 
 // The details of one building (all its polygons) at one level, into the tile's detail meshes.
@@ -654,6 +671,7 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
         req.seed = hash64(b.osmId, 100 + k);
         req.balconies = typeIn(dp.balconyTypes) && (!fac || fac->bay > 0);
         req.shops = typeIn(dp.shopTypes);
+        req.shopPictures = tex && !tex->shops.empty();
         req.open = [&, o](Pt p) { return env.index->at({p[0] + o[0], p[1] + o[1]}) < 0; };
         if (env.dem) req.terrain = [&, o](Pt p) { return env.dem->ell(p[0] + o[0], p[1] + o[1]); };
         if (roof.n) {
@@ -668,6 +686,9 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
         appendLocal(meshes[-2], parts.solid, o, proj, center, {1, 1, 1}, featureId);
         appendLocal(meshes[-3], parts.thin, o, proj, center, {1, 1, 1}, featureId);
         appendLocal(meshes[tex && !tex->railing.empty() ? -4 : -3], parts.rails, o, proj, center, {1, 1, 1}, featureId);
+        for (int h = 0; h < int(parts.shops.size()); ++h) appendLocal(meshes[-5 - h], parts.shops[size_t(h)], o, proj, center, {1, 1, 1}, featureId);
+        if (env.shopLight)
+            for (const bdetail::ShopLight& s : parts.shopLights) env.shopLight(b, {{o[0] + s.at[0], o[1] + s.at[1], s.at[2]}, 0.03, shopLamp(s.kind)});
     }
 }
 
@@ -682,7 +703,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
     // Meshes by material: textured tiles get one per facade and roof set; boxes and untextured tiles one in all;
     // details one single-sided (-2) and one double-sided (-3), coloured per vertex.
     const bool textured = tex && !coarse;
-    std::map<int, MeshOut> meshes;  // key: facade index, or 1000 + roof index; -1 untextured; -2 / -3 details; -4 railings
+    std::map<int, MeshOut> meshes;  // key: facade index, or 1000 + roof index; -1 untextured; -2 / -3 details; -4 railings; -5..-7 shops
     for (size_t i = 0; i < bs.size(); ++i) {
         const Building& b = *bs[i];
         if (level == Level::Detail) {
@@ -828,7 +849,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
     g.doc()["extensions"]["EXT_structural_metadata"] = {{"schema", schema}, {"propertyTables", json::array({table})}};
     }
 
-    const bool anyTextured = std::any_of(meshes.begin(), meshes.end(), [](auto& kv) { return (kv.first >= 0 || kv.first == -4) && !kv.second.idx.empty(); });
+    const bool anyTextured = std::any_of(meshes.begin(), meshes.end(), [](auto& kv) { return (kv.first >= 0 || kv.first <= -4) && !kv.second.idx.empty(); });
     const int sampler = anyTextured ? g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497) : -1;  // REPEAT
     json prims = json::array();
     size_t tris = 0;
@@ -851,6 +872,15 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
             mat = {{"name", "building_railing"}, {"doubleSided", true}, {"alphaMode", "BLEND"},
                    {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", t}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.5}}},
                    {"extras", {{"surface_material", "painted_metal"}, {"cast_shadows", false}}}};
+        } else if (key <= -5) {
+            // Lit rooms behind glass, as those of detailed districts: a client switches them on by extras.lit_share
+            const int t = g.addTexture(g.addImageUri(assetPrefix + tex->shops), sampler), lit = g.addTexture(g.addImageUri(assetPrefix + tex->shopsLit), sampler);
+            const lights::Light l = shopLamp(key == -7 ? 7 : key == -6 ? 5 : 0);
+            mat = {{"name", l.name},
+                   {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", t}}}, {"metallicFactor", 0.0}, {"roughnessFactor", 0.15}}},
+                   {"emissiveTexture", {{"index", lit}}}, {"emissiveFactor", {0.05, 0.05, 0.05}},
+                   {"extras", {{"surface_material", "glass"}, {"cast_shadows", false}, {"light_group", l.group},
+                               {"lit_share", bdetail::kShopHours[size_t(-5 - key)]}}}};
         } else {
             const TexSet& ts = key >= 1000 ? tex->roofs[key - 1000] : tex->facades[key];
             const int t = g.addTexture(g.addImageUri(assetPrefix + ts.file), sampler);
@@ -866,7 +896,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
                       {"NORMAL", g.addVec3(m.nrm, false)},
                       {"COLOR_0", g.addColor(m.col)},
                       {"_FEATURE_ID_0", g.addScalarF(m.fid)}};
-        if (key >= 0 || key == -4) attrs["TEXCOORD_0"] = g.addVec2(m.uv);
+        if (key >= 0 || key <= -4) attrs["TEXCOORD_0"] = g.addVec2(m.uv);
         if (key >= 0 && !(key >= 1000 ? tex->roofs[key - 1000] : tex->facades[key]).normalFile.empty())
             attrs["TANGENT"] = g.addVec4(computeTangents(m.pos, m.nrm, m.uv, m.idx));
         prims.push_back({{"attributes", attrs},
@@ -1285,10 +1315,14 @@ private:
     std::vector<Region> massRegions;
     std::vector<size_t> massTris;
     std::vector<char> massWritten;
+    const Building* firstBuilding = nullptr;
+    std::vector<std::vector<lights::Lamp>> shopLights;  // by building, so that the order of the threads does not matter
 };
 
 void BuildingTiles::share(std::vector<Building>& bs) {
     size_t boxed = 0, boxedParts = 0, farParts = 0, allParts = 0;
+    firstBuilding = bs.data();
+    shopLights.resize(bs.size());
     for (auto& b : bs) {
         const TileId t = tileAt(o.contentLevel, b.lon, b.lat);
         fine[t].push_back(&b);
@@ -1352,7 +1386,8 @@ void BuildingTiles::write(bool closeUp) {
             const size_t i = first + k;
             const auto& j = jobs[i];
             const auto& list = j.level == Level::Coarse ? coarse.at(j.id) : j.level == Level::Fine ? fine.at(j.id) : detail.at(j.id);
-            const DetailEnv env{&profiles, &index, closeUp ? dems[t].get() : nullptr, &ws.region};
+            DetailEnv env{&profiles, &index, closeUp ? dems[t].get() : nullptr, &ws.region, {}};
+            if (j.level == Level::Detail) env.shopLight = [&](const Building& b, const lights::Lamp& l) { shopLights[size_t(&b - firstBuilding)].push_back(l); };
             const auto glb = buildGlb(list, j.level, *projs[t], tex, "../../assets/", env, &tris[i]);
             if (glb.empty()) return;
             const int maxZ = j.level == Level::Coarse ? o.contentLevel - 1 : j.level == Level::Fine ? o.contentLevel + 1 : 0;
@@ -1482,6 +1517,11 @@ void BuildingTiles::writeTree(json extras, const Timer& timer) {
         total.add(r);
         children.push_back(node);
     }
+    // The light of the shops, seen from much farther than their windows
+    std::vector<lights::Lamp> lamps;
+    for (const auto& list : shopLights) lamps.insert(lamps.end(), list.begin(), list.end());
+    for (json& node : lights::writeLampTiles(ws, out, lamps, total)) children.push_back(std::move(node));
+    extras["shop_lights"] = lamps.size();
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", kRootError}, {"refine", "REPLACE"},
                  {"children", children}};
     if (useMass) extras["mass"] = {{"level", o.massLevel}, {"cell_m", o.massCell}, {"step_m", o.massStep}, {"tiles", massTileCount}};

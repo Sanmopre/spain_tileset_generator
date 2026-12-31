@@ -159,6 +159,7 @@ int main(int argc, char** argv) {
     furniture->add_option("--assets", fo.assets, "folder with models.json and furniture.json")->capture_default_str();
     furniture->add_option("--view-error", fo.viewError, "error of the per-tile parents: how far away objects are seen (20: small ones to 450 m, big ones to 1800 m)")
         ->capture_default_str();
+    furniture->add_flag("!--no-street-lamps", fo.streetLamps, "only the street lamps that are in the map, no rows of them along the other streets of towns");
     furniture->add_option("--threads", fo.threads);
 
     AirportOptions apo;

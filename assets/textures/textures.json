@@ -811,6 +811,10 @@
   },
   "min_width_m": 5.0
  },
+ "shopfronts": {
+  "file": "facades/shopfronts.jpg",
+  "lit_file": "facades/shopfronts_lit.jpg"
+ },
  "railing": {
   "file": "facades/railing.png",
   "size_m": [
