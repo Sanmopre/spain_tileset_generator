@@ -30,7 +30,7 @@ jobs:
         with: { python-version: "3.13" }
       - uses: actions/setup-node@v6
         with: { node-version: 22 }
-      - run: pip install -q -c constraints.txt -e "fetch-core[test,overture]" -e "spain-fetch[test,assets]"
+      - run: pip install -c constraints.txt -e "fetch-core[test,overture]" -e "spain-fetch[test,assets]"
       - run: python -m pytest -q fetch-core/tests
       - run: python -m pytest -q spain-fetch/tests
       - run: python -m pytest -q tools/tests tools/atlas/tests
@@ -110,7 +110,7 @@ jobs:
       - name: Set up as in docs/guide/getting-started.md
         run: |
           python -m venv .venv
-          .venv\Scripts\pip install -q -c constraints.txt -e "fetch-core[test]" -e "spain-fetch[test]"
+          .venv\Scripts\pip install -c constraints.txt -e "fetch-core[test]" -e "spain-fetch[test]"
           cd tools; npm ci --ignore-scripts; npm rebuild sharp
       - name: run_pipeline.ps1
         run: .\run_pipeline.ps1 -Aoi regions\es\examples\madrid_latina_aoi.geojson -Name latina -Compress

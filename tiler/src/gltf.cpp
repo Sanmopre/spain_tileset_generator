@@ -1,5 +1,6 @@
 #include "gltf.hpp"
 
+#include "common.hpp"
 #include "materials.hpp"
 
 #include <charconv>
