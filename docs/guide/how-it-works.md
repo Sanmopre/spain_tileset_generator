@@ -8,7 +8,7 @@ From the open data to the tiles: what the fetcher and the tiler do, how the tile
 flowchart LR
     subgraph SRC["Open data sources"]
         MDT["IGN MDT05<br/>5 m elevation"]
-        PNOA["IGN PNOA<br/>0.5 m orthophoto"]
+        PNOA["IGN PNOA<br/>0.25 m orthophoto"]
         OSM["OpenStreetMap<br/>(Geofabrik extract)"]
         SIOSE["SIOSE AR<br/>land cover"]
         SIGPAC["SIGPAC<br/>declared crops"]
@@ -43,7 +43,7 @@ flowchart TB
     INIT --> FETCH
     subgraph FETCH["fetch (per source, per chunk, cached)"]
         direction LR
-        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose,<br/>sigpac"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro,<br/>parcels"] ~~~ F8["hydro, gsw,<br/>bathymetry,<br/>lidar_grids"]
+        F1["mdt"] ~~~ F2["pnoa"] ~~~ F3["osm"] ~~~ F4["siose,<br/>sigpac"] ~~~ F5["worldcover"] ~~~ F6["geoid"] ~~~ F7["catastro,<br/>parcels"] ~~~ F8["hydro, gsw,<br/>bathymetry,<br/>lidar_grids,<br/>sentinel2"]
     end
     FETCH --> RAW[("raw/<br/>one file per chunk")]
     RAW --> BUILD

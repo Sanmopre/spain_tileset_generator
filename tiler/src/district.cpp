@@ -803,8 +803,11 @@ json shadowMaterial(const json& m) {
     json pbr = {{"baseColorFactor", {1, 1, 1, 0}}, {"metallicFactor", 0.0}};
     if (m.value("alphaMode", "OPAQUE") != "OPAQUE" && m.contains("pbrMetallicRoughness") && m["pbrMetallicRoughness"].contains("baseColorTexture"))
         pbr["baseColorTexture"] = m["pbrMetallicRoughness"]["baseColorTexture"];
+    json extras = {{"shadow_only", true}};
+    for (const char* k : {"motion", "motion_values"})  // the shadow of a flag waves too
+        if (m.contains("extras") && m["extras"].contains(k)) extras[k] = m["extras"][k];
     return {{"name", m.value("name", "generic") + "_shadow"}, {"alphaMode", "BLEND"}, {"doubleSided", m.value("doubleSided", false)},
-            {"pbrMetallicRoughness", pbr}, {"extras", {{"shadow_only", true}}}};
+            {"pbrMetallicRoughness", pbr}, {"extras", extras}};
 }
 
 MultiPolygon districtAreas(const Workspace& ws) {

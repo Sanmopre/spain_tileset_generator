@@ -6,6 +6,7 @@ with the species of Spanish woods and fields; leaves and bark are drawn, or scan
 
 assets/trees/trees.json   materials, and models (group: conifer, broadleaf or shrub) with their levels, as assets/models/models.json
 The names of the materials tell Iris what moves in the wind: foliage_... and bark_...; ..._far (the cards) stays still.
+Its seasons go by them too: foliage_far_deciduous are the cards of the trees that lose their leaves (DECIDUOUS).
 """
 from __future__ import annotations
 
@@ -70,6 +71,7 @@ BARKS = {"cork": "jolcham_oak_bark_01", "fruit": "sakura_bark", "eucalyptus": "b
          "orange": "japanese_zelkova_bark", "palm": "palm_tree_bark", "pine": "pine_bark", "fir": "pine_bark", "cypress": "japanese_cedar_bark", "holm": "bark_willow_02", "oak": "jolcham_oak_bark_01", "birch": "birch_bark", "lime": "japanese_zelkova_bark", "hackberry": "chinese_hackberry_bark",
          "olive": "bark_willow_02", "privet": "chinese_hackberry_bark"}
 
+DECIDUOUS = {"birch", "fruit", "hackberry", "jacaranda", "lime", "oak", "plane", "sophora"}
 
 OWN_BARK = {"cork": (1.05, .72, .52), "eucalyptus": (1.45, 1.36, 1.18)}   # (a cork oak that was peeled is red, the bark of a gum tree peels itself)
 
@@ -149,7 +151,7 @@ def main():
         if nor.exists(): C.Image.open(nor).convert("RGB").resize((512, 512), C.Image.BOX).save(OUT / "textures" / f"bark_{l}_n.jpg", quality=88); mats[f"bark_{l}"]["normal"] = f"bark_{l}_n.jpg"
         for k, f in ((f"foliage_{l}", 1.0), (f"foliage_{l}_inner", deep)): mats[k] = {"texture": f"leaf_{l}.png", "cutoff": .5, "factor": [f] * 3, "surface": "vegetation", "roughness": .88, "double_sided": True}
         pics[l] = [TP.picture(str(OUT / "textures" / f"bark_{l}.jpg"), (1, 1, 1)), TP.picture(str(g), (1, 1, 1)), TP.picture(str(g), (deep,) * 3)]
-    mats["foliage_far"] = {"texture": "far.png", "cutoff": .4, "surface": "vegetation", "roughness": .92}
+    mats["foliage_far"] = {"texture": "far.png", "cutoff": .4, "surface": "vegetation", "roughness": .92}; mats["foliage_far_deciduous"] = dict(mats["foliage_far"])
     with multiprocessing.get_context("fork" if "fork" in multiprocessing.get_all_start_methods() else "spawn").Pool(min(4, multiprocessing.cpu_count())) as pool: made = dict(zip(TREES, pool.map(work, [(n, pics[t[1]]) for n, t in TREES.items()], 1)))
     far = C.Far(); grown = {n: m[0] for n, m in made.items()}; cards = {}
     for n, (L, views) in made.items(): TP.take = lambda E, P, view: views[view]; cards[n] = far.model(L[0], None)
@@ -162,7 +164,7 @@ def main():
             no = np.stack([q[..., 0] / R, q[..., 1] / R, (q[..., 2] - mid) / V[:, 2].max()], -1) * .8 + s * face[:, None] * .45 + UP * .55; no = np.where(lie[..., None], UP, no)
             k = c["q"] if s > 0 else c["q"][:, ::-1]; sides.append(dict(v=V, q=k, uv=c["uv"] if s > 0 else c["uv"][:, ::-1], no=no if s > 0 else no[:, ::-1], mat=c["mat"]))
         both = {k: np.concatenate([a[k] for a in sides]) if k != "v" else V for k in sides[0]}
-        for lod, (D, nm) in enumerate(((L[0], names), (L[1], names), (both, ["foliage_far"]))):
+        for lod, (D, nm) in enumerate(((L[0], names), (L[1], names), (both, ["foliage_far_deciduous" if leaf in DECIDUOUS else "foliage_far"]))):
             out.append(files.write_level(OUT / "models" / f"{n}_{lod}.bin", parts(D, nm), lambda m: lod == 0 and "normal" in mats[m], files.V([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)))
         v = L[0]["v"]; lf = v[L[0]["q"][L[0]["mat"] > 0].ravel()]; tri = [files.triangles(l) for l in out]
         models[n] = {"group": group, "share": share, "species": KINDS.get(n) or KINDS.get(n[:-2] if n[-2:] in ("_a", "_b") else n, []), "height_m": round(float(v[:, 2].max()), 3), "radius_m": round(float(np.percentile(np.hypot(lf[:, 0], lf[:, 1]), 97)), 3), "crown_m": round(float(np.percentile(lf[:, 2], 3)), 3), "triangles": tri, "levels": out}

@@ -132,13 +132,14 @@ struct Chain {
 
 // --- mesh ---------------------------------------------------------------------------------------------------------
 enum Mat : int {
-    MAsphalt, MConcrete, MPaintWhite, MPaintYellow, MMetal, MWindsock, MSignRed, MShoulder, MSignBlack, MSignYellow, MSignWhiteText, MSignYellowText, MSignBlackText,
+    MAsphalt, MConcrete, MPaintWhite, MPaintYellow, MMetal, MWindsock, MSockWhite, MSignRed, MShoulder, MSignBlack, MSignYellow, MSignWhiteText, MSignYellowText, MSignBlackText,
     MTyres0, MTyres1, MTyres2, MOil, MSeal0, MSeal1,
     NumMats  // and on: the lights (Builder::light)
 };
 constexpr bool isPavement(int m) { return m == MAsphalt || m == MConcrete || m == MShoulder; }
+constexpr bool isSock(int m) { return m == MWindsock || m == MSockWhite; }
 constexpr bool isWear(int m) { return m >= MTyres0 && m <= MSeal1; }
-const char* kMatNames[NumMats] = {"asphalt", "concrete", "paint_white", "paint_yellow", "metal", "windsock", "sign_red", "shoulder", "sign_black", "sign_yellow",
+const char* kMatNames[NumMats] = {"asphalt", "concrete", "paint_white", "paint_yellow", "metal", "windsock", "windsock_white", "sign_red", "shoulder", "sign_black", "sign_yellow",
                                   "sign_text_white", "sign_text_yellow", "sign_text_black", "tyres_0", "tyres_1", "tyres_2", "oil",
                                   "seal_0", "seal_1"};
 
@@ -1010,7 +1011,8 @@ std::vector<uint8_t> buildGlb(const Builder& b, const std::vector<std::array<dou
                     nrm.insert(nrm.end(), {float(n[0]), float(n[1]), float(n[2])});
                     // pavement: world metres (keeps the texture continuous across tiles), runways: (across, along)
                     const double u = x.uvExplicit ? x.u : x.x - bx, v = x.uvExplicit ? x.v : x.y - by;
-                    uv.insert(uv.end(), {float(u / ts), float(v / ts)});
+                    if (isSock(mat)) uv.insert(uv.end(), {x.u, x.v});  // from the pole, not in a picture
+                    else uv.insert(uv.end(), {float(u / ts), float(v / ts)});
                     if (isPavement(mat)) {  // large, soft patches of older and newer surface, so the picture never reads as tiles
                         const double w = 0.55 * smoothNoise(x.x / 74, x.y / 74) + 0.45 * smoothNoise(x.x / 23 + 91, x.y / 23 - 37);
                         const float c = float((mat == MShoulder ? 0.62 : 0.80) + 0.20 * w);
@@ -1047,7 +1049,10 @@ std::vector<uint8_t> buildGlb(const Builder& b, const std::vector<std::array<dou
             case MPaintWhite: pbr["baseColorFactor"] = colour(0.8f, 0.8f, 0.78f); pbr["roughnessFactor"] = 0.6; m["extras"] = {{"cast_shadows", false}}; break;
             case MPaintYellow: pbr["baseColorFactor"] = colour(0.85f, 0.55f, 0.04f); pbr["roughnessFactor"] = 0.6; m["extras"] = {{"cast_shadows", false}}; break;
             case MMetal: pbr["baseColorFactor"] = colour(0.25f, 0.26f, 0.27f); pbr["metallicFactor"] = 0.6; pbr["roughnessFactor"] = 0.5; break;
-            case MWindsock: pbr["baseColorFactor"] = colour(0.9f, 0.3f, 0.02f); break;
+            case MWindsock: case MSockWhite:
+                pbr["baseColorFactor"] = mat == MWindsock ? colour(0.9f, 0.3f, 0.02f) : colour(0.8f, 0.8f, 0.78f);
+                m["extras"] = {{"surface_material", "plastic"}, {"motion", "windsock"}};
+                break;
             case MSignRed: sign(0.55f, 0.02f, 0.02f); break;
             case MSignBlack: sign(0.012f, 0.012f, 0.012f); break;
             case MSignYellow: sign(0.85f, 0.52f, 0.02f); break;
@@ -1062,7 +1067,7 @@ std::vector<uint8_t> buildGlb(const Builder& b, const std::vector<std::array<dou
         }
         m["pbrMetallicRoughness"] = pbr;
         json attrs = {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nrm, false)}, {"_FEATURE_ID_0", g.addScalarF(fid)}};
-        if (textured) attrs["TEXCOORD_0"] = g.addVec2(uv);
+        if (textured || isSock(mat)) attrs["TEXCOORD_0"] = g.addVec2(uv);
         if (textured && !it->second.normal.empty()) attrs["TANGENT"] = g.addVec4(computeTangents(pos, nrm, uv, idx));
         if (!col.empty()) attrs["COLOR_0"] = g.addVec4(col);
         prims.push_back({{"attributes", attrs},
@@ -1861,11 +1866,13 @@ void Airport::windsock(const APoint& p) {
             for (int i = 0; i <= sides; ++i) {
                 const double ang = 2 * std::numbers::pi * i / sides, cs = std::cos(ang), sn = std::sin(ang);
                 to.push_back(b.vert(p.p + d * (0.1 + len * u) + n * (r * cs), h - 0.7 * u * u + r * sn, {float(n[0] * cs), float(n[1] * cs), float(sn)}));
+                V& own = b.v.back();  // where it is from the pole (m to the east, to the north): clients turn it into the wind
+                own.u = float(d[0] * (0.1 + len * u) + n[0] * r * cs), own.v = float(d[1] * (0.1 + len * u) + n[1] * r * cs);
             }
         };
         ring(a, band / 5.0);
         ring(c, (band + 1) / 5.0);
-        const int mat = band % 2 ? MPaintWhite : MWindsock;
+        const int mat = band % 2 ? MSockWhite : MWindsock;
         for (int i = 0; i < sides; ++i) {
             b.tri(a[i], c[i], c[i + 1], mat);
             b.tri(a[i], c[i + 1], a[i + 1], mat);

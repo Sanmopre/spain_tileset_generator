@@ -32,6 +32,7 @@ Library Library::load(const fs::path& manifest) {
         o.height = m.at("height_m");
         o.extent = m.contains("half_extent_m") ? m["half_extent_m"].get<double>() : m.at("radius_m").get<double>();
         o.width = m.value("width_m", 2 * o.extent);
+        o.motion = m.value("motion", json());
         if (m.contains("crown_m")) {  // a tree
             const double h = o.height, r = o.extent;
             o.foliage = json::array({json::array({0, 0, 0, m["crown_m"], h, r, r * 0.07, 0})});
@@ -112,6 +113,11 @@ std::array<float, 4> basis(const Vec3& X, const Vec3& Y, const Vec3& Z) {
     return {float(q[0]), float(q[1]), float(q[2]), float(q[3])};
 }
 
+void setMotion(json& material, const json& motion) {
+    material["extras"]["motion"] = motion.at(0);
+    if (motion.size() > 1) material["extras"]["motion_values"] = json(motion.begin() + 1, motion.end());
+}
+
 std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int level, const std::string& prefix, Shadows shadows, const Features* features) {
     double lon = 0, lat = 0, h = 0;
     for (const Copy& c : list) { lon += c.lon; lat += c.lat; h += c.h; }
@@ -130,9 +136,9 @@ std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int 
         return it->second = Compression::ktx2 ? g.addTextureBasisu(g.addImageUri(fs::path(uri).replace_extension(".ktx2").generic_string()), sampler)
                                               : g.addTexture(g.addImageUri(uri), sampler);
     };
-    std::map<std::pair<std::string, bool>, int> materials;
-    auto material = [&](const std::string& name, bool shadowOnly) {
-        const auto [it, fresh] = materials.try_emplace({name, shadowOnly}, 0);
+    std::map<std::tuple<std::string, bool, std::string>, int> materials;
+    auto material = [&](const std::string& name, bool shadowOnly, const json& moves) {  // moves: Model::motion
+        const auto [it, fresh] = materials.try_emplace({name, shadowOnly, moves.is_null() ? "" : moves.dump()}, 0);
         if (!fresh) return it->second;
         const json& m = lib.materials.at(name);
         json c = json::array({1.0, 1.0, 1.0, m.value("alpha", 1.0)});
@@ -140,6 +146,7 @@ std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int 
         json pbr = {{"baseColorFactor", c}, {"metallicFactor", m.value("metallic", 0.0)}, {"roughnessFactor", m.value("roughness", 0.9)}};
         if (m.contains("texture")) pbr["baseColorTexture"] = {{"index", texture(m["texture"])}};
         json o = {{"name", name}, {"pbrMetallicRoughness", pbr}, {"extras", {{"surface_material", m.at("surface")}}}};
+        if (const json& how = moves.is_null() && m.contains("motion") ? m["motion"] : moves; !how.is_null()) setMotion(o, how);
         if (m.value("double_sided", false)) o["doubleSided"] = true;
         if (m.contains("cutoff")) { o["alphaMode"] = "MASK"; o["alphaCutoff"] = m["cutoff"]; }
         if (m.contains("alpha")) { o["alphaMode"] = "BLEND"; o["extras"]["cast_shadows"] = false; }
@@ -189,7 +196,7 @@ std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int 
             if (p.at.contains("TANGENT") && mat.contains("normal") && lv == 0 && !shadowOnly) a["TANGENT"] = read(p, "TANGENT", 16, gl::FLOAT, v, "VEC4");
             if (p.at.contains("COLOR_0") && !shadowOnly) a["COLOR_0"] = read(p, "COLOR_0", 4, gl::UNSIGNED_BYTE, v, "VEC4");
             const int idx = read(p, "indices", 0, p.indexType, p.indices, "SCALAR");
-            prims.push_back({{"attributes", a}, {"indices", idx}, {"material", material(p.material, shadowOnly)}});
+            prims.push_back({{"attributes", a}, {"indices", idx}, {"material", material(p.material, shadowOnly, m.motion)}});
         }
         if (prims.empty()) return;
         json mesh = {{"name", m.name}, {"primitives", prims}, {"extras", {{"prototype", m.name + "_" + std::to_string(lv) + (shadowOnly ? "_shadow" : "")}}}};

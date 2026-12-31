@@ -208,6 +208,34 @@
    "texture": "paint.jpg",
    "normal": "paint_n.jpg"
   },
+  "flag": {
+   "surface": "plastic",
+   "factor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "roughness": 0.8,
+   "metallic": 0,
+   "texture": "print.jpg",
+   "motion": [
+    "flag",
+    1.7
+   ]
+  },
+  "flue": {
+   "surface": "concrete",
+   "factor": [
+    0.0052,
+    0.0048,
+    0.0048
+   ],
+   "roughness": 0.95,
+   "metallic": 0.0,
+   "motion": [
+    "smoke"
+   ]
+  },
   "glass": {
    "surface": "glass",
    "factor": [
@@ -296,6 +324,21 @@
    "texture": "cast.jpg",
    "normal": "cast_n.jpg"
   },
+  "jet": {
+   "surface": "glass",
+   "factor": [
+    0.4342,
+    0.5776,
+    0.5776
+   ],
+   "roughness": 0.05,
+   "metallic": 0,
+   "alpha": 0.45,
+   "motion": [
+    "jet",
+    1.6
+   ]
+  },
   "lens_amber": {
    "surface": "glass",
    "factor": [
@@ -314,36 +357,6 @@
     0.0887
    ],
    "roughness": 0.2,
-   "metallic": 0.0
-  },
-  "lens_off_amber": {
-   "surface": "glass",
-   "factor": [
-    0.107,
-    0.0423,
-    0.0037
-   ],
-   "roughness": 0.25,
-   "metallic": 0.0
-  },
-  "lens_off_green": {
-   "surface": "glass",
-   "factor": [
-    0.0037,
-    0.0452,
-    0.0194
-   ],
-   "roughness": 0.25,
-   "metallic": 0.0
-  },
-  "lens_off_red": {
-   "surface": "glass",
-   "factor": [
-    0.0685,
-    0.0044,
-    0.0037
-   ],
-   "roughness": 0.25,
    "metallic": 0.0
   },
   "lens_red": {
@@ -616,6 +629,19 @@
    "texture": "grain.jpg",
    "normal": "grain_n.jpg"
   },
+  "ripples": {
+   "surface": "glass",
+   "factor": [
+    0.013,
+    0.0423,
+    0.0452
+   ],
+   "roughness": 0.04,
+   "metallic": 0,
+   "motion": [
+    "ripples"
+   ]
+  },
   "rubber": {
    "surface": "rubber",
    "factor": [
@@ -650,6 +676,76 @@
    "metallic": 0.3,
    "texture": "sheet.jpg",
    "normal": "sheet_n.jpg"
+  },
+  "signal_amber": {
+   "surface": "glass",
+   "factor": [
+    0.107,
+    0.0423,
+    0.0037
+   ],
+   "roughness": 0.25,
+   "metallic": 0.0,
+   "motion": [
+    "signal",
+    1
+   ]
+  },
+  "signal_green": {
+   "surface": "glass",
+   "factor": [
+    0.0037,
+    0.0452,
+    0.0194
+   ],
+   "roughness": 0.25,
+   "metallic": 0.0,
+   "motion": [
+    "signal",
+    2
+   ]
+  },
+  "signal_red": {
+   "surface": "glass",
+   "factor": [
+    0.5149,
+    0.007,
+    0.0052
+   ],
+   "roughness": 0.2,
+   "metallic": 0.0,
+   "motion": [
+    "signal",
+    0
+   ]
+  },
+  "signal_stop": {
+   "surface": "glass",
+   "factor": [
+    0.0685,
+    0.0044,
+    0.0037
+   ],
+   "roughness": 0.25,
+   "metallic": 0.0,
+   "motion": [
+    "signal",
+    3
+   ]
+  },
+  "signal_walk": {
+   "surface": "glass",
+   "factor": [
+    0.006,
+    0.3515,
+    0.0887
+   ],
+   "roughness": 0.2,
+   "metallic": 0.0,
+   "motion": [
+    "signal",
+    4
+   ]
   },
   "slats": {
    "surface": "wood",
@@ -4536,121 +4632,6 @@
        }
       },
       {
-       "material": "lens_green",
-       "vertex_count": 89,
-       "index_count": 294,
-       "index_type": 5123,
-       "min": [
-        0.20100000500679016,
-        2.054582357406616,
-        -0.10300000011920929
-       ],
-       "max": [
-        0.2329999953508377,
-        2.255417585372925,
-        0.10300000011920929
-       ],
-       "offsets": {
-        "POSITION": 16476,
-        "NORMAL": 17544,
-        "TEXCOORD_0": 18612,
-        "COLOR_0": 19324,
-        "indices": 19680
-       }
-      },
-      {
-       "material": "lens_off_amber",
-       "vertex_count": 113,
-       "index_count": 366,
-       "index_type": 5123,
-       "min": [
-        -0.12300000339746475,
-        2.5988686084747314,
-        0.2160000056028366
-       ],
-       "max": [
-        0.12300000339746475,
-        2.8411314487457275,
-        0.24799999594688416
-       ],
-       "offsets": {
-        "POSITION": 20268,
-        "NORMAL": 21624,
-        "TEXCOORD_0": 22980,
-        "COLOR_0": 23884,
-        "indices": 24336
-       }
-      },
-      {
-       "material": "lens_off_green",
-       "vertex_count": 113,
-       "index_count": 372,
-       "index_type": 5123,
-       "min": [
-        -0.12300000339746475,
-        2.3588685989379883,
-        0.2160000056028366
-       ],
-       "max": [
-        0.12300000339746475,
-        2.6011314392089844,
-        0.24799999594688416
-       ],
-       "offsets": {
-        "POSITION": 25068,
-        "NORMAL": 26424,
-        "TEXCOORD_0": 27780,
-        "COLOR_0": 28684,
-        "indices": 29136
-       }
-      },
-      {
-       "material": "lens_off_red",
-       "vertex_count": 89,
-       "index_count": 294,
-       "index_type": 5123,
-       "min": [
-        0.20100000500679016,
-        2.264582395553589,
-        -0.10300000011920929
-       ],
-       "max": [
-        0.2329999953508377,
-        2.4654176235198975,
-        0.10300000011920929
-       ],
-       "offsets": {
-        "POSITION": 29880,
-        "NORMAL": 30948,
-        "TEXCOORD_0": 32016,
-        "COLOR_0": 32728,
-        "indices": 33084
-       }
-      },
-      {
-       "material": "lens_red",
-       "vertex_count": 113,
-       "index_count": 372,
-       "index_type": 5123,
-       "min": [
-        -0.12300000339746475,
-        2.8388686180114746,
-        0.2160000056028366
-       ],
-       "max": [
-        0.12300000339746475,
-        3.0811314582824707,
-        0.24799999594688416
-       ],
-       "offsets": {
-        "POSITION": 33672,
-        "NORMAL": 35028,
-        "TEXCOORD_0": 36384,
-        "COLOR_0": 37288,
-        "indices": 37740
-       }
-      },
-      {
        "material": "p_black",
        "vertex_count": 687,
        "index_count": 1134,
@@ -4666,12 +4647,127 @@
         0.4099999964237213
        ],
        "offsets": {
-        "POSITION": 38484,
-        "NORMAL": 46728,
-        "TEXCOORD_0": 54972,
-        "TANGENT": 60468,
-        "COLOR_0": 71460,
-        "indices": 74208
+        "POSITION": 16476,
+        "NORMAL": 24720,
+        "TEXCOORD_0": 32964,
+        "TANGENT": 38460,
+        "COLOR_0": 49452,
+        "indices": 52200
+       }
+      },
+      {
+       "material": "signal_amber",
+       "vertex_count": 113,
+       "index_count": 366,
+       "index_type": 5123,
+       "min": [
+        -0.12300000339746475,
+        2.5988686084747314,
+        0.2160000056028366
+       ],
+       "max": [
+        0.12300000339746475,
+        2.8411314487457275,
+        0.24799999594688416
+       ],
+       "offsets": {
+        "POSITION": 54468,
+        "NORMAL": 55824,
+        "TEXCOORD_0": 57180,
+        "COLOR_0": 58084,
+        "indices": 58536
+       }
+      },
+      {
+       "material": "signal_green",
+       "vertex_count": 113,
+       "index_count": 372,
+       "index_type": 5123,
+       "min": [
+        -0.12300000339746475,
+        2.3588685989379883,
+        0.2160000056028366
+       ],
+       "max": [
+        0.12300000339746475,
+        2.6011314392089844,
+        0.24799999594688416
+       ],
+       "offsets": {
+        "POSITION": 59268,
+        "NORMAL": 60624,
+        "TEXCOORD_0": 61980,
+        "COLOR_0": 62884,
+        "indices": 63336
+       }
+      },
+      {
+       "material": "signal_red",
+       "vertex_count": 113,
+       "index_count": 372,
+       "index_type": 5123,
+       "min": [
+        -0.12300000339746475,
+        2.8388686180114746,
+        0.2160000056028366
+       ],
+       "max": [
+        0.12300000339746475,
+        3.0811314582824707,
+        0.24799999594688416
+       ],
+       "offsets": {
+        "POSITION": 64080,
+        "NORMAL": 65436,
+        "TEXCOORD_0": 66792,
+        "COLOR_0": 67696,
+        "indices": 68148
+       }
+      },
+      {
+       "material": "signal_stop",
+       "vertex_count": 89,
+       "index_count": 294,
+       "index_type": 5123,
+       "min": [
+        0.20100000500679016,
+        2.264582395553589,
+        -0.10300000011920929
+       ],
+       "max": [
+        0.2329999953508377,
+        2.4654176235198975,
+        0.10300000011920929
+       ],
+       "offsets": {
+        "POSITION": 68892,
+        "NORMAL": 69960,
+        "TEXCOORD_0": 71028,
+        "COLOR_0": 71740,
+        "indices": 72096
+       }
+      },
+      {
+       "material": "signal_walk",
+       "vertex_count": 89,
+       "index_count": 294,
+       "index_type": 5123,
+       "min": [
+        0.20100000500679016,
+        2.054582357406616,
+        -0.10300000011920929
+       ],
+       "max": [
+        0.2329999953508377,
+        2.255417585372925,
+        0.10300000011920929
+       ],
+       "offsets": {
+        "POSITION": 72684,
+        "NORMAL": 73752,
+        "TEXCOORD_0": 74820,
+        "COLOR_0": 75532,
+        "indices": 75888
        }
       },
       {
@@ -4776,121 +4872,6 @@
        }
       },
       {
-       "material": "lens_green",
-       "vertex_count": 51,
-       "index_count": 105,
-       "index_type": 5123,
-       "min": [
-        0.20100000500679016,
-        2.054582357406616,
-        -0.09279979020357132
-       ],
-       "max": [
-        0.2199999988079071,
-        2.255417585372925,
-        0.10300000011920929
-       ],
-       "offsets": {
-        "POSITION": 3512,
-        "NORMAL": 4124,
-        "TEXCOORD_0": 4736,
-        "COLOR_0": 5144,
-        "indices": 5348
-       }
-      },
-      {
-       "material": "lens_off_amber",
-       "vertex_count": 65,
-       "index_count": 135,
-       "index_type": 5123,
-       "min": [
-        -0.12300000339746475,
-        2.5988686084747314,
-        0.2160000056028366
-       ],
-       "max": [
-        0.1155821904540062,
-        2.8411314487457275,
-        0.23499999940395355
-       ],
-       "offsets": {
-        "POSITION": 5560,
-        "NORMAL": 6340,
-        "TEXCOORD_0": 7120,
-        "COLOR_0": 7640,
-        "indices": 7900
-       }
-      },
-      {
-       "material": "lens_off_green",
-       "vertex_count": 65,
-       "index_count": 135,
-       "index_type": 5123,
-       "min": [
-        -0.12300000339746475,
-        2.3588685989379883,
-        0.2160000056028366
-       ],
-       "max": [
-        0.1155821904540062,
-        2.6011314392089844,
-        0.23499999940395355
-       ],
-       "offsets": {
-        "POSITION": 8172,
-        "NORMAL": 8952,
-        "TEXCOORD_0": 9732,
-        "COLOR_0": 10252,
-        "indices": 10512
-       }
-      },
-      {
-       "material": "lens_off_red",
-       "vertex_count": 51,
-       "index_count": 105,
-       "index_type": 5123,
-       "min": [
-        0.20100000500679016,
-        2.264582395553589,
-        -0.09279979020357132
-       ],
-       "max": [
-        0.2199999988079071,
-        2.4654176235198975,
-        0.10300000011920929
-       ],
-       "offsets": {
-        "POSITION": 10784,
-        "NORMAL": 11396,
-        "TEXCOORD_0": 12008,
-        "COLOR_0": 12416,
-        "indices": 12620
-       }
-      },
-      {
-       "material": "lens_red",
-       "vertex_count": 65,
-       "index_count": 135,
-       "index_type": 5123,
-       "min": [
-        -0.12300000339746475,
-        2.8388686180114746,
-        0.2160000056028366
-       ],
-       "max": [
-        0.1155821904540062,
-        3.0811314582824707,
-        0.23499999940395355
-       ],
-       "offsets": {
-        "POSITION": 12832,
-        "NORMAL": 13612,
-        "TEXCOORD_0": 14392,
-        "COLOR_0": 14912,
-        "indices": 15172
-       }
-      },
-      {
        "material": "p_black",
        "vertex_count": 276,
        "index_count": 438,
@@ -4906,11 +4887,126 @@
         0.4099999964237213
        ],
        "offsets": {
-        "POSITION": 15444,
-        "NORMAL": 18756,
-        "TEXCOORD_0": 22068,
-        "COLOR_0": 24276,
-        "indices": 25380
+        "POSITION": 3512,
+        "NORMAL": 6824,
+        "TEXCOORD_0": 10136,
+        "COLOR_0": 12344,
+        "indices": 13448
+       }
+      },
+      {
+       "material": "signal_amber",
+       "vertex_count": 65,
+       "index_count": 135,
+       "index_type": 5123,
+       "min": [
+        -0.12300000339746475,
+        2.5988686084747314,
+        0.2160000056028366
+       ],
+       "max": [
+        0.1155821904540062,
+        2.8411314487457275,
+        0.23499999940395355
+       ],
+       "offsets": {
+        "POSITION": 14324,
+        "NORMAL": 15104,
+        "TEXCOORD_0": 15884,
+        "COLOR_0": 16404,
+        "indices": 16664
+       }
+      },
+      {
+       "material": "signal_green",
+       "vertex_count": 65,
+       "index_count": 135,
+       "index_type": 5123,
+       "min": [
+        -0.12300000339746475,
+        2.3588685989379883,
+        0.2160000056028366
+       ],
+       "max": [
+        0.1155821904540062,
+        2.6011314392089844,
+        0.23499999940395355
+       ],
+       "offsets": {
+        "POSITION": 16936,
+        "NORMAL": 17716,
+        "TEXCOORD_0": 18496,
+        "COLOR_0": 19016,
+        "indices": 19276
+       }
+      },
+      {
+       "material": "signal_red",
+       "vertex_count": 65,
+       "index_count": 135,
+       "index_type": 5123,
+       "min": [
+        -0.12300000339746475,
+        2.8388686180114746,
+        0.2160000056028366
+       ],
+       "max": [
+        0.1155821904540062,
+        3.0811314582824707,
+        0.23499999940395355
+       ],
+       "offsets": {
+        "POSITION": 19548,
+        "NORMAL": 20328,
+        "TEXCOORD_0": 21108,
+        "COLOR_0": 21628,
+        "indices": 21888
+       }
+      },
+      {
+       "material": "signal_stop",
+       "vertex_count": 51,
+       "index_count": 105,
+       "index_type": 5123,
+       "min": [
+        0.20100000500679016,
+        2.264582395553589,
+        -0.09279979020357132
+       ],
+       "max": [
+        0.2199999988079071,
+        2.4654176235198975,
+        0.10300000011920929
+       ],
+       "offsets": {
+        "POSITION": 22160,
+        "NORMAL": 22772,
+        "TEXCOORD_0": 23384,
+        "COLOR_0": 23792,
+        "indices": 23996
+       }
+      },
+      {
+       "material": "signal_walk",
+       "vertex_count": 51,
+       "index_count": 105,
+       "index_type": 5123,
+       "min": [
+        0.20100000500679016,
+        2.054582357406616,
+        -0.09279979020357132
+       ],
+       "max": [
+        0.2199999988079071,
+        2.255417585372925,
+        0.10300000011920929
+       ],
+       "offsets": {
+        "POSITION": 24208,
+        "NORMAL": 24820,
+        "TEXCOORD_0": 25432,
+        "COLOR_0": 25840,
+        "indices": 26044
        }
       },
       {
@@ -4966,121 +5062,6 @@
        }
       },
       {
-       "material": "lens_green",
-       "vertex_count": 8,
-       "index_count": 18,
-       "index_type": 5123,
-       "min": [
-        0.20900000631809235,
-        2.069999933242798,
-        -0.08500000089406967
-       ],
-       "max": [
-        0.20900000631809235,
-        2.240000009536743,
-        0.08500000089406967
-       ],
-       "offsets": {
-        "POSITION": 3512,
-        "NORMAL": 3608,
-        "TEXCOORD_0": 3704,
-        "COLOR_0": 3768,
-        "indices": 3800
-       }
-      },
-      {
-       "material": "lens_off_amber",
-       "vertex_count": 8,
-       "index_count": 18,
-       "index_type": 5123,
-       "min": [
-        -0.10499999672174454,
-        2.615000009536743,
-        0.2240000069141388
-       ],
-       "max": [
-        0.10499999672174454,
-        2.825000047683716,
-        0.2240000069141388
-       ],
-       "offsets": {
-        "POSITION": 3836,
-        "NORMAL": 3932,
-        "TEXCOORD_0": 4028,
-        "COLOR_0": 4092,
-        "indices": 4124
-       }
-      },
-      {
-       "material": "lens_off_green",
-       "vertex_count": 8,
-       "index_count": 18,
-       "index_type": 5123,
-       "min": [
-        -0.10499999672174454,
-        2.375,
-        0.2240000069141388
-       ],
-       "max": [
-        0.10499999672174454,
-        2.5850000381469727,
-        0.2240000069141388
-       ],
-       "offsets": {
-        "POSITION": 4160,
-        "NORMAL": 4256,
-        "TEXCOORD_0": 4352,
-        "COLOR_0": 4416,
-        "indices": 4448
-       }
-      },
-      {
-       "material": "lens_off_red",
-       "vertex_count": 8,
-       "index_count": 18,
-       "index_type": 5123,
-       "min": [
-        0.20900000631809235,
-        2.2799999713897705,
-        -0.08500000089406967
-       ],
-       "max": [
-        0.20900000631809235,
-        2.450000047683716,
-        0.08500000089406967
-       ],
-       "offsets": {
-        "POSITION": 4484,
-        "NORMAL": 4580,
-        "TEXCOORD_0": 4676,
-        "COLOR_0": 4740,
-        "indices": 4772
-       }
-      },
-      {
-       "material": "lens_red",
-       "vertex_count": 8,
-       "index_count": 18,
-       "index_type": 5123,
-       "min": [
-        -0.10499999672174454,
-        2.8550000190734863,
-        0.2240000069141388
-       ],
-       "max": [
-        0.10499999672174454,
-        3.065000057220459,
-        0.2240000069141388
-       ],
-       "offsets": {
-        "POSITION": 4808,
-        "NORMAL": 4904,
-        "TEXCOORD_0": 5000,
-        "COLOR_0": 5064,
-        "indices": 5096
-       }
-      },
-      {
        "material": "p_black",
        "vertex_count": 48,
        "index_count": 72,
@@ -5096,11 +5077,126 @@
         0.2199999988079071
        ],
        "offsets": {
-        "POSITION": 5132,
-        "NORMAL": 5708,
-        "TEXCOORD_0": 6284,
-        "COLOR_0": 6668,
-        "indices": 6860
+        "POSITION": 3512,
+        "NORMAL": 4088,
+        "TEXCOORD_0": 4664,
+        "COLOR_0": 5048,
+        "indices": 5240
+       }
+      },
+      {
+       "material": "signal_amber",
+       "vertex_count": 8,
+       "index_count": 18,
+       "index_type": 5123,
+       "min": [
+        -0.10499999672174454,
+        2.615000009536743,
+        0.2240000069141388
+       ],
+       "max": [
+        0.10499999672174454,
+        2.825000047683716,
+        0.2240000069141388
+       ],
+       "offsets": {
+        "POSITION": 5384,
+        "NORMAL": 5480,
+        "TEXCOORD_0": 5576,
+        "COLOR_0": 5640,
+        "indices": 5672
+       }
+      },
+      {
+       "material": "signal_green",
+       "vertex_count": 8,
+       "index_count": 18,
+       "index_type": 5123,
+       "min": [
+        -0.10499999672174454,
+        2.375,
+        0.2240000069141388
+       ],
+       "max": [
+        0.10499999672174454,
+        2.5850000381469727,
+        0.2240000069141388
+       ],
+       "offsets": {
+        "POSITION": 5708,
+        "NORMAL": 5804,
+        "TEXCOORD_0": 5900,
+        "COLOR_0": 5964,
+        "indices": 5996
+       }
+      },
+      {
+       "material": "signal_red",
+       "vertex_count": 8,
+       "index_count": 18,
+       "index_type": 5123,
+       "min": [
+        -0.10499999672174454,
+        2.8550000190734863,
+        0.2240000069141388
+       ],
+       "max": [
+        0.10499999672174454,
+        3.065000057220459,
+        0.2240000069141388
+       ],
+       "offsets": {
+        "POSITION": 6032,
+        "NORMAL": 6128,
+        "TEXCOORD_0": 6224,
+        "COLOR_0": 6288,
+        "indices": 6320
+       }
+      },
+      {
+       "material": "signal_stop",
+       "vertex_count": 8,
+       "index_count": 18,
+       "index_type": 5123,
+       "min": [
+        0.20900000631809235,
+        2.2799999713897705,
+        -0.08500000089406967
+       ],
+       "max": [
+        0.20900000631809235,
+        2.450000047683716,
+        0.08500000089406967
+       ],
+       "offsets": {
+        "POSITION": 6356,
+        "NORMAL": 6452,
+        "TEXCOORD_0": 6548,
+        "COLOR_0": 6612,
+        "indices": 6644
+       }
+      },
+      {
+       "material": "signal_walk",
+       "vertex_count": 8,
+       "index_count": 18,
+       "index_type": 5123,
+       "min": [
+        0.20900000631809235,
+        2.069999933242798,
+        -0.08500000089406967
+       ],
+       "max": [
+        0.20900000631809235,
+        2.240000009536743,
+        0.08500000089406967
+       ],
+       "offsets": {
+        "POSITION": 6680,
+        "NORMAL": 6776,
+        "TEXCOORD_0": 6872,
+        "COLOR_0": 6936,
+        "indices": 6968
        }
       }
      ]
@@ -9961,18 +10057,18 @@
    ]
   },
   "fountain": {
-   "height_m": 1.8,
+   "height_m": 2.247,
    "width_m": 3.2,
    "half_extent_m": 1.6,
    "triangles": [
-    1834,
-    409,
+    2451,
+    872,
     289
    ],
    "levels": [
     {
      "file": "models/fountain_0.bin",
-     "byte_length": 92480,
+     "byte_length": 126964,
      "primitives": [
       {
        "material": "granite",
@@ -9999,30 +10095,30 @@
        }
       },
       {
-       "material": "pane",
-       "vertex_count": 320,
-       "index_count": 720,
+       "material": "jet",
+       "vertex_count": 1175,
+       "index_count": 2571,
        "index_type": 5123,
        "min": [
-        -0.856561541557312,
-        0.4092612862586975,
-        -0.856561541557312
+        -0.8654545545578003,
+        0.4089657962322235,
+        -0.8654545545578003
        ],
        "max": [
-        0.856561541557312,
-        1.349863886833191,
-        0.856561541557312
+        0.8654545545578003,
+        2.2470712661743164,
+        0.8654545545578003
        ],
        "offsets": {
         "POSITION": 76856,
-        "NORMAL": 80696,
-        "TEXCOORD_0": 84536,
-        "COLOR_0": 87096,
-        "indices": 88376
+        "NORMAL": 90956,
+        "TEXCOORD_0": 105056,
+        "COLOR_0": 114456,
+        "indices": 119156
        }
       },
       {
-       "material": "water",
+       "material": "ripples",
        "vertex_count": 64,
        "index_count": 180,
        "index_type": 5123,
@@ -10037,18 +10133,18 @@
         1.3300000429153442
        ],
        "offsets": {
-        "POSITION": 89816,
-        "NORMAL": 90584,
-        "TEXCOORD_0": 91352,
-        "COLOR_0": 91864,
-        "indices": 92120
+        "POSITION": 124300,
+        "NORMAL": 125068,
+        "TEXCOORD_0": 125836,
+        "COLOR_0": 126348,
+        "indices": 126604
        }
       }
      ]
     },
     {
      "file": "models/fountain_1.bin",
-     "byte_length": 18692,
+     "byte_length": 44908,
      "primitives": [
       {
        "material": "granite",
@@ -10074,7 +10170,30 @@
        }
       },
       {
-       "material": "water",
+       "material": "jet",
+       "vertex_count": 651,
+       "index_count": 1389,
+       "index_type": 5123,
+       "min": [
+        -0.8691603541374207,
+        0.40859255194664,
+        -0.8691603541374207
+       ],
+       "max": [
+        0.8691603541374207,
+        2.2502472400665283,
+        0.8691603541374207
+       ],
+       "offsets": {
+        "POSITION": 18044,
+        "NORMAL": 25856,
+        "TEXCOORD_0": 33668,
+        "COLOR_0": 38876,
+        "indices": 41480
+       }
+      },
+      {
+       "material": "ripples",
        "vertex_count": 16,
        "index_count": 36,
        "index_type": 5123,
@@ -10089,11 +10208,11 @@
         1.2649052143096924
        ],
        "offsets": {
-        "POSITION": 18044,
-        "NORMAL": 18236,
-        "TEXCOORD_0": 18428,
-        "COLOR_0": 18556,
-        "indices": 18620
+        "POSITION": 44260,
+        "NORMAL": 44452,
+        "TEXCOORD_0": 44644,
+        "COLOR_0": 44772,
+        "indices": 44836
        }
       }
      ]
@@ -10126,7 +10245,7 @@
        }
       },
       {
-       "material": "water",
+       "material": "ripples",
        "vertex_count": 10,
        "index_count": 18,
        "index_type": 5123,
@@ -14344,7 +14463,7 @@
        }
       },
       {
-       "material": "print",
+       "material": "flag",
        "vertex_count": 322,
        "index_count": 1584,
        "index_type": 5123,
@@ -14467,7 +14586,7 @@
        }
       },
       {
-       "material": "print",
+       "material": "flag",
        "vertex_count": 40,
        "index_count": 102,
        "index_type": 5123,
@@ -14565,7 +14684,7 @@
        }
       },
       {
-       "material": "print",
+       "material": "flag",
        "vertex_count": 12,
        "index_count": 24,
        "index_type": 5123,
@@ -16448,6 +16567,9 @@
       }
      ]
     }
+   ],
+   "motion": [
+    "on_wire"
    ]
   },
   "wire_ball": {
@@ -16571,6 +16693,9 @@
       }
      ]
     }
+   ],
+   "motion": [
+    "on_wire"
    ]
   },
   "pole_concrete": {
@@ -17805,6 +17930,9 @@
       }
      ]
     }
+   ],
+   "motion": [
+    "yaw"
    ]
   },
   "turbine_rotor": {
@@ -17975,6 +18103,11 @@
       }
      ]
     }
+   ],
+   "motion": [
+    "rotor",
+    4.0,
+    16.0
    ]
   },
   "solar_table": {
@@ -25932,14 +26065,14 @@
    "width_m": 4.473,
    "half_extent_m": 2.375,
    "triangles": [
-    4030,
-    610,
-    140
+    4114,
+    634,
+    156
    ],
    "levels": [
     {
      "file": "models/chimney_brick_0.bin",
-     "byte_length": 316736,
+     "byte_length": 319472,
      "primitives": [
       {
        "material": "brick",
@@ -25966,6 +26099,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 27,
+       "index_count": 42,
+       "index_type": 5123,
+       "min": [
+        -0.6142500042915344,
+        32.79999923706055,
+        -0.6142500042915344
+       ],
+       "max": [
+        0.6142500042915344,
+        32.801998138427734,
+        0.6142500042915344
+       ],
+       "offsets": {
+        "POSITION": 45624,
+        "NORMAL": 45948,
+        "TEXCOORD_0": 46272,
+        "COLOR_0": 46488,
+        "indices": 46596
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 1566,
        "index_count": 4392,
@@ -25981,18 +26137,18 @@
         2.171999931335449
        ],
        "offsets": {
-        "POSITION": 45624,
-        "NORMAL": 64416,
-        "TEXCOORD_0": 83208,
-        "TANGENT": 95736,
-        "COLOR_0": 120792,
-        "indices": 127056
+        "POSITION": 46680,
+        "NORMAL": 65472,
+        "TEXCOORD_0": 84264,
+        "TANGENT": 96792,
+        "COLOR_0": 121848,
+        "indices": 128112
        }
       },
       {
        "material": "soot",
-       "vertex_count": 185,
-       "index_count": 426,
+       "vertex_count": 220,
+       "index_count": 636,
        "index_type": 5123,
        "min": [
         -0.7437499761581421,
@@ -26005,11 +26161,11 @@
         0.7437499761581421
        ],
        "offsets": {
-        "POSITION": 135840,
-        "NORMAL": 138060,
-        "TEXCOORD_0": 140280,
-        "COLOR_0": 141760,
-        "indices": 142500
+        "POSITION": 136896,
+        "NORMAL": 139536,
+        "TEXCOORD_0": 142176,
+        "COLOR_0": 143936,
+        "indices": 144816
        }
       },
       {
@@ -26028,19 +26184,19 @@
         -1.0572999715805054
        ],
        "offsets": {
-        "POSITION": 143352,
-        "NORMAL": 181032,
-        "TEXCOORD_0": 218712,
-        "TANGENT": 243832,
-        "COLOR_0": 294072,
-        "indices": 306632
+        "POSITION": 146088,
+        "NORMAL": 183768,
+        "TEXCOORD_0": 221448,
+        "TANGENT": 246568,
+        "COLOR_0": 296808,
+        "indices": 309368
        }
       }
      ]
     },
     {
      "file": "models/chimney_brick_1.bin",
-     "byte_length": 36924,
+     "byte_length": 38004,
      "primitives": [
       {
        "material": "brick",
@@ -26066,6 +26222,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -0.6142500042915344,
+        32.79999923706055,
+        -0.5841864943504333
+       ],
+       "max": [
+        0.49693867564201355,
+        32.801998138427734,
+        0.5841864943504333
+       ],
+       "offsets": {
+        "POSITION": 12576,
+        "NORMAL": 12792,
+        "TEXCOORD_0": 13008,
+        "COLOR_0": 13152,
+        "indices": 13224
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 494,
        "index_count": 1056,
@@ -26081,17 +26260,17 @@
         2.171999931335449
        ],
        "offsets": {
-        "POSITION": 12576,
-        "NORMAL": 18504,
-        "TEXCOORD_0": 24432,
-        "COLOR_0": 28384,
-        "indices": 30360
+        "POSITION": 13272,
+        "NORMAL": 19200,
+        "TEXCOORD_0": 25128,
+        "COLOR_0": 29080,
+        "indices": 31056
        }
       },
       {
        "material": "soot",
-       "vertex_count": 66,
-       "index_count": 102,
+       "vertex_count": 74,
+       "index_count": 150,
        "index_type": 5123,
        "min": [
         -0.7437499761581421,
@@ -26104,11 +26283,11 @@
         0.7324507832527161
        ],
        "offsets": {
-        "POSITION": 32472,
-        "NORMAL": 33264,
-        "TEXCOORD_0": 34056,
-        "COLOR_0": 34584,
-        "indices": 34848
+        "POSITION": 33168,
+        "NORMAL": 34056,
+        "TEXCOORD_0": 34944,
+        "COLOR_0": 35536,
+        "indices": 35832
        }
       },
       {
@@ -26127,18 +26306,18 @@
         -1.2787524461746216
        ],
        "offsets": {
-        "POSITION": 35052,
-        "NORMAL": 35628,
-        "TEXCOORD_0": 36204,
-        "COLOR_0": 36588,
-        "indices": 36780
+        "POSITION": 36132,
+        "NORMAL": 36708,
+        "TEXCOORD_0": 37284,
+        "COLOR_0": 37668,
+        "indices": 37860
        }
       }
      ]
     },
     {
      "file": "models/chimney_brick_2.bin",
-     "byte_length": 10200,
+     "byte_length": 11376,
      "primitives": [
       {
        "material": "brick",
@@ -26164,6 +26343,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -0.6142500042915344,
+        34.70000076293945,
+        -0.5841864943504333
+       ],
+       "max": [
+        0.49693867564201355,
+        34.70199966430664,
+        0.5841864943504333
+       ],
+       "offsets": {
+        "POSITION": 8568,
+        "NORMAL": 8784,
+        "TEXCOORD_0": 9000,
+        "COLOR_0": 9144,
+        "indices": 9216
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 24,
        "index_count": 36,
@@ -26179,17 +26381,17 @@
         2.171999931335449
        ],
        "offsets": {
-        "POSITION": 8568,
-        "NORMAL": 8856,
-        "TEXCOORD_0": 9144,
-        "COLOR_0": 9336,
-        "indices": 9432
+        "POSITION": 9264,
+        "NORMAL": 9552,
+        "TEXCOORD_0": 9840,
+        "COLOR_0": 10032,
+        "indices": 10128
        }
       },
       {
        "material": "soot",
-       "vertex_count": 18,
-       "index_count": 24,
+       "vertex_count": 30,
+       "index_count": 48,
        "index_type": 5123,
        "min": [
         -0.7437499761581421,
@@ -26202,11 +26404,11 @@
         0.7073482871055603
        ],
        "offsets": {
-        "POSITION": 9504,
-        "NORMAL": 9720,
-        "TEXCOORD_0": 9936,
-        "COLOR_0": 10080,
-        "indices": 10152
+        "POSITION": 10200,
+        "NORMAL": 10560,
+        "TEXCOORD_0": 10920,
+        "COLOR_0": 11160,
+        "indices": 11280
        }
       }
      ]
@@ -26218,14 +26420,14 @@
    "width_m": 5.062,
    "half_extent_m": 2.825,
    "triangles": [
-    3722,
-    436,
-    108
+    3806,
+    460,
+    124
    ],
    "levels": [
     {
      "file": "models/chimney_concrete_0.bin",
-     "byte_length": 333868,
+     "byte_length": 336604,
      "primitives": [
       {
        "material": "concrete",
@@ -26252,6 +26454,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 27,
+       "index_count": 42,
+       "index_type": 5123,
+       "min": [
+        -0.7897499799728394,
+        42.79999923706055,
+        -0.7897499799728394
+       ],
+       "max": [
+        0.7897499799728394,
+        42.801998138427734,
+        0.7897499799728394
+       ],
+       "offsets": {
+        "POSITION": 40492,
+        "NORMAL": 40816,
+        "TEXCOORD_0": 41140,
+        "COLOR_0": 41356,
+        "indices": 41464
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 96,
        "index_count": 132,
@@ -26267,18 +26492,18 @@
         2.0954999923706055
        ],
        "offsets": {
-        "POSITION": 40492,
-        "NORMAL": 41644,
-        "TEXCOORD_0": 42796,
-        "TANGENT": 43564,
-        "COLOR_0": 45100,
-        "indices": 45484
+        "POSITION": 41548,
+        "NORMAL": 42700,
+        "TEXCOORD_0": 43852,
+        "TANGENT": 44620,
+        "COLOR_0": 46156,
+        "indices": 46540
        }
       },
       {
        "material": "soot",
-       "vertex_count": 185,
-       "index_count": 426,
+       "vertex_count": 220,
+       "index_count": 636,
        "index_type": 5123,
        "min": [
         -1.0362499952316284,
@@ -26291,11 +26516,11 @@
         1.0362499952316284
        ],
        "offsets": {
-        "POSITION": 45748,
-        "NORMAL": 47968,
-        "TEXCOORD_0": 50188,
-        "COLOR_0": 51668,
-        "indices": 52408
+        "POSITION": 46804,
+        "NORMAL": 49444,
+        "TEXCOORD_0": 52084,
+        "COLOR_0": 53844,
+        "indices": 54724
        }
       },
       {
@@ -26314,19 +26539,19 @@
         2.330695152282715
        ],
        "offsets": {
-        "POSITION": 53260,
-        "NORMAL": 114100,
-        "TEXCOORD_0": 174940,
-        "TANGENT": 215500,
-        "COLOR_0": 296620,
-        "indices": 316900
+        "POSITION": 55996,
+        "NORMAL": 116836,
+        "TEXCOORD_0": 177676,
+        "TANGENT": 218236,
+        "COLOR_0": 299356,
+        "indices": 319636
        }
       }
      ]
     },
     {
      "file": "models/chimney_concrete_1.bin",
-     "byte_length": 29256,
+     "byte_length": 30336,
      "primitives": [
       {
        "material": "concrete",
@@ -26352,6 +26577,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -0.7897499799728394,
+        42.79999923706055,
+        -0.7510969042778015
+       ],
+       "max": [
+        0.6389211416244507,
+        42.801998138427734,
+        0.7510969042778015
+       ],
+       "offsets": {
+        "POSITION": 9072,
+        "NORMAL": 9288,
+        "TEXCOORD_0": 9504,
+        "COLOR_0": 9648,
+        "indices": 9720
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 24,
        "index_count": 36,
@@ -26367,17 +26615,17 @@
         2.0954999923706055
        ],
        "offsets": {
-        "POSITION": 9072,
-        "NORMAL": 9360,
-        "TEXCOORD_0": 9648,
-        "COLOR_0": 9840,
-        "indices": 9936
+        "POSITION": 9768,
+        "NORMAL": 10056,
+        "TEXCOORD_0": 10344,
+        "COLOR_0": 10536,
+        "indices": 10632
        }
       },
       {
        "material": "soot",
-       "vertex_count": 66,
-       "index_count": 102,
+       "vertex_count": 74,
+       "index_count": 150,
        "index_type": 5123,
        "min": [
         -1.0362499952316284,
@@ -26390,11 +26638,11 @@
         1.0205069780349731
        ],
        "offsets": {
-        "POSITION": 10008,
-        "NORMAL": 10800,
-        "TEXCOORD_0": 11592,
-        "COLOR_0": 12120,
-        "indices": 12384
+        "POSITION": 10704,
+        "NORMAL": 11592,
+        "TEXCOORD_0": 12480,
+        "COLOR_0": 13072,
+        "indices": 13368
        }
       },
       {
@@ -26413,18 +26661,18 @@
         2.302135944366455
        ],
        "offsets": {
-        "POSITION": 12588,
-        "NORMAL": 17700,
-        "TEXCOORD_0": 22812,
-        "COLOR_0": 26220,
-        "indices": 27924
+        "POSITION": 13668,
+        "NORMAL": 18780,
+        "TEXCOORD_0": 23892,
+        "COLOR_0": 27300,
+        "indices": 29004
        }
       }
      ]
     },
     {
      "file": "models/chimney_concrete_2.bin",
-     "byte_length": 7344,
+     "byte_length": 8520,
      "primitives": [
       {
        "material": "concrete_far",
@@ -26450,6 +26698,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -0.7897499799728394,
+        44.70000076293945,
+        -0.7510969042778015
+       ],
+       "max": [
+        0.6389211416244507,
+        44.70199966430664,
+        0.7510969042778015
+       ],
+       "offsets": {
+        "POSITION": 5712,
+        "NORMAL": 5928,
+        "TEXCOORD_0": 6144,
+        "COLOR_0": 6288,
+        "indices": 6360
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 24,
        "index_count": 36,
@@ -26465,17 +26736,17 @@
         2.0954999923706055
        ],
        "offsets": {
-        "POSITION": 5712,
-        "NORMAL": 6000,
-        "TEXCOORD_0": 6288,
-        "COLOR_0": 6480,
-        "indices": 6576
+        "POSITION": 6408,
+        "NORMAL": 6696,
+        "TEXCOORD_0": 6984,
+        "COLOR_0": 7176,
+        "indices": 7272
        }
       },
       {
        "material": "soot",
-       "vertex_count": 18,
-       "index_count": 24,
+       "vertex_count": 30,
+       "index_count": 48,
        "index_type": 5123,
        "min": [
         -1.0362499952316284,
@@ -26488,11 +26759,11 @@
         0.9855323433876038
        ],
        "offsets": {
-        "POSITION": 6648,
-        "NORMAL": 6864,
-        "TEXCOORD_0": 7080,
-        "COLOR_0": 7224,
-        "indices": 7296
+        "POSITION": 7344,
+        "NORMAL": 7704,
+        "TEXCOORD_0": 8064,
+        "COLOR_0": 8304,
+        "indices": 8424
        }
       }
      ]
@@ -26504,14 +26775,14 @@
    "width_m": 5.062,
    "half_extent_m": 2.825,
    "triangles": [
-    4562,
-    628,
-    204
+    4646,
+    652,
+    220
    ],
    "levels": [
     {
      "file": "models/chimney_concrete_red_0.bin",
-     "byte_length": 384460,
+     "byte_length": 387196,
      "primitives": [
       {
        "material": "concrete",
@@ -26538,6 +26809,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 27,
+       "index_count": 42,
+       "index_type": 5123,
+       "min": [
+        -0.7897499799728394,
+        42.79999923706055,
+        -0.7897499799728394
+       ],
+       "max": [
+        0.7897499799728394,
+        42.801998138427734,
+        0.7897499799728394
+       ],
+       "offsets": {
+        "POSITION": 12712,
+        "NORMAL": 13036,
+        "TEXCOORD_0": 13360,
+        "COLOR_0": 13576,
+        "indices": 13684
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 96,
        "index_count": 132,
@@ -26553,12 +26847,12 @@
         2.0954999923706055
        ],
        "offsets": {
-        "POSITION": 12712,
-        "NORMAL": 13864,
-        "TEXCOORD_0": 15016,
-        "TANGENT": 15784,
-        "COLOR_0": 17320,
-        "indices": 17704
+        "POSITION": 13768,
+        "NORMAL": 14920,
+        "TEXCOORD_0": 16072,
+        "TANGENT": 16840,
+        "COLOR_0": 18376,
+        "indices": 18760
        }
       },
       {
@@ -26577,18 +26871,18 @@
         2.0250000953674316
        ],
        "offsets": {
-        "POSITION": 17968,
-        "NORMAL": 28948,
-        "TEXCOORD_0": 39928,
-        "TANGENT": 47248,
-        "COLOR_0": 61888,
-        "indices": 65548
+        "POSITION": 19024,
+        "NORMAL": 30004,
+        "TEXCOORD_0": 40984,
+        "TANGENT": 48304,
+        "COLOR_0": 62944,
+        "indices": 66604
        }
       },
       {
        "material": "soot",
-       "vertex_count": 185,
-       "index_count": 426,
+       "vertex_count": 220,
+       "index_count": 636,
        "index_type": 5123,
        "min": [
         -1.0362499952316284,
@@ -26601,11 +26895,11 @@
         1.0362499952316284
        ],
        "offsets": {
-        "POSITION": 71044,
-        "NORMAL": 73264,
-        "TEXCOORD_0": 75484,
-        "COLOR_0": 76964,
-        "indices": 77704
+        "POSITION": 72100,
+        "NORMAL": 74740,
+        "TEXCOORD_0": 77380,
+        "COLOR_0": 79140,
+        "indices": 80020
        }
       },
       {
@@ -26624,12 +26918,12 @@
         2.330695152282715
        ],
        "offsets": {
-        "POSITION": 78556,
-        "NORMAL": 139396,
-        "TEXCOORD_0": 200236,
-        "TANGENT": 240796,
-        "COLOR_0": 321916,
-        "indices": 342196
+        "POSITION": 81292,
+        "NORMAL": 142132,
+        "TEXCOORD_0": 202972,
+        "TANGENT": 243532,
+        "COLOR_0": 324652,
+        "indices": 344932
        }
       },
       {
@@ -26648,19 +26942,19 @@
         1.9237500429153442
        ],
        "offsets": {
-        "POSITION": 359164,
-        "NORMAL": 364420,
-        "TEXCOORD_0": 369676,
-        "TANGENT": 373180,
-        "COLOR_0": 380188,
-        "indices": 381940
+        "POSITION": 361900,
+        "NORMAL": 367156,
+        "TEXCOORD_0": 372412,
+        "TANGENT": 375916,
+        "COLOR_0": 382924,
+        "indices": 384676
        }
       }
      ]
     },
     {
      "file": "models/chimney_concrete_red_1.bin",
-     "byte_length": 42072,
+     "byte_length": 43152,
      "primitives": [
       {
        "material": "concrete",
@@ -26686,6 +26980,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -0.7897499799728394,
+        42.79999923706055,
+        -0.7510969042778015
+       ],
+       "max": [
+        0.6389211416244507,
+        42.801998138427734,
+        0.7510969042778015
+       ],
+       "offsets": {
+        "POSITION": 2964,
+        "NORMAL": 3180,
+        "TEXCOORD_0": 3396,
+        "COLOR_0": 3540,
+        "indices": 3612
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 24,
        "index_count": 36,
@@ -26701,11 +27018,11 @@
         2.0954999923706055
        ],
        "offsets": {
-        "POSITION": 2964,
-        "NORMAL": 3252,
-        "TEXCOORD_0": 3540,
-        "COLOR_0": 3732,
-        "indices": 3828
+        "POSITION": 3660,
+        "NORMAL": 3948,
+        "TEXCOORD_0": 4236,
+        "COLOR_0": 4428,
+        "indices": 4524
        }
       },
       {
@@ -26724,17 +27041,17 @@
         1.9942357540130615
        ],
        "offsets": {
-        "POSITION": 3900,
-        "NORMAL": 7644,
-        "TEXCOORD_0": 11388,
-        "COLOR_0": 13884,
-        "indices": 15132
+        "POSITION": 4596,
+        "NORMAL": 8340,
+        "TEXCOORD_0": 12084,
+        "COLOR_0": 14580,
+        "indices": 15828
        }
       },
       {
        "material": "soot",
-       "vertex_count": 66,
-       "index_count": 102,
+       "vertex_count": 74,
+       "index_count": 150,
        "index_type": 5123,
        "min": [
         -1.0362499952316284,
@@ -26747,11 +27064,11 @@
         1.0205069780349731
        ],
        "offsets": {
-        "POSITION": 16416,
-        "NORMAL": 17208,
-        "TEXCOORD_0": 18000,
-        "COLOR_0": 18528,
-        "indices": 18792
+        "POSITION": 17112,
+        "NORMAL": 18000,
+        "TEXCOORD_0": 18888,
+        "COLOR_0": 19480,
+        "indices": 19776
        }
       },
       {
@@ -26770,11 +27087,11 @@
         2.302135944366455
        ],
        "offsets": {
-        "POSITION": 18996,
-        "NORMAL": 24108,
-        "TEXCOORD_0": 29220,
-        "COLOR_0": 32628,
-        "indices": 34332
+        "POSITION": 20076,
+        "NORMAL": 25188,
+        "TEXCOORD_0": 30300,
+        "COLOR_0": 33708,
+        "indices": 35412
        }
       },
       {
@@ -26793,18 +27110,18 @@
         1.8945238590240479
        ],
        "offsets": {
-        "POSITION": 35664,
-        "NORMAL": 37608,
-        "TEXCOORD_0": 39552,
-        "COLOR_0": 40848,
-        "indices": 41496
+        "POSITION": 36744,
+        "NORMAL": 38688,
+        "TEXCOORD_0": 40632,
+        "COLOR_0": 41928,
+        "indices": 42576
        }
       }
      ]
     },
     {
      "file": "models/chimney_concrete_red_2.bin",
-     "byte_length": 14400,
+     "byte_length": 15576,
      "primitives": [
       {
        "material": "concrete_far",
@@ -26830,6 +27147,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -0.7897499799728394,
+        44.70000076293945,
+        -0.7510969042778015
+       ],
+       "max": [
+        0.6389211416244507,
+        44.70199966430664,
+        0.7510969042778015
+       ],
+       "offsets": {
+        "POSITION": 1668,
+        "NORMAL": 1884,
+        "TEXCOORD_0": 2100,
+        "COLOR_0": 2244,
+        "indices": 2316
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 24,
        "index_count": 36,
@@ -26845,11 +27185,11 @@
         2.0954999923706055
        ],
        "offsets": {
-        "POSITION": 1668,
-        "NORMAL": 1956,
-        "TEXCOORD_0": 2244,
-        "COLOR_0": 2436,
-        "indices": 2532
+        "POSITION": 2364,
+        "NORMAL": 2652,
+        "TEXCOORD_0": 2940,
+        "COLOR_0": 3132,
+        "indices": 3228
        }
       },
       {
@@ -26868,17 +27208,17 @@
         1.925889492034912
        ],
        "offsets": {
-        "POSITION": 2604,
-        "NORMAL": 4908,
-        "TEXCOORD_0": 7212,
-        "COLOR_0": 8748,
-        "indices": 9516
+        "POSITION": 3300,
+        "NORMAL": 5604,
+        "TEXCOORD_0": 7908,
+        "COLOR_0": 9444,
+        "indices": 10212
        }
       },
       {
        "material": "soot",
-       "vertex_count": 18,
-       "index_count": 24,
+       "vertex_count": 30,
+       "index_count": 48,
        "index_type": 5123,
        "min": [
         -1.0362499952316284,
@@ -26891,11 +27231,11 @@
         0.9855323433876038
        ],
        "offsets": {
-        "POSITION": 10176,
-        "NORMAL": 10392,
-        "TEXCOORD_0": 10608,
-        "COLOR_0": 10752,
-        "indices": 10824
+        "POSITION": 10872,
+        "NORMAL": 11232,
+        "TEXCOORD_0": 11592,
+        "COLOR_0": 11832,
+        "indices": 11952
        }
       },
       {
@@ -26914,11 +27254,11 @@
         1.8295949697494507
        ],
        "offsets": {
-        "POSITION": 10872,
-        "NORMAL": 11952,
-        "TEXCOORD_0": 13032,
-        "COLOR_0": 13752,
-        "indices": 14112
+        "POSITION": 12048,
+        "NORMAL": 13128,
+        "TEXCOORD_0": 14208,
+        "COLOR_0": 14928,
+        "indices": 15288
        }
       }
      ]
@@ -26930,14 +27270,14 @@
    "width_m": 14.625,
    "half_extent_m": 7.312,
    "triangles": [
-    9006,
-    634,
-    108
+    9090,
+    658,
+    124
    ],
    "levels": [
     {
      "file": "models/chimney_tall_0.bin",
-     "byte_length": 865292,
+     "byte_length": 868028,
      "primitives": [
       {
        "material": "concrete",
@@ -26964,6 +27304,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 27,
+       "index_count": 42,
+       "index_type": 5123,
+       "min": [
+        -2.2815001010894775,
+        127.80000305175781,
+        -2.2815001010894775
+       ],
+       "max": [
+        2.2815001010894775,
+        127.802001953125,
+        2.2815001010894775
+       ],
+       "offsets": {
+        "POSITION": 40492,
+        "NORMAL": 40816,
+        "TEXCOORD_0": 41140,
+        "COLOR_0": 41356,
+        "indices": 41464
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 96,
        "index_count": 132,
@@ -26979,18 +27342,18 @@
         5.997000217437744
        ],
        "offsets": {
-        "POSITION": 40492,
-        "NORMAL": 41644,
-        "TEXCOORD_0": 42796,
-        "TANGENT": 43564,
-        "COLOR_0": 45100,
-        "indices": 45484
+        "POSITION": 41548,
+        "NORMAL": 42700,
+        "TEXCOORD_0": 43852,
+        "TANGENT": 44620,
+        "COLOR_0": 46156,
+        "indices": 46540
        }
       },
       {
        "material": "soot",
-       "vertex_count": 185,
-       "index_count": 426,
+       "vertex_count": 220,
+       "index_count": 636,
        "index_type": 5123,
        "min": [
         -3.5225000381469727,
@@ -27003,11 +27366,11 @@
         3.5225000381469727
        ],
        "offsets": {
-        "POSITION": 45748,
-        "NORMAL": 47968,
-        "TEXCOORD_0": 50188,
-        "COLOR_0": 51668,
-        "indices": 52408
+        "POSITION": 46804,
+        "NORMAL": 49444,
+        "TEXCOORD_0": 52084,
+        "COLOR_0": 53844,
+        "indices": 54724
        }
       },
       {
@@ -27026,19 +27389,19 @@
         5.737736225128174
        ],
        "offsets": {
-        "POSITION": 53260,
-        "NORMAL": 229420,
-        "TEXCOORD_0": 405580,
-        "TANGENT": 523020,
-        "COLOR_0": 757900,
-        "indices": 816620
+        "POSITION": 55996,
+        "NORMAL": 232156,
+        "TEXCOORD_0": 408316,
+        "TANGENT": 525756,
+        "COLOR_0": 760636,
+        "indices": 819356
        }
       }
      ]
     },
     {
      "file": "models/chimney_tall_1.bin",
-     "byte_length": 44052,
+     "byte_length": 45132,
      "primitives": [
       {
        "material": "concrete",
@@ -27064,6 +27427,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -2.2815001010894775,
+        127.80000305175781,
+        -2.169835329055786
+       ],
+       "max": [
+        1.8457722663879395,
+        127.802001953125,
+        2.169835329055786
+       ],
+       "offsets": {
+        "POSITION": 9072,
+        "NORMAL": 9288,
+        "TEXCOORD_0": 9504,
+        "COLOR_0": 9648,
+        "indices": 9720
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 24,
        "index_count": 36,
@@ -27079,17 +27465,17 @@
         5.997000217437744
        ],
        "offsets": {
-        "POSITION": 9072,
-        "NORMAL": 9360,
-        "TEXCOORD_0": 9648,
-        "COLOR_0": 9840,
-        "indices": 9936
+        "POSITION": 9768,
+        "NORMAL": 10056,
+        "TEXCOORD_0": 10344,
+        "COLOR_0": 10536,
+        "indices": 10632
        }
       },
       {
        "material": "soot",
-       "vertex_count": 66,
-       "index_count": 102,
+       "vertex_count": 74,
+       "index_count": 150,
        "index_type": 5123,
        "min": [
         -3.5225000381469727,
@@ -27102,11 +27488,11 @@
         3.4689853191375732
        ],
        "offsets": {
-        "POSITION": 10008,
-        "NORMAL": 10800,
-        "TEXCOORD_0": 11592,
-        "COLOR_0": 12120,
-        "indices": 12384
+        "POSITION": 10704,
+        "NORMAL": 11592,
+        "TEXCOORD_0": 12480,
+        "COLOR_0": 13072,
+        "indices": 13368
        }
       },
       {
@@ -27125,18 +27511,18 @@
         5.709176540374756
        ],
        "offsets": {
-        "POSITION": 12588,
-        "NORMAL": 22236,
-        "TEXCOORD_0": 31884,
-        "COLOR_0": 38316,
-        "indices": 41532
+        "POSITION": 13668,
+        "NORMAL": 23316,
+        "TEXCOORD_0": 32964,
+        "COLOR_0": 39396,
+        "indices": 42612
        }
       }
      ]
     },
     {
      "file": "models/chimney_tall_2.bin",
-     "byte_length": 7344,
+     "byte_length": 8232,
      "primitives": [
       {
        "material": "concrete_far",
@@ -27162,6 +27548,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -2.2815001010894775,
+        129.6999969482422,
+        -2.169835329055786
+       ],
+       "max": [
+        1.8457722663879395,
+        129.70199584960938,
+        2.169835329055786
+       ],
+       "offsets": {
+        "POSITION": 5712,
+        "NORMAL": 5928,
+        "TEXCOORD_0": 6144,
+        "COLOR_0": 6288,
+        "indices": 6360
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 24,
        "index_count": 36,
@@ -27177,17 +27586,17 @@
         5.997000217437744
        ],
        "offsets": {
-        "POSITION": 5712,
-        "NORMAL": 6000,
-        "TEXCOORD_0": 6288,
-        "COLOR_0": 6480,
-        "indices": 6576
+        "POSITION": 6408,
+        "NORMAL": 6696,
+        "TEXCOORD_0": 6984,
+        "COLOR_0": 7176,
+        "indices": 7272
        }
       },
       {
        "material": "soot",
-       "vertex_count": 18,
-       "index_count": 24,
+       "vertex_count": 22,
+       "index_count": 48,
        "index_type": 5123,
        "min": [
         -3.5225000381469727,
@@ -27200,11 +27609,11 @@
         3.3500964641571045
        ],
        "offsets": {
-        "POSITION": 6648,
-        "NORMAL": 6864,
-        "TEXCOORD_0": 7080,
-        "COLOR_0": 7224,
-        "indices": 7296
+        "POSITION": 7344,
+        "NORMAL": 7608,
+        "TEXCOORD_0": 7872,
+        "COLOR_0": 8048,
+        "indices": 8136
        }
       }
      ]
@@ -27216,14 +27625,14 @@
    "width_m": 14.625,
    "half_extent_m": 7.312,
    "triangles": [
-    9846,
-    826,
-    204
+    9930,
+    850,
+    220
    ],
    "levels": [
     {
      "file": "models/chimney_tall_red_0.bin",
-     "byte_length": 915884,
+     "byte_length": 918620,
      "primitives": [
       {
        "material": "concrete",
@@ -27250,6 +27659,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 27,
+       "index_count": 42,
+       "index_type": 5123,
+       "min": [
+        -2.2815001010894775,
+        127.80000305175781,
+        -2.2815001010894775
+       ],
+       "max": [
+        2.2815001010894775,
+        127.802001953125,
+        2.2815001010894775
+       ],
+       "offsets": {
+        "POSITION": 12712,
+        "NORMAL": 13036,
+        "TEXCOORD_0": 13360,
+        "COLOR_0": 13576,
+        "indices": 13684
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 96,
        "index_count": 132,
@@ -27265,12 +27697,12 @@
         5.997000217437744
        ],
        "offsets": {
-        "POSITION": 12712,
-        "NORMAL": 13864,
-        "TEXCOORD_0": 15016,
-        "TANGENT": 15784,
-        "COLOR_0": 17320,
-        "indices": 17704
+        "POSITION": 13768,
+        "NORMAL": 14920,
+        "TEXCOORD_0": 16072,
+        "TANGENT": 16840,
+        "COLOR_0": 18376,
+        "indices": 18760
        }
       },
       {
@@ -27289,18 +27721,18 @@
         5.849999904632568
        ],
        "offsets": {
-        "POSITION": 17968,
-        "NORMAL": 28948,
-        "TEXCOORD_0": 39928,
-        "TANGENT": 47248,
-        "COLOR_0": 61888,
-        "indices": 65548
+        "POSITION": 19024,
+        "NORMAL": 30004,
+        "TEXCOORD_0": 40984,
+        "TANGENT": 48304,
+        "COLOR_0": 62944,
+        "indices": 66604
        }
       },
       {
        "material": "soot",
-       "vertex_count": 185,
-       "index_count": 426,
+       "vertex_count": 220,
+       "index_count": 636,
        "index_type": 5123,
        "min": [
         -3.5225000381469727,
@@ -27313,11 +27745,11 @@
         3.5225000381469727
        ],
        "offsets": {
-        "POSITION": 71044,
-        "NORMAL": 73264,
-        "TEXCOORD_0": 75484,
-        "COLOR_0": 76964,
-        "indices": 77704
+        "POSITION": 72100,
+        "NORMAL": 74740,
+        "TEXCOORD_0": 77380,
+        "COLOR_0": 79140,
+        "indices": 80020
        }
       },
       {
@@ -27336,12 +27768,12 @@
         5.737736225128174
        ],
        "offsets": {
-        "POSITION": 78556,
-        "NORMAL": 254716,
-        "TEXCOORD_0": 430876,
-        "TANGENT": 548316,
-        "COLOR_0": 783196,
-        "indices": 841916
+        "POSITION": 81292,
+        "NORMAL": 257452,
+        "TEXCOORD_0": 433612,
+        "TANGENT": 551052,
+        "COLOR_0": 785932,
+        "indices": 844652
        }
       },
       {
@@ -27360,19 +27792,19 @@
         5.557499885559082
        ],
        "offsets": {
-        "POSITION": 890588,
-        "NORMAL": 895844,
-        "TEXCOORD_0": 901100,
-        "TANGENT": 904604,
-        "COLOR_0": 911612,
-        "indices": 913364
+        "POSITION": 893324,
+        "NORMAL": 898580,
+        "TEXCOORD_0": 903836,
+        "TANGENT": 907340,
+        "COLOR_0": 914348,
+        "indices": 916100
        }
       }
      ]
     },
     {
      "file": "models/chimney_tall_red_1.bin",
-     "byte_length": 56868,
+     "byte_length": 57948,
      "primitives": [
       {
        "material": "concrete",
@@ -27398,6 +27830,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -2.2815001010894775,
+        127.80000305175781,
+        -2.169835329055786
+       ],
+       "max": [
+        1.8457722663879395,
+        127.802001953125,
+        2.169835329055786
+       ],
+       "offsets": {
+        "POSITION": 2964,
+        "NORMAL": 3180,
+        "TEXCOORD_0": 3396,
+        "COLOR_0": 3540,
+        "indices": 3612
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 24,
        "index_count": 36,
@@ -27413,11 +27868,11 @@
         5.997000217437744
        ],
        "offsets": {
-        "POSITION": 2964,
-        "NORMAL": 3252,
-        "TEXCOORD_0": 3540,
-        "COLOR_0": 3732,
-        "indices": 3828
+        "POSITION": 3660,
+        "NORMAL": 3948,
+        "TEXCOORD_0": 4236,
+        "COLOR_0": 4428,
+        "indices": 4524
        }
       },
       {
@@ -27436,17 +27891,17 @@
         5.761125564575195
        ],
        "offsets": {
-        "POSITION": 3900,
-        "NORMAL": 7644,
-        "TEXCOORD_0": 11388,
-        "COLOR_0": 13884,
-        "indices": 15132
+        "POSITION": 4596,
+        "NORMAL": 8340,
+        "TEXCOORD_0": 12084,
+        "COLOR_0": 14580,
+        "indices": 15828
        }
       },
       {
        "material": "soot",
-       "vertex_count": 66,
-       "index_count": 102,
+       "vertex_count": 74,
+       "index_count": 150,
        "index_type": 5123,
        "min": [
         -3.5225000381469727,
@@ -27459,11 +27914,11 @@
         3.4689853191375732
        ],
        "offsets": {
-        "POSITION": 16416,
-        "NORMAL": 17208,
-        "TEXCOORD_0": 18000,
-        "COLOR_0": 18528,
-        "indices": 18792
+        "POSITION": 17112,
+        "NORMAL": 18000,
+        "TEXCOORD_0": 18888,
+        "COLOR_0": 19480,
+        "indices": 19776
        }
       },
       {
@@ -27482,11 +27937,11 @@
         5.709176540374756
        ],
        "offsets": {
-        "POSITION": 18996,
-        "NORMAL": 28644,
-        "TEXCOORD_0": 38292,
-        "COLOR_0": 44724,
-        "indices": 47940
+        "POSITION": 20076,
+        "NORMAL": 29724,
+        "TEXCOORD_0": 39372,
+        "COLOR_0": 45804,
+        "indices": 49020
        }
       },
       {
@@ -27505,18 +27960,18 @@
         5.473069190979004
        ],
        "offsets": {
-        "POSITION": 50460,
-        "NORMAL": 52404,
-        "TEXCOORD_0": 54348,
-        "COLOR_0": 55644,
-        "indices": 56292
+        "POSITION": 51540,
+        "NORMAL": 53484,
+        "TEXCOORD_0": 55428,
+        "COLOR_0": 56724,
+        "indices": 57372
        }
       }
      ]
     },
     {
      "file": "models/chimney_tall_red_2.bin",
-     "byte_length": 14400,
+     "byte_length": 15288,
      "primitives": [
       {
        "material": "concrete_far",
@@ -27542,6 +27997,29 @@
        }
       },
       {
+       "material": "flue",
+       "vertex_count": 18,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -2.2815001010894775,
+        129.6999969482422,
+        -2.169835329055786
+       ],
+       "max": [
+        1.8457722663879395,
+        129.70199584960938,
+        2.169835329055786
+       ],
+       "offsets": {
+        "POSITION": 1668,
+        "NORMAL": 1884,
+        "TEXCOORD_0": 2100,
+        "COLOR_0": 2244,
+        "indices": 2316
+       }
+      },
+      {
        "material": "iron",
        "vertex_count": 24,
        "index_count": 36,
@@ -27557,11 +28035,11 @@
         5.997000217437744
        ],
        "offsets": {
-        "POSITION": 1668,
-        "NORMAL": 1956,
-        "TEXCOORD_0": 2244,
-        "COLOR_0": 2436,
-        "indices": 2532
+        "POSITION": 2364,
+        "NORMAL": 2652,
+        "TEXCOORD_0": 2940,
+        "COLOR_0": 3132,
+        "indices": 3228
        }
       },
       {
@@ -27580,17 +28058,17 @@
         5.563680648803711
        ],
        "offsets": {
-        "POSITION": 2604,
-        "NORMAL": 4908,
-        "TEXCOORD_0": 7212,
-        "COLOR_0": 8748,
-        "indices": 9516
+        "POSITION": 3300,
+        "NORMAL": 5604,
+        "TEXCOORD_0": 7908,
+        "COLOR_0": 9444,
+        "indices": 10212
        }
       },
       {
        "material": "soot",
-       "vertex_count": 18,
-       "index_count": 24,
+       "vertex_count": 22,
+       "index_count": 48,
        "index_type": 5123,
        "min": [
         -3.5225000381469727,
@@ -27603,11 +28081,11 @@
         3.3500964641571045
        ],
        "offsets": {
-        "POSITION": 10176,
-        "NORMAL": 10392,
-        "TEXCOORD_0": 10608,
-        "COLOR_0": 10752,
-        "indices": 10824
+        "POSITION": 10872,
+        "NORMAL": 11136,
+        "TEXCOORD_0": 11400,
+        "COLOR_0": 11576,
+        "indices": 11664
        }
       },
       {
@@ -27626,11 +28104,11 @@
         5.285496711730957
        ],
        "offsets": {
-        "POSITION": 10872,
-        "NORMAL": 11952,
-        "TEXCOORD_0": 13032,
-        "COLOR_0": 13752,
-        "indices": 14112
+        "POSITION": 11760,
+        "NORMAL": 12840,
+        "TEXCOORD_0": 13920,
+        "COLOR_0": 14640,
+        "indices": 15000
        }
       }
      ]

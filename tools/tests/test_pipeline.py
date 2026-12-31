@@ -106,6 +106,27 @@ def test_a_low_resolution_run(town):
     assert terrain.count("--exclude") == 2 and terrain[terrain.index("--leaf-level") + 1] == "14"
 
 
+def test_the_deepest_imagery_follows_the_photo(town):
+    def asked():
+        town.calls.clear()
+        return lambda *a: (town.run("--jobs", "1", *a), {s: c for s, c in town.calls})[1]
+    made = asked()()
+    assert made["init"][made["init"].index("--ortho-res") + 1] == "0.25" and made["terrain"][made["terrain"].index("--leaf-level") + 1] == "18"
+    made = asked()("--photo-res", "0.5")
+    assert made["init"][made["init"].index("--ortho-res") + 1] == "0.5" and made["terrain"][made["terrain"].index("--leaf-level") + 1] == "17"
+
+
+def test_the_seasons_go_into_the_tileset(town):
+    made, there = town.root / "ws" / "town" / "norm" / "seasons", town.root / "tiles" / "town" / "seasons"
+    made.mkdir(parents=True)
+    (made / "seasons.json").write_text("{}")
+    town.run("--jobs", "1")
+    assert (there / "seasons.json").exists()
+    (made / "seasons.json").unlink()
+    town.run("--jobs", "1", "--only", "assemble")
+    assert not there.exists()
+
+
 def test_two_layers_at_a_time(town):
     town.wait = 0.05
     code, calls = town.run("--jobs", "2", "--only", ",".join(LAYERS[:6]) + ",query,assemble")

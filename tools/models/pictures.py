@@ -64,6 +64,12 @@ MATERIALS = {
     "farm_green": _paint(34, 84, 44), "farm_cream": _paint(214, 196, 120), "red_oxide": _paint(136, 54, 38), "wrap": _m("plastic", (206, 214, 204), .32, 0, "grain", .7),
     "straw": _m("vegetation", (255, 255, 255), .92, 0, "straw", .9), "drystone": _m("stone", (255, 255, 255), .95, 0, "drystone", 2.0),
     "soot": _m("concrete", (30, 28, 27), .95),
+    # what moves by itself in clients that know how (docs/guide/moving.md: the kinds and their numbers); without them it stands still
+    "flag": _m("plastic", (255, 255, 255), .8, 0, "print", motion=("flag", 1.7)),
+    "jet": _m("glass", (176, 200, 200), .05, 0, alpha=.45, motion=("jet", 1.6)), "ripples": _m("glass", (30, 58, 60), .04, 0, motion=("ripples",)),
+    "flue": _m("concrete", (16, 15, 15), .95, motion=("smoke",)),
+    "signal_red": _m("glass", (190, 20, 16), .2, motion=("signal", 0)), "signal_amber": _m("glass", (92, 58, 12), .25, motion=("signal", 1)), "signal_green": _m("glass", (12, 60, 38), .25, motion=("signal", 2)),
+    "signal_stop": _m("glass", (74, 14, 12), .25, motion=("signal", 3)), "signal_walk": _m("glass", (18, 160, 84), .2, motion=("signal", 4)),
 }
 # scans: Poly Haven name, pixels, tone (multiplier, or None), share of its own colour that is kept
 SCANS = {"drystone": ("stacked_stone_wall", 1024), "planks": ("brown_planks_03", 1024), "timber": ("fine_grained_wood", 512), "concrete": ("concrete_floor_02", 1024), "tiles": ("clay_roof_tiles", 1024), "sheet": ("box_profile_metal_sheet", 512), "brick": ("red_brick_03", 1024)}
@@ -247,4 +253,5 @@ def save(used, out: Path):
         if s["picture"]: e["texture"] = s["picture"] + ".jpg"
         if normal.get(s["picture"]): e["normal"] = s["picture"] + "_n.jpg"
         if "alpha" in s: e["alpha"] = s["alpha"]
+        if "motion" in s: e["motion"] = list(s["motion"])
     return doc

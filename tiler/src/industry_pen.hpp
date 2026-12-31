@@ -52,6 +52,10 @@ struct Pen {
     V3 at(const V3& q) const { return at(q[0], q[1], q[2]); }
     V3 dir(const V3& q) const { return {x[0] * q[0] + y[0] * q[1], x[1] * q[0] + y[1] * q[1], q[2]}; }
 
+    void flue(const std::string& mat, double a, double b, double z, double size, double radius, double above) {
+        m.flue(mat, at(a, b, z), size, radius, above, {0.05f, 0.05f, 0.05f});
+    }
+
     // Four corners, counter-clockwise from outside; the picture lies along the first edge and stands on it.
     void face(const std::string& mat, const V3& a, const V3& b, const V3& c, const V3& d, const Rgb& col, const Rgb& top) {
         obj::Part& p = m.part(mat);

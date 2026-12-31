@@ -1,4 +1,4 @@
-"""The workshop of tools/make_model_assets.py: a mesh builder (that of the Blender generator, with a few more shapes), the shading
+"""The workshop of tools/make_model_assets.py: a mesh builder (meshkit.py, that of the Blender generator of 2026-12-29, with a few more shapes), the shading
 and clean-up of a finished model, and the files the tiler reads.
 
 A model is a function build(mk, M): it draws into mk (metres, z up, origin on the ground, front to +y) with mk.lod = 0 (seen from
@@ -7,20 +7,15 @@ close by), 1 or 2 (from far away). Materials are names of pictures.MATERIALS.
 from __future__ import annotations
 
 import math
-import sys
-from pathlib import Path
 
 import bpy
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-ROOT = Path(__file__).resolve().parents[2]
-GEN = ROOT / "external" / "blender_procedural_generation"
-sys.path.insert(0, str(GEN / "blender"))
-import meshkit                           # noqa: E402
-import pictures                          # noqa: E402
-from files import weld, write_level, triangles, dump          # noqa: E402, F401
+import meshkit
+import pictures
+from files import weld, write_level, triangles, dump          # noqa: F401
 
 V = np.array
 TAU = math.tau
