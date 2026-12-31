@@ -83,6 +83,14 @@ def points(ring):
     return [[round(x, 3), round(y, 3)] for x, y in shapely.get_coordinates(ring).tolist()]
 
 
+def database_of(ws):
+    """the workspace's database: the first by name (a folder lists its files in no order, so next() of a glob could change)"""
+    found = sorted((pathlib.Path(ws) / "db").glob("*.gpkg"))
+    if not found:
+        raise SystemExit(f"{ws}: no database (db/*.gpkg): fetch the workspace first")
+    return found[0]
+
+
 def plain(v):
     return v.item() if hasattr(v, "item") else v
 
@@ -101,9 +109,17 @@ def floors_of(row):
     return FLOORS.get(row.get("building"), 4)
 
 
+def building_ref(row):
+    """what a building is known by, in the tiles and to a host of Iris (damaged buildings): its cadastral reference where it has
+    one, for that stays the same when the map is edited; an OSM id changes when a mapper redraws the outline, and what a host
+    said about the building would be lost with the next build. tools/atlas/atlas.py (buildings_in) says the same"""
+    return str(row.get("cadastre_ref") or row.get("osm_id"))
+
+
 def read_buildings(gpkg, box):
-    """buildings without overlaps: where the parts of the map lie on each other, the ground belongs to the tallest. "ref" is the
-    osm_id of the first (tallest) part: the generator picks the looks by it, and the previews in atlas use the same"""
+    """buildings without overlaps: where the parts of the map lie on each other, the ground belongs to the tallest. "ref" is
+    building_ref() of the first (tallest) part: the generator picks the looks by it, the previews in atlas use the same, and Iris
+    knows the building by it"""
     found = []
     for r, g in rows(gpkg, "osm_buildings", box):
         if (r.get("building") or "yes") in NO_BUILDING:
@@ -122,7 +138,7 @@ def read_buildings(gpkg, box):
         if not polys:
             continue
         done.append(g)
-        b = groups.setdefault(ref, {"ref": str(r.get("osm_id") or r.get("cadastre_ref")), "use": "1_residential", "year": r.get("cadastre_year"), "dwellings": r.get("cadastre_dwellings"), "units": r.get("cadastre_units"), "parts": [], "osm_ids": []})
+        b = groups.setdefault(ref, {"ref": building_ref(r), "use": "1_residential", "year": r.get("cadastre_year"), "dwellings": r.get("cadastre_dwellings"), "units": r.get("cadastre_units"), "parts": [], "osm_ids": []})
         kind = r.get("building") or "yes"
         if kind_of(r):
             b["kind"] = kind_of(r)
@@ -241,7 +257,7 @@ def make_request(ws, spec, folder, out, zones=None):
     if abs(x) <= 180 and abs(y) <= 90:
         x, y = pyproj.Transformer.from_crs(4326, crs, always_xy=True).transform(x, y)
     x, y = round(x), round(y)
-    gpkg = next((ws / "db").glob("*.gpkg"))
+    gpkg = database_of(ws)
     middle = spec.get("middle", 150)
     reach = spec["radius"] + 150 + (middle + spec.get("block", 100) if middle else 0)
     box = (x - reach, y - reach, x + reach, y + reach)

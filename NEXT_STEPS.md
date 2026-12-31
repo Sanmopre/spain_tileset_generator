@@ -1,8 +1,10 @@
 # Next steps
 
-Open work for the tileset generator, most valuable first within each section. Status as of 2026-12-07, after
-the water sources (journal decision 57) and the distant building boxes (decision 58). Effort is a rough guess:
-**S** under a day, **M** a few days, **L** a week or more.
+Open work for the tileset generator as it stood on 2026-12-07, after the water sources (journal decision 57) and the distant
+building boxes (decision 58). **Not kept up since then**: much was built in December 2026 (districts from Blender, airports,
+ports and industry, rivers and lakes, farmland, lidar, pools and fences, the query layer), and some rows below are done.
+Look at the guide (`docs/guide/`) before starting one. Effort is a rough guess: **S** under a day, **M** a few days, **L** a
+week or more.
 
 ## 1. Follow-ups to recent work
 

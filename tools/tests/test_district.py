@@ -101,3 +101,21 @@ def test_airports_have_their_own_way_in(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["district.py", "--ws", str(tmp_path), "--district", str(f), "--jobs", "3", "--zones", "z"])
     district.main()
     assert got[0][:4] == ["--ws", str(tmp_path), "--airport", str(f)] and got[0][-2:] == ["--jobs", "3"]
+
+
+def test_a_building_is_known_by_its_cadastral_reference(tmp_path):
+    p = tmp_path / "ws.gpkg"
+    write(p, "osm_buildings", [shapely.box(0, 0, 20, 10), shapely.box(30, 0, 40, 10)], osm_id=["w1", "w2"], building=["apartments"] * 2,
+          part_of=["", ""], cadastre_ref=["1234567VK4713S", ""], levels=[3.0, 3.0], height=[np.nan, np.nan])
+    bs = {b["ref"]: b for b in district.read_buildings(p, BOX)}
+    assert set(bs) == {"1234567VK4713S", "w2"}           # the OSM id only where the cadastre has none: it changes with the map
+    assert bs["1234567VK4713S"]["osm_ids"] == ["w1"]
+
+
+def test_the_database_is_the_first_by_name(tmp_path):
+    (tmp_path / "db").mkdir()
+    for name in ("b.gpkg", "a.gpkg", "c.gpkg"):
+        (tmp_path / "db" / name).write_bytes(b"")
+    assert district.database_of(tmp_path).name == "a.gpkg"
+    with pytest.raises(SystemExit):
+        district.database_of(tmp_path / "db")

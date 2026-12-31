@@ -9,6 +9,9 @@
 #include "commands.hpp"
 #include "common.hpp"
 #include "invented.hpp"
+#include "materials.hpp"
+
+#include <set>
 
 using namespace st;
 
@@ -111,4 +114,25 @@ TEST(Terrain, AFailedTileFailsTheLayerAndResumeMakesIt) {
     ASSERT_EQ(runTerrain(o), 0);
     EXPECT_FALSE(fs::exists(out / "terrain" / "unfinished.txt"));
     for (auto& [name, size] : good) EXPECT_EQ(fs::file_size(out / "terrain" / name), size) << name;
+}
+
+
+// The contract files that other programs read say what the code does.
+TEST(Contract, TilesetFormatAndSurfaceMaterials) {
+    const json format = readJsonFile(fs::path(CONTRACT_DIR) / "tileset.json");
+    EXPECT_EQ(format.value("format", -1), kTilesetFormat) << "contract/tileset.json and kTilesetFormat differ";
+    const json doc = tilesetDoc(json::object(), 1.0);
+    EXPECT_EQ(doc["asset"]["extras"]["digital_twin"]["format"], kTilesetFormat);
+    EXPECT_EQ(tilesetDoc(json::object(), 1.0, {{"digital_twin", {{"layer", "x"}}}})["asset"]["extras"]["digital_twin"]["layer"], "x");
+    EXPECT_EQ(doc["asset"]["generator"].get<std::string>().rfind("tiler ", 0), 0u);
+
+    const json surfaces = readJsonFile(fs::path(CONTRACT_DIR) / "surface_materials.json");
+    std::set<std::string> listed, real;
+    for (const auto& id : surfaces["materials"]) listed.insert(id.get<std::string>());
+    for (const auto& [id, p] : st::materials::catalogue().items()) real.insert(id);
+    EXPECT_EQ(listed, real) << "contract/surface_materials.json does not list the materials of materials.cpp";
+    for (const auto& [cls, id] : surfaces["landcover"].items()) {
+        EXPECT_EQ(st::materials::idForLandcoverClass(cls), id.get<std::string>()) << cls;
+        EXPECT_TRUE(real.count(id.get<std::string>())) << id;
+    }
 }

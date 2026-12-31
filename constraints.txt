@@ -1,0 +1,53 @@
+# Exact versions of every Python package the fetchers, the tools and their tests use (Python 3.13), so that a build of
+# today and one in a year use the same code: pip install -c constraints.txt -e "fetch-core[test,overture,lidar]" -e "spain-fetch[test,assets]"
+# The pyproject files say what is needed at least; this file says what was tested. To move to newer versions: install
+# without -c in a new environment, run the tests, and write `pip freeze --exclude-editable` here.
+affine==3.0.1
+annotated-doc==0.0.7
+annotated-types==0.9.0
+anyio==4.17.0
+attrs==26.1.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+click==8.5.1
+eclipse-sumo==1.29.0
+h11==0.16.0
+httpcore==1.0.9
+httpx==0.29.0
+idna==3.22
+iniconfig==2.3.1
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+laspy==2.7.0
+lazrs==0.8.2
+lxml==6.2.1
+markdown-it-py==4.4.0
+mdurl==0.1.2
+numpy==2.6.0
+osmium==4.4.0
+packaging==26.4
+pillow==13.0.0
+pluggy==1.7.0
+pyarrow==27.0.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+Pygments==2.21.1
+pyogrio==0.13.0
+pyparsing==3.3.4
+pyproj==3.8.0
+pytest==9.2.0
+PyYAML==6.0.5
+rasterio==1.5.2
+referencing==0.37.0
+requests==2.34.2
+rich==15.0.0
+rpds-py==2026.12.2
+scipy==1.18.1
+shapely==2.2.0
+shellingham==1.5.4
+sumo-data==1.29.0
+tenacity==9.2.1
+typer==0.35.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+urllib3==2.8.1

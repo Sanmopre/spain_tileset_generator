@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(tiler VERSION 0.1.0 LANGUAGES CXX)
+project(tiler VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,6 +39,7 @@ string(JSON _district_contract GET "${_contract_json}" district)
 set_source_files_properties(src/district.cpp PROPERTIES COMPILE_DEFINITIONS "TILER_DISTRICT_CONTRACT=${_district_contract}")
 
 target_include_directories(tiler_core PUBLIC src ${EARCUT_HPP_INCLUDE_DIRS})
+target_compile_definitions(tiler_core PUBLIC TILER_VERSION="${PROJECT_VERSION}")
 target_link_libraries(tiler_core PUBLIC GDAL::GDAL nlohmann_json::nlohmann_json meshoptimizer::meshoptimizer KTX::ktx)
 
 add_executable(tiler src/main.cpp)
@@ -61,7 +62,7 @@ if(TILER_TESTS)
   add_executable(tiler-tests tests/test_files.cpp tests/test_stage.cpp tests/test_geo.cpp tests/test_rtin.cpp tests/test_gltf.cpp tests/test_mask.cpp tests/test_airport.cpp tests/test_lights.cpp tests/test_landmarks.cpp tests/test_buildings.cpp tests/test_power.cpp tests/test_objects.cpp tests/test_waterworks.cpp tests/test_industry.cpp tests/test_ships.cpp tests/test_plots.cpp tests/test_workspace.cpp tests/test_district.cpp tests/test_query.cpp tests/test_crops.cpp
     tests/test_vectors.cpp)
   target_link_libraries(tiler-tests PRIVATE tiler_core GTest::gtest GTest::gtest_main)
-  target_compile_definitions(tiler-tests PRIVATE ATLAS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tools/atlas/tests" ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../assets" TILER_EXE="$<TARGET_FILE:tiler>")
+  target_compile_definitions(tiler-tests PRIVATE ATLAS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tools/atlas/tests" ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../assets" CONTRACT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../contract" TILER_EXE="$<TARGET_FILE:tiler>")
   add_dependencies(tiler-tests tiler)
   include(GoogleTest)
   if(EXISTS "${_vcpkg_share}/proj")   # (the tiler sets this itself, the tests do not go through its main)

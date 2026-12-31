@@ -1,5 +1,6 @@
 #include "gltf.hpp"
 
+#include "common.hpp"
 #include "materials.hpp"
 
 #include <charconv>
@@ -14,7 +15,7 @@
 namespace st {
 
 GltfBuilder::GltfBuilder() {
-    doc_ = {{"asset", {{"version", "2.0"}, {"generator", "tiler 0.1.0"}}},
+    doc_ = {{"asset", {{"version", "2.0"}, {"generator", generatorName()}}},
             {"scene", 0},
             {"scenes", json::array({json{{"nodes", json::array()}}})}};
 }

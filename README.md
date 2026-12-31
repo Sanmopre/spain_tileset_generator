@@ -67,6 +67,9 @@ it on the map of [atlas](docs/guide/atlas.md).
 
 ## Licences
 
+By [Sanmopre](https://github.com/Sanmopre). The code is under the [Apache License 2.0](LICENSE): you may use, change and share it, also in
+products you sell, if you keep the file [NOTICE](NOTICE), which names the author, with every copy and changed version.
+
 Every data source allows commercial use with attribution, and the assets in this repository are CC0 or MIT. OpenStreetMap data is share-alike.
 Ship the `ATTRIBUTION.txt` that lies next to every tileset. All sources and conditions:
 [Sources, licences and attribution](docs/guide/licences.md).

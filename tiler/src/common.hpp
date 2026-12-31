@@ -117,9 +117,22 @@ inline json readJsonFile(const fs::path& p) {
     return json::parse(f);
 }
 
+// The format of the tilesets this tiler writes, as contract/tileset.md describes it: what a client (Iris, godot_twin) must
+// know beyond 3D Tiles 1.1 to show them right: the names in extras, the property tables, materials.json,
+// landcover_classes.json. Raise it, with contract/tileset.json, when a client written for the previous number would show
+// a new tileset wrongly; a client warns about a number it does not know. Additions that old clients ignore do not count.
+constexpr int kTilesetFormat = 1;
+
+#ifndef TILER_VERSION
+#define TILER_VERSION "0.0.0"
+#endif
+// "tiler <version>" (CMake's project version): written into every tileset.json and glTF.
+inline std::string generatorName() { return std::string("tiler ") + TILER_VERSION; }
+
 inline json tilesetDoc(const json& root, double geometricError, const json& extras = nullptr) {
-    json asset = {{"version", "1.1"}, {"generator", "tiler 0.1.0"}};
-    if (!extras.is_null()) asset["extras"] = extras;
+    json asset = {{"version", "1.1"}, {"generator", generatorName()}};
+    asset["extras"] = extras.is_null() ? json::object() : extras;
+    asset["extras"]["digital_twin"]["format"] = kTilesetFormat;
     return {{"asset", asset}, {"geometricError", geometricError}, {"root", root}};
 }
 

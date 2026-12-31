@@ -435,13 +435,17 @@ def buildings_in(bbox: list[float]) -> dict:
     for ws in workspaces():
         if not db_layers(ws).get("osm_buildings"):
             continue
-        meta, _, geoms, data = pyogrio.raw.read(db_path(ws), layer="osm_buildings", columns=["osm_id"], bbox=box,
+        # the reference of tools/district.py (building_ref): the cadastral one where there is one
+        fields = [f for f in ("osm_id", "cadastre_ref") if f in pyogrio.read_info(db_path(ws), layer="osm_buildings")["fields"]]
+        meta, _, geoms, data = pyogrio.raw.read(db_path(ws), layer="osm_buildings", columns=fields, bbox=box,
                                                 max_features=MAX_PREVIEW + 1)
+        named = dict(zip(meta["fields"], data))
+        refs = [c if c not in (None, "") and c == c else o for o, c in zip(named["osm_id"], named.get("cadastre_ref", named["osm_id"]))]
         if len(geoms) > MAX_PREVIEW:
             return {"buildings": None}
         gs = shapely.from_wkb(geoms)
         at = to_geo(shapely.centroid(gs))
-        for ref, g, c in zip(data[0], to_geo(shapely.simplify(gs, 0.3)), at):
+        for ref, g, c in zip(refs, to_geo(shapely.simplify(gs, 0.3)), at):
             if ref in seen or g is None or g.is_empty:
                 continue
             seen.add(ref)
