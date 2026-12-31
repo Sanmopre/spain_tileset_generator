@@ -2,7 +2,7 @@
 # everything is explained; the steps are in tiler\layers.json.
 #
 # .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
-#                    [-Compress] [-NoPack] [-Sidewalks] [-BuildingProfile metropolis] [-LeafLevel 17]
+#                    [-Compress] [-NoPack] [-Sidewalks] [-BuildingProfile metropolis] [-LeafLevel 17] [-PhotoRes 0.5]
 #                    [-LowRes [-Exclude manzanares,huelva]]                 background terrain for large areas
 #                    [-Buildings blender [-District regions\es\districts\madrid_latina.json] [-Blender blender.exe]
 #                                        [-UpdateGenerator]]                detailed districts; the version of the generator
@@ -16,6 +16,7 @@ param(
     [string]$Aoi = "",
     [string]$Name = "manzanares",
     [int]$LeafLevel = 0,
+    [double]$PhotoRes = 0,
     [switch]$LowRes,
     [string[]]$Exclude = @(),
     [string]$BuildingProfile = "",
@@ -38,6 +39,7 @@ if (-not (Test-Path $python)) { throw "no Python environment in .venv: see docs\
 $list = @((Join-Path $PSScriptRoot "tools/pipeline.py"), "--country", $Country, "--name", $Name, "--buildings", $Buildings)
 if ($Aoi) { $list += @("--aoi", $Aoi) }
 if ($LeafLevel) { $list += @("--leaf-level", $LeafLevel) }
+if ($PhotoRes) { $list += @("--photo-res", $PhotoRes.ToString([cultureinfo]::InvariantCulture)) }
 if ($BuildingProfile) { $list += @("--building-profile", $BuildingProfile) }
 if ($Blender) { $list += @("--blender", $Blender) }
 if ($Jobs) { $list += @("--jobs", $Jobs) }

@@ -65,6 +65,7 @@ it on the map of [atlas](docs/guide/atlas.md).
 | [The workspace](docs/guide/workspace.md) | the interface between fetcher and tiler |
 | [Adding a country](docs/guide/adding-a-country.md) | what a new fetcher needs |
 | [Query layer format](contract/query.md) | height and line of sight without loaded tiles |
+| [Seasons format](contract/seasons.md) | how green the ground is in every month |
 
 ## Licences
 
