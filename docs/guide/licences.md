@@ -27,7 +27,7 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | ambientCG materials | road and sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
 | Poly Haven materials | concrete, rock and timber of dams, breakwaters and piers (`assets/textures/waterworks`); plaster, stone and blockwork, brick, wood, gravel of walls and fences (`assets/textures/plots`); facades and roofs; surfaces of `assets/models`; bark and leaves of `assets/trees` | polyhaven.com | CC0 1.0 | none required | yes |
 | Hand-drawn overrides (`regions/es/overrides/`) | land cover and aeroway fixes | this project | project's own | – | yes |
-| Landmark models (`landmarks/`) | placed 3D models, per entry | per entry in `landmarks.yaml` | per entry (the Bernabéu placeholder: "Camp Nou Stadium" by farhad.Guli, Sketchfab, CC BY 4.0) | per entry, written to `ATTRIBUTION.txt` | depends on the model; see below |
+| Landmark models (`regions/es/landmarks/`) | placed 3D models | drawn by this project over outlines of OpenStreetMap | outlines ODbL 1.0; your own models: per entry in `landmarks.yaml` | per entry, written to `ATTRIBUTION.txt` | yes; see below |
 
 ## Can the output be used commercially?
 
@@ -48,8 +48,7 @@ Yes, as far as the licences go: every data source allows commercial use, and the
 * **No endorsement.** CC BY does not allow implying that IGN, ESA, Meta / WRI, MITECO or EMODnet endorse the
   product, and the JRC Global Surface Water terms ask for the source to be cited, not for an endorsement to be
   implied either.
-* **Landmark models** are not covered by the above: each one has its own licence and source in `landmarks.yaml`.
-  The Bernabéu entry is a placeholder (a Camp Nou model) and, being a model of a real, branded building, should be
-  replaced or cleared before any commercial release.
+* **Landmark models** are drawings of real buildings made for this project, without logos. Models you add have their own licence and source in
+  `landmarks.yaml`. Names and images of some modern buildings are protected as trademarks: check that before a commercial release.
 
 This is a reading of the licences, not legal advice; check the current terms of each provider before a release.

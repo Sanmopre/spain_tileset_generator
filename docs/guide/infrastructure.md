@@ -185,6 +185,7 @@ Groups are paths, and switching one switches everything under it:
 | `industry/flares` | the flames of refinery flares |
 | `industry/plant`, `industry/apron` | lamps on platforms of refinery units (they only glow), and the floodlights that light the ground there |
 | `port/apron`, `port/cranes` | floodlights of high masts and lamps of cranes in ports (at night) |
+| `sports/apron` | floodlights of sports grounds (at night) |
 | `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
 | `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |
 

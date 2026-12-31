@@ -57,6 +57,7 @@ it on the map of [atlas](docs/guide/atlas.md).
 | [Water](docs/guide/water.md) | sea, rivers, lakes, their beds |
 | [Buildings, plots and landmarks](docs/guide/buildings.md) | sources, looks by zone, pools and walls, your own models |
 | [Infrastructure](docs/guide/infrastructure.md) | power, rail, bridges, energy, airports, lights |
+| [Sports and building sites](docs/guide/sports-and-building-sites.md) | pitches, playgrounds, golf, camping, bullrings, cranes |
 | [Trees and farmland](docs/guide/vegetation.md) | trees, olive groves, vineyards, fields |
 | [Measured with lidar](docs/guide/lidar.md) | ground, heights, trees and bridges from lidar |
 | [Compression, materials and queries](docs/guide/tiles.md) | what the tiles carry for clients and sensors |

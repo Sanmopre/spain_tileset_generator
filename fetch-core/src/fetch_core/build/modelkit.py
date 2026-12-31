@@ -300,7 +300,7 @@ class Part:
         s = np.cross(d, (0, 0, 1.0))
         s = np.array([1.0, 0, 0]) if np.linalg.norm(s) < 1e-3 else s / np.linalg.norm(s)
         t = np.cross(s, d)
-        k = [s * w / 2 * i + t * h / 2 * j for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        k = [s * w / 2 * i + t * h / 2 * j for i, j in ((-1, -1), (-1, 1), (1, 1), (1, -1))]
         self.grid(mat, np.stack([[a + q for q in k], [b + q for q in k]]), smooth=False, close=True)
         if ends:
             self.faces(mat, [a + q for q in k] + [b + q for q in k], [(0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7)])
@@ -315,7 +315,7 @@ class Part:
         s = np.cross(d, ref)
         s /= np.maximum(np.linalg.norm(s, axis=1), 1e-9)[:, None]
         t = np.cross(s, d)
-        a = np.arange(n) * 2 * np.pi / n
+        a = -np.arange(n) * 2 * np.pi / n
         self.grid(mat, p[:, None] + (s[:, None] * np.cos(a)[None, :, None] + t[:, None] * np.sin(a)[None, :, None]) * r[:, None, None],
                   close=True)
 
@@ -377,8 +377,14 @@ class Part:
             inner = p.buffer(-e, join_style="mitre", mitre_limit=2.5)
             lines = p.exterior if not p.interiors else p.boundary
             height = lambda x, y: z + min(k * lines.distance(shapely.Point(x, y)), rise)
-            if inner.is_empty or e <= d:
-                self.cap(flat or mat, now, height if inner.is_empty else z + rise)
+            if inner.is_empty and e - d > 0.02:  # the ridge lies between: walk up to just below it
+                lo, hi = d, e
+                while hi - lo > 0.01:
+                    mid = (lo + hi) / 2
+                    lo, hi = (lo, mid) if p.buffer(-mid, join_style="mitre", mitre_limit=2.5).is_empty else (mid, hi)
+                e, inner = lo, p.buffer(-lo, join_style="mitre", mitre_limit=2.5)
+            if inner.is_empty or e - d < 1e-9:
+                self.cap(flat or mat, now, height)
                 return z + min(k * e, rise)
             band = now.difference(inner)
             self.cap(mat, band if band.geom_type == "MultiPolygon" else band, height)

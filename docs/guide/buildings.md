@@ -53,6 +53,18 @@ aerial. Halls: roller doors, a side door, a concrete foot, rooflights and vents.
 narrow windows and a bell gable. All have gutters and downpipes. Pitched roofs stand out 0.4 m over the walls, except where another
 building touches them.
 
+### Façades by age
+
+A façade is a picture with its relief and its roughness (`assets/textures/facades`, 37 of them, made by `tools/facades.py` from CC0 materials
+of Poly Haven). The rules of `textures.json` choose it by use, profile and **year of construction**: up to 1900 rendered walls with tall windows,
+then carved stone and neo-Mudéjar brick, plain post-war brick, the brick and ceramic blocks of the sixties and seventies, corner windows and
+awnings of the eighties and nineties, and white, stone or ceramic cladding of today; offices go from stone to ribbon windows to curtain walls; villages
+have whitewash, granite or rubble. The year comes from the Catastro (`year_built`); without it a year is guessed from the profile, the same for neighbours.
+Each wall gets its own paint within what is usual for its façade, dirt under the sills and at the foot, and some windows an awning or a glazed balcony.
+
+The material carries `extras.facade`: `[windows across, storeys, sill, head, width, metres across, metres up, rooms]` of its picture (sill, head and width as parts
+of a bay and a storey). A client can put a room behind each window with it; Iris does.
+
 Floors come from the first matching rule (OSM type, footprint area, free-standing or not). OSM `height` and
 `building:levels` always win, and the metadata says which was used (`height_source`, `profile`). Balconies, doors
 and shops go only on walls with no building in front of them (no balconies on party walls), centred on the
@@ -88,16 +100,40 @@ For an existing workspace: `spain-fetch fetch --ws <ws> --only catastro,parcels`
 `plots`, `pools`, `terrain`, `trees`, `furniture`, `query` and `assemble`.
 Detailed districts made with Blender bring their own ground and keep neither.
 
-## Landmarks: your own 3D models
+## Landmarks
 
-Hand-made models (a stadium, a monument, a photogrammetry capture) can replace what the pipeline generates at a
-spot. List them in [regions/es/landmarks/landmarks.yaml](../../regions/es/landmarks/landmarks.yaml), with the model files beside it:
+Famous buildings replace what the pipeline generates at their spot. [regions/es/landmarks/landmarks.yaml](../../regions/es/landmarks/landmarks.yaml) lists them:
+
+| where | landmarks |
+|---|---|
+| Madrid | Santiago Bernabéu, Metropolitano, Las Ventas; the towers Moeve, PwC, Cristal, Emperador and Caleido, Puerta de Europa, Torre Picasso, Torrespaña, Faro de Moncloa; Palacio Real, Almudena, San Francisco el Grande, Puerta de Alcalá, Palacio de Cibeles, Metrópolis |
+| Manzanares el Real | Castillo de los Mendoza |
+| Seville | Cathedral and Giralda, Torre del Oro, Plaza de España, Setas, Torre Sevilla |
+| Huelva | Monumento a la Fe Descubridora |
+
+They are not files but **drawings**: each has a script in `regions/es/landmarks/models/` that builds it from walls with real openings, columns, roofs and domes
+(the kit is [modelkit.py](../../fetch-core/src/fetch_core/build/modelkit.py)) over the outlines and heights that OpenStreetMap has of it (`outlines.json`, written by
+`tools/landmark_outlines.py`). They show the shape and the character of the building, not every detail, and no logos. A new one is a function:
+
+```python
+from fetch_core.build.modelkit import *
+
+def make(m):
+    ring = m.outline("my_tower")["parts"][0]["rings"][0]           # or any ring of (x, y) in metres, x east, y north
+    window = Window(1.2, 2.4, "round", reveal="stone", hood="cornice")
+    m.fronts("brick", ring, 0, 12, [(1.0, window, 3.0), (6.0, window, 3.0)])     # two rows, a window every 3 m
+    m.pitched("tile", ring, 12, 25, eaves=0.5)
+```
+
+### Your own 3D models
+
+A model made by hand (or a photogrammetry capture) goes into the same list, with its file beside it:
 
 ```yaml
 landmarks:
-  - id: bernabeu
-    name: Estadio Santiago Bernabéu
-    model: models/bernabeu.glb        # .glb / .gltf; .blend / .fbx / .obj / .dae are converted with Blender
+  - id: stadium
+    name: My stadium
+    model: models/stadium.glb         # .glb / .gltf; .blend / .fbx / .obj / .dae are converted with Blender; .py draws it
     anchor: {lon: -3.688273, lat: 40.453055}
     heading_deg: 4                    # turns the model clockwise
     scale: 1.0                        # or fit_length_m: 240
@@ -105,9 +141,9 @@ landmarks:
     ground: terrain                   # or {ortho: 693.0} / {ellipsoidal: 744.1}
     height_offset_m: 0
     replace:
-      footprint: auto                 # the model's outline grown by buffer_m, or a GeoJSON file
+      footprint: auto                 # the model's outline (a script may set m.footprint) grown by buffer_m, or a GeoJSON file
       buffer_m: 5
-      drop: [buildings, trees, furniture, roads]
+      drop: [buildings, trees, furniture, roads]   # also barriers, plots, pools
       terrain: flatten                # level the ground under it (or none)
     visible_from_m: 4000
     license: CC-BY-4.0
@@ -118,7 +154,7 @@ Model with X east, Y north, Z up, in metres (Blender's glTF export then writes t
 fix the scale and heading here. Every area takes the landmarks anchored inside it: `spain-fetch build` (step
 `landmarks`) converts and measures the models, levels the ground under the footprint and records them in the
 workspace database; the land cover paints the footprint built-up (no trees); `tiler landmarks` copies each
-model unchanged into a `landmarks` layer, placed by its tile's transform, with its name and licence as tile
+model into a `landmarks` layer, placed by its tile's transform, with its name and licence as tile
 metadata (shown on click in the viewer) and its credit in `ATTRIBUTION.txt`; buildings, trees, furniture and
 roads leave out what lies in the footprint. After editing the file: `spain-fetch build --ws <ws> --steps
 landmarks` (land cover and building heights follow), then the tiler layers. Low-resolution areas leave out

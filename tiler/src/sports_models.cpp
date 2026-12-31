@@ -683,7 +683,7 @@ void camping(Pen far, Pen near, const Thing& t) {
         far.box("wood", 0, -0.6, 0.35, t.width, t.length - 1.2, 2.4, wood);
         far.box("wood", 0, y - 0.6, 0.27, t.width, 1.2, 0.08, wood);
         for (double e : {-1.0, 1.0}) far.face("roof_tile", e > 0 ? V3{x + 0.3, -y - 0.3, 2.7} : V3{-x - 0.3, y + 0.3, 2.7}, e > 0 ? V3{x + 0.3, y + 0.3, 2.7} : V3{-x - 0.3, -y - 0.3, 2.7},
-                                              e > 0 ? V3{0, y + 0.3, 3.7} : V3{0, -y - 0.3, 3.7}, e > 0 ? V3{0, -y - 0.3, 3.7} : V3{0, y + 0.3, 3.7}, {0.35f, 0.12f, 0.07f});
+                                              e > 0 ? V3{0, y + 0.3, 3.7} : V3{0, -y - 0.3, 3.7}, e > 0 ? V3{0, -y - 0.3, 3.7} : V3{0, y + 0.3, 3.7}, {0.95f, 0.92f, 0.90f});
         for (double e : {-1.0, 1.0}) { far.face("wood", {-e * x, e > 0 ? y - 1.2 : -y, 2.7}, {-e * x, e > 0 ? y - 1.2 : -y, 2.7}, {e * x, e > 0 ? y - 1.2 : -y, 2.7}, {0, e > 0 ? y - 1.2 : -y, 3.65}, wood);
             far.box("wood", e * (x - 0.1), y - 0.1, 0, 0.12, 0.12, 2.7, wood); }
         near.box("wood", 0.8, y - 1.18, 0.35, 0.85, 0.05, 2.0, tint(wood, 0.6));
@@ -769,7 +769,7 @@ void bullring(Pen far, Pen near, const Thing& t) {
     far.lathe(mat, 0, 0, {{out - 0.5, deck}, {back, deck}}, trim, sides);
     far.lathe(mat, 0, 0, {{out - 0.5, H - 0.6}, {out - 0.5, deck}}, wall, sides);
     far.lathe(mat, 0, 0, {{out, -1.0}, {out, H}, {out - 0.5, H}}, wall, sides);
-    far.lathe("roof_tile", 0, 0, {{out + 0.35, H - 0.05}, {back - 0.2, H - 1.0}}, {0.30f, 0.115f, 0.06f}, sides);
+    far.lathe("roof_tile", 0, 0, {{out + 0.35, H - 0.05}, {back - 0.2, H - 1.0}}, {0.95f, 0.92f, 0.90f}, sides);
     far.lathe("wood", 0, 0, {{back - 0.2, H - 1.08}, {out + 0.35, H - 0.13}}, tint(wood, 0.6), sides);
     // arches in two storeys, pilasters and cornices
     const int bays = std::max(16, int(2 * kPi * out / 4.6));

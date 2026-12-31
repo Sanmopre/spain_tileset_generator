@@ -363,6 +363,7 @@ int runGrounds(const GroundsOptions& o, const std::string& layer) {
             }
         }
     }
+    if (!o.textures.empty() && fs::exists(o.textures / "roofs" / "clay_tile.jpg")) spec.textures["roof_tile"] = {"roofs/clay_tile.jpg", "roofs/clay_tile_n.jpg", 4.0, 0.92};
     spec.classProps = {{"osm_id", {{"type", "STRING"}}},
                        {"kind", {{"type", "STRING"}, {"description", sports ? "court, light_mast, stand, dugout, play, gym, skate, golf, camp, bullring, ground, fence, paint" : "half_built_house, crane, hut, container, toilet, skip, heap, stack, machine, ground, fence"}}},
                        {"design", {{"type", "STRING"}, {"description", "how it is drawn, e.g. tennis, padel, swings, tower, excavator"}}},
