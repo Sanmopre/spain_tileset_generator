@@ -91,7 +91,8 @@ inline void makeWorkspace(const fs::path& ws, const fs::path& out) {
     std::ofstream(ws / "manifest.json") << json{{"schema_version", "2.0.0"}, {"workspace", {{"name", "harbour"}, {"crs", "EPSG:25832"}, {"region", {{"country", "DE"}}}}}}.dump();
     std::ofstream(ws / "classes.json") << json{{"version", 1}, {"classes", json::array({{{"id", 0}, {"name", "unknown"}, {"color", {1, 2, 3}}}})}}.dump();
     const json ring = json::array({json::array({{9.0, 50.0}, {9.014, 50.0}, {9.014, 50.009}, {9.0, 50.009}, {9.0, 50.0}})});
-    std::ofstream(ws / "aoi.geojson") << json{{"type", "FeatureCollection"}, {"features", json::array({{{"type", "Feature"}, {"properties", {{"role", "buffered"}}}, {"geometry", {{"type", "Polygon"}, {"coordinates", ring}}}}})}}.dump();
+    std::ofstream(ws / "aoi.geojson") << json{{"type", "FeatureCollection"}, {"features", json::array({{{"type", "Feature"}, {"properties", {{"role", "original"}}}, {"geometry", {{"type", "Polygon"}, {"coordinates", ring}}}},
+        {{"type", "Feature"}, {"properties", {{"role", "buffered"}}}, {"geometry", {{"type", "Polygon"}, {"coordinates", ring}}}}})}}.dump();
     writeDem(ws / "norm" / "dem_ellipsoidal.tif");
     writeDem(ws / "norm" / "dem_orthometric.tif");
 }

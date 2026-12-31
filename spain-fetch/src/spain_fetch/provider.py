@@ -39,6 +39,7 @@ FOLLOWUPS = [
     (("grounds",), ("landcover", "heights", "plots"), "the ground under courts is levelled, and walls keep off them"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
     (("ortho",), ("crops",), "the orthophoto changed"),
+    (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
 ]
 
 

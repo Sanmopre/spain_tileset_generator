@@ -59,6 +59,7 @@ it on the map of [atlas](docs/guide/atlas.md).
 | [Infrastructure](docs/guide/infrastructure.md) | power, rail, bridges, energy, airports, lights |
 | [Sports and building sites](docs/guide/sports-and-building-sites.md) | pitches, playgrounds, golf, camping, bullrings, cranes |
 | [Trees and farmland](docs/guide/vegetation.md) | trees, olive groves, vineyards, fields |
+| [The countryside and its animals](docs/guide/countryside.md) | farmyards, bales, irrigation booms, quarries, pastures, herds and birds |
 | [Measured with lidar](docs/guide/lidar.md) | ground, heights, trees and bridges from lidar |
 | [Compression, materials and queries](docs/guide/tiles.md) | what the tiles carry for clients and sensors |
 | [Things that move](docs/guide/moving.md) | flags, turbines, wires, water, traffic lights and smoke: what the tiles say about them |

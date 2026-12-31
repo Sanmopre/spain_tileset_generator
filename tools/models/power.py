@@ -129,7 +129,7 @@ def wire_damper(mk):
     """Stockbridge damper under the wire (origin on the wire, which runs along y)"""
     if mk.lod == 2: mk.box(-.02, .02, -.18, .18, -.10, -.05, "steel_dark", 0); return
     mk.flat((0, 0, .02), (0, 0, -.09), .03, .05, "alu", (0, 1, 0)); mk.rod((0, -.2, -.09), (0, .2, -.09), .006, "steel", 4)
-    for s in (-1, 1): mk.turned((0, s * .12, -.09), (0, s * .24, -.09), [(0, 0), (.028, .01), (.030, .09), (.018, .12), (0, .12)], "steel_dark", 8)
+    for s in (-1, 1): mk.spun((0, s * .12, -.09), (0, s * .24, -.09), [(0, 0), (.028, .01), (.030, .09), (.018, .12), (0, .12)], "steel_dark", 8)
 
 
 @kit
@@ -137,14 +137,14 @@ def wire_spacer(mk):
     """keeps the two wires of a phase 40 cm apart"""
     if mk.lod == 2: mk.box(-.2, .2, -.015, .015, -.02, .02, "alu", 0); return
     mk.flat((-.17, 0, 0), (.17, 0, 0), .035, .05, "alu")
-    for x in (-.2, .2): mk.turned((x, -.05, 0), (x, .05, 0), [(0, 0), (.036, .0), (.036, .1), (0, .1)], "alu", 8)
+    for x in (-.2, .2): mk.spun((x, -.05, 0), (x, .05, 0), [(0, 0), (.036, .0), (.036, .1), (0, .1)], "alu", 8)
 
 
 @kit
 def wire_ball(mk):
     """warning ball for pilots, 60 cm"""
     n = mk.num(24, 12, 7); m = mk.num(12, 7, 5); mk.lathe([(.3 * math.sin(math.pi * i / m), -.3 * math.cos(math.pi * i / m)) for i in range(m + 1)], 0, 0, "orange", n)
-    if mk.lod == 0: mk.lathe([(.302, -.012), (.312, -.012), (.312, .012), (.302, .012)], 0, 0, "orange", n); mk.turned((0, -.36, 0), (0, .36, 0), [(0, 0), (.035, 0), (.035, .72), (0, .72)], "alu", 8)
+    if mk.lod == 0: mk.lathe([(.302, -.012), (.312, -.012), (.312, .012), (.302, .012)], 0, 0, "orange", n); mk.spun((0, -.36, 0), (0, .36, 0), [(0, 0), (.035, 0), (.035, .72), (0, .72)], "alu", 8)
 
 
 @kit

@@ -2249,6 +2249,23 @@
     0.7189,
     0.6928
    ]
+  },
+  "track": {
+   "file": "roads/track.jpg",
+   "normal_file": "roads/track_n.jpg",
+   "size_m": [
+    4.0,
+    8.0
+   ],
+   "material": "dirt_floor",
+   "grass": "withered_grass",
+   "wheels_m": 0.75,
+   "roughness": 0.95,
+   "avg_color_linear": [
+    0.2365,
+    0.1721,
+    0.1045
+   ]
   }
  },
  "road_rules": [
