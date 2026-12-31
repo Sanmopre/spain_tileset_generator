@@ -28,6 +28,7 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | ambientCG materials | road and sidewalk textures (`assets/textures`) | ambientcg.com | CC0 1.0 | none required (credited in `assets/textures/LICENSE.txt`) | yes |
 | Poly Haven materials | concrete, rock and timber of dams, breakwaters and piers (`assets/textures/waterworks`); plaster, stone and blockwork, brick, wood, gravel of walls and fences (`assets/textures/plots`); facades and roofs; surfaces of `assets/models`; bark and leaves of `assets/trees` | polyhaven.com | CC0 1.0 | none required | yes |
 | Overpass typeface | letters of road and station signs (`assets/textures/transport`, font in `tools/models/fonts`) | Red Hat, github.com/RedHatOfficial/Overpass | SIL Open Font License 1.1 | none on what is drawn with it; the licence goes with the font file | yes |
+| Shop windows and signs | `assets/textures/facades/shopfronts*.jpg` | drawn by `tools/make_shop_textures.py` | project's own | – | yes |
 | Hand-drawn overrides (`regions/es/overrides/`) | land cover and aeroway fixes | this project | project's own | – | yes |
 | Landmark models (`landmarks/`) | placed 3D models, per entry | per entry in `landmarks.yaml` | per entry (the Bernabéu placeholder: "Camp Nou Stadium" by farhad.Guli, Sketchfab, CC BY 4.0) | per entry, written to `ATTRIBUTION.txt` | depends on the model; see below |
 

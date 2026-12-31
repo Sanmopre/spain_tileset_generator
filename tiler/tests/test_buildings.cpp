@@ -199,6 +199,38 @@ TEST(BuildingDetails, PartsStayOffPartyWalls) {
     EXPECT_GT(total, 0u);  // balconies, shopfronts and an entrance on the open walls
 }
 
+TEST(BuildingDetails, ShopsShowRoomsAndShine) {
+    bdetail::Request r;
+    r.rings = {{{0, 0}, {24, 0}, {24, 12}, {0, 12}}};
+    r.eave = 18;
+    r.shops = r.shopPictures = true;
+    DetailParams p;
+    p.enabled = true;
+    p.shopShare = 1.0;
+    size_t lights = 0;
+    for (uint64_t seed = 0; seed < 20; ++seed) {
+        r.seed = seed;
+        bdetail::Parts parts;
+        bdetail::closeParts(r, p, parts);
+        for (const bdetail::Mesh& m : parts.shops) {
+            ASSERT_EQ(m.uv.size() / 2, m.pos.size() / 3);
+            for (float c : m.uv) { EXPECT_GE(c, 0.f); EXPECT_LE(c, 1.f); }
+        }
+        for (const bdetail::ShopLight& l : parts.shopLights) {
+            EXPECT_GE(l.kind, 0);
+            EXPECT_LT(l.kind, 8);
+            EXPECT_FALSE(inRings(r.rings, l.at[0], l.at[1]));  // in the street
+            EXPECT_NEAR(l.at[2], 2.6, 1e-9);
+        }
+        lights += parts.shopLights.size();
+    }
+    EXPECT_GT(lights, 40u);
+    r.shopPictures = false;  // without the pictures: glass, as before
+    bdetail::Parts plain;
+    bdetail::closeParts(r, p, plain);
+    EXPECT_TRUE(plain.shopLights.empty());
+}
+
 TEST(BuildingDetails, SimplifyRingKeepsCornersDropsNoise) {
     using st::bdetail::Ring;
     // An L of 40 x 40 m with a 20 x 20 m notch, its edges jittered by 0.5 m and closed with a repeated point.

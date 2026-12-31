@@ -11,6 +11,9 @@
 //   across_road  gates and lift gates: across the road at the node, stretched to the road width
 // Heights come from the ellipsoidal DEM; on bridges, from the straight deck between the bridge ends (as in roads).
 //
+// Lamps: where the map has none, rows of them along the streets of towns (street_lighting.hpp). Every lamp, mapped or not, also
+// gets a light point in coarse tiles, seen from about 20 km (lights.hpp).
+//
 // Tiles: the three levels of detail of the models by distance (models::writeTiles), instanced, with EXT_instance_features +
 // EXT_structural_metadata for per-object OSM properties.
 #include <algorithm>
@@ -25,8 +28,10 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
+#include "lettering.hpp"
 #include "models.hpp"
 #include "plots.hpp"
+#include "street_lighting.hpp"
 #include "vectors.hpp"
 #include "workspace.hpp"
 
@@ -177,7 +182,7 @@ void addTable(GltfBuilder& g, const std::vector<Item>& items, const std::vector<
                         {{"osm_id", {{"type", "STRING"}}},
                          {"kind", {{"type", "STRING"}, {"description", "first matching OSM key=value, e.g. highway=street_lamp"}}},
                          {"model", {{"type", "STRING"}, {"description", "model drawn (assets/models)"}}},
-                         {"placement", {{"type", "STRING"}, {"description", "free, face_road, road_edge or across_road"}}},
+                         {"placement", {{"type", "STRING"}, {"description", "free, face_road, road_edge or across_road; street: a lamp in a row along its street, not in OSM"}}},
                          {"name", {{"type", "STRING"}}},
                          {"tags", {{"type", "STRING"}, {"description", "all OSM tags of the node, as JSON"}}}}}}}}}};
     json props = {{"osm_id", g.stringColumn(ids)},   {"kind", g.stringColumn(kinds)},
@@ -203,6 +208,14 @@ int runFurniture(const FurnitureOptions& o) {
     std::vector<Item> items;
     std::vector<Pt> points;
     std::vector<Way> ways;
+    std::vector<lighting::Street> streets;
+    lighting::Walls walls;
+    std::vector<Pt> trees;
+    std::vector<Pt> posts;                     // of motorway signs, and what stands in stations
+    std::vector<Pt> otherLamps;
+    std::vector<std::vector<Pt>> rails;
+    const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "furniture");
+    const plots::KeepOut taken = plots::KeepOut::load(ws, 0.3);
     {
         const VectorFile db(ws.db());
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
@@ -211,8 +224,6 @@ int runFurniture(const FurnitureOptions& o) {
             std::printf("furniture: no osm_street_furniture layer (re-run the fetcher's build step osm), layer not written\n");
             return 0;
         }
-        const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "furniture");
-        const plots::KeepOut taken = plots::KeepOut::load(ws, 0.3);
         for (auto& f : *layer) {
             OGRGeometry* geom = f->GetGeometryRef();
             if (!geom || wkbFlatten(geom->getGeometryType()) != wkbPoint) continue;
@@ -246,8 +257,49 @@ int runFurniture(const FurnitureOptions& o) {
                     w.line.push_back(p);
                     w.chain.push_back(c);
                 }
-                if (w.line.size() >= 2) ways.push_back(std::move(w));
+                if (w.line.size() < 2) continue;
+                lighting::Street street{w.osmId, text(f.get(), "name"), text(f.get(), "highway"), "", w.line, w.width, w.oneway, w.bridge};
+                const json tags = json::parse(text(f.get(), "tags"), nullptr, false);
+                if (tags.is_object()) street.service = tags.value("service", std::string());
+                streets.push_back(std::move(street));
+                ways.push_back(std::move(w));
             }
+        if (o.streetLamps) {
+            db.each("osm_buildings", [&](const OGRFeature*, const OGRGeometry* g) {
+                eachPolygon(g, [&](const OGRPolygon* poly) {
+                    std::vector<Ring2> rings;
+                    for (const OGRLinearRing* r : *poly) {
+                        rings.emplace_back();
+                        for (int i = 0; i + 1 < r->getNumPoints(); ++i) rings.back().push_back({r->getX(i), r->getY(i)});
+                    }
+                    walls.add(rings);
+                });
+            });
+            db.each("osm_trees", [&](const OGRFeature*, const OGRGeometry* g) {
+                if (wkbFlatten(g->getGeometryType()) == wkbPoint) trees.push_back({g->toPoint()->getX(), g->toPoint()->getY()});
+            });
+            for (const char* table : {"motorway_objects", "station_objects"})
+                db.each(table, [&](const OGRFeature* f, const OGRGeometry* g) {
+                    if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
+                    const Pt p{g->toPoint()->getX(), g->toPoint()->getY()};
+                    const std::string kind = text(f, "kind");
+                    if (kind == "motorway_lamp") otherLamps.push_back(p);
+                    posts.push_back(p);
+                    // The legs of a gantry, and the whole width of a sign: across the front
+                    const double t = number(f, "heading", 0) * std::numbers::pi / 180;
+                    double half = kind == "gantry" ? number(f, "long", 0) / 2 : 0;
+                    if (kind == "sign")
+                        for (const lettering::Board& b : lettering::boards(text(f, "signs"))) half = std::max(half, b.w / 2);
+                    for (const double x : {-half, half})
+                        if (half > 0) posts.push_back({p[0] - std::cos(t) * x, p[1] + std::sin(t) * x});
+                });
+            db.each("motorway_lines", [&](const OGRFeature*, const OGRGeometry* g) {
+                eachLine(g, [&](const OGRLineString* l) {
+                    rails.emplace_back();
+                    for (int i = 0; i < l->getNumPoints(); ++i) rails.back().push_back({l->getX(i), l->getY(i)});
+                });
+            });
+        }
     }
 
     // Place every node that has a model.
@@ -259,6 +311,13 @@ int runFurniture(const FurnitureOptions& o) {
     std::map<std::string, size_t> perModel;
     std::map<std::string, size_t> skipped;  // kinds without a model
     size_t outside = 0, notDrawn = 0;
+    std::vector<lights::Lamp> lamps;
+    lighting::Around around;
+    // The light of the lamp `mount` at p, on ground of height h, for the street `name`
+    auto light = [&](const Pt& p, const Pt& front, double h, lighting::Mount mount, const lights::Colour& colour) {
+        const lighting::Mounted m = lighting::mounted(mount);
+        lamps.push_back({{p[0] + front[0] * m.reach, p[1] + front[1] * m.reach, h + m.height}, 0.05, lighting::lamp(colour, m.height)});
+    };
     for (uint32_t ii = 0; ii < items.size(); ++ii) {
         Item& it = items[ii];
         json tags = json::parse(it.tags.empty() ? "{}" : it.tags, nullptr, false);
@@ -347,6 +406,51 @@ int runFurniture(const FurnitureOptions& o) {
         it.placed = true;
         inst.push_back({lon, lat, h, models::yawTo(front[0], front[1]), {sx, 1.f, 1.f}, rule->modelIndex, int(ii)});
         ++perModel[rule->model];
+        around.things.push_back(p);
+        if (it.kind == "highway=street_lamp") {
+            around.lamps.push_back(p);
+            const lighting::Street* street = nr.way ? &streets[size_t(nr.way - ways.data())] : nullptr;
+            lights::Colour colour = lighting::colourOf(!street ? it.osmId : street->name.empty() ? street->id : street->name, street ? street->highway : "");
+            const std::string bulb = tags.value("lamp_type", tags.value("light:method", std::string()));
+            if (bulb.find("sodium") != std::string::npos) colour = lighting::kSodium;
+            else if (bulb == "led" || bulb == "LED") colour = colour == lighting::kSodium ? lighting::kWarm : colour;
+            light(p, front, h, rule->model == "street_lamp_old" ? lighting::Mount::OldPost : lighting::Mount::Post, colour);
+        }
+    }
+    const size_t mappedLamps = lamps.size();
+    if (o.streetLamps) {
+        around.walls = &walls;
+        around.things.insert(around.things.end(), trees.begin(), trees.end());
+        around.things.insert(around.things.end(), posts.begin(), posts.end());
+        around.lamps.insert(around.lamps.end(), otherLamps.begin(), otherLamps.end());
+        around.fences = std::move(rails);
+        around.taken = [&](const Pt& p) { return replaced.covers(p) || taken.covers(p); };
+        for (const lighting::Post& post : lighting::place(streets, around)) {
+            const lighting::Street& street = streets[post.street];
+            const std::string model = lighting::mounted(post.mount).model;
+            const Pt& p = post.foot;
+            const Pt ground = {p[0] + post.front[0] * 0.5, p[1] + post.front[1] * 0.5};  // (beside a wall: not that of the building)
+            double h = dem.ell(ground[0], ground[1]);
+            const Way& way = ways[post.street];
+            if (way.bridge) {
+                const double h0 = dem.ell(way.line.front()[0], way.line.front()[1]), h1 = dem.ell(way.line.back()[0], way.line.back()[1]);
+                const Nearest nr = wayIndex.nearest(ground);
+                if (nr.way == &way && way.chain.back() > 0) h = h0 + (h1 - h0) * nr.along / way.chain.back() + o.surfaceOffset;
+            }
+            double lon = p[0], lat = p[1];
+            if (!std::isfinite(h) || !proj.toGeo(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) continue;
+            Item it;
+            it.osmId = "along " + street.id;
+            it.kind = "highway=street_lamp";
+            it.name = street.name;
+            it.model = model;
+            it.place = "street";
+            it.placed = true;
+            items.push_back(std::move(it));
+            inst.push_back({lon, lat, h, models::yawTo(post.front[0], post.front[1]), {1.f, 1.f, 1.f}, cat.lib.at(model), int(items.size() - 1)});
+            ++perModel[model];
+            light(p, post.front, h, post.mount, lighting::colourOf(street.name.empty() ? street.id : street.name, street.highway));
+        }
     }
     if (inst.empty()) {
         std::printf("furniture: no placed objects (%zu mapped, %zu without a model, %zu outside the AOI), layer not written\n", items.size(), skipped.size(), outside);
@@ -355,9 +459,12 @@ int runFurniture(const FurnitureOptions& o) {
 
     const models::Features features{"furniture", [&](GltfBuilder& g, const std::vector<int>& rows) { addTable(g, items, rows); }};
     const models::Result made = models::writeTiles(out, cat.lib, inst, {"", o.viewError / 20.0, o.threads}, &features);
-    const double rootErr = std::max(100.0, made.region.diagonalM());
-    json root = {{"boundingVolume", made.region.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
-                 {"children", spatialTree(json(made.nodes), rootErr)}};
+    Region total = made.region;
+    json children(made.nodes);
+    for (json& node : lights::writeLampTiles(ws, out, lamps, total)) children.push_back(std::move(node));
+    const double rootErr = std::max(lamps.empty() ? 100.0 : 2 * lights::kLampError, total.diagonalM());
+    json root = {{"boundingVolume", total.toJson()}, {"geometricError", rootErr}, {"refine", "REPLACE"},
+                 {"children", spatialTree(children, rootErr)}};
     json counts = json::object();
     for (auto& [m, n] : perModel) counts[m] = n;
     json extras = {{"layer", "furniture"},
@@ -366,10 +473,11 @@ int runFurniture(const FurnitureOptions& o) {
                    {"models", counts},
                    {"triangles_per_level", made.triangles},
                    {"view_error", o.viewError},
+                   {"street_lamps", {{"mapped", mappedLamps}, {"placed", lamps.size() - mappedLamps}}},
                    {"credits", json::array({"Street furniture models: " + cat.lib.source.value("name", std::string()) + ", " + cat.lib.source.value("license", std::string())})}};
     writeLayerTileset(out, tilesetDoc(root, rootErr, extras));
 
-    std::printf("furniture: %zu objects of %zu OSM nodes in %zu tiles;", inst.size(), items.size(), made.tiles);
+    std::printf("furniture: %zu objects in %zu tiles; %zu street lamps mapped, %zu more along streets;", inst.size(), made.tiles, mappedLamps, lamps.size() - mappedLamps);
     for (auto& [m, n] : perModel) std::printf(" %s %zu;", m.c_str(), n);
     if (!skipped.empty()) {
         std::printf(" no model:");
