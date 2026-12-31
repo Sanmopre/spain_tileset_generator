@@ -232,6 +232,19 @@ int main(int argc, char** argv) {
         c->add_option("--threads", plo[i].threads);
     }
 
+    std::array<GroundsOptions, 2> gro;
+    CLI::App* groundCmds[2];
+    for (size_t i = 0; i < 2; ++i) {
+        auto* c = groundCmds[i] = i ? app.add_subcommand("sites", "building sites: half-built houses, tower cranes, huts, machines, heaps, hoardings")
+                                    : app.add_subcommand("sports", "sports grounds, playgrounds, golf, camping and bullrings");
+        c->add_option("--ws", gro[i].ws, "workspace directory")->required();
+        c->add_option("--out", gro[i].out, "output tileset directory")->required();
+        c->add_option("--textures", gro[i].textures, "texture folder with sports/, plots/ and industry/ (\"\" for plain colours)")->capture_default_str();
+        c->add_option("--view-error", gro[i].viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")->capture_default_str();
+        c->add_option("--detail-error", gro[i].detailError, "nets, seats, ropes and machinery within ~29x this (m)")->capture_default_str();
+        c->add_option("--threads", gro[i].threads);
+    }
+
     std::array<IndustryOptions, 2> indo;
     CLI::App* industry[2];
     for (size_t i = 0; i < 2; ++i) {
@@ -334,6 +347,8 @@ int main(int argc, char** argv) {
         if (*plotCmds[0]) return layer(plo[0], runPools);
         if (*plotCmds[1]) return layer(plo[1], runPlots);
         if (*waterworks) return layer(wwo, runWaterworks);
+        if (*groundCmds[0]) return layer(gro[0], runSports);
+        if (*groundCmds[1]) return layer(gro[1], runSites);
         if (*industry[0]) return layer(indo[0], runIndustry);
         if (*industry[1]) return layer(indo[1], runShips);
         if (*landmarks) return layer(lmo, runLandmarks);

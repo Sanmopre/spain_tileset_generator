@@ -63,6 +63,7 @@ inline const std::string kContainer = "painted_metal#container", kTank = "painte
                          kBoxSheet = "painted_metal#box", kMarks = "painted_metal#marks";  // pictures with places for things, not tiles: sizes 1
 nlohmann::json lampMaterial(const std::string& name);  // of the four lamps
 nlohmann::json flameMaterial();
+void setAllPictures(obj::LayerSpec& spec, const std::filesystem::path& textures);  // of every material above that has some
 void setPictures(obj::LayerSpec& spec, const std::filesystem::path& textures);  // those of containers and lettering; "" = no lettering
 
 // The paved yards of a workspace (rings, exterior first, workspace CRS): the terrain keeps clear of their paving.

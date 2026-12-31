@@ -222,6 +222,28 @@ def industry_kind(tags: dict):
     return kind
 
 
+# Sports grounds, playgrounds, golf, camping and building sites: the build step grounds decides what stands on them.
+GROUNDS = {("leisure", "pitch"): "pitch", ("leisure", "track"): "track", ("leisure", "playground"): "playground",
+           ("leisure", "fitness_station"): "gym", ("leisure", "golf_course"): "golf_course", ("golf", "green"): "golf_green",
+           ("golf", "fairway"): "golf_fairway", ("golf", "tee"): "golf_tee", ("golf", "bunker"): "golf_bunker", ("golf", "hole"): "golf_hole",
+           ("tourism", "camp_site"): "camp", ("tourism", "caravan_site"): "camp", ("tourism", "camp_pitch"): "camp_pitch",
+           ("building", "bullring"): "bullring", ("leisure", "bullring"): "bullring", ("leisure", "stadium"): "stadium",
+           ("landuse", "construction"): "site", ("building", "construction"): "frame"}
+
+
+def ground_kind(tags: dict):
+    """What a feature is for the layers sports and sites, or None: in the open air and in use."""
+    kind = next((w for (k, v), w in GROUNDS.items() if tags.get(k) == v), None)
+    if kind is None and tags.get("playground") not in (None, "", "no", "yes"):
+        kind = "play_item"
+    if kind is None or tags.get("location") in ("underground", "indoor", "roof", "rooftop") or tags.get("indoor", "no") not in ("no", "") \
+            or any(tags.get(k) == "yes" for k in ABANDONED) or (kind not in ("site", "frame") and tags.get("building", "no") not in ("no", "bullring")):
+        return None
+    if kind == "bullring" or (kind in ("pitch", "stadium") and tags.get("sport") in ("bullfighting", "bull_fighting")):
+        return "bullring"
+    return kind
+
+
 # The working countryside (build/countryside.py puts machines, heaps, fences and animals there).
 RURAL = {("landuse", "farmyard"): "farmyard", ("landuse", "quarry"): "quarry", ("man_made", "cutline"): "cutline", ("cutline", "firebreak"): "cutline",
          ("landuse", "meadow"): "pasture", ("natural", "grassland"): "pasture", ("landuse", "animal_keeping"): "pasture",
@@ -429,6 +451,15 @@ def run(ws, log) -> dict:
         cols["kind"].append(kind)
         cols["tags"].append(tags_json(tags))
 
+    grounds = {t: ([], {k: [] for k in ("osm_id", "kind", "tags")}) for t in ("MultiPolygon", "LineString", "Point")}
+
+    def add_ground(table, g, oid, kind, tags):
+        geoms, cols = grounds[table]
+        geoms.append(shapely.to_wkb(g))
+        cols["osm_id"].append(oid)
+        cols["kind"].append(kind)
+        cols["tags"].append(tags_json(tags))
+
     rural = {t: ([], {k: [] for k in ("osm_id", "kind", "tags")}) for t in ("MultiPolygon", "LineString", "Point")}
 
     def add_rural(table, g, oid, kind, tags):
@@ -487,6 +518,8 @@ def run(ws, log) -> dict:
             add_mast(shapely.centroid(g), oid, mrow)
         if ikind := industry_kind(tags):  # (one that is a building too stays one: the tiler draws only the tank)
             add_industry("MultiPolygon", g, oid, ikind, tags)
+        if gkind := ground_kind(tags):
+            add_ground("MultiPolygon", g, oid, gkind, tags)
         if (kind := rural_kind(tags)) and not tags.get("building"):
             add_rural("MultiPolygon", g, oid, kind, tags)
         brow = barrier_row(tags)
@@ -580,6 +613,9 @@ def run(ws, log) -> dict:
                 add_waterworks(wa_geom, wa, shapely.union_all(parts), oid, wrow)
             else:
                 add_waterworks(wl_geom, wl, g, oid, wrow)
+        if g.geom_type == "LineString" and (gkind := ground_kind(tags)):
+            add_ground("LineString", g, oid, gkind, tags)
+            continue
         ikind = industry_kind(tags) if g.geom_type == "LineString" else None
         if ikind in ("pipeline", "conveyor"):
             add_industry("LineString", g, oid, ikind, tags)
@@ -701,6 +737,11 @@ def run(ws, log) -> dict:
                     ep[k].append(v)
                 ep["hub_height"].append(_f(parse_length(tags.get("hub_height") or tags.get("height:hub"))))
             continue
+        if gkind := ground_kind(tags):
+            g = project(wkb)
+            if g is not None:
+                add_ground("Point", g, f"n{tags.get('osm_id')}", gkind, tags)
+            continue
         ikind = industry_kind(tags)
         if ikind:
             g = project(wkb)
@@ -796,6 +837,9 @@ def run(ws, log) -> dict:
     for gtype, layer in (("MultiPolygon", "osm_industry_areas"), ("LineString", "osm_industry_lines"), ("Point", "osm_industry_points")):
         geoms, cols = industry[gtype]
         write_layer(db, layer, geoms, {k: np.array(v, dtype=object) for k, v in cols.items()}, gtype, ws.crs)
+    for gtype, layer in (("MultiPolygon", "osm_grounds_areas"), ("LineString", "osm_grounds_lines"), ("Point", "osm_grounds_points")):
+        geoms, cols = grounds[gtype]
+        write_layer(db, layer, geoms, {k: np.array(v, dtype=object) for k, v in cols.items()}, gtype, ws.crs)
     for gtype, layer in (("MultiPolygon", "osm_rural_areas"), ("LineString", "osm_rural_lines"), ("Point", "osm_rural_points")):
         geoms, cols = rural[gtype]
         write_layer(db, layer, geoms, {k: np.array(v, dtype=object) for k, v in cols.items()}, gtype, ws.crs)
@@ -811,6 +855,7 @@ def run(ws, log) -> dict:
               "turn_restrictions": len(tr), "railways": len(rl_geom), "barriers": len(ba_geom), "pools": len(sp_geom), "greenhouses": len(gh_geom),
               "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom),
               "waterworks": len(wl_geom) + len(wa_geom),
-              "industry": sum(len(g) for g, _ in industry.values()), "rural": sum(len(g) for g, _ in rural.values())}
+              "industry": sum(len(g) for g, _ in industry.values()), "grounds": sum(len(g) for g, _ in grounds.values()),
+              "rural": sum(len(g) for g, _ in rural.values())}
     log(f"  OSM -> {db.name}: {counts}")
     return {"pbf": source, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}

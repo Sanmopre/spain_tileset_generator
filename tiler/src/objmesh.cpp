@@ -527,6 +527,7 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
     std::erase_if(wide, [](const auto& w) { return w.second.size() < 2; });
     for (const auto& [id, list] : wide) {
         Job j{id, {}, {}, {}, {}};
+        j.mesh.farAway = true;
         std::map<int, int> rowOf;
         for (size_t ji : list)
             for (size_t it : byTile.at(jobs[ji].id)) {
@@ -540,16 +541,21 @@ LayerResult writeLayer(const Workspace& ws, const fs::path& outRoot, const Layer
         wideJobs.push_back(std::move(j));
     }
     if (jobs.empty() && spec.lamps.empty() && copies.empty()) return res;
-    for (auto& [id, t] : spec.textures)
-        for (const std::string& file : {t.file, t.normalFile}) {
-            if (file.empty()) continue;
-            const fs::path to = out / "assets" / assetName(file);
-            fs::create_directories(to.parent_path());
-            const fs::path from = spec.textureDir / file;
-            if (Compression::ktx2)
-                writeFile(to, from.extension() == ".png" ? rgbaToKtx2(from, float(gltfMaterial(id).value("alphaCutoff", 0.0))) : jpegToKtx2(from, file == t.normalFile));
-            else fs::copy_file(from, to, fs::copy_options::overwrite_existing);
-        }
+    struct Picture { std::string file, material; bool normal; };
+    std::map<std::string, Picture> pictures;  // by the name of the copy: several materials may share one
+    for (const auto& [id, t] : spec.textures)
+        for (const std::string& file : {t.file, t.normalFile})
+            if (!file.empty()) pictures.insert_or_assign(assetName(file), Picture{file, id, file == t.normalFile});
+    std::vector<std::pair<std::string, Picture>> pictureList(pictures.begin(), pictures.end());
+    if (!pictureList.empty()) fs::create_directories(out / "assets");
+    for (const auto& [name, q] : pictureList) fs::create_directories((out / "assets" / name).parent_path());
+    parallelFor(pictureList.size(), spec.threads ? spec.threads : defaultThreads(), [&](size_t i, unsigned) {
+        const auto& [name, q] = pictureList[i];
+        const fs::path to = out / "assets" / name, from = spec.textureDir / q.file;
+        if (Compression::ktx2)
+            writeFile(to, from.extension() == ".png" ? rgbaToKtx2(from, float(gltfMaterial(q.material).value("alphaCutoff", 0.0))) : jpegToKtx2(from, q.normal));
+        else fs::copy_file(from, to, fs::copy_options::overwrite_existing);
+    });
 
     std::vector<TileOut> results(jobs.size()), details(jobs.size()), closes(jobs.size());
     const unsigned threads = spec.threads ? spec.threads : defaultThreads();
