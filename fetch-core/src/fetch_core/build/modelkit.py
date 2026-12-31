@@ -765,6 +765,7 @@ class Model(Part):
             uv = np.column_stack([uv[:, 0] / size[0], 1 - uv[:, 1] / size[1]])
             # glTF: y up
             v, n = np.column_stack([v[:, 0], v[:, 2], -v[:, 1]]), np.column_stack([n[:, 0], n[:, 2], -n[:, 1]])
+            n = unit(n, v, f)
             rows = [v.astype("<f4"), np.round(n, 3).astype("<f4")] + ([uv.astype("<f4")] if m["picture"] else [])
             if m["picture"]:
                 rows.append(tangents(v, n, uv, f).astype("<f4"))
@@ -815,6 +816,20 @@ class Model(Part):
                                + struct.pack("<II", len(blob), 0x004E4942) + bytes(blob))
 
 
+def unit(n, v, f) -> np.ndarray:
+    """Normals of length 1, as glTF wants them. Where a shape has none (it shrinks to a point or a line): its triangles', or up."""
+    size = np.linalg.norm(n, axis=1)
+    n = np.where(size[:, None] > 1e-6, n / np.maximum(size, 1e-12)[:, None], 0.0)
+    if (none := size <= 1e-6).any():
+        own = np.zeros_like(v)
+        across = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
+        for i in range(3):
+            np.add.at(own, f[:, i], across)
+        size = np.linalg.norm(own, axis=1)
+        n[none] = np.where(size[:, None] > 1e-12, own / np.maximum(size, 1e-12)[:, None], (0.0, 1.0, 0.0))[none]
+    return n
+
+
 def tangents(v, n, uv, f) -> np.ndarray:
     a, b, c = v[f[:, 0]], v[f[:, 1]], v[f[:, 2]]
     s, t = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]
@@ -830,6 +845,7 @@ def tangents(v, n, uv, f) -> np.ndarray:
     total -= n * (total * n).sum(1)[:, None]
     size = np.linalg.norm(total, axis=1)
     spare = np.cross(n, np.where(np.abs(n[:, :1]) > 0.9, (0, 1.0, 0), (1.0, 0, 0)))
+    spare /= np.linalg.norm(spare, axis=1)[:, None]
     total = np.where(size[:, None] > 1e-6, total / np.maximum(size, 1e-12)[:, None], spare)
     # the picture's v runs down, so its upward direction is -up
     hand = np.where((np.cross(n, total) * -up).sum(1) < 0, -1.0, 1.0)
