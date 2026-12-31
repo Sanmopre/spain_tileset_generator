@@ -187,7 +187,21 @@ Groups are paths, and switching one switches everything under it:
 | `port/apron`, `port/cranes` | floodlights of high masts and lamps of cranes in ports (at night) |
 | `sports/apron` | floodlights of sports grounds (at night) |
 | `obstruction/<kind>` | warning lights: `wind_turbine`, `power_line`, `building`, and the masts by their OSM kind (`mast`, `tower`, `communications_tower`, `chimney`, `water_tower`) |
+| `city/street_lamps` | the street lamps of `tiler furniture`, mapped or placed (at night, see Street lighting) |
+| `city/shops`, `city/shops/evening`, `city/shops/always` | the light of shop fronts of `tiler buildings`: until they close, until late (bars, restaurants), all night (at night) |
 | `district/<name>` | street lamps, signs and lit rooms of a district made with Blender (also on materials without `light`) |
+
+**Street lighting.** OSM maps few of the lamps of a town. `tiler furniture` lights every street with buildings beside it that has none
+mapped ([street_lighting.hpp](../../tiler/src/street_lighting.hpp)): rows of lamps along the kerbs, on one side in turn or on both
+sides of wide avenues, tall road lights along big roads, lanterns on the walls of narrow lanes. They keep off carriageways, buildings,
+trees and whatever else stands there. `--no-street-lamps` leaves only the mapped ones. All the lamps of a street have one colour:
+sodium orange, warm or neutral white, chosen by its name and class. Every lamp, mapped or not, is also a point of light in its tile, seen
+from as far as the tile; its `light_intensity` is 9 for a lamp 8 m high and grows with the square of the height, so a client can tell
+how high it hangs (8 m x sqrt(intensity / 9)) and light the ground below. Iris does.
+
+**Shop fronts.** The shops on the ground floor of simple buildings have windows with a room behind them and a sign (drawn for this
+project by `tools/make_shop_textures.py`; the names are kinds of shop, in Spanish). They are emissive materials with `lit_share`, like the rooms of
+detailed buildings, and every second window has a point of light for the pavement in front of it.
 
 **Runway lights.** Each lens points the way the real one does. Edge lights are white, and yellow over the last 600 m
 or third of the runway. Threshold lights are green towards the approach and red from the runway. Centreline lights turn

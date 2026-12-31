@@ -39,8 +39,9 @@ class Mesh(meshkit.Mesh):
         size = pictures.MATERIALS[mat]["size"]; at = {}
         for v, k, g, h in rows:
             for i in range(k): at[b + v + i] = (i, k, g, h)
+        end = at[max(at)]                                                    # (the caps of a tube have points of their own)
         for f in range(f0, len(self.f)):
-            c = [at[i] for i in self.f[f]]
+            c = [at.get(i, end) for i in self.f[f]]
             if len({q[3] for q in c}) < 2 and len(c) != 4: continue          # a cap
             last = any(i == k - 1 and k > 1 for i, k, _, _ in c); full = max(k for _, k, _, _ in c); g = max(q[2] for q in c); mid = [((i or k) if last else i) / k for i, k, _, _ in c if k > 1]
             self.uv[f] = [((((i or k) if last else i) / k if k > 1 else sum(mid) / len(mid)) * g / size, h / size) for i, k, _, h in c]

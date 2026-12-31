@@ -136,6 +136,33 @@ def street_lamp_old(mk):
         for i in range(8): t = i * TAU / 8; mk.rod((.155 * math.cos(t), .155 * math.sin(t), .10), (.155 * math.cos(t), .155 * math.sin(t), .42), .012, "iron", 5)
 
 
+@kit
+def road_lamp(mk):
+    """10 m column of main roads and motorways, its arm 2 m out over the road (+y)"""
+    h, arm = 9.7, 2.0; s = "steel"
+    mk.lathe([(.11, .02), (.11, 1.25), (.10, 1.3), (.05, h - .8)], 0, 0, s, (16, 10, 6)[mk.lod])
+    k = (8, 4, 2)[mk.lod]; bend = [(0, .9 * (1 - math.cos(i / k * 1.42)), h - .8 + .9 * math.sin(i / k * 1.42)) for i in range(k + 1)]
+    mk.tube(bend + [(0, arm - .28, h + .22)], .042, s, (10, 8, 8)[mk.lod]); lamp_head(mk, arm, h + .19)
+    if mk.lod < 2: mk.box(-.21, .21, -.21, .21, 0, .025, s, .003); mk.box(-.05, .05, .098, .118, .5, .95, "anthracite", .004)
+    if mk.lod == 0: [mk.bolt(x, y, .025, .02, .04) for x in (-.16, .16) for y in (-.16, .16)]
+
+
+@kit
+def wall_lantern(mk):
+    """the lantern of narrow streets, on a cast-iron arm 4 m up on a wall (the wall is at y = 0, the street at +y)"""
+    y, z0, z1 = .62, 3.92, 4.40; i_ = "iron"
+    mk.box(-.05, .05, 0, .03, 3.95, 4.75, i_, .006 if mk.lod == 0 else 0)
+    k = (8, 4, 2)[mk.lod]; mk.tube([(0, .02 + (y - .02) * t / k, 4.62 + .20 * math.sin(math.pi * .72 * t / k)) for t in range(k + 1)], .020, i_, (8, 6, 4)[mk.lod])
+    if mk.lod < 2: mk.tube([(0, .02 + .34 * t / k, 4.05 + .62 * math.sin(math.pi / 2 * t / k)) for t in range(k + 1)], .013, i_, 6)
+    a, b = .11, .19; c = lambda q, z: [(q * x, y + q * w, z) for x, w in ((1, 1), (-1, 1), (-1, -1), (1, -1))]; lo, hi = c(a, z0), c(b, z1)
+    for i in range(4):
+        j = (i + 1) % 4
+        if mk.lod < 2: mk.rod(lo[i], hi[i], .009, i_, 5); mk.rod(hi[i], hi[j], .011, i_, 5); mk.rod(lo[i], lo[j], .011, i_, 5)
+        mk.add([lo[i], lo[j], hi[j], hi[i]], [(0, 1, 2, 3)], "pane", closed=False)
+    t = mk.sub(); t.loft([(z1, .21, .21, .01), (z1 + .02, .22, .22, .01), (z1 + .16, .08, .08, .01), (z1 + .24, .03, .03, .01), (z1 + .36, .02, .02, .005)][: 5 if mk.lod < 2 else 3], i_, 0, smooth=False)
+    t.lathe([(.03, z0 + .06), (.055, z0 + .12), (.055, z0 + .26), (.03, z0 + .34)], 0, 0, "bulb", (12, 8, 5)[mk.lod]); mk.put(t, (0, y, 0), 0)
+
+
 # ------------------------------------------------------------------ buses
 @kit
 def bus_stop(mk):

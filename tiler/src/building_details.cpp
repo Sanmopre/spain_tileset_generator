@@ -171,6 +171,10 @@ bool fits(const std::vector<Ring>& rings, const Obb& o, double margin) {
     return true;
 }
 
+void Mesh::picture(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const std::array<float, 4>& part) {
+    quad(a, b, c, d, {1.f, 1.f, 1.f});
+    uv.insert(uv.end(), {part[0], part[3], part[2], part[3], part[2], part[1], part[0], part[1]});
+}
 void Mesh::quad(const Vec3& a, const Vec3& b, const Vec3& c, const Vec3& d, const Rgb& color) {
     const Vec3 n = normalize(cross(b - a, d - a));
     const uint32_t base = uint32_t(pos.size() / 3);
@@ -459,7 +463,17 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
                 hasShop[i][size_t(j)] = 1;
                 const double hw = std::min(w.bayW / 2 - 0.25, 2.2);
                 const Pt g0 = add(add(c, w.n, 0.03), w.d, -hw), g1 = add(add(c, w.n, 0.03), w.d, hw);
-                out.solid.quad(at(g0, z + 0.05), at(g1, z + 0.05), at(g1, r.ground + 2.55), at(g0, r.ground + 2.55), kGlass);
+                // A long front is one shop: neighbours along a wall are of the same kind, two by two
+                const int kind = int(x.h(83, int64_t(i), j / 2) % 8);
+                Mesh& shop = out.shops[size_t(shopHours(kind))];
+                if (r.shopPictures) {
+                    const float ku = 0.25f * float(kind % 4), kv = 0.25f * float(kind / 4), e = 0.002f;
+                    shop.picture(at(g0, z + 0.05), at(g1, z + 0.05), at(g1, r.ground + 2.55), at(g0, r.ground + 2.55), {ku + e, kv + e, ku + 0.25f - e, kv + 0.25f - e});
+                    if (j % 2 == 0)  // one for two windows
+                        out.shopLights.push_back({at(add(c, w.n, 0.7), r.ground + 2.6), kind});
+                } else {
+                    out.solid.quad(at(g0, z + 0.05), at(g1, z + 0.05), at(g1, r.ground + 2.55), at(g0, r.ground + 2.55), kGlass);
+                }
                 {  // a low wall, mullions and a rail over the door
                     const Rgb frame = hs % 3 == 0 ? Rgb{0.55f, 0.55f, 0.54f} : Rgb{0.08f, 0.08f, 0.085f};
                     const int panes = hw > 1.6 ? 4 : 3;
@@ -479,8 +493,10 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
                 } else {
                     const Rgb& col = signs[(hs / 5) % 6];
                     const Pt s0 = add(add(c, w.n, 0.06), w.d, -hw), s1 = add(add(c, w.n, 0.06), w.d, hw);
-                    out.solid.quad(at(s0, r.ground + 2.6), at(s1, r.ground + 2.6), at(s1, r.ground + 2.9),
-                                   at(s0, r.ground + 2.9), col);
+                    const Vec3 lo0 = at(s0, r.ground + 2.58), lo1 = at(s1, r.ground + 2.58), hi1 = at(s1, r.ground + 2.93), hi0 = at(s0, r.ground + 2.93);
+                    const float su = 0.25f * float(hs / 5 % 4), sv = 0.5f + 0.0625f * float(kind), e = 0.002f;
+                    if (r.shopPictures) shop.picture(lo0, lo1, hi1, hi0, {su + e, sv + e, su + 0.25f - e, sv + 0.0625f - e});
+                    else out.solid.quad(lo0, lo1, hi1, hi0, col);
                 }
             }
     }
