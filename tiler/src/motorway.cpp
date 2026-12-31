@@ -17,6 +17,7 @@
 #include "lettering.hpp"
 #include "objmesh.hpp"
 #include "plots.hpp"
+#include "street_lighting.hpp"
 #include "vectors.hpp"
 
 namespace st {
@@ -119,6 +120,28 @@ std::string bandOf(const Area& a) {
     return std::array{"blue", "green", "red"}[n.size() % 3];
 }
 
+// Places under a roof, in rows along its longest side about `along` and `across` m apart: fn(place, direction of the rows, across).
+template <typename Fn>
+void eachLamp(const Area& a, double along, double across, Fn&& fn) {
+    const Ring2& r = a.rings[0];
+    double area = 0, l = 0, wide = 0;
+    size_t at = 0;
+    for (size_t i = 0; i < r.size(); ++i) {
+        const Pt &p = r[i], &q = r[(i + 1) % r.size()];
+        area += p[0] * q[1] - q[0] * p[1];
+        if (const double d = std::hypot(q[0] - p[0], q[1] - p[1]); d > l) l = d, at = i;
+    }
+    if (l < 3) return;
+    const Pt &p = r[at], &q = r[(at + 1) % r.size()], u{(q[0] - p[0]) / l, (q[1] - p[1]) / l}, v = area < 0 ? Pt{u[1], -u[0]} : Pt{-u[1], u[0]};
+    for (const Pt& c : r) wide = std::max(wide, (c[0] - p[0]) * v[0] + (c[1] - p[1]) * v[1]);
+    const int n = std::max(1, int(l / along)), k = std::max(1, int(wide / across));
+    for (int x = 0; x < n; ++x)
+        for (int y = 0; y < k; ++y) {
+            const Pt c{p[0] + u[0] * l * (x + 0.5) / n + v[0] * wide * (y + 0.5) / k, p[1] + u[1] * l * (x + 0.5) / n + v[1] * wide * (y + 0.5) / k};
+            if (inside(r, c)) fn(c, u);
+        }
+}
+
 void canopy(obj::Mesh& m, const lettering::Letters& letters, const Area& a) {
     const bool toll = a.kind == "toll_canopy";
     const double h = toll ? 1.15 : 0.95;
@@ -169,21 +192,12 @@ void canopy(obj::Mesh& m, const lettering::Letters& letters, const Area& a) {
             b.lines = {a.name};
             letters.draw(m, {(p[0] + q[0]) / 2 + out[0] * 0.045, (p[1] + q[1]) / 2 + out[1] * 0.045, a.z}, out, b, false);
         }
-    // lamps, set into the deck in rows along its longest side
-    const auto [l, i] = sides.empty() ? std::pair{0.0, size_t(0)} : sides[0];
-    if (l < 3) return;
-    const Pt p = r[i], q = r[(i + 1) % r.size()], u{(q[0] - p[0]) / l, (q[1] - p[1]) / l}, v{-u[1], u[0]};
-    double wide = 0;
-    for (const Pt& c : r) wide = std::max(wide, (c[0] - p[0]) * v[0] + (c[1] - p[1]) * v[1]);
-    const int n = std::max(1, int(l / 5.0)), k = std::max(1, int(wide / 4.5));
-    for (int x = 0; x < n; ++x)
-        for (int y = 0; y < k; ++y) {
-            const Pt c{p[0] + u[0] * l * (x + 0.5) / n + v[0] * wide * (y + 0.5) / k, p[1] + u[1] * l * (x + 0.5) / n + v[1] * wide * (y + 0.5) / k};
-            if (!inside(r, c)) continue;
-            auto corner = [&](double s, double t, double z) { return V3{c[0] + u[0] * s + v[0] * t, c[1] + u[1] * s + v[1] * t, a.z + z}; };
-            m.box("aluminium", corner(0, 0, -0.035), u, 0.36, 0.36, 0.04, {0.6f, 0.6f, 0.6f});
-            m.quad(kUnder, corner(-0.30, 0.30, -0.04), corner(0.30, 0.30, -0.04), corner(0.30, -0.30, -0.04), corner(-0.30, -0.30, -0.04), {1, 1, 1});
-        }
+    eachLamp(a, 5.0, 4.5, [&](const Pt& c, const Pt& u) {  // set into the deck
+        const Pt v{-u[1], u[0]};
+        auto corner = [&](double s, double t, double z) { return V3{c[0] + u[0] * s + v[0] * t, c[1] + u[1] * s + v[1] * t, a.z + z}; };
+        m.box("aluminium", corner(0, 0, -0.035), u, 0.36, 0.36, 0.04, {0.6f, 0.6f, 0.6f});
+        m.quad(kUnder, corner(-0.30, 0.30, -0.04), corner(0.30, 0.30, -0.04), corner(0.30, -0.30, -0.04), corner(-0.30, -0.30, -0.04), {1, 1, 1});
+    });
 }
 
 void guardRail(obj::Mesh& m, const Line& l, double s0, double s1, bool close) {
@@ -390,6 +404,11 @@ int runMotorway(const ObjectLayerOptions& o) {
     spec.emit = [&](size_t i, obj::Mesh& m) { items[i].make(m, false); };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { items[i].make(m, true); };
     spec.materials[kUnder] = lampUnder();
+    // Points of light like those of street lamps, so that clients light the ground: road lamps, and one for every 10 m of a roof
+    for (const Object& q : objects)
+        if (q.kind == "motorway_lamp") spec.lamps.push_back({at(q.p, rightOf(q.front), 0, q.front, 2.2, q.z + 12.2), 0.05, lighting::lamp(lighting::kSodium, 12.2)});
+    for (const Area& a : areas)
+        eachLamp(a, 10, 9, [&](const Pt& c, const Pt&) { spec.lamps.push_back({{c[0], c[1], a.z - 0.1}, 0.05, lighting::lamp(lighting::kNeutral, a.height)}); });
     if (!o.textures.empty() && fs::exists(o.textures / "roads" / "concrete.jpg")) {
         spec.textureDir = o.textures;
         spec.textures["concrete"] = {"roads/concrete.jpg", "roads/concrete_n.jpg", 3.0, 0.9};

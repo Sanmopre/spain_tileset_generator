@@ -72,6 +72,7 @@ TEST(Transport, WholeLayers) {
     addLayer(db, "station_areas", {{{{"osm_id", "w2"}, {"kind", "platform"}, {"name", "Villa del Rio"}, {"height", "0.68"}, {"drop", "trees,furniture"}}, platform}});
     addLayer(db, "station_lines", {{{{"osm_id", "w2"}, {"kind", "edge"}, {"height", "0.68"}, {"tram", "0"}}, line(40, 201.72, 120, 201.72)}});
     addLayer(db, "station_objects", {{{{"kind", "platform_bench"}, {"base", "platform"}, {"heading", "180"}}, at(60, 204)},
+                                     {{{"kind", "platform_lamp"}, {"base", "platform"}, {"heading", "180"}}, at(70, 204)},
                                      {{{"kind", "name_sign"}, {"base", "platform"}, {"heading", "180"}, {"text", "Villa del Rio"}}, at(80, 204)},
                                      {{{"kind", "train_tank"}, {"base", "rail"}, {"heading", "90"}, {"ax", std::to_string(X0 + 145)}, {"ay", std::to_string(Y0 + 200)}, {"bx", std::to_string(X0 + 135)}, {"by", std::to_string(Y0 + 200)}}, at(140, 200)},
                                      {{{"kind", "no_such_model"}, {"base", "ground"}}, at(100, 100)}});
@@ -88,9 +89,9 @@ TEST(Transport, WholeLayers) {
     ASSERT_EQ(runStations(o), 0);
     ASSERT_EQ(runMotorway(o), 0);
     const std::string stations = glbText(out / "stations"), motorway = glbText(out / "motorway");
-    for (const char* it : {"platform", "Villa del Rio", "train", "EXT_mesh_gpu_instancing", "concrete#studs", "concrete#platform"}) EXPECT_NE(stations.find(it), std::string::npos) << it;
+    for (const char* it : {"platform", "Villa del Rio", "train", "EXT_mesh_gpu_instancing", "concrete#studs", "concrete#platform", "city/street_lamps"}) EXPECT_NE(stations.find(it), std::string::npos) << it;
     EXPECT_EQ(stations.find("no_such_model"), std::string::npos);
-    for (const char* it : {"gantry", "AP-6 | Segovia", "guard_rail", "noise_barrier", "toll_canopy", "light#canopy"}) EXPECT_NE(motorway.find(it), std::string::npos) << it;
+    for (const char* it : {"gantry", "AP-6 | Segovia", "guard_rail", "noise_barrier", "toll_canopy", "light#canopy", "city/street_lamps"}) EXPECT_NE(motorway.find(it), std::string::npos) << it;
     const Workspace w = Workspace::load(ws);
     EXPECT_TRUE(LandmarkFootprints::load(w, "trees").covers({X0 + 60, Y0 + 204}));
     EXPECT_FALSE(LandmarkFootprints::load(w, "buildings").covers({X0 + 60, Y0 + 204}));

@@ -16,6 +16,7 @@
 #include "lettering.hpp"
 #include "objmesh.hpp"
 #include "plots.hpp"
+#include "street_lighting.hpp"
 #include "tracks.hpp"
 #include "vectors.hpp"
 
@@ -348,6 +349,12 @@ int runStations(const ObjectLayerOptions& o) {
     spec.anchor = [&](size_t i) { return items[i].anchor; };
     spec.featureOf = [&](size_t i) { return items[i].row; };
     spec.library = &library;
+    // Points of light like those of street lamps, so that clients light the platforms
+    for (const Object& q : objects)
+        if (const double h = q.kind == "platform_lamp" ? 6.75 : q.kind == "canopy_island" || q.kind == "canopy_side" ? 3.5 : 0; h > 0) {
+            const double out = q.kind == "canopy_side" ? 1.7 : 0;
+            spec.lamps.push_back({{q.p[0] + q.front[0] * out, q.p[1] + q.front[1] * out, q.z + h}, 0.05, lighting::lamp(lighting::kNeutral, h)});
+        }
     spec.emit = [&](size_t i, obj::Mesh& m) { items[i].make(m, false); };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { items[i].make(m, true); };
     if (!o.textures.empty() && fs::exists(o.textures / "roads" / "concrete.jpg")) {
