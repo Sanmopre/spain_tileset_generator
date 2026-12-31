@@ -38,17 +38,63 @@ TREES = {
     "poplar_a": ("broadleaf", "birch", 1500, .66, ("column", 15.0, 1.9, 2.8, .20), 15, .5), "poplar_b": ("broadleaf", "lime", 1200, .86, ("column", 13.0, 2.2, 2.6, .19), 16, .5),
     "ash": ("broadleaf", "hackberry", 1400, .92, ("dome", 11.0, 3.9, 3.0, .22), 17, .8), "elm": ("broadleaf", "lime", 1300, .95, ("vase", 10.5, 3.4, 2.7, .20), 18, .6),
     "wild_olive": ("broadleaf", "olive", 1200, .60, ("dome", 5.0, 2.2, 1.2, .20), 19, .3),
+    # those below stand only where their species is known to be (share 0): KINDS
+    "cork_oak": ("broadleaf", "cork", 1400, .74, ("dome", 8.6, 4.0, 2.7, .33), 41, 0), "almond": ("broadleaf", "fruit", 1000, .60, ("vase", 4.8, 2.1, 1.3, .13), 42, 0),
+    "eucalyptus_a": ("broadleaf", "eucalyptus", 1300, 1.05, ("egg", 19.0, 3.7, 7.5, .29), 43, 0), "eucalyptus_b": ("broadleaf", "eucalyptus", 1100, 1.0, ("vase", 16.0, 3.3, 6.0, .24), 44, 0),
+    "plane_a": ("broadleaf", "plane", 1500, 1.05, ("dome", 14.0, 4.9, 3.6, .27), 45, 0), "plane_b": ("broadleaf", "plane", 1300, 1.0, ("egg", 11.5, 3.7, 3.4, .21), 46, 0),
+    "lime_tree": ("broadleaf", "lime", 1400, .88, ("egg", 10.5, 3.4, 2.7, .19), 47, 0), "sophora": ("broadleaf", "sophora", 1200, .92, ("dome", 9.2, 3.6, 2.8, .18), 48, 0),
+    "jacaranda": ("broadleaf", "jacaranda", 1100, .98, ("vase", 9.4, 3.7, 2.7, .18), 49, 0), "orange_tree": ("broadleaf", "orange", 900, .58, ("ball", 4.2, 1.5, 1.7, .085), 50, 0),
+    "cedar": ("conifer", "fir", 1500, 1.10, ("cone", 14.5, 5.0, 1.8, .34), 51, 0), "date_palm": ("broadleaf", "palm", 0, 0, ("date", 9.5, 3.6, 7.8, .28), 52, 0),
+    "fan_palm": ("broadleaf", "palm", 0, 0, ("fan", 11.0, 2.0, 9.2, .17), 53, 0),
     "kermes_a": ("shrub", "holm", 420, .42, ("ball", 1.55, 1.05, .12, .035), 31, 1.0), "kermes_b": ("shrub", "privet", 380, .36, ("ball", 1.35, .95, .10, .03), 32, 1.0),
     "rockrose": ("shrub", "olive", 420, .36, ("vase", 1.75, .90, .14, .03), 33, 1.0), "juniper": ("shrub", "cypress", 260, .55, ("spindle", 1.9, .55, .05, .04), 34, .6),
 }
-BARKS = {"pine": "pine_bark", "fir": "pine_bark", "cypress": "japanese_cedar_bark", "holm": "bark_willow_02", "oak": "jolcham_oak_bark_01", "birch": "birch_bark", "lime": "japanese_zelkova_bark", "hackberry": "chinese_hackberry_bark",
+# the species a model stands for, by their scientific names: a genus, or genus and species (which wins). A tree of the map, of a city's
+# inventory or of a stand of the national forest map takes one of them; without a name, or with one that is not here, the group decides.
+KINDS = {
+    "stone_pine": ["pinus pinea"], "aleppo_pine": ["pinus", "pinus halepensis", "pinus brutia", "pinus canariensis", "casuarina", "tamarix"],
+    "black_pine": ["pinus nigra", "pinus sylvestris", "pinus pinaster", "pinus radiata", "pinus uncinata", "pinus strobus"],
+    "fir": ["abies", "picea", "pseudotsuga", "larix", "sequoia", "sequoiadendron", "araucaria", "metasequoia"], "cedar": ["cedrus"],
+    "cypress": ["cupressus", "platycladus", "thuja", "chamaecyparis", "x cupressocyparis", "cupressocyparis", "calocedrus", "juniperus", "taxus"],
+    "holm_oak": ["quercus ilex", "quercus rotundifolia", "quercus coccifera", "ceratonia", "arbutus", "laurus", "magnolia grandiflora", "ficus", "phillyrea", "eriobotrya", "schinus", "pittosporum", "pistacia"],
+    "cork_oak": ["quercus suber"], "oak": ["quercus", "castanea", "fagus", "juglans", "carya", "aesculus", "carpinus", "corylus"],
+    "poplar_a": ["populus", "betula", "ginkgo"], "poplar_b": ["populus", "carpinus betulus", "liquidambar", "liriodendron"],
+    "ash": ["fraxinus", "celtis", "alnus", "zelkova", "melia", "ailanthus", "prunus avium"], "elm": ["ulmus", "morus", "zelkova", "tipuana", "paulownia", "catalpa"],
+    "lime_tree": ["tilia", "cercis", "firmiana", "pyrus", "malus", "ligustrum lucidum"], "plane": ["platanus", "acer", "broussonetia"],
+    "sophora": ["styphnolobium", "sophora", "robinia", "gleditsia", "koelreuteria", "sorbus", "acacia", "pterocarya"],
+    "jacaranda": ["jacaranda", "albizia", "parkinsonia"], "eucalyptus": ["eucalyptus", "salix", "corymbia", "elaeagnus", "grevillea", "brachychiton"],
+    "almond": ["prunus", "crataegus", "lagerstroemia", "punica", "cydonia", "photinia"], "orange_tree": ["citrus", "ligustrum", "nerium", "hibiscus", "euonymus", "ilex"],
+    "wild_olive": ["olea"], "date_palm": ["phoenix", "syagrus", "butia", "jubaea", "arecaceae"], "fan_palm": ["washingtonia", "trachycarpus", "chamaerops", "livistona", "brahea"],
+    "kermes": ["buxus", "myrtus", "viburnum"], "juniper": [], "rockrose": ["cistus", "rosmarinus", "salvia"],
+}
+BARKS = {"cork": "jolcham_oak_bark_01", "fruit": "sakura_bark", "eucalyptus": "bark_platanus", "plane": "bark_platanus", "sophora": "tree_bark_03", "jacaranda": "chinese_hackberry_bark",
+         "orange": "japanese_zelkova_bark", "palm": "palm_tree_bark", "pine": "pine_bark", "fir": "pine_bark", "cypress": "japanese_cedar_bark", "holm": "bark_willow_02", "oak": "jolcham_oak_bark_01", "birch": "birch_bark", "lime": "japanese_zelkova_bark", "hackberry": "chinese_hackberry_bark",
          "olive": "bark_willow_02", "privet": "chinese_hackberry_bark"}
 
-DECIDUOUS = {"birch", "hackberry", "lime", "oak"}
+DECIDUOUS = {"birch", "fruit", "hackberry", "jacaranda", "lime", "oak", "plane", "sophora"}
+
+OWN_BARK = {"cork": (1.05, .72, .52), "eucalyptus": (1.45, 1.36, 1.18)}   # (a cork oak that was peeled is red, the bark of a gum tree peels itself)
+
+
+def leaf_picture(name):
+    """the leaves that the Blender generator does not have; the others are its own (make_crop_assets.leaf_atlas)"""
+    import foliage as F
+    gen = C.GEN / "textures" / "generated"
+    if name == "palm": return F.palm(str(gen))
+    if name not in ("eucalyptus", "cork") or (gen / f"leaf_{name}.png").exists(): return C.leaf_atlas(name)
+    tone = lambda c, i: [v * (1 + .10 * math.sin(i * 2.1) + .04 * math.sin(i * 1.3 + 2 * j)) for j, v in enumerate(c)]
+    if name == "eucalyptus":                                     # long sickles that hang from thin red twigs
+        leaves = [F.feather(i, tone((.31, .37, .25), i), width=.15, belly=.30, tip=1.5, nv=9, stalk=.10) for i in range(5)]
+        sprays = [F.broadleaf(leaves, 1.0, .20, 100 + i, bark=(.46, .30, .20), side=9, gap=.040, spread=.85, droop=.55, tone=.18) for i in range(4)]
+    else:
+        leaves = [F.feather(i, tone((.29, .34, .21), i), width=.52, belly=.42, teeth=7, tooth=.03, nv=6, stalk=.08) for i in range(5)]
+        sprays = [F.broadleaf(leaves, .55, .064, 100 + i, bark=(.44, .40, .35), side=10, gap=.017, spread=1.0) for i in range(4)]
+    F.atlas(str(gen), name, sprays)
 
 
 def tint(leaf):
     import tree_table
+    if leaf in OWN_BARK: return OWN_BARK[leaf]
     t = tree_table.BARK.get(leaf, tree_table.BARK["pine"])[1]; return t or (1, 1, 1)
 
 
@@ -64,6 +110,7 @@ def branches(Q, N, r, strands, lod, rng, tile=1.0):
 def grow(name):
     MT.branches = branches
     group, leaf, n, spray, form, seed, _ = TREES[name]; rng = np.random.default_rng(seed * 77); S = dict(spray=spray, sprays=n, forms=[form])
+    if form[0] in ("date", "fan"): return MT.palm(S, form, rng)
     if form[0] == "cone": return MT.fir(S, form, rng)
     if form[0] == "spindle": return MT.spindle(S, form, rng)
     L = MT.broad(leaf, S, form, rng)
@@ -98,7 +145,7 @@ def main():
     if not (tex / "birch_bark_diff.jpg").exists(): F.birch_bark(str(GEN))
     mats = {}; pics = {}
     for l in leaves:
-        C.leaf_atlas(l); C.save_leaf(l); C.save_bark(BARKS[l], f"bark_{l}", tint(l)); deep = {"pine": .52, "cypress": .47, "fir": .52, "olive": .66}.get(l, .62)
+        leaf_picture(l); C.save_leaf(l); C.save_bark(BARKS[l], f"bark_{l}", tint(l)); deep = {"pine": .52, "cypress": .47, "fir": .52, "olive": .66}.get(l, .62)
         mats[f"bark_{l}"] = {"texture": f"bark_{l}.jpg", "surface": "vegetation", "roughness": .92}; g = GEN / "textures" / "generated" / f"leaf_{l}.png"
         nor = tex / f"{BARKS[l]}_nor.jpg"
         if nor.exists(): C.Image.open(nor).convert("RGB").resize((512, 512), C.Image.BOX).save(OUT / "textures" / f"bark_{l}_n.jpg", quality=88); mats[f"bark_{l}"]["normal"] = f"bark_{l}_n.jpg"
@@ -120,7 +167,7 @@ def main():
         for lod, (D, nm) in enumerate(((L[0], names), (L[1], names), (both, ["foliage_far_deciduous" if leaf in DECIDUOUS else "foliage_far"]))):
             out.append(files.write_level(OUT / "models" / f"{n}_{lod}.bin", parts(D, nm), lambda m: lod == 0 and "normal" in mats[m], files.V([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)))
         v = L[0]["v"]; lf = v[L[0]["q"][L[0]["mat"] > 0].ravel()]; tri = [files.triangles(l) for l in out]
-        models[n] = {"group": group, "share": share, "height_m": round(float(v[:, 2].max()), 3), "radius_m": round(float(np.percentile(np.hypot(lf[:, 0], lf[:, 1]), 97)), 3), "crown_m": round(float(np.percentile(lf[:, 2], 3)), 3), "triangles": tri, "levels": out}
+        models[n] = {"group": group, "share": share, "species": KINDS.get(n) or KINDS.get(n[:-2] if n[-2:] in ("_a", "_b") else n, []), "height_m": round(float(v[:, 2].max()), 3), "radius_m": round(float(np.percentile(np.hypot(lf[:, 0], lf[:, 1]), 97)), 3), "crown_m": round(float(np.percentile(lf[:, 2], 3)), 3), "triangles": tri, "levels": out}
         print(f"{n:15s} triangles {tri}, {sum(l['byte_length'] for l in out) / 1e6:.2f} MB, {models[n]['height_m']} m tall", flush=True)
     files.dump(OUT / "trees.json", {"source": {"name": "made by tools/make_tree_assets.py; leaf and bark scans: Poly Haven", "license": "CC0 1.0", "url": "https://polyhaven.com"}, "materials": mats, "models": models})
     (OUT / "LICENSE.txt").write_text("Trees and shrubs for the tiler, grown by tools/make_tree_assets.py (CC0 1.0).\nBark, and some of the leaves: scans of Poly Haven (https://polyhaven.com), CC0 1.0 Universal.\n", encoding="utf-8")

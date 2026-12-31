@@ -4,13 +4,14 @@ norm/forest.tif shares the workspace grid at 2 m, three uint8 bands, 255 = no da
   1 canopy height (m), Meta / WRI global canopy height map v2 (DINOv3, ~1.2 m, CC BY 4.0), read straight from the
     public AWS bucket (cloud-optimised GeoTIFFs, quadkey level-10 tiles in EPSG:3857); the 2 m cell takes the
     tallest sample in it, so crowns keep their height
-  2 species group (SPECIES_GROUPS below) of the dominant species of the MFE25 stand (Mapa Forestal de España
-    1:25.000, MITECO, CC BY 4.0), 0 = no stand or no tree species
+  2 which species grow there: a number of the manifest's build.forest.species_groups. The species of the stand and their shares
+    where the forest map has one (Mapa Forestal de España 1:25.000, MITECO, CC BY 4.0), else what is usual in that region, in towns
+    and in the country (native_trees.py)
   3 tree canopy cover of the stand (MFE25 FCCARB, %)
 
-MFE25 has no scriptable download: put the province files from
+The stands come from the ministry's map service (fetcher mfe). For offline work the province files do too: put those from
 https://www.miteco.gob.es/es/cartografia-y-sig/ide/descargas/biodiversidad/mfe.html (zip or extracted shapefile /
-geopackage) in data/mfe25 (or SPAIN_MFE_DIR). Without them band 2 and 3 stay empty; without network, band 1 does.
+geopackage) in data/mfe25 (or SPAIN_MFE_DIR). Without either, band 3 stays empty; without network, band 1 does.
 The tiler's trees layer reads the raster when it exists (species groups from the manifest's build.forest.species_groups): trees where the canopy is, at its height, with the species' model
 group (conifer or broadleaf) and size.
 """
@@ -33,6 +34,7 @@ from rasterio.warp import Resampling, reproject
 from rasterio.windows import Window
 
 from .. import config
+from .native_trees import Palette, native, stand as stand_mix
 from fetch_core.build.rasters import workspace_grid, write_cog
 
 RES = 2.0
@@ -136,11 +138,11 @@ def _col(names, data, *want):
     return None
 
 
-def load_stands(bounds, log):
-    """MFE25 stands over the workspace bounds (EPSG:25830): geometries, species group, cover, SP1, O1, FORARB."""
-    geoms, groups, cover, sp, occ, forarb, srcs = [], [], [], [], [], [], []
+def load_stands(bounds, log, fetched: Path | None = None):
+    """MFE25 stands over the workspace bounds (EPSG:25830): geometries, species group, cover, SP1, O1, FORARB, mix of species."""
+    geoms, groups, cover, sp, occ, forarb, srcs, mixes = [], [], [], [], [], [], [], []
     box = shapely.box(*bounds)
-    for src in mfe_sources(mfe_dir()):
+    for src in [str(fetched)] if fetched is not None and fetched.exists() else mfe_sources(mfe_dir()):
         try:
             for layer in [l[0] for l in pyogrio.list_layers(src)]:
                 info = pyogrio.read_info(src, layer=layer)
@@ -153,6 +155,7 @@ def load_stands(bounds, log):
                 if wkb is None or len(wkb) == 0:
                     continue
                 c_sp, c_o = _col(names, data, "SP1", "ESP1", "ESPECIE1"), _col(names, data, "O1", "OCUPA1")
+                others = [(_col(names, data, f"SP{k}", f"ESP{k}", f"ESPECIE{k}"), _col(names, data, f"O{k}", f"OCUPA{k}")) for k in (1, 2, 3)]
                 c_cov, c_for = _col(names, data, "FCCARB"), _col(names, data, "FORARB", "FORARBOL")
                 if c_sp is None:
                     log(f"  {src} [{layer}]: no SP1 field, skipped")
@@ -165,6 +168,8 @@ def load_stands(bounds, log):
                     geoms.append(g[i])
                     sp.append(int(c_sp[i]) if c_sp[i] is not None and str(c_sp[i]).strip().lstrip("-").isdigit() else 0)
                     groups.append(species_group(sp[-1]))
+                    known = [(a[i], b[i] if b is not None else None) for a, b in others if a is not None]
+                    mixes.append(stand_mix([a for a, _ in known], [b for _, b in known]))
                     occ.append(int(c_o[i]) if c_o is not None and c_o[i] is not None and str(c_o[i]).isdigit() else 0)
                     v = c_cov[i] if c_cov is not None else None
                     cover.append(int(min(100, max(0, float(v)))) if v is not None and str(v) not in ("", "nan") else NODATA)
@@ -173,7 +178,41 @@ def load_stands(bounds, log):
                     srcs.append(f"{Path(src).name}:{layer}")
         except Exception as e:  # a broken file must not stop the build
             log(f"  {src}: {e}")
-    return geoms, np.array(groups, dtype=np.uint8), np.array(cover, dtype=np.uint8), sp, occ, forarb, srcs
+    return geoms, np.array(groups, dtype=np.uint8), np.array(cover, dtype=np.uint8), sp, occ, forarb, srcs, mixes
+
+
+TOWN = {"built_up", "road"}
+
+
+def usual(ws, transform, size, crs, to_geo, palette, classes) -> np.ndarray:
+    """The numbers of the mixes that are usual there, for a chunk without stands: one for its towns (a street and what lies within 30 m), one
+    for its country."""
+    x, y = transform * (size / 2, size / 2)
+    lon, lat = to_geo.transform(x, y)
+    height = 300.0
+    try:
+        with rasterio.open(ws.norm("dem_orthometric.tif")) as d:
+            a = d.read(1, window=rasterio.windows.from_bounds(*rasterio.transform.array_bounds(size, size, transform), d.transform), out_shape=(64, 64), boundless=True, fill_value=-9999)
+        if (a > -500).any():
+            height = float(np.median(a[a > -500]))
+    except rasterio.errors.RasterioIOError:
+        pass
+    numbers = [palette.number(native(lon, lat, height, town), 10) for town in (False, True)]
+    out = np.full((size, size), numbers[0], dtype=np.uint8)
+    ids = [int(c["id"]) for c in classes if c["name"] in TOWN]
+    built = np.zeros((size // 10, size // 10), dtype=np.float32)
+    try:
+        with rasterio.open(ws.norm("landcover.tif")) as d:
+            coarse = np.full((size, size), 0, dtype=np.uint8)
+            reproject(rasterio.band(d, 1), coarse, dst_transform=transform, dst_crs=crs, resampling=Resampling.nearest)
+        built = np.isin(coarse, ids).reshape(size // 10, 10, size // 10, 10).mean((1, 3)).astype(np.float32)          # (20 m)
+    except rasterio.errors.RasterioIOError:
+        pass
+    p = np.pad(built, 2, mode="edge")
+    near = sum(p[2 + i:p.shape[0] - 2 + i, 2 + j:p.shape[1] - 2 + j] for i in range(-2, 3) for j in range(-2, 3)) / 25                    # (100 m)
+    town = np.kron(near > 0.3, np.ones((10, 10), dtype=bool))
+    out[town] = numbers[1]
+    return out
 
 
 def run(ws, log) -> dict:
@@ -185,7 +224,9 @@ def run(ws, log) -> dict:
     to_geo = Transformer.from_crs(config.WORK_CRS, config.GEO_CRS, always_xy=True)
 
     # MFE25 stands
-    geoms, groups, cover, sp, occ, forarb, srcs = load_stands(bounds, log)
+    geoms, groups, closed, sp, occ, forarb, srcs, mixes = load_stands(bounds, log, ws.raw("mfe") / "stands.geojson")
+    palette = Palette(SPECIES_GROUPS)
+    numbers = [palette.number(m, int(g)) if g else 0 for m, g in zip(mixes, groups)]
     if geoms:
         log(f"  MFE25: {len(geoms)} stands from {', '.join(srcs)}")
         if ws.db_path.exists():
@@ -194,7 +235,7 @@ def run(ws, log) -> dict:
             write_layer(ws.db_path, "forest_stands", [shapely.to_wkb(g) for g in geoms],
                         {"species_code": np.array(sp, dtype=np.int32), "occupation_pct": np.array(occ, dtype=np.int32),
                          "species_group": np.array(names, dtype=object),
-                         "canopy_cover_pct": np.where(cover == NODATA, -1, cover).astype(np.int32),
+                         "canopy_cover_pct": np.where(closed == NODATA, -1, closed.astype(np.int32)),
                          "formation": np.array(forarb, dtype=np.int32)}, "MultiPolygon", ws.crs)
     else:
         log(f"  MFE25: no stand files in {mfe_dir()} (species and cover left empty; see forest.py)")
@@ -225,7 +266,7 @@ def run(ws, log) -> dict:
     size = int(config.CHUNK_SIZE_M / RES)
     missing, used = set(), set()
     canopy_px = covered_px = stand_px = 0
-    group_px = np.zeros(len(SPECIES_GROUPS) + 1, dtype=np.int64)
+    count_px = np.zeros(256, dtype=np.int64)
     with rasterio.Env(AWS_NO_SIGN_REQUEST="YES", GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR",
                       CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif", GDAL_HTTP_MAX_RETRY="4", GDAL_HTTP_RETRY_DELAY="2"), \
             rasterio.open(tmp, "w", **prof) as dst:
@@ -266,20 +307,22 @@ def run(ws, log) -> dict:
                 reproject(rasterio.band(surveyed, 1), known, dst_transform=ct, dst_crs=crs, resampling=Resampling.nearest)
                 lidar_px += int(known.sum())
                 chm[known > 0] = 0
-            sg = np.zeros((size, size), dtype=np.uint8)
+            sg = usual(ws, ct, size, crs, to_geo, palette, classes)
+            stands = np.zeros((size, size), dtype=np.uint8)
             cv = np.full((size, size), NODATA, dtype=np.uint8)
             if tree is not None:
                 idx = tree.query(shapely.box(x0, y0, x1, y1), predicate="intersects")
                 if len(idx):
                     idx = np.sort(idx)
-                    sg = rasterize(((geoms[i], int(groups[i])) for i in idx), out_shape=(size, size), transform=ct,
-                                   fill=0, dtype="uint8")
-                    cv = rasterize(((geoms[i], int(cover[i])) for i in idx), out_shape=(size, size), transform=ct,
+                    stands = rasterize(((geoms[i], int(numbers[i])) for i in idx), out_shape=(size, size), transform=ct,
+                                       fill=0, dtype="uint8")
+                    sg = np.where(stands > 0, stands, sg)
+                    cv = rasterize(((geoms[i], int(closed[i])) for i in idx), out_shape=(size, size), transform=ct,
                                    fill=NODATA, dtype="uint8")
             canopy_px += int((chm != NODATA).sum())
             covered_px += int(((chm != NODATA) & (chm >= 3)).sum())
             stand_px += int((cv != NODATA).sum())
-            group_px += np.bincount(sg.ravel(), minlength=len(group_px))[:len(group_px)]
+            count_px += np.bincount(sg.ravel(), minlength=256)
             col = int(round((x0 - transform.c) / RES))
             row = int(round((transform.f - y1) / RES))
             for b, a in ((1, chm), (2, sg), (3, cv)):
@@ -294,8 +337,7 @@ def run(ws, log) -> dict:
     report = {
         "res_m": RES,
         "bands": ["canopy_height_m", "species_group", "canopy_cover_pct"],
-        "species_groups": {str(k): {"name": v[0], "model_group": v[1], "height_range_m": list(v[2])}
-                           for k, v in SPECIES_GROUPS.items()},
+        "species_groups": {str(k): v for k, v in palette.entries.items()},
         "canopy_source": "Meta / WRI global canopy height v2 (CC BY 4.0)" if used else None,
         "canopy_tiles": sorted(used),
         "canopy_km2": round(canopy_px * km2, 3),
@@ -306,8 +348,7 @@ def run(ws, log) -> dict:
         "mfe25_files": srcs,
         "mfe25_stands": len(geoms),
         "mfe25_km2": round(stand_px * km2, 3),
-        "species_group_km2": {SPECIES_GROUPS[i][0]: round(float(group_px[i]) * km2, 3)
-                              for i in SPECIES_GROUPS if group_px[i]},
+        "species_group_km2": {v["name"]: round(float(count_px[k]) * km2, 3) for k, v in palette.entries.items() if count_px[k]},
         "outputs": ["norm/forest.tif"] + ([f"{ws.rel(ws.db_path)}#forest_stands"] if geoms else []),
         # short credits the tiler puts on the trees layer, for the sources this raster was made from
         "credits": [c for c, on in ((CANOPY_CREDIT, bool(used)), (MFE_CREDIT, bool(geoms))) if on],

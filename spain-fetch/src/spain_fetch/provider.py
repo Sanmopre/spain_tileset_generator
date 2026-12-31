@@ -40,6 +40,7 @@ FOLLOWUPS = [
     (("landmarks",), ("landcover", "heights"), "landmarks changed"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
     (("ortho",), ("crops",), "the orthophoto changed"),
+    (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
 ]
 
 

@@ -246,6 +246,19 @@ def transport_kind(tags: dict):
     return kind
 
 
+# The working countryside (build/countryside.py puts machines, heaps, fences and animals there).
+RURAL = {("landuse", "farmyard"): "farmyard", ("landuse", "quarry"): "quarry", ("man_made", "cutline"): "cutline", ("cutline", "firebreak"): "cutline",
+         ("landuse", "meadow"): "pasture", ("natural", "grassland"): "pasture", ("landuse", "animal_keeping"): "pasture",
+         ("man_made", "water_well"): "well", ("amenity", "watering_place"): "trough", ("man_made", "beehive"): "beehives", ("landuse", "apiary"): "beehives",
+         ("place", "square"): "square"}
+
+
+def rural_kind(tags: dict):
+    if any(tags.get(k) == "yes" for k in (*ABANDONED, "disused")) or tags.get("location") in ("underground", "indoor"):
+        return None
+    return next((w for (k, v), w in RURAL.items() if tags.get(k) == v), None)
+
+
 # Dams, weirs, piers, breakwaters, groynes and quays: lines and areas, drawn by the tiler's waterworks layer.
 WATERWORKS = {("waterway", "dam"): "dam", ("man_made", "dam"): "dam", ("waterway", "weir"): "weir",
               ("man_made", "pier"): "pier", ("waterway", "pontoon"): "pier", ("man_made", "breakwater"): "breakwater",
@@ -272,6 +285,41 @@ def intermittent(tags: dict) -> str:
         return "yes"
     seasonal = tags.get("seasonal")
     return "yes" if seasonal and seasonal != "no" else ""
+
+
+SAME_TREE = 4.0   # m between a tree of the map and the one that the city counted
+
+
+def counted_trees(ws, geoms: list, cols: dict, log) -> tuple[list, dict]:
+    """The trees that a city has counted one by one (raw/city_trees/*.geojson: points in WGS84 with species, height, ref) join those of the
+    map, with `counted` = 1; where both have a tree, the city's stays."""
+    files = sorted(ws.p("raw", "city_trees").glob("*.geojson"))
+    if not files:
+        return geoms, cols
+    to = Transformer.from_crs("OGC:CRS84", ws.crs, always_xy=True)
+    rows, credits = [], ws.manifest.setdefault("attribution", [])
+    for f in files:
+        doc = json.loads(f.read_text(encoding="utf-8"))
+        rows += doc["features"]
+        if doc["features"] and doc.get("credit") and doc["credit"] not in credits:
+            credits.append(doc["credit"])
+    if not rows:
+        return geoms, cols
+    xy = np.array([r["geometry"]["coordinates"][:2] for r in rows], float)
+    points = shapely.points(*to.transform(xy[:, 0], xy[:, 1]))
+    old = shapely.from_wkb(np.array(geoms, dtype=object)) if geoms else np.empty(0, object)
+    twice = set(shapely.STRtree(points).query(old, predicate="dwithin", distance=SAME_TREE)[0].tolist()) if len(old) else set()
+    stay = [i for i in range(len(geoms)) if i not in twice]
+    out = {k: [v[i] for i in stay] for k, v in cols.items()}
+    for r in rows:
+        p = r["properties"]
+        out["osm_id"].append(str(p.get("ref") or ""))
+        out["leaf_type"].append("")
+        out["species"].append(p.get("species") or "")
+        out["height"].append(_f(p.get("height")))
+        out["counted"].append(1.0)
+    log(f"  {len(rows)} trees counted by the city, {len(stay)} more on the map ({len(twice)} on both)")
+    return [geoms[i] for i in stay] + [shapely.to_wkb(p) for p in points], out
 
 
 def turn_restrictions(pbf, log) -> list:
@@ -413,6 +461,14 @@ def run(ws, log) -> dict:
         for k, v in (("osm_id", oid), ("kind", kind), ("name", tags.get("name") or ""), ("tags", tags_json(tags))):
             cols[k].append(v)
 
+    rural = {t: ([], {k: [] for k in ("osm_id", "kind", "tags")}) for t in ("MultiPolygon", "LineString", "Point")}
+
+    def add_rural(table, g, oid, kind, tags):
+        geoms, cols = rural[table]
+        geoms.append(shapely.to_wkb(g))
+        for k, v in {"osm_id": oid, "kind": kind, "tags": tags_json(tags)}.items():
+            cols[k].append(v)
+
     ma_geom, ma = [], {k: [] for k in ("osm_id", "kind", "height", "construction", "name", "operator")}
 
     def add_mast(g, oid, row):
@@ -465,6 +521,8 @@ def run(ws, log) -> dict:
             add_industry("MultiPolygon", g, oid, ikind, tags)
         if tkind := transport_kind(tags):
             add_transport("MultiPolygon", g, oid, tkind, tags)
+        if (kind := rural_kind(tags)) and not tags.get("building"):
+            add_rural("MultiPolygon", g, oid, kind, tags)
         brow = barrier_row(tags)
         if brow:  # a closed wall / hedge mapped as an area: its outline
             add_barrier(shapely.boundary(g), oid, brow)
@@ -567,6 +625,8 @@ def run(ws, log) -> dict:
             else:
                 add_industry("LineString", g, oid, ikind, tags)
             continue
+        if g.geom_type == "LineString" and rural_kind(tags) == "cutline":
+            add_rural("LineString", g, oid, "cutline", tags)
         tkind = transport_kind(tags) if g.geom_type == "LineString" and not tags.get("highway") else None
         if tkind:
             poly = shapely.make_valid(shapely.Polygon(g.coords)) if g.is_closed and len(g.coords) >= 4 and tkind != "noise_barrier" else None
@@ -713,6 +773,10 @@ def run(ws, log) -> dict:
                 ps["tags"].append(json.dumps({k: v for k, v in tags.items() if k != "osm_id"}, ensure_ascii=False,
                                              sort_keys=True))
                 continue
+        if kind := rural_kind(tags):
+            g = project(wkb)
+            if g is not None:
+                add_rural("Point", g, f"n{tags.get('osm_id')}", kind, tags)
         aero = tags.get("aeroway")
         if aero in AEROWAY_POINTS:
             g = project(wkb)
@@ -747,7 +811,9 @@ def run(ws, log) -> dict:
         t["leaf_type"].append(tags.get("leaf_type") or "")
         t["species"].append(tags.get("species") or tags.get("genus") or "")
         t["height"].append(_f(parse_length(tags.get("height"))))
-    write_layer(db, "osm_trees", t_geom, {k: np.array(v, dtype=object if k != "height" else float)
+    t["counted"] = [0.0] * len(t_geom)
+    t_geom, t = counted_trees(ws, t_geom, t, log)
+    write_layer(db, "osm_trees", t_geom, {k: np.array(v, dtype=float if k in ("height", "counted") else object)
                                           for k, v in t.items()}, "Point", ws.crs)
 
     write_layer(db, "osm_power_supports", ps_geom,
@@ -780,6 +846,9 @@ def run(ws, log) -> dict:
     for gtype, layer in (("MultiPolygon", "osm_transport_areas"), ("LineString", "osm_transport_lines"), ("Point", "osm_transport_points")):
         geoms, cols = transport[gtype]
         write_layer(db, layer, geoms, {k: np.array(v, dtype=object) for k, v in cols.items()}, gtype, ws.crs)
+    for gtype, layer in (("MultiPolygon", "osm_rural_areas"), ("LineString", "osm_rural_lines"), ("Point", "osm_rural_points")):
+        geoms, cols = rural[gtype]
+        write_layer(db, layer, geoms, {k: np.array(v, dtype=object) for k, v in cols.items()}, gtype, ws.crs)
     for layer, geoms, cols, gtype in (("osm_waterworks", wl_geom, wl, "LineString"),
                                       ("osm_waterworks_areas", wa_geom, wa, "MultiPolygon")):
         write_layer(db, layer, geoms, {k: np.array(v, dtype=float if k in ("height", "width", "crest_m") else object)
@@ -792,6 +861,7 @@ def run(ws, log) -> dict:
               "turn_restrictions": len(tr), "railways": len(rl_geom), "barriers": len(ba_geom), "pools": len(sp_geom), "greenhouses": len(gh_geom),
               "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom),
               "waterworks": len(wl_geom) + len(wa_geom),
-              "industry": sum(len(g) for g, _ in industry.values()), "transport": sum(len(g) for g, _ in transport.values())}
+              "industry": sum(len(g) for g, _ in industry.values()), "transport": sum(len(g) for g, _ in transport.values()),
+              "rural": sum(len(g) for g, _ in rural.values())}
     log(f"  OSM -> {db.name}: {counts}")
     return {"pbf": source, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}
