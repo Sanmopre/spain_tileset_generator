@@ -80,13 +80,13 @@ TEST_F(Stage, ALayerWithNothingToDrawGoes) {
     EXPECT_EQ(note()["drawn"], false);
 }
 
-TEST_F(Stage, AnimalsStayWithoutTiles) {
+TEST_F(Stage, BirdsStayWithoutTiles) {
     ASSERT_EQ(build("a.glb"), 0);
     ASSERT_EQ(buildStaged({"rail", ws, out, false, false, {"rail"}}, [&](const fs::path& folder) {
-        writeText(folder / "rail" / "animals.json", "birds");
+        writeText(folder / "rail" / "birds.json", "birds");
         return 0;
     }), 0);
-    EXPECT_TRUE(fs::exists(out / "rail" / "animals.json"));
+    EXPECT_TRUE(fs::exists(out / "rail" / "birds.json"));
     EXPECT_FALSE(fs::exists(out / "rail" / "tileset.json"));
     EXPECT_EQ(note()["drawn"], false);
 }

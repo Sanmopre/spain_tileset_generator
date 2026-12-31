@@ -18,7 +18,7 @@ int runWorld(const WorldOptions& o) {
     fs::create_directories(out);
     Region total;
     double maxErr = 0;
-    json children = json::array(), areas = json::array(), buildings = json::array(), animals = json::array();
+    json children = json::array(), areas = json::array(), buildings = json::array(), birds = json::array();
     for (const auto& dir : o.tilesets) {
         const fs::path p = fs::absolute(fs::is_directory(dir) ? dir / "tileset.json" : dir);
         if (!fs::exists(p)) throw std::runtime_error("no tileset.json at " + p.string());
@@ -33,8 +33,8 @@ int runWorld(const WorldOptions& o) {
         const json layers = about.value("layers", json::array());
         for (const json& b : about.value("buildings", json::array()))
             buildings.push_back(fs::relative(p.parent_path() / b.get<std::string>(), out).generic_string());
-        for (const json& b : about.value("animals", json::array()))
-            animals.push_back(fs::relative(p.parent_path() / b.get<std::string>(), out).generic_string());
+        for (const json& b : about.value("birds", json::array()))
+            birds.push_back(fs::relative(p.parent_path() / b.get<std::string>(), out).generic_string());
         areas.push_back({{"name", p.parent_path().filename().string()}, {"uri", uri}, {"layers", layers}});
         std::printf("world: %-40s %s, geometric error %.0f m\n", uri.c_str(), layers.dump().c_str(), ge);
     }
@@ -44,7 +44,7 @@ int runWorld(const WorldOptions& o) {
     json root = {{"boundingVolume", total.toJson()}, {"geometricError", maxErr}, {"refine", "ADD"}, {"children", children}};
     json extras = {{"digital_twin", {{"world", true}, {"areas", areas}}}};
     if (!buildings.empty()) extras["digital_twin"]["buildings"] = buildings;
-    if (!animals.empty()) extras["digital_twin"]["animals"] = animals;
+    if (!birds.empty()) extras["digital_twin"]["birds"] = birds;
     // The physical material catalogue and the land-cover classes, as an area's assemble writes them: clients that
     // load the world file (sensor simulations) find them next to it. The classes are the workspace contract
     // (classes.yaml), the same for every area: the first area's copy is taken.

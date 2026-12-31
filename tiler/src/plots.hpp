@@ -44,7 +44,7 @@ struct Pools {
 // Places where nothing else may stand: terraces and basins, and a strip along every border.
 class KeepOut {
 public:
-    static KeepOut load(const Workspace& ws, double margin, bool animals = true);
+    static KeepOut load(const Workspace& ws, double margin);
     void add(const Ring& ring);
     void add(const Pt& a, const Pt& b, double margin);
     bool covers(const Pt& p) const;

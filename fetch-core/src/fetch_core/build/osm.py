@@ -268,7 +268,7 @@ def ground_kind(tags: dict):
     return kind
 
 
-# The working countryside (build/countryside.py puts machines, heaps, fences and animals there).
+# The working countryside (build/countryside.py puts machines, heaps, fences and birds there).
 RURAL = {("landuse", "farmyard"): "farmyard", ("landuse", "quarry"): "quarry", ("man_made", "cutline"): "cutline", ("cutline", "firebreak"): "cutline",
          ("landuse", "meadow"): "pasture", ("natural", "grassland"): "pasture", ("landuse", "animal_keeping"): "pasture",
          ("man_made", "water_well"): "well", ("amenity", "watering_place"): "trough", ("man_made", "beehive"): "beehives", ("landuse", "apiary"): "beehives",
