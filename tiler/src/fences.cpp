@@ -299,4 +299,20 @@ obj::Part sprig() {
     return p;
 }
 
+void roughWall(Mesh& m, const Line& b, double s0, double s1, double t, const Rgb& c) {
+    const double h = b.height;
+    const int n = std::max(2, int(std::ceil((s1 - s0) / 0.45)));
+    const Path whole = path(b);
+    std::vector<Pt> l;
+    std::vector<double> z;
+    for (int i = 0; i <= n; ++i) {
+        const double s = s0 + (s1 - s0) * i / n;
+        const Path q = cut(whole, s, std::min(s + 0.05, b.length()));
+        const double way = 0.025 * std::sin(s * 3.7 + b.tint * 9) + 0.02 * std::sin(s * 9.1 + b.tint * 31);
+        l.push_back({q.c[0][0] + q.n[0][0] * way, q.c[0][1] + q.n[0][1] * way});
+        z.push_back(q.z[0] + 0.035 * std::sin(s * 5.3 + b.tint * 17) + 0.03 * std::sin(s * 12.7 + b.tint * 5));
+    }
+    sweep(m, "stone", path(l, z, s0), {{t + 0.05, -0.4}, {t + 0.02, h * 0.5}, {t - 0.02, h - 0.06}, {t - 0.09, h}, {-t + 0.09, h}, {-t + 0.02, h - 0.06}, {-t - 0.02, h * 0.5}, {-t - 0.05, -0.4}}, c, true, true);
+}
+
 }  // namespace st::fences

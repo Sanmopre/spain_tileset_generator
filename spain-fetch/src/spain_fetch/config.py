@@ -44,7 +44,7 @@ EXTRA_SOURCES = ["overture"]
 # industry places tanks, cranes and container stacks between all of that, so it comes after them;
 # plots closes the plots (walls, fences) clear of everything above, and places the pools
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "airport", "landmarks", "roadnet", "lidar_streets",
-                   "hydro", "landcover", "heights", "forest", "crops", "industry", "plots"]
+                   "hydro", "landcover", "heights", "forest", "crops", "industry", "plots", "countryside"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},

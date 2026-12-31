@@ -37,6 +37,7 @@ struct SpeciesGroup {
     int code = 0;
     std::string name, modelGroup;
     float h0 = 6, h1 = 12;
+    std::vector<std::pair<std::string, double>> species;  // scientific names and their shares in the stand, where known
 };
 
 // Regional facts the fetcher states in manifest.workspace.region (all optional; the defaults are neutral).

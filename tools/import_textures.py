@@ -45,6 +45,8 @@ MATERIALS = {
     "corrugated_iron_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.42, "colour": 0.3, "contrast": 0.8, "roughness": 0.5, "use": "industrial cladding"},
     "clay_roof_tiles_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.17, "colour": 0.62, "contrast": 0.8, "use": "curved clay tiles (teja)"},
     "concrete_floor_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.42, "colour": 0.5, "contrast": 0.7, "flatten": True, "use": "flat roofs, precast panels"},
+    "withered_grass": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.15, "colour": 0.9, "contrast": 1.5, "use": "the dry grass of farm tracks"},
+    "dirt_floor": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.235, "colour": 0.6, "contrast": 0.8, "flatten": True, "use": "the wheel ruts of farm tracks"},
     # ambientCG
     "Concrete034": {"size_m": [4.0, 2.0], "use": "concrete roads, pavements, bridge decks"},
     "Asphalt015": {"size_m": [2.0, 2.0], "use": "asphalt roads (worn wearing course, visible aggregate)"},
@@ -112,6 +114,9 @@ ROAD_SURFACES = {
     "sidewalk": {"material": "Concrete034", "size_m": [4.0, 4.0], "tint": [1.12, 1.1, 1.06], "joints_m": 0.4},
     "kerb": {"material": "Concrete034", "size_m": [4.0, 4.0], "tint": [1.2, 1.2, 1.18]},
 }
+# Farm tracks: two wheel ruts of trodden earth 1.5 m apart, dry grass between them and at the edges. The middle of the track is at the
+# side of the picture; the tiler (roads.cpp, track()) lays the ruts deeper than the rest.
+TRACK = {"earth": "dirt_floor", "grass": "withered_grass", "size_m": [4.0, 8.0], "earth_tint": [0.98, 0.99, 0.94], "grass_tint": [1.05, 0.99, 0.82], "wheels_m": 0.75}
 # First matching rule wins: OSM surface=* when tagged, then highway=*. "*" matches anything.
 ROAD_RULES = [
     {"surface": ["paving_stones", "sett", "cobblestone", "unhewn_cobblestone", "paving_stones:30"], "use": "setts"},
@@ -318,6 +323,34 @@ def road_maps(asset, cache, mat_size_m, canvas_m, ppm, tint, variation, rng):
     return np.clip(to_srgb255(acc_c), 0, 255), acc_n
 
 
+def track_maps(cache, rng):
+    """Colour and normals of TRACK."""
+    W, H = (int(v * ROAD_PPM) for v in TRACK["size_m"])
+    flat = lambda asset, tint: road_maps(asset, cache, MATERIALS[asset]["size_m"], TRACK["size_m"], ROAD_PPM, tint, 0.10, rng)
+    (earth, earth_n), (grass, grass_n) = flat(TRACK["earth"], TRACK["earth_tint"]), flat(TRACK["grass"], TRACK["grass_tint"])
+    x = (np.arange(W) + 0.5) / ROAD_PPM
+    x = np.where(x > TRACK["size_m"][0] / 2, x - TRACK["size_m"][0], x)[None, :]                         # m from the middle
+    wander = 0.05 * periodic_noise(H, W, 1.2 * ROAD_PPM, rng)
+    rough = 0.6 * periodic_noise(H, W, 0.10 * ROAD_PPM, rng) + 0.4 * periodic_noise(H, W, 0.025 * ROAD_PPM, rng)
+    off = np.abs(np.abs(x + wander) - TRACK["wheels_m"])                                                 # m from the nearer wheel
+    bare = 1 / (1 + np.exp((off - 0.27 + 0.055 * rough) / 0.022))
+    bare = np.maximum(bare, 0.6 / (1 + np.exp(-(periodic_noise(H, W, 0.16 * ROAD_PPM, rng) + 0.9 * rough - 1.5) / 0.22)))  # and bald places between
+    lin = srgb_to_linear(earth) * (1 + 0.16 * np.exp(-(off / 0.16) ** 2))[None] * bare + srgb_to_linear(grass) * (1 - bare)
+    edge = np.exp(-((off - 0.27) / 0.07) ** 2)                                                           # damp, crumbled edge of the rut
+    lin = lin * (1 - 0.18 * edge * (0.6 + 0.4 * np.clip(rough, -1, 1)))
+    n = earth_n * bare + grass_n * (1 - bare)
+    n /= np.maximum(np.linalg.norm(n, axis=0), 1e-6)[None]
+    return np.clip(to_srgb255(lin), 0, 255), n
+
+
+def write_track(out, cache, seed, manifest):
+    img, nrm = track_maps(cache, np.random.default_rng(seed + 100))
+    write_jpg(img, out / "roads" / "track.jpg", quality=90)
+    write_jpg(normal_to_rgb(nrm, img.shape[1] // 2, img.shape[2] // 2), out / "roads" / "track_n.jpg", quality=92)
+    manifest["road_surfaces"]["track"] = {"file": "roads/track.jpg", "normal_file": "roads/track_n.jpg", "size_m": TRACK["size_m"], "material": TRACK["earth"],
+                                          "grass": TRACK["grass"], "wheels_m": TRACK["wheels_m"], "roughness": 0.95, "avg_color_linear": average_linear(img)}
+
+
 def normal_to_rgb(n, h, w):
     """Unit normals -> 8-bit RGB at (h, w), renormalised after the downscale."""
     n = resize(n.astype(np.float32), h, w)
@@ -489,10 +522,17 @@ def main():
     ap.add_argument("--out", default=Path("assets/textures"), type=Path)
     ap.add_argument("--seed", default=7, type=int)
     ap.add_argument("--buildings-only", action="store_true", help="facades and roofs; the road pictures stay as they are")
+    ap.add_argument("--track-only", action="store_true", help="only the picture of the farm tracks")
     args = ap.parse_args()
     out = args.out
     (out / "facades").mkdir(parents=True, exist_ok=True)
     (out / "roofs").mkdir(parents=True, exist_ok=True)
+    if args.track_only:
+        manifest = json.loads((out / "textures.json").read_text(encoding="utf-8"))
+        write_track(out, args.cache, args.seed, manifest)
+        manifest["road_surfaces"] = dict(sorted(manifest["road_surfaces"].items(), key=lambda kv: kv[0] == "track"))   # last: the numbers of the others stay
+        (out / "textures.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+        return
     rng = np.random.default_rng(args.seed)
 
     materials = {a: load_material(a, args.cache) for a, m in MATERIALS.items() if m.get("polyhaven")}
@@ -581,6 +621,8 @@ def main():
                                            "avg_color_linear": average_linear(img)}
         print(f"road   {name:17s} {img.shape[2]}x{img.shape[1]} px  {spec['size_m'][0]:.1f} x {spec['size_m'][1]:.1f} m  "
               f"{f.stat().st_size // 1024} KB + normal {w}x{h} px {fn.stat().st_size // 1024} KB")
+    if not args.buildings_only:
+        write_track(out, args.cache, args.seed, manifest)
     for rule in ROAD_RULES:
         assert rule["use"] in ROAD_SURFACES, rule
     for rule in RULES:

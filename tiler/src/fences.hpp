@@ -48,6 +48,9 @@ Path cut(const Path& p, double s0, double s1);
 // A cross-section {left, up} drawn along the path: its points from the left foot over the top to the right foot. `closed`: ends shut.
 void sweep(Mesh& m, const std::string& mat, const Path& p, const std::vector<Pt>& section, const Rgb& c, bool closed = true, bool smooth = false);
 
+// A wall of rough stone, half thickness t: its top and both faces go in and out.
+void roughWall(Mesh& m, const Line& b, double s0, double s1, double t, const Rgb& c);
+
 // Hedge: a body with an uneven surface (half as thick as `half`), and the twigs that stand out of it close up: copies of
 // model `sprig` of the layer.
 void hedge(Mesh& m, const Line& b, double s0, double s1, double half = 0.27);

@@ -29,6 +29,7 @@ struct Level {
 };
 struct Model {
     std::string name, group;
+    std::vector<std::string> species;  // trees: the scientific names it stands for ("quercus", "quercus ilex")
     double share = 1, height = 1, extent = 0.5, width = 1;  // m; extent: how far it reaches from its origin
     std::array<Level, 3> levels;
     json foliage;  // for `tiler query`: [x, z, base, bottom, top, radius, trunk, shape], or null

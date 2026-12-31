@@ -81,6 +81,8 @@ Workspace Workspace::load(const fs::path& root) {
             sg.modelGroup = s.at("model_group");
             sg.h0 = s.at("height_range_m")[0];
             sg.h1 = s.at("height_range_m")[1];
+            const json kinds = s.value("species", json::object());
+            for (const auto& [name, share] : kinds.items()) sg.species.push_back({name, share.get<double>()});
             if (sg.code <= 0 || sg.code > 254) throw std::runtime_error("forest species code out of range: " + sg.name);
             if (ws.species.size() <= size_t(sg.code)) ws.species.resize(sg.code + 1);
             ws.species[sg.code] = sg;

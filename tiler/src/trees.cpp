@@ -63,7 +63,13 @@ struct ClassRoles {
 
 // Species groups of norm/forest.tif band 2 as the workspace defines them (manifest build.forest.species_groups):
 // model group and the height range used where the canopy raster has no height. Index = band-2 code.
-struct Species { bool known = false; int group = 1; float h0 = 6, h1 = 12; };
+struct Species {
+    struct Kind { double share; std::vector<int> models; };
+    bool known = false;
+    int group = 1;
+    float h0 = 6, h1 = 12;
+    std::vector<Kind> kinds;  // the species that grow there, where the workspace says so
+};
 
 struct Instance {
     double lon, lat, h;
@@ -161,13 +167,22 @@ public:
     Trees(const Workspace& w, const TreesOptions& options, const fs::path& folder);
     void readMapped();   // the trees of osm_trees
     void plant();        // the others, by land cover and canopy height; writes the close tiles
+    void copyModels() const { lib.copyTo(out / "assets", used); }
     void writeCoarse();  // the thinned levels, from all tiles
     void writeFar();
+    template <class List> void noteUsed(const List& list) {  // (the coarse levels stand in models that no fine tile may have)
+        std::lock_guard lk(mtx);
+        for (auto& i : list) used.insert(i.model);
+    }
     void writeTree(const Timer& timer);
 
 private:
     std::array<int64_t, 2> stand(double x, double y, std::mt19937& rng) const;
     std::pair<int, float> choose(int group, double height, double crown, double x, double y, std::mt19937& rng) const;
+    std::vector<int> modelsOf(std::string name) const;
+    std::vector<int> oneOf(const Species& s, int group, double height, double crown, double x, double y, std::mt19937& rng) const;
+    std::pair<int, float> like(const std::vector<int>& list, double height, double crown, std::mt19937& rng) const;
+    double fit(int model, double height, double crown) const;
     // no landmark model or detailed district (they have their own trees), wall, pool, crop, street or track there
     bool free(double x, double y) const { return !replaced.covers({x, y}) && !taken.covers({x, y}) && !crops.covers(x, y) && ways.clear({x, y}, 0.4); }
     std::vector<Instance> grow(TileId t, Projector& proj, Sampler& smp);
@@ -239,7 +254,9 @@ Trees::Trees(const Workspace& w, const TreesOptions& options, const fs::path& fo
         const int grp = g.modelGroup == "conifer" ? Conifer : g.modelGroup == "shrub" ? Shrub : Broadleaf;
         if (g.modelGroup != "conifer" && g.modelGroup != "broadleaf" && g.modelGroup != "shrub")
             throw std::runtime_error("forest species " + g.name + ": model_group must be conifer, broadleaf or shrub");
-        species[c] = {true, grp, g.h0, g.h1};
+        species[c] = {true, grp, g.h0, g.h1, {}};
+        for (const auto& [name, share] : g.species)
+            if (auto m = modelsOf(name); !m.empty()) species[c].kinds.push_back({share, std::move(m)});
     }
     if (haveForest) {
         maxD = std::max(maxD, float(o.canopyMaxDensity));
@@ -276,8 +293,7 @@ std::pair<int, float> Trees::choose(int group, double height, double crown, doub
     for (int m : list) {
         const models::Model& t = lib.models[size_t(m)];
         double v = t.share * (m == order[0].second || (order.size() > 1 && m == order[1].second) ? 1 : 0.0005);
-        if (height > 0) v *= std::exp(-3.0 * std::pow(std::log(height / t.height), 2)) + 1e-9;
-        if (height > 0 && crown > 0) v *= std::exp(-8.0 * std::pow(std::log(2.0 * t.extent / t.height * height / crown), 2)) + 1e-9;
+        if (height > 0) v *= fit(m, height, crown);
         w.push_back(v);
         sum += v;
     }
@@ -286,6 +302,66 @@ std::pair<int, float> Trees::choose(int group, double height, double crown, doub
     while (k + 1 < list.size() && (at -= w[k]) > 0) ++k;
     return {list[k], float(height > 0 ? height / lib.models[size_t(list[k])].height : 0.7 + 0.45 * U(rng))};
 }
+// How well a model stands for a tree of this size (0..1), without stretching it.
+double Trees::fit(int model, double height, double crown) const {
+    const models::Model& t = lib.models[size_t(model)];
+    double v = std::exp(-3.0 * std::pow(std::log(height / t.height), 2)) + 1e-9;
+    if (crown > 0) v *= std::exp(-8.0 * std::pow(std::log(2.0 * t.extent / t.height * height / crown), 2)) + 1e-9;
+    return v;
+}
+
+// The models of a species: those that name it, else those that name its genus.
+std::vector<int> Trees::modelsOf(std::string name) const {
+    for (char& c : name) c = char(std::tolower(static_cast<unsigned char>(c)));
+    std::vector<int> exact, genus;
+    const std::string first = name.substr(0, name.find(' '));
+    if (first.empty()) return {};
+    for (size_t i = 0; i < lib.models.size(); ++i)
+        for (const std::string& s : lib.models[i].species) {
+            if (s == name || (s.find(' ') != std::string::npos && name.starts_with(s + " "))) { exact.push_back(int(i)); break; }  // (a variety)
+            if (s == first) { genus.push_back(int(i)); break; }
+        }
+    return exact.empty() ? genus : exact;
+}
+
+// One model out of these, by size, and its scale.
+std::pair<int, float> Trees::like(const std::vector<int>& list, double height, double crown, std::mt19937& rng) const {
+    std::uniform_real_distribution<double> U(0, 1);
+    std::vector<double> w;
+    double sum = 0;
+    for (int m : list) { w.push_back(height > 0 ? fit(m, height, crown) : 1.0); sum += w.back(); }
+    double at = U(rng) * sum;
+    size_t k = 0;
+    while (k + 1 < list.size() && (at -= w[k]) > 0) ++k;
+    return {list[k], float(height > 0 ? height / lib.models[size_t(list[k])].height : 0.7 + 0.45 * U(rng))};
+}
+
+// The species of a tree in a stand of several: mostly the one that is commonest just there, and one that grows to this size.
+// group >= 0: only conifers or only broad-leaved trees. Empty: none fits.
+std::vector<int> Trees::oneOf(const Species& s, int group, double height, double crown, double x, double y, std::mt19937& rng) const {
+    const auto cell = stand(x, y, rng);
+    std::vector<double> w;
+    double sum = 0;
+    for (size_t k = 0; k < s.kinds.size(); ++k) {
+        const auto& kind = s.kinds[k];
+        const double here = double(hash64(cell[0], cell[1], 7100 + k) >> 11) * 0x1p-53;
+        double v = kind.share * (0.05 + 6.0 * std::pow(here, 6));
+        if (height > 0) {
+            double best = 0;
+            for (int m : kind.models) best = std::max(best, fit(m, height, crown));
+            v *= std::sqrt(best);
+        }
+        if (group >= 0 && lib.models[size_t(kind.models[0])].group != kGroupNames[group]) v = 0;
+        w.push_back(v);
+        sum += v;
+    }
+    if (sum <= 0) return {};
+    double at = std::uniform_real_distribution<double>(0, sum)(rng);
+    size_t k = 0;
+    while (k + 1 < w.size() && (at -= w[k]) > 0) ++k;
+    return s.kinds[k].models;
+}
+
 std::array<int64_t, 2> Trees::stand(double x, double y, std::mt19937& rng) const {  // of about 120 m, with ragged borders
     std::normal_distribution<double> N(0, 12);
     return {int64_t(std::floor((x + N(rng)) / 120)), int64_t(std::floor((y + N(rng)) / 120))};
@@ -295,6 +371,8 @@ void Trees::readMapped() {
     Projector proj(ws);
     std::mt19937 rng(o.seed);
     std::uniform_real_distribution<float> U(0, 1);
+    Sampler smp(ws);
+    Sampler::Window here;
     VectorFile(ws.db()).each("osm_trees", [&](const OGRFeature* f, const OGRGeometry* g) {
         if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
         const double east = g->toPoint()->getX(), north = g->toPoint()->getY();
@@ -303,7 +381,13 @@ void Trees::readMapped() {
         proj.toGeo(lon, lat);
         if (!ws.aoiBuffered.contains(lon, lat)) return;  // (measured trees fill the chunks, the terrain ends before)
         const double height = number(f, "height");
-        const auto [m, s] = choose(text(f, "leaf_type") == "needleleaved" ? Conifer : Broadleaf, height > 0 ? height : NAN, number(f, "crown_diameter"), east, north, rng);
+        const double tall = height > 0 ? height : NAN, crown = number(f, "crown_diameter");
+        const std::string leaf = text(f, "leaf_type");
+        std::vector<int> kinds = modelsOf(text(f, "species"));  // what the map or the city says; else what grows there
+        if (kinds.empty() && haveForest && smp.readForest(2, east - 2, north - 2, east + 2, north + 2, here))
+            if (const int c = int(here.at(east, north, 0)); c > 0 && c < int(species.size()) && species[size_t(c)].known)
+                kinds = oneOf(species[size_t(c)], leaf == "needleleaved" ? int(Conifer) : leaf == "broadleaved" ? int(Broadleaf) : -1, tall, crown, east, north, rng);
+        const auto [m, s] = kinds.empty() ? choose(leaf == "needleleaved" ? Conifer : Broadleaf, tall, crown, east, north, rng) : like(kinds, tall, crown, rng);
         osmTrees[tileAt(o.contentLevel, lon, lat)].push_back({lon, lat, 0, U(rng) * 6.2832f, s, m, U(rng)});
     });
 }
@@ -375,7 +459,9 @@ std::vector<Instance> Trees::grow(TileId t, Projector& proj, Sampler& smp) {
             }
             if (group == Shrub) height = NAN;
             if (fromCanopy) ++canopyTrees;
-            const auto [m, s] = choose(group, height, NAN, x, y, rng);
+            std::vector<int> kinds;
+            if (sp > 0 && group != Shrub) kinds = oneOf(species[size_t(sp)], -1, height, NAN, x, y, rng);
+            const auto [m, s] = kinds.empty() ? choose(group, height, NAN, x, y, rng) : like(kinds, height, NAN, rng);
             inst.push_back({lon, lat, 0, U(rng) * 6.2832f, s, m, U(rng)});
         }
     }
@@ -431,10 +517,7 @@ void Trees::plant() {
         std::vector<Instance> inst = grow(tiles[ti], *projs[th], *samplers[th]);
         if (!inst.empty()) {
             writeClose(inst);
-            {
-                std::lock_guard lk(mtx);
-                for (auto& i : inst) used.insert(i.model);
-            }
+            noteUsed(inst);
             std::erase_if(inst, [&](const Instance& i) { return i.rank >= kept; });
             thinned[ti] = std::move(inst);
         }
@@ -451,7 +534,6 @@ void Trees::plant() {
         thinned[ti] = {};
     }
     if (written.empty()) throw std::runtime_error("no trees generated");
-    lib.copyTo(out / "assets", used);
 }
 
 void Trees::writeCoarse() {
@@ -463,6 +545,7 @@ void Trees::writeCoarse() {
         for (size_t l = 0; l < o.lodLevels.size(); ++l)
             if (o.lodLevels[l] == id.z) share = cumShare[l];
         const auto c = copies(fewerKinds(lib, *list, id.z >= 16 ? 4 : 3), std::pow(1.f / share, 0.2f));  // 1/16 -> 1.74, 1/4 -> 1.32, all -> 1
+        noteUsed(c);
         writeFile(out / (id.path() + ".glb"), models::glb(lib, c, 2, "../../assets/", int(id.z) >= o.shadowMinLevel ? kOwn : kNone));
         record(id, models::region(lib, c), list->size());
     });
@@ -479,6 +562,7 @@ void Trees::writeFar() {
     parallelFor(farJobs.size(), threads, [&](size_t i, unsigned) {
         const auto& [id, list] = farJobs[i];
         const auto c = copies(fewerKinds(lib, *list, 2), farGrow);
+        noteUsed(c);
         writeFile(out / "far" / (id.path() + ".glb"), models::glb(lib, c, 2, "../../../assets/", kNone));
         std::lock_guard lk(mtx);
         farWritten[id] = models::region(lib, c);
@@ -582,6 +666,7 @@ int runTrees(const TreesOptions& o) {
     trees.plant();
     trees.writeCoarse();
     trees.writeFar();
+    trees.copyModels();
     trees.writeTree(timer);
     return 0;
 }

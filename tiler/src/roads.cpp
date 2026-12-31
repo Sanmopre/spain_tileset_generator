@@ -62,6 +62,7 @@ struct RoadStyle {
     std::vector<Surface> surfaces;
     std::vector<RoadRule> rules;
     int concrete = -1;  // bridge sides
+    int dirt = -1, track = -1;  // farm tracks of earth are drawn with their ruts
     int sidewalk = -1, kerb = -1;  // --sidewalks (concrete, else the first surface, when the set has none)
     double lineWidth = 0.15, edgeInset = 0.3, dash = 3.5, gap = 9.0, endTrim = 5.0, minMarkedWidth = 5.0;
     std::array<float, 3> lineColor{0.8f, 0.8f, 0.78f};
@@ -107,6 +108,7 @@ RoadStyle loadStyle(const fs::path& dir) {
         s.surfaces.push_back(sf);
     }
     if (idx.count("concrete")) s.concrete = idx["concrete"];
+    if (idx.count("dirt") && idx.count("track")) { s.dirt = idx["dirt"]; s.track = idx["track"]; }
     if (idx.count("sidewalk")) s.sidewalk = idx["sidewalk"];
     if (idx.count("kerb")) s.kerb = idx["kerb"];
     for (auto& r : j.at("road_rules")) {
@@ -319,7 +321,8 @@ public:
             paint(r);
             return true;
         }
-        ribbon(0, sts_.back().s, -1, 1, mat, 0.0, true);
+        if (r.highway == "track" && mat == st_.dirt && !r.bridge && r.width >= kTrackMin) track();
+        else ribbon(0, sts_.back().s, -1, 1, mat, 0.0, true);
         if (!r.curated) {
             cap(sts_.front(), -1, mat);
             cap(sts_.back(), 1, mat);
@@ -760,6 +763,47 @@ private:
                 m_.t.push_back({a, c, d, mat});
             }
     }
+
+    // A farm track: the wheels have worn two ruts, grass stands between them, and the edges run out into the field. The section goes over
+    // into a flat one towards both ends, where it meets other roads.
+    void track() {
+        struct Col { double x, h; };  // metres from the middle (of a track 3.9 m wide or less), height over the plain surface
+        static constexpr Col section[] = {{-1.95, -0.05}, {-1.30, 0.02}, {-1.02, -0.02}, {-0.88, -0.10}, {-0.62, -0.10}, {-0.48, -0.02}, {0, 0.035},
+                                          {0.48, -0.02}, {0.62, -0.10}, {0.88, -0.10}, {1.02, -0.02}, {1.30, 0.02}, {1.95, -0.05}};
+        const double L = sts_.back().s, wide = std::max(1.0, half_ / 1.95), out = 0.45;
+        struct Row { Station st; std::vector<double> x, h; };
+        std::vector<Row> rows;
+        for (const Station& st : sts_) {
+            Row row{st, {}, {}};
+            const double worn = std::clamp(std::min(st.s, L - st.s) / 4.0, 0.0, 1.0) * (0.8 + 0.2 * std::sin(st.s * 0.37 + road_));
+            auto col = [&](double x, double h) { row.x.push_back(x); row.h.push_back(heightAt(st, std::clamp(x / half_, -1.0, 1.0)) + h); };
+            col(-half_ - out, -lift_ - 0.06);
+            col(-half_, -0.05 * worn);
+            for (const Col& c : section)
+                if (std::abs(c.x) * wide < half_ - 0.08) col(c.x * wide, c.h * worn);
+            col(half_, -0.05 * worn);
+            col(half_ + out, -lift_ - 0.06);
+            rows.push_back(std::move(row));
+        }
+        std::vector<uint32_t> before;
+        for (size_t i = 0; i < rows.size(); ++i) {
+            const Row &r = rows[i], &a = rows[i > 0 ? i - 1 : i], &b = rows[i + 1 < rows.size() ? i + 1 : i];
+            const double ds = b.st.s - a.st.s;
+            std::vector<uint32_t> ids;
+            for (size_t k = 0; k < r.x.size(); ++k) {
+                const size_t k0 = k > 0 ? k - 1 : k, k1 = k + 1 < r.x.size() ? k + 1 : k;
+                const Pt p{r.st.c[0] + r.st.n[0] * r.x[k] * r.st.miter, r.st.c[1] + r.st.n[1] * r.x[k] * r.st.miter};
+                const Vec3 n = slopeNormal(p, r.st, ds > 1e-6 ? (b.h[k] - a.h[k]) / ds : 0, (r.h[k1] - r.h[k0]) / std::max((r.x[k1] - r.x[k0]) * r.st.miter, 1e-6));
+                ids.push_back(vertex(p, r.h[k], n, r.x[k] / wide, r.st.s / 2));  // (the picture is twice as long as wide)
+            }
+            for (size_t k = 0; i > 0 && k + 1 < ids.size(); ++k) {
+                m_.t.push_back({before[k], ids[k], ids[k + 1], st_.track});
+                m_.t.push_back({before[k], ids[k + 1], before[k + 1], st_.track});
+            }
+            before = std::move(ids);
+        }
+    }
+    static constexpr double kTrackMin = 2.2;  // m; narrower ones are paths
 
     // Half disc closing an end (dir -1: start, +1: end).
     void cap(const Station& st, int dir, int mat) {

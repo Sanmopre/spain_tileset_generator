@@ -61,10 +61,12 @@ MATERIALS = {
     "brick": _m("brick", (226, 218, 210), .9, 0, "brick", 1.5), "gravel": _m("gravel", (150, 146, 138), .95),
     "render": _m("plaster", (226, 219, 204), .93, 0, "grain", .9), "render_dark": _m("plaster", (150, 146, 138), .93, 0, "grain", .9), "brass": _m("steel", (170, 140, 80), .35, .9), "conservator": _paint(150, 156, 154), "radome": _plastic(206, 208, 206, rough=.45),
     "rail_rust": _m("steel", (112, 82, 62), .75, .25, "cast", .5), "sleeper_wood": _m("wood", (92, 80, 68), .92, 0, "timber", 1.0, fibres=True), "sleeper_wood_far": _m("wood", (56, 48, 40), .92),
+    "farm_green": _paint(34, 84, 44), "farm_cream": _paint(214, 196, 120), "red_oxide": _paint(136, 54, 38), "wrap": _m("plastic", (206, 214, 204), .32, 0, "grain", .7),
+    "straw": _m("vegetation", (255, 255, 255), .92, 0, "straw", .9), "drystone": _m("stone", (255, 255, 255), .95, 0, "drystone", 2.0),
     "soot": _m("concrete", (30, 28, 27), .95),
 }
 # scans: Poly Haven name, pixels, tone (multiplier, or None), share of its own colour that is kept
-SCANS = {"planks": ("brown_planks_03", 1024), "timber": ("fine_grained_wood", 512), "concrete": ("concrete_floor_02", 1024), "tiles": ("clay_roof_tiles", 1024), "sheet": ("box_profile_metal_sheet", 512), "brick": ("red_brick_03", 1024)}
+SCANS = {"drystone": ("stacked_stone_wall", 1024), "planks": ("brown_planks_03", 1024), "timber": ("fine_grained_wood", 512), "concrete": ("concrete_floor_02", 1024), "tiles": ("clay_roof_tiles", 1024), "sheet": ("box_profile_metal_sheet", 512), "brick": ("red_brick_03", 1024)}
 
 
 # ------------------------------------------------------------------ tiling pictures
@@ -108,6 +110,16 @@ def tile(name):
     if name == "granite":                                                # grains of quartz, feldspar and mica
         n = 512; f, m = noise(n, 2.4, 41), noise(n, 2.0, 42); a = .74 + .12 * (f - .5) + .06 * (noise(n, 50, 43) - .5); a = np.where(m > .86, a * .62, a); a = np.where(noise(n, 2.6, 44) > .9, a * 1.16, a)
         return np.clip(a[..., None] * [1.01, 1, .985], 0, 1), normal_map(noise(n, 2.4, 45), .5)
+    if name == "straw":                                                  # stalks lying mostly along the bale
+        n = 512; im = Image.new("RGB", (n, n), (150, 122, 66)); h = Image.new("L", (n, n), 0); d, e = ImageDraw.Draw(im), ImageDraw.Draw(h); rng = np.random.default_rng(8)
+        for i in range(9000):
+            x, y = rng.uniform(0, n, 2); t = rng.normal(0, .55); l = rng.uniform(14, 60); k = rng.uniform(.62, 1.12) * (.55 + .45 * i / 9000); c = np.array([222, 190, 120]) * k * [1, rng.uniform(.95, 1.02), rng.uniform(.82, 1.05)]
+            for ox in (-n, 0, n):
+                for oy in (-n, 0, n):
+                    q = [x + ox, y + oy, x + ox + math.cos(t) * l, y + oy + math.sin(t) * l]
+                    if max(q[0], q[2]) < 0 or min(q[0], q[2]) > n or max(q[1], q[3]) < 0 or min(q[1], q[3]) > n: continue
+                    w = 2 if i % 3 else 3; d.line(q, fill=tuple(int(min(255, v)) for v in c), width=w); e.line(q, fill=int(60 + 190 * i / 9000), width=w)
+        return np.asarray(im, float) / 255, normal_map(np.asarray(h.filter(ImageFilter.GaussianBlur(.8)), float) / 255, 1.1)
     if name == "cells":                                                  # one module, 1.13 x 2.28 m: 6 x 24 half cells, busbars, frame; u across, v up the slope
         W, H = 512, 1024; im = Image.new("RGB", (W, H), (196, 200, 203)); d = ImageDraw.Draw(im); rng = np.random.default_rng(3); d.rectangle([14, 14, W - 15, H - 15], fill=(152, 158, 164))
         cw, ch = (W - 36) / 6, (H - 48) / 24
@@ -119,9 +131,10 @@ def tile(name):
                 for b in range(1, 10): d.line([x + b * cw / 10, y + 1, x + b * cw / 10, y + ch - 2], fill=(74, 82, 98))
         return np.asarray(im, float) / 255, None
     src, n = SCANS[name]; c = Image.open(fetch("texture", src, "Diffuse")).convert("RGB").resize((n, n), Image.LANCZOS); m = Image.open(fetch("texture", src, "nor_gl")).convert("RGB").resize((n, n), Image.LANCZOS)
-    a = np.asarray(c, float) / 255; grey = {"concrete": .3, "sheet": .15}.get(name, 1.0); a = a.mean(2, keepdims=True) * (1 - grey) + a * grey
+    a = np.asarray(c, float) / 255; grey = {"concrete": .3, "sheet": .15, "drystone": .38}.get(name, 1.0); a = a.mean(2, keepdims=True) * (1 - grey) + a * grey
     if name == "timber": a = a.mean((0, 1)) + (a - a.mean((0, 1))) * 1.1; a = a / a.mean() * .62; a = a * .55 + a.mean(2, keepdims=True) * .45
     if name == "concrete": a = a.mean((0, 1)) + (a - a.mean((0, 1))) * .55
+    if name == "drystone": a = a / a.mean((0, 1)) * [.52, .49, .44]
     if name in ("concrete", "sheet"): a = a / a.mean((0, 1)) * {"concrete": .72, "sheet": .82}[name]
     return np.clip(a, 0, 1), np.asarray(m, float) / 255
 
