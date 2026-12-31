@@ -57,6 +57,10 @@ lights::Colour colourOf(const std::string& street, const std::string& highway);
 // lamp is as bright, and a client can work out the height, 8 m * sqrt(intensity / 9).
 lights::Light lamp(const lights::Colour& colour, double height);
 
+// Points of light below a roof hang this much lower than their lamps (m): clients draw glows a little nearer than they are, and
+// these would shine through the roof.
+inline constexpr double kUnderRoof = 0.5;
+
 struct Around {
     const Walls* walls = nullptr;
     std::vector<Pt2> lamps;                   // mapped ones: no others are put near them

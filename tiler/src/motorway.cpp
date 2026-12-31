@@ -408,7 +408,7 @@ int runMotorway(const ObjectLayerOptions& o) {
     for (const Object& q : objects)
         if (q.kind == "motorway_lamp") spec.lamps.push_back({at(q.p, rightOf(q.front), 0, q.front, 2.2, q.z + 12.2), 0.05, lighting::lamp(lighting::kSodium, 12.2)});
     for (const Area& a : areas)
-        eachLamp(a, 10, 9, [&](const Pt& c, const Pt&) { spec.lamps.push_back({{c[0], c[1], a.z - 0.1}, 0.05, lighting::lamp(lighting::kNeutral, a.height)}); });
+        eachLamp(a, 10, 9, [&](const Pt& c, const Pt&) { spec.lamps.push_back({{c[0], c[1], a.z - lighting::kUnderRoof}, 0.05, lighting::lamp(lighting::kNeutral, a.height)}); });
     if (!o.textures.empty() && fs::exists(o.textures / "roads" / "concrete.jpg")) {
         spec.textureDir = o.textures;
         spec.textures["concrete"] = {"roads/concrete.jpg", "roads/concrete_n.jpg", 3.0, 0.9};
