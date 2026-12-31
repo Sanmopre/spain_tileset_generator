@@ -110,6 +110,13 @@ TEST(StreetLighting, KeepsAwayFromWhatIsThere) {
     for (int x = 0; x <= 300; x += 5) trees.around.things.push_back({double(x), 3.45});
     for (const auto& p : lighting::place(trees.streets, trees.around))
         for (const auto& q : trees.around.things) EXPECT_GE(std::hypot(p.foot[0] - q[0], p.foot[1] - q[1]), 1.2);
+    Town railed(30.0, 8.0);  // a big road with a guard rail: the lamps stand behind it
+    for (auto& s : railed.streets) s.highway = "primary";
+    const size_t free = lighting::place(railed.streets, railed.around).size();
+    for (const double side : {-1.0, 1.0}) railed.around.fences.push_back({{0, side * (railed.streets[0].width / 2 + 0.6)}, {300, side * (railed.streets[0].width / 2 + 0.6)}});
+    const auto behind = lighting::place(railed.streets, railed.around);
+    EXPECT_EQ(behind.size(), free);
+    for (const auto& p : behind) EXPECT_GE(std::abs(p.foot[1]), railed.streets[0].width / 2 + 1.0);
     Town crossed;  // a wide road across: no post on it
     crossed.streets.push_back({"w3", "", "track", "", {{150, -50}, {150, 50}}, 60});
     for (const auto& p : lighting::place(crossed.streets, crossed.around)) EXPECT_GT(std::abs(p.foot[0] - 150), 30);

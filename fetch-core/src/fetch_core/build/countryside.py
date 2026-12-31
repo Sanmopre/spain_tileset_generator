@@ -503,7 +503,9 @@ def run(ws, log, country: Country | None = None) -> dict:
     solid += [g.buffer(1.5) for n in ("osm_waterways", "osm_railways", "osm_barriers", "plot_borders") for g, _ in _rows(db, n, [])]
     solid += [g.buffer(1.0) for n in ("osm_greenhouses", "osm_pools", "osm_energy", "industry_areas") for g, _ in _rows(db, n, [])]
     solid += [g.buffer(3.0) for n in ("osm_power_supports", "osm_energy_points", "osm_masts", "industry_objects", "industry_lines") for g, _ in _rows(db, n, [])]
-    solid += [g.buffer(1.3) for g, _ in _rows(db, "osm_trees", [])]
+    transport = [g.buffer(1.0) for n in ("station_areas", "motorway_areas") for g, _ in _rows(db, n, [])]         # (platforms, petrol stations)
+    transport += [g.buffer(2.0) for n in ("station_objects", "station_lines", "motorway_objects", "motorway_lines") for g, _ in _rows(db, n, [])]
+    solid += transport + [g.buffer(1.3) for g, _ in _rows(db, "osm_trees", [])]
     solid += [g.buffer(min(r["radius"], 1.6) if np.isfinite(r["radius"]) else 1.0) for g, r in _rows(db, "crop_trees", ["radius"])]
     solid += [g.buffer(1.0) for g, _ in _rows(db, "crop_rows", [])]
     ground = Ground(Near(solid))
@@ -536,7 +538,7 @@ def run(ws, log, country: Country | None = None) -> dict:
     wet = Near([g.buffer(1.0) for g, r in _rows(db, "osm_land", ["grp"]) if r["grp"] == "water"] + [g.buffer(1.0) for g, _ in _rows(db, "water_bodies", ["id"])] +
                [g.buffer(1.5) for n in ("osm_waterways", "osm_railways") for g, _ in _rows(db, n, [])] + [g.buffer(1.0) for g, _ in _rows(db, "osm_trees", [])])
     mapped = Near([g for n in ("osm_barriers", "plot_borders") for g, _ in _rows(db, n, [])])
-    keep = Near([*n_street.g, *houses_near.g, *wet.g])
+    keep = Near([*n_street.g, *houses_near.g, *wet.g, *transport])
     km = enclose(pastures, [(g, 0) for g in lanes], keep, mapped, ground, things, fence_rows)
     in_pastures(pastures, ground, things)
     n_bales = bales([(g, r) for g, r in _rows(db, "crop_fields", ["ref", "species", "row_angle"])], ground, things)

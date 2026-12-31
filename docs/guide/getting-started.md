@@ -78,8 +78,8 @@ The pipeline calls these; the [list of steps](../../tiler/layers.json) has the o
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,mfe,city_trees,worldcover,geoid,coastline,catastro,parcels,hydro,gsw,bathymetry,lidar_grids,sentinel2]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,grounds,roadnet,lidar_streets,hydro,landcover,heights,forest,crops,industry,plots,countryside,seasons] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,mfe,city_trees,worldcover,geoid,coastline,catastro,parcels,hydro,transport,gsw,bathymetry,lidar_grids,sentinel2]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,grounds,roadnet,lidar_streets,hydro,landcover,heights,forest,crops,industry,stations,motorway,plots,countryside,seasons] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
@@ -100,6 +100,8 @@ tiler sports --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--d
 tiler sites --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler countryside --ws ws/pozoblanco --out tiles/pozoblanco [--assets assets/models]
 tiler industry --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
+tiler stations --ws ws/villalba --out tiles/villalba [--assets assets/transport] [--textures assets/textures]
+tiler motorway --ws ws/villalba --out tiles/villalba [--assets assets/transport] [--textures assets/textures]
 tiler ships    --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler airport   --ws ws/barajas --out tiles/barajas [--textures assets/textures] [--texture-scale 2]
 tiler masts     --ws ws/huelva --out tiles/huelva [--view-error 200]

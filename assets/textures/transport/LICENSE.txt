@@ -1,0 +1,1 @@
+letters.jpg: drawn by tools/make_transport_assets.py with the typeface Overpass (Copyright Red Hat, Inc., SIL Open Font License 1.1, tools/models/fonts/OFL.txt).

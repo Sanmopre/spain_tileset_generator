@@ -28,6 +28,8 @@ tile has a simple version for afar and a full one that replaces it within about 
 | `rail` | ballast bed, concrete or timber sleepers every 0.6 m with their fastenings, and steel rails with their real profile; tram tracks lie in paving; rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
 | `structures` | road bridges: a cornice and a concrete barrier with a steel rail (railings on footbridges), beams under the deck where there is 5 m of room, end walls, and round piers under a cross beam about every 28 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Piers move up to 11 m along the bridge, or are left out, to keep clear of the streets and tracks below. Road tunnels: a headwall with coping, wing walls and an arched bore that gets dark. |
 | `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
+| `stations` | railway platforms with their roofs, shelters, benches, screens and name signs, signals, buffer stops, kilometre posts, and trains parked on sidings, see below |
+| `motorway` | direction signs and gantries with real names, exits, kilometre and SOS posts, guard rails, noise barriers, toll plazas and petrol stations, see below |
 | `industry` | ports and industry: storage tanks, silos, cooling towers, cranes, container yards, conveyors and pipes above the ground, refinery units and flares, see below |
 | `ships` | the ships and boats that lie in ports, marinas and at anchor in the aerial photo, see below |
 | `countryside` | farmyards, bales, irrigation booms, quarries, pasture fences, huts and wells, and the list of animals: [see there](countryside.md) |
@@ -90,6 +92,39 @@ tile has a simple version for afar and a full one that replaces it within about 
   there all the cranes are estimated ones.
 * Pictures: `assets/textures/industry`, drawn by `tools/make_industry_textures.py`. Examples: `tarragona_port_aoi.geojson`,
   `algeciras_port_aoi.geojson`, `san_roque_refinery_aoi.geojson` (refinery and tanker jetties). Workspaces built before this layer need `spain-fetch build` again.
+
+**Railway stations and trains** (`tiler stations`, build step `stations`, tables `station_objects`, `station_areas` and `station_lines`):
+
+* Platforms come from the map (`railway=platform`), are fitted to the tracks beside them (1.72 m from the middle of a track, 1.42 m for
+  trams) and follow the height of the rails, which `tracks.hpp` shares with `tiler rail`. A station without mapped platforms gets two.
+* What a platform has on it is made up from its size (`estimated = 1`), always the same for the same map: roofs, shelters, benches, bins,
+  lamps, clock, screens, machines, stairs to the underpass, and signs with the name of the station. Nothing overlaps.
+* **Trains stand on sidings, yards and depots only.** The build step looks for the tracks that a train needs on its way from one edge of the map
+  to another; those stay empty, and so do tracks at platforms, bridges and level crossings. A parked train is commuter, high speed (standard
+  gauge), metro, tram or freight, as its track allows. Every car stands on its two bogies on the track.
+* Signals, dwarf signals and buffer stops are the mapped ones, or stand where the ends of platforms and sidings need them. Main signals show red.
+* The step also completes `osm_railways.electrified` where the map does not say it (Overture never does): from the national map, or for trams,
+  standard gauge and lines of two tracks and more.
+
+**Motorways, tolls and petrol stations** (`tiler motorway`, build step `motorway`, tables `motorway_objects`, `motorway_lines` and `motorway_areas`):
+
+* Exits of motorways and trunk roads: signs at 1000 m and 500 m (or 300 m), a gantry before the exit (an arm from the verge where the median has no
+  room), painted stripes in the wedge, a crash cushion, a board with chevrons and the number of the exit. The names are the real ones: `destination=*`
+  of the streets behind the sign, or the signposts of Overture.
+* Kilometre posts stand at the places of the national map, on both carriageways, with an SOS post every 2 km. Guard rails go along the median and in
+  front of what one could hit; noise barriers are mapped ones, and stand where a motorway passes many houses. Marker posts every 50 m.
+* Toll plazas are groups of `barrier=toll_booth`: islands with booths between the lanes, a roof over all, a light over every lane. Petrol stations
+  (`amenity=fuel`) get a roof (the mapped one, or one where there is room), pumps, a price sign with the name, air and water. The band of the roof has the
+  usual colour of the brand; no logos are used.
+* **Nothing stands on a carriageway, and there are no vehicles.** Motorways without `lanes=*` get their number of lanes from the width of the asphalt in
+  the orthophoto (build step `roadnet`).
+* A panel is a text column `signs` (JSON) in `motorway_objects`, so a sign can be corrected by hand. `<exit>`, `<down>`, `<upright>` are symbols,
+  `{red:N-603}` is a plate of another colour.
+
+Models of both: `assets/transport` (`tools/make_transport_assets.py`, shapes in `tools/models/trains.py`, `stations.py` and `motorway.py`), each with three levels of
+detail. Letters: `assets/textures/transport/letters.jpg`, drawn from the font Overpass, which follows the letters of road signs (`lettering.hpp`). Screens,
+lamps and signals carry an emissive factor; lamps under roofs are in the material `light#canopy`, which clients switch on at night.
+`trees`, `furniture` and `buildings` leave the places of `station_areas` and `motorway_areas` empty (their `drop` column).
 
 **Ships** (`tiler ships`, table `ships`, made by build step `industry`):
 

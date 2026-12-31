@@ -329,9 +329,14 @@ def make_net(folder: Path) -> str:
 
 
 # --------------------------------------------------------------------------------------------- database
+def beside_motorway(roads) -> bool:
+    """There the ground between the carriageways has no kerb and no pavement"""
+    return any(r.cls.startswith("motorway") or r.cls.startswith("trunk") and not r.urban for r in roads)
+
+
 def medians(net: Net, z: Heights, buildings=(), widest: float = 7.0, largest: float = 1200.0) -> list:
     """[(ground, kind)] of what is left between the carriageways of a street, and of the islands that the lanes of a junction go round:
-    a median is paved, an island (large, outside the town) keeps its own ground inside the kerb"""
+    a median is paved, an island (large, outside the town) keeps its own ground inside the kerb. None beside motorways"""
     g = net.graph
     flat = [i for i, p in net.line.items() if not z.below[i] and not g.roads[i].bridge and not g.roads[i].tunnel and not g.roads[i].level[1]]
     band = {i: geom.ribbon(net.line[i], g.roads[i].side(True), g.roads[i].side(False)) for i in flat}
@@ -349,6 +354,8 @@ def medians(net: Net, z: Heights, buildings=(), widest: float = 7.0, largest: fl
     for h in (shapely.Polygon(h) for a in geom.polygons(paved.buffer(0.02, join_style="mitre")) for h in a.interiors):
         for m in geom.polygons(h.buffer(-0.3).buffer(0.3)) if h.area < largest else ():
             by = [g.roads[flat[k]] for k in streets.query(m.buffer(0.5), predicate="intersects")]
+            if beside_motorway(by):
+                continue
             if m.area < 4 or not by or max(r.rank for r in by) < 4 or any(m.intersects(r) for r in rings) or not free(m):
                 continue
             out.append((m.simplify(0.05), "median" if m.area < 150 or np.mean([r.urban for r in by]) > 0.5 else "island"))
@@ -359,6 +366,8 @@ def medians(net: Net, z: Heights, buildings=(), widest: float = 7.0, largest: fl
             continue
         # a carriageway along two of its sides, not the corner of a pavement: most of its edge is a kerb to a one-way street
         edge = m.exterior
+        if beside_motorway(g.roads[one[k]] for k in tree.query(m.buffer(0.2), predicate="intersects")):
+            continue
         beside = shapely.union_all([band[one[k]].buffer(0.15) for k in tree.query(m.buffer(0.2), predicate="intersects")])
         if edge.intersection(beside).length > 0.6 * edge.length:
             out.append((m, "median"))

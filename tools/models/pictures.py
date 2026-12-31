@@ -252,6 +252,7 @@ def save(used, out: Path):
         s = MATERIALS[m]; e = doc[m] = {"surface": s["surface"], "factor": s["factor"], "roughness": s["rough"], "metallic": s["metal"]}
         if s["picture"]: e["texture"] = s["picture"] + ".jpg"
         if normal.get(s["picture"]): e["normal"] = s["picture"] + "_n.jpg"
-        if "alpha" in s: e["alpha"] = s["alpha"]
+        for k in ("alpha", "emissive"):
+            if k in s: e[k] = s[k]
         if "motion" in s: e["motion"] = list(s["motion"])
     return doc
