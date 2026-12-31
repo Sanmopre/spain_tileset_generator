@@ -19,6 +19,8 @@ public:
     bool empty() const { return polys_.empty(); }
     size_t size() const { return polys_.size(); }
     bool covers(Pt p) const;
+    // Most of an outline lies in the footprints: for buildings whose middle is outside of themselves (a crescent, a ring).
+    bool coversMost(const std::vector<Pt>& ring) const;
     // The pieces of a polyline outside every footprint, cut to within `step` metres of the footprint edges.
     std::vector<std::vector<Pt>> outside(const std::vector<Pt>& line, double step = 1.0) const;
 

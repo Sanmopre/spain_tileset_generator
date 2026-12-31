@@ -66,6 +66,22 @@ bool LandmarkFootprints::covers(Pt p) const {
     return false;
 }
 
+bool LandmarkFootprints::coversMost(const std::vector<Pt>& ring) const {
+    if (empty()) return false;
+    double in = 0, all = 0;
+    for (size_t i = 0; i < ring.size(); ++i) {
+        const Pt a = ring[i], b = ring[(i + 1) % ring.size()];
+        const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
+        const int k = std::max(1, int(std::ceil(len / 5.0)));
+        for (int j = 0; j < k; ++j) {
+            const double t = (j + 0.5) / k;
+            all += len / k;
+            if (covers({a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t})) in += len / k;
+        }
+    }
+    return in > 0.6 * all;
+}
+
 std::vector<std::vector<LandmarkFootprints::Pt>> LandmarkFootprints::outside(const std::vector<Pt>& line, double step) const {
     if (empty()) return {line};
     std::vector<std::vector<Pt>> out;

@@ -97,7 +97,7 @@ landmarks:
   - id: torrespana
     name: Torrespaña
     model: models/torrespana.py
-    anchor: {lon: -3.66396, lat: 40.42142}
+    anchor: {lon: -3.664196, lat: 40.420514}
     origin: model
     replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
     visible_from_m: 9000
@@ -106,7 +106,7 @@ landmarks:
   - id: faro_moncloa
     name: Faro de Moncloa
     model: models/faro_moncloa.py
-    anchor: {lon: -3.72161, lat: 40.43747}
+    anchor: {lon: -3.7216855, lat: 40.4373367}
     origin: model
     replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
     visible_from_m: 6000

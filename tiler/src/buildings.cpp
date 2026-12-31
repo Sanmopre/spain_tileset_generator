@@ -1221,7 +1221,7 @@ std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions&
         for (auto& p : b.polys) outer.push_back(&p[0]);
         const auto [cx, cy] = bdetail::centroidOf(outer);
         if (inDistricts.count(b.osmId.empty() ? b.catRef : b.osmId)) { ++replacedCount; return; }
-        if (replaced.covers({cx, cy})) { ++replacedCount; return; }  // a placed landmark model stands here
+        if (replaced.covers({cx, cy}) || replaced.coversMost(*outer[0])) { ++replacedCount; return; }  // a placed landmark model stands here
         b.x = cx;
         b.y = cy;
         b.lon = cx;
