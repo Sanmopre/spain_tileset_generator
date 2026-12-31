@@ -58,6 +58,7 @@ it on the map of [atlas](docs/guide/atlas.md).
 | [Buildings, plots and landmarks](docs/guide/buildings.md) | sources, looks by zone, pools and walls, your own models |
 | [Infrastructure](docs/guide/infrastructure.md) | power, rail, bridges, energy, airports, lights |
 | [Trees and farmland](docs/guide/vegetation.md) | trees, olive groves, vineyards, fields |
+| [The countryside and its animals](docs/guide/countryside.md) | farmyards, bales, irrigation booms, quarries, pastures, herds and birds |
 | [Measured with lidar](docs/guide/lidar.md) | ground, heights, trees and bridges from lidar |
 | [Compression, materials and queries](docs/guide/tiles.md) | what the tiles carry for clients and sensors |
 | **Build on it** | |
