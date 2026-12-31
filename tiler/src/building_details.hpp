@@ -102,6 +102,7 @@ struct Request {
     double floorM = 3.0, bayM = 4.0;  // facade texture layout: windows centred in whole bays on each wall
     Rgb wall{0.8f, 0.78f, 0.74f};     // wall colour, for housings and cornices
     uint64_t seed = 0;
+    double year = 2000;               // of construction: blocks of 1955 to 1995 have awnings over balconies, and balconies glazed in
     bool balconies = false, shops = false;
     bool shopPictures = false;        // the windows of the shops show rooms, and their signs say what they sell; else dark glass
     std::function<double(Pt)> roof;     // a pitched roof's height above the eaves; null: flat

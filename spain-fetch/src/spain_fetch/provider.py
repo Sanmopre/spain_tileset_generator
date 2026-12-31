@@ -25,10 +25,10 @@ REGION = {
 # A rebuilt step makes these stale (they run again after it if the workspace had them), in this order.
 FOLLOWUPS = [
     (("dem", "osm", "catastro"), ("lidar",), "what the points correct is rebuilt"),
-    (("lidar",), ("airport", "landmarks", "roadnet", "landcover", "heights", "forest", "crops"), "the points changed the ground, buildings and trees"),
-    (("dem",), ("airport", "landmarks"), "dem is rebuilt"),
-    (("osm",), ("catastro", "landmarks", "roadnet", "hydro", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "osm rebuilds the database"),
-    (("catastro",), ("roadnet", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "catastro changed the buildings"),
+    (("lidar",), ("airport", "landmarks", "grounds", "roadnet", "landcover", "heights", "forest", "crops"), "the points changed the ground, buildings and trees"),
+    (("dem",), ("airport", "landmarks", "grounds"), "dem is rebuilt"),
+    (("osm",), ("catastro", "landmarks", "grounds", "roadnet", "hydro", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "osm rebuilds the database"),
+    (("catastro",), ("grounds", "roadnet", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "catastro changed the buildings"),
     (("roadnet",), ("lidar_streets", "landcover", "stations", "motorway", "plots"), "the streets changed"),
     (("dem", "lidar"), ("hydro",), "the water's surfaces and beds are measured from the ground"),
     (("sea", "hydro", "ortho"), ("industry", "stations", "motorway", "plots"), "the water or the photo changed"),
@@ -37,10 +37,12 @@ FOLLOWUPS = [
     (("stations",), ("motorway", "plots"), "the platforms changed"),
     (("motorway",), ("plots",), "walls keep off petrol stations"),
     (("airport",), ("heights",), "airport grading changes the ground"),
-    (("landmarks",), ("landcover", "heights"), "landmarks changed"),
+    (("landmarks",), ("grounds", "landcover", "heights"), "landmarks changed"),
+    (("ortho",), ("grounds",), "courts take their colour from the photo"),
+    (("grounds",), ("landcover", "heights", "stations", "motorway", "plots"), "the ground under courts is levelled, and walls keep off them"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
     (("ortho",), ("crops",), "the orthophoto changed"),
-    (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
+    (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "stations", "motorway", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
 ]
 
 

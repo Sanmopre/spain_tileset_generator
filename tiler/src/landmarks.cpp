@@ -45,6 +45,8 @@ LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::stri
         std::printf("%s: leaving out what lies in %zu place(s) of ports and industry\n", layer.c_str(), n);
     if (const size_t n = addFrom("station_areas")) std::printf("%s: leaving out what lies in %zu platform(s)\n", layer.c_str(), n);
     if (const size_t n = addFrom("motorway_areas")) std::printf("%s: leaving out what lies in %zu toll plaza(s) and petrol station(s)\n", layer.c_str(), n);
+    if (const size_t n = addFrom("grounds_areas"))  // courts, playgrounds, bullrings, building sites (tiler sports, sites)
+        std::printf("%s: leaving out what lies in %zu sports ground(s) and building site(s)\n", layer.c_str(), n);
     return out;
 }
 
@@ -64,6 +66,22 @@ bool LandmarkFootprints::covers(Pt p) const {
         if (inRings(poly.rings, p)) return true;
     }
     return false;
+}
+
+bool LandmarkFootprints::coversMost(const std::vector<Pt>& ring) const {
+    if (empty()) return false;
+    double in = 0, all = 0;
+    for (size_t i = 0; i < ring.size(); ++i) {
+        const Pt a = ring[i], b = ring[(i + 1) % ring.size()];
+        const double len = std::hypot(b[0] - a[0], b[1] - a[1]);
+        const int k = std::max(1, int(std::ceil(len / 5.0)));
+        for (int j = 0; j < k; ++j) {
+            const double t = (j + 0.5) / k;
+            all += len / k;
+            if (covers({a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t})) in += len / k;
+        }
+    }
+    return in > 0.6 * all;
 }
 
 std::vector<std::vector<LandmarkFootprints::Pt>> LandmarkFootprints::outside(const std::vector<Pt>& line, double step) const {

@@ -69,7 +69,8 @@ struct Building {
     int facade = 0, roof = 0;              // texture sets (with textures)
     RoofShape shape = RoofShape::Flat;
     double pitch = 0, maxRise = 0;         // slope (rise / run) and ridge-height cap of a pitched roof
-    std::array<float, 3> tint{1, 1, 1};
+    std::array<float, 3> tint{1, 1, 1}, roofTint{1, 1, 1};
+    double year = 2000;                    // of construction: the cadastre's (catYear), or a guess
     int profile = 0;                       // BuildingProfiles index
     std::string heightSource = "default";  // height, levels, <cadastre id>, profile or default
     bool detailed = false;                 // gets the profile's details
@@ -109,12 +110,20 @@ struct TexSet {
     std::array<float, 3> avg{0.8f, 0.8f, 0.8f};
     std::vector<RoofShape> shapes;  // roofs: weighted shape list
     double pitch = 0, maxRise = 0;  // roofs: slope (rise / run), ridge-height cap
+    std::vector<std::array<float, 3>> paint;  // facades: colours the wall may be painted in, on top of the picture's
+    json window;                    // facades: where the glass is, for clients that put rooms behind it (material extras "facade")
+    std::string surface;            // what it is made of (materials.hpp); empty: by its name
+    bool balconies = true;          // facades: windows stand in the middle of the bays, so balconies fit
 };
 struct Rule {
     std::set<std::string> types;     // "*" matches any
     std::set<std::string> profiles;  // empty: any profile
     double minArea = 0;
+    double from = -std::numeric_limits<double>::infinity(), to = std::numeric_limits<double>::infinity();  // years of construction
     std::vector<int> facades, roofs;
+    bool matches(const Building& b, const std::string& profile) const {
+        return (types.count("*") || types.count(b.type)) && (profiles.empty() || profiles.count(profile)) && b.year >= from && b.year < to;
+    }
 };
 struct Textures {
     fs::path dir;
@@ -149,6 +158,13 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
             for (auto& sh : v.value("shapes", json::array())) ts.shapes.push_back(parseShape(sh.get<std::string>()));
             ts.pitch = std::tan(v.value("pitch_deg", 0.0) * std::numbers::pi / 180.0);
             ts.maxRise = v.value("max_rise_m", 0.0);
+            for (auto& p : v.value("paint", json::array())) ts.paint.push_back({p[0].get<float>(), p[1].get<float>(), p[2].get<float>()});
+            if (v.contains("window")) {  // [bays, storeys, sill, head, width] and the size of the picture, and who is behind it
+                ts.window = v.at("window");
+                for (const double k : {ts.sizeU, ts.sizeV, double(v.value("rooms", 0))}) ts.window.push_back(k);
+            }
+            ts.surface = v.value("surface", "");
+            ts.balconies = v.value("balconies", true);
             const auto& c = v.at("avg_color_linear");
             ts.avg = {c[0].get<float>(), c[1].get<float>(), c[2].get<float>()};
             if (!fs::exists(dir / ts.file)) throw std::runtime_error("texture missing: " + (dir / ts.file).string());
@@ -172,6 +188,10 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
         for (auto& ty : r.at("types")) rule.types.insert(ty.get<std::string>());
         for (auto& p : r.value("profiles", json::array())) rule.profiles.insert(p.get<std::string>());
         rule.minArea = r.value("min_area_m2", 0.0);
+        if (r.contains("years")) {
+            rule.from = r.at("years")[0];
+            rule.to = r.at("years")[1];
+        }
         for (auto& f : r.at("facades")) rule.facades.push_back(fIdx.at(f.get<std::string>()));
         for (auto& f : r.at("roofs")) rule.roofs.push_back(rIdx.at(f.get<std::string>()));
         t.rules.push_back(rule);
@@ -183,9 +203,7 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
 // Picks a facade and a roof for a building (stable: hash of osm_id).
 void assignTextures(Building& b, const Textures& t, const std::string& profile) {
     for (auto& r : t.rules) {
-        if (!(r.types.count("*") || r.types.count(b.type))) continue;
-        if (!r.profiles.empty() && !r.profiles.count(profile)) continue;
-        if (b.area < r.minArea) continue;
+        if (!r.matches(b, profile) || b.area < r.minArea) continue;
         b.facade = r.facades[hash64(b.osmId, 1) % r.facades.size()];
         b.roof = r.roofs[hash64(b.osmId, 2) % r.roofs.size()];
         if (b.height < t.minWindowsHeight)
@@ -200,7 +218,7 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
         if (!fits(b.roof)) {
             std::vector<int> sets;
             for (auto& r : t.rules)
-                if ((r.types.count("*") || r.types.count(b.type)) && (r.profiles.empty() || r.profiles.count(profile)))
+                if (r.matches(b, profile))
                     for (int k : r.roofs)
                         if (fits(k)) sets.push_back(k);
             for (int k = 0; sets.empty() && k < int(t.roofs.size()); ++k)
@@ -235,6 +253,35 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
     // small per-building brightness variation, so a street of the same facade isn't uniform
     const float v = 0.88f + 0.12f * float(hash64(b.osmId, 3) % 1000) / 999.f;
     b.tint = {v, v * (0.99f + 0.01f * float(hash64(b.osmId, 4) % 100) / 99.f), v * 0.985f};
+    b.roofTint = b.tint;
+    if (const auto& paint = t.facades[b.facade].paint; !paint.empty()) {
+        const auto& c = paint[hash64(b.osmId, 6) % paint.size()];
+        for (int k = 0; k < 3; ++k) b.tint[k] *= c[k];
+    }
+    // tiles are bright orange when new; rain, soot and lichen make them brown and grey, more on some roofs than on others
+    if (rs.pitch > 0) {
+        const float old = float(std::clamp((2015.0 - b.year) / 100.0, 0.0, 1.0)) * (0.5f + 0.5f * float(unit(hash64(b.osmId, 9))));
+        const std::array<float, 3> aged{0.72f, 0.80f, 0.84f}, fresh{1.06f, 1.0f, 0.96f};
+        for (int k = 0; k < 3; ++k) b.roofTint[k] *= fresh[k] + (aged[k] - fresh[k]) * old;
+    }
+}
+
+// The year a building of unknown age may well be from: terraces and closed blocks are the old middle of a place, blocks that stand
+// alone came with the growth of the sixties and after, houses with gardens later still. Neighbours are of an age (200 m cells).
+double guessYear(const Building& b, const std::string& profile, double shared) {
+    const double cell = unit(hash64(int64_t(std::floor(b.x / 200.0)), int64_t(std::floor(b.y / 200.0)), 11));
+    const double own = unit(hash64(b.osmId, 12));
+    const double t = 0.65 * cell + 0.35 * own;  // most of it is the neighbourhood's
+    const double floors = b.height / 3.0;
+    auto between = [&](double from, double to) { return std::round(from + (to - from) * t); };
+    if (floors > 12) return between(1965, 2015);
+    if (profile == "metropolis") {
+        if (shared > 0.3) return floors > 7.5 ? between(1915, 1985) : between(1865, 1965);
+        return b.area > 1500 && floors < 5 ? between(1965, 2012) : between(1952, 2012);
+    }
+    if (shared > 0.25) return b.area < 250 && floors < 4.5 ? between(1880, 1985) : between(1930, 2005);
+    if (b.area < 60) return between(1930, 2000);
+    return b.area > 400 ? between(1960, 2012) : between(1940, 2015);
 }
 
 // One extruded surface: where its triangles go and how they are coloured and mapped.
@@ -243,6 +290,7 @@ struct Surf {
     std::array<float, 3> color;
     const TexSet* tex = nullptr;  // null: no TEXCOORD_0
     double stretch = 1;           // storeys of the wall, against those of the picture
+    float dirt = 0;               // 0..1: how much rain and splashes have darkened its foot and its top
 };
 
 // Roof surface over a footprint: the lower envelope of up to 4 planes, each rising inwards from one side of the
@@ -421,6 +469,21 @@ void extrude(const std::vector<Ring>& rings, double base, double eave, double gr
                 const Pt pb{a[0] + ts[k + 1] * (b[0] - a[0]), a[1] + ts[k + 1] * (b[1] - a[1])};
                 const double ha = eave + roofM.h(pa), hb = eave + roofM.h(pb);
                 const float ua = float(ts[k]) * u1, ub = float(ts[k + 1]) * u1;
+                if (wall.dirt > 0 && std::min(ha, hb) > ground + 3.0) {  // splashes at the foot, rain from the edge of the roof
+                    const std::array<double, 4> za{base, ground + 1.4, ha - 1.2, ha}, zb{base, ground + 1.4, hb - 1.2, hb};
+                    const std::array<float, 4> shade{1 - 0.42f * wall.dirt, 1.f, 1.f, 1 - 0.22f * wall.dirt};
+                    uint32_t low0 = 0, low1 = 0;
+                    for (int e = 0; e < 4; ++e) {
+                        const std::array<float, 3> c{wall.color[0] * shade[e], wall.color[1] * shade[e] * (e ? 1.f : 0.985f), wall.color[2] * shade[e] * (e ? 1.f : 0.95f)};
+                        const uint32_t q0 = add(wm, ecef(world(pa), za[e]), nOut, c, ua, vAt(wall, za[e])), q1 = add(wm, ecef(world(pb), zb[e]), nOut, c, ub, vAt(wall, zb[e]));
+                        // (a triangle's first corner has the wall's plain colour: clients tell buildings apart by it, NightLights in Iris)
+                        if (e == 1) wm.idx.insert(wm.idx.end(), {q1, low0, low1, q1, q0, low0});
+                        else if (e) wm.idx.insert(wm.idx.end(), {low0, low1, q1, low0, q1, q0});
+                        low0 = q0;
+                        low1 = q1;
+                    }
+                    continue;
+                }
                 const uint32_t i0 = add(wm, ecef(world(pa), base), nOut, wall.color, ua, vAt(wall, base)),
                                i1 = add(wm, ecef(world(pb), base), nOut, wall.color, ub, vAt(wall, base)),
                                i2 = add(wm, ecef(world(pb), hb), nOut, wall.color, ub, vAt(wall, hb)),
@@ -665,11 +728,12 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
         req.eave = b.eave();
         req.parapet = b.parapet;
         req.floorM = (fac ? fac->floor : 3.0) * b.stretch;
-        req.glass = fac && fac->name.starts_with("office_");
+        req.glass = fac && !fac->balconies;
+        req.year = b.year;
         req.bayM = fac && fac->bay > 0 ? fac->bay : 3.5;
         req.wall = wall;
         req.seed = hash64(b.osmId, 100 + k);
-        req.balconies = typeIn(dp.balconyTypes) && (!fac || fac->bay > 0);
+        req.balconies = typeIn(dp.balconyTypes) && (!fac || (fac->bay > 0 && fac->balconies));
         req.shops = typeIn(dp.shopTypes);
         req.shopPictures = tex && !tex->shops.empty();
         req.open = [&, o](Pt p) { return env.index->at({p[0] + o[0], p[1] + o[1]}) < 0; };
@@ -690,6 +754,11 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
         if (env.shopLight)
             for (const bdetail::ShopLight& s : parts.shopLights) env.shopLight(b, {{o[0] + s.at[0], o[1] + s.at[1], s.at[2]}, 0.03, shopLamp(s.kind)});
     }
+}
+
+// How dirty the walls of a building are: a little after ten years, a lot after eighty, unless they were painted since.
+float weathering(const Building& b) {
+    return float(std::clamp((2020.0 - b.year) / 80.0, 0.12, 1.0) * (0.35 + 0.65 * unit(hash64(b.osmId, 13))));
 }
 
 std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level level, const Projector& proj,
@@ -715,8 +784,8 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
         const double minRect = tex ? tex->minRectangularity : 1.0;
         Surf wall{nullptr, colorFor(b.type)}, top{nullptr, {}}, par{nullptr, {}};
         if (textured) {
-            wall = {&meshes[b.facade], b.tint, &tex->facades[b.facade], b.stretch};
-            top = {&meshes[1000 + b.roof], b.tint, &tex->roofs[b.roof]};
+            wall = {&meshes[b.facade], b.tint, &tex->facades[b.facade], b.stretch, weathering(b)};
+            top = {&meshes[1000 + b.roof], b.roofTint, &tex->roofs[b.roof]};
             const auto pl = tex->plain.find(b.facade);
             const int pf = pl != tex->plain.end() ? pl->second : b.facade;
             par = {&meshes[pf], b.tint, &tex->facades[pf]};
@@ -726,7 +795,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
                 const auto& fa = tex->facades[b.facade].avg;
                 const auto& ra = tex->roofs[b.roof].avg;
                 wall = {m, {fa[0] * b.tint[0], fa[1] * b.tint[1], fa[2] * b.tint[2]}};
-                top = {m, {ra[0] * b.tint[0], ra[1] * b.tint[1], ra[2] * b.tint[2]}};
+                top = {m, {ra[0] * b.roofTint[0], ra[1] * b.roofTint[1], ra[2] * b.roofTint[2]}};
             } else {
                 wall = {m, colorFor(b.type)};
                 top = {m, {wall.color[0] * 0.85f, wall.color[1] * 0.85f, wall.color[2] * 0.85f}};
@@ -757,7 +826,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
     GltfBuilder g;
     std::vector<std::string> ids, types, names, facades, roofs, shapes, profiles, sources;
     std::vector<std::string> dataSrc, osmRefs, catRefs, catUses, catConds;
-    std::vector<float> heights, levels, ground, years, dwellings, below;
+    std::vector<float> heights, levels, ground, years, assumed, dwellings, below;
     for (auto* b : bs) {
         ids.push_back(b->osmId);
         types.push_back(b->type);
@@ -773,6 +842,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
         catUses.push_back(b->catUse);
         catConds.push_back(b->catCondition);
         years.push_back(std::isfinite(b->catYear) ? float(b->catYear) : -1.f);
+        assumed.push_back(float(b->year));
         dwellings.push_back(std::isfinite(b->catDwellings) ? float(b->catDwellings) : -1.f);
         below.push_back(std::isfinite(b->floorsBelow) ? float(b->floorsBelow) : -1.f);
         if (tex) {
@@ -797,7 +867,8 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
                        {"cadastre_ref", {{"type", "STRING"}, {"description", cadName + " cadastral reference of the building"}}},
                        {"cadastre_use", {{"type", "STRING"}, {"description", cadName + " current use" + (cadUses.empty() ? std::string() : ": " + cadUses)}}},
                        {"cadastre_condition", {{"type", "STRING"}, {"description", "functional, declined or ruin"}}},
-                       {"year_built", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}},
+                       {"year_built", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}, {"description", "from the " + cadName + "; unknown: -1"}}},
+                       {"year_assumed", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"description", "the year whose style the building has: year_built, or a guess from its size and neighbours"}}},
                        {"dwellings", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}},
                        {"floors_below", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}}};
     if (tex) {
@@ -832,6 +903,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
     props["source"] = g.stringColumn(dataSrc);
     // numeric columns always (noData -1): the validator cannot traverse a table that lacks a schema property
     props["year_built"] = g.floatColumn(years);
+    props["year_assumed"] = g.floatColumn(assumed);
     props["dwellings"] = g.floatColumn(dwellings);
     props["floors_below"] = g.floatColumn(below);
     if (anyText(catRefs)) {
@@ -891,6 +963,8 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
                 mat["pbrMetallicRoughness"]["metallicRoughnessTexture"] = {{"index", g.addTexture(g.addImageUri(assetPrefix + ts.roughnessFile), sampler)}};
                 mat["pbrMetallicRoughness"]["roughnessFactor"] = 1.0;
             }
+            if (!ts.surface.empty()) mat["extras"]["surface_material"] = ts.surface;
+            if (key < 1000 && !ts.window.is_null()) mat["extras"]["facade"] = ts.window;
         }
         json attrs = {{"POSITION", g.addVec3(m.pos, true)},
                       {"NORMAL", g.addVec3(m.nrm, false)},
@@ -959,7 +1033,7 @@ std::vector<uint8_t> buildMassGlb(const std::vector<const Building*>& bs, double
             const auto& fa = tex->facades[b->facade].avg;
             const auto& ra = tex->roofs[b->roof].avg;
             wc = {fa[0] * b->tint[0], fa[1] * b->tint[1], fa[2] * b->tint[2]};
-            rc = {ra[0] * b->tint[0], ra[1] * b->tint[1], ra[2] * b->tint[2]};
+            rc = {ra[0] * b->roofTint[0], ra[1] * b->roofTint[1], ra[2] * b->roofTint[2]};
         } else {
             wc = colorFor(b->type);
             rc = {wc[0] * 0.85f, wc[1] * 0.85f, wc[2] * 0.85f};
@@ -1147,7 +1221,7 @@ std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions&
         for (auto& p : b.polys) outer.push_back(&p[0]);
         const auto [cx, cy] = bdetail::centroidOf(outer);
         if (inDistricts.count(b.osmId.empty() ? b.catRef : b.osmId)) { ++replacedCount; return; }
-        if (replaced.covers({cx, cy})) { ++replacedCount; return; }  // a placed landmark model stands here
+        if (replaced.covers({cx, cy}) || replaced.coversMost(*outer[0])) { ++replacedCount; return; }  // a placed landmark model stands here
         b.x = cx;
         b.y = cy;
         b.lon = cx;
@@ -1192,7 +1266,7 @@ void fillHeights(std::vector<Building>& bs, const BuildingProfiles& profiles, co
 // Facades and roofs from the texture set, and its pictures: copied once to buildings/assets/, referenced by every tile.
 void dress(std::vector<Building>& bs, const Textures& tex, const BuildingProfiles& profiles, const fs::path& out) {
     std::map<std::string, size_t> perFacade;
-    for (auto& b : bs) {
+    for (Building& b : bs) {
         assignTextures(b, tex, profiles[b.profile].name);
         // metadata reports the roof actually built: the largest part decides
         if (b.shape != RoofShape::Flat) {
@@ -1555,6 +1629,14 @@ int runBuildings(const BuildingsOptions& o) {
     std::vector<size_t> perProfile(profiles.size()), fromProfile(profiles.size());
     fillHeights(bs, profiles, index, perProfile, fromProfile);
 
+    size_t known = 0;
+    for (size_t i = 0; i < bs.size(); ++i) {
+        const bool given = std::isfinite(bs[i].catYear) && bs[i].catYear > 1000 && bs[i].catYear < 2200;
+        bs[i].year = given ? bs[i].catYear : guessYear(bs[i], profiles[bs[i].profile].name, sharedOutline(index, int(i), bs[i].polys));
+        known += given;
+    }
+    std::printf("buildings: year of construction known for %zu, guessed for %zu\n", known, bs.size() - known);
+
     const std::optional<Textures> tex = loadTextures(o.textures);
     if (!tex && !o.textures.empty())
         std::printf("buildings: no %s, untextured\n", (o.textures / "textures.json").string().c_str());
@@ -1584,7 +1666,7 @@ int runBuildings(const BuildingsOptions& o) {
     extras["detailed_buildings"] = detailed;
     if (tex) {
         extras["textures"] = {{"source", tex->source.value("name", std::string())}, {"files", "assets/"}};
-        extras["credits"] = json::array({"Building textures: ambientCG (ambientcg.com), CC0 1.0"});
+        extras["credits"] = json::array({"Building textures: " + tex->source.value("name", std::string("ambientCG")) + ", CC0 1.0"});
     }
     tiles.writeTree(std::move(extras), timer);
     return 0;

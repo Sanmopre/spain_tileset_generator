@@ -1,19 +1,240 @@
 # Placed 3D models: see fetch-core/src/fetch_core/build/landmarks.py for every option.
+# These are drawn by the scripts in models/ (kit: fetch-core/src/fetch_core/build/modelkit.py) over their outlines in
+# OpenStreetMap (models/outlines.json, tools/landmark_outlines.py), so x is east and y is north from the anchor.
 landmarks:
   - id: bernabeu
-    name: Estadio Santiago Bernabéu (placeholder model)
-    model: models/camp_nou_stadium.glb      # placeholder: the Camp Nou model, in inches
-    anchor: {lon: -3.688273, lat: 40.453055}  # centroid of the OSM stadium outline (way 21041481)
-    heading_deg: 4                          # the model's pitch runs along its +Y; the Bernabéu's runs ~4 deg east of north
-    scale: 0.0254
-    origin: base_centre
-    ground: terrain
-    replace:
-      footprint: auto
-      buffer_m: 5
-      drop: [buildings, trees, furniture, roads]
-      terrain: flatten
+    name: Estadio Santiago Bernabéu
+    model: models/bernabeu.py
+    anchor: {lon: -3.688273, lat: 40.453055}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
     visible_from_m: 4000
-    license: CC-BY-4.0
-    attribution: "Camp Nou Stadium by farhad.Guli"
-    source: https://sketchfab.com/3d-models/camp-nou-stadium-37c9bfbd9ee64b90bd67ab7f500317e1
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: metropolitano
+    name: Estadio Metropolitano
+    model: models/metropolitano.py
+    anchor: {lon: -3.5995, lat: 40.4362}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: puerta_europa_oeste
+    name: Puerta de Europa (oeste)
+    model: models/puerta_de_europa.py
+    variant: oeste
+    anchor: {lon: -3.68985, lat: 40.46698}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 7000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: puerta_europa_este
+    name: Puerta de Europa (este)
+    model: models/puerta_de_europa.py
+    variant: este
+    anchor: {lon: -3.6882, lat: 40.46671}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 7000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_picasso
+    name: Torre Picasso
+    model: models/torre_picasso.py
+    anchor: {lon: -3.693017, lat: 40.450295}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 7000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_moeve
+    name: Torre Moeve (Cepsa)
+    model: models/torre_moeve.py
+    anchor: {lon: -3.68775, lat: 40.47573}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 9000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_pwc
+    name: Torre PwC
+    model: models/torre_pwc.py
+    anchor: {lon: -3.687945, lat: 40.476698}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 9000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_cristal
+    name: Torre de Cristal
+    model: models/torre_cristal.py
+    anchor: {lon: -3.68751, lat: 40.478207}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 9000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_emperador
+    name: Torre Emperador Castellana
+    model: models/torre_emperador.py
+    anchor: {lon: -3.686821, lat: 40.479104}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 9000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_caleido
+    name: Torre Caleido
+    model: models/torre_caleido.py
+    anchor: {lon: -3.68911, lat: 40.47766}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 9000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torrespana
+    name: Torrespaña
+    model: models/torrespana.py
+    anchor: {lon: -3.664196, lat: 40.420514}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 9000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: faro_moncloa
+    name: Faro de Moncloa
+    model: models/faro_moncloa.py
+    anchor: {lon: -3.7216855, lat: 40.4373367}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 6000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: las_ventas
+    name: Plaza de toros de Las Ventas
+    model: models/las_ventas.py
+    anchor: {lon: -3.66319, lat: 40.43208}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: palacio_real
+    name: Palacio Real de Madrid
+    model: models/palacio_real.py
+    anchor: {lon: -3.7143, lat: 40.4179}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: almudena
+    name: Catedral de la Almudena
+    model: models/almudena.py
+    anchor: {lon: -3.71455, lat: 40.4157}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: san_francisco
+    name: San Francisco el Grande
+    model: models/san_francisco.py
+    anchor: {lon: -3.71445, lat: 40.4104}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: puerta_alcala
+    name: Puerta de Alcalá
+    model: models/puerta_alcala.py
+    anchor: {lon: -3.68868, lat: 40.41998}
+    origin: model
+    replace: {buffer_m: 0.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 2500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: cibeles
+    name: Palacio de Cibeles
+    model: models/cibeles.py
+    anchor: {lon: -3.692, lat: 40.4189}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: metropolis
+    name: Edificio Metrópolis
+    model: models/metropolis.py
+    anchor: {lon: -3.6972, lat: 40.41885}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 3500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: manzanares
+    name: Castillo de los Mendoza, Manzanares el Real
+    model: models/manzanares.py
+    anchor: {lon: -3.86185, lat: 40.72722}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: catedral_sevilla
+    name: Catedral de Sevilla y Giralda
+    model: models/catedral_sevilla.py
+    anchor: {lon: -5.99305, lat: 37.3859}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 6000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_del_oro
+    name: Torre del Oro
+    model: models/torre_del_oro.py
+    anchor: {lon: -5.996316, lat: 37.382403}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 3000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: plaza_espana
+    name: Plaza de España, Sevilla
+    model: models/plaza_espana.py
+    anchor: {lon: -5.9867, lat: 37.3771}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 5000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: setas
+    name: Setas de Sevilla
+    model: models/setas.py
+    anchor: {lon: -5.99177, lat: 37.393227}
+    origin: model
+    replace: {buffer_m: 0.5, drop: [buildings, trees, furniture, barriers, plots, pools], terrain: none}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_sevilla
+    name: Torre Sevilla
+    model: models/torre_sevilla.py
+    anchor: {lon: -6.010297, lat: 37.391322}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 8000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: monumento_colon
+    name: Monumento a la Fe Descubridora, Huelva
+    model: models/monumento_colon.py
+    anchor: {lon: -6.940428, lat: 37.212306}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"

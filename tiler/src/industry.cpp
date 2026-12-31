@@ -163,6 +163,26 @@ std::vector<std::vector<Ring>> pavedYards(const Workspace& ws) {
     return out;
 }
 
+void setAllPictures(obj::LayerSpec& spec, const std::filesystem::path& textures) {
+    if (!textures.empty() && fs::exists(textures / "industry" / "industry.json")) {
+        spec.textureDir = textures;
+        setPictures(spec, textures);
+        const json made = readJsonFile(textures / "industry" / "industry.json").at("materials");
+        for (const auto& [id, name] : {std::pair{kContainer, "container"}, {kCorrugated, "silo"}, {kTank, "tank"}, {kClad, "tank"}, {kPaint, "paint"}, {kShell, "shell"}}) {
+            const json& t = made.at(name);
+            spec.textures[id] = {"industry/" + t.at("file").get<std::string>(), "industry/" + t.at("normal_file").get<std::string>(),
+                                 t.at("size_m").get<double>(), t.at("roughness").get<double>()};
+        }
+        if (fs::exists(textures / "waterworks" / "concrete.jpg")) spec.textures["concrete"] = {"waterworks/concrete.jpg", "waterworks/concrete_n.jpg", 2.0, 0.9};
+        if (fs::exists(textures / "roads" / "concrete.jpg")) {
+            spec.textures[kYard] = {"roads/concrete.jpg", "roads/concrete_n.jpg", 8.0, 0.9};
+        }
+    } else {
+        setPictures(spec, {});
+        std::printf("%s: no pictures in %s (tools/make_industry_textures.py): plain colours\n", spec.layer.c_str(), (textures / "industry").string().c_str());
+    }
+}
+
 }  // namespace industry
 
 int runIndustry(const IndustryOptions& o) {
@@ -265,23 +285,7 @@ int runIndustry(const IndustryOptions& o) {
     for (const std::string& lamp : {kFlood, kCraneLamp, kPlantLamp, kPlantFlood}) spec.materials[lamp] = lampMaterial(lamp);
     spec.materials[kFlame] = flameMaterial();
     spec.textures[kFlame] = {"", "", 1.0, 1.0};  // no picture, but its coordinates: once round, and from the burner (0) to the tip (1)
-    if (!o.textures.empty() && fs::exists(o.textures / "industry" / "industry.json")) {
-        spec.textureDir = o.textures;
-        setPictures(spec, o.textures);
-        const json made = readJsonFile(o.textures / "industry" / "industry.json").at("materials");
-        for (const auto& [id, name] : {std::pair{kContainer, "container"}, {kCorrugated, "silo"}, {kTank, "tank"}, {kClad, "tank"}, {kPaint, "paint"}, {kShell, "shell"}}) {
-            const json& t = made.at(name);
-            spec.textures[id] = {"industry/" + t.at("file").get<std::string>(), "industry/" + t.at("normal_file").get<std::string>(),
-                                 t.at("size_m").get<double>(), t.at("roughness").get<double>()};
-        }
-        if (fs::exists(o.textures / "waterworks" / "concrete.jpg")) spec.textures["concrete"] = {"waterworks/concrete.jpg", "waterworks/concrete_n.jpg", 2.0, 0.9};
-        if (fs::exists(o.textures / "roads" / "concrete.jpg")) {
-            spec.textures[kYard] = {"roads/concrete.jpg", "roads/concrete_n.jpg", 8.0, 0.9};
-        }
-    } else {
-        setPictures(spec, {});
-        std::printf("industry: no pictures in %s (tools/make_industry_textures.py): plain colours\n", (o.textures / "industry").string().c_str());
-    }
+    setAllPictures(spec, o.textures);
     spec.classProps = {{"osm_id", {{"type", "STRING"}}},
                        {"kind", {{"type", "STRING"}, {"description", "storage_tank, silo, gasometer, cooling_tower, crane, elevator, container_block, light_mast, yard, or a line: pipes, conveyor, dyke ..."}}},
                        {"design", {{"type", "STRING"}, {"description", "how it is drawn, e.g. floating_roof, sphere, steel_silo, ship_to_shore"}}},

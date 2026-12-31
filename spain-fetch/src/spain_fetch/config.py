@@ -38,6 +38,7 @@ ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "mfe", "city_trees", "wo
 EXTRA_SOURCES = ["overture"]
 # lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_streets the decks;
 # airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover);
+# grounds lays out sports grounds, playgrounds and building sites and levels the DEM under courts (before the streets are laid on it);
 # roadnet makes the curated streets (needs the final ground and buildings), which landcover paints;
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints;
 # crops reads the farmland off the orthophoto (after the streets, the water and the canopy heights);
@@ -45,7 +46,7 @@ EXTRA_SOURCES = ["overture"]
 # stations places platforms, signals and parked trains, motorway the signs, tolls and petrol stations: both between all of that too;
 # plots closes the plots (walls, fences) clear of everything above, and places the pools;
 # seasons makes the monthly greenness that clients tint the ground with
-ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "airport", "landmarks", "roadnet", "lidar_streets",
+ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "airport", "landmarks", "grounds", "roadnet", "lidar_streets",
                    "hydro", "landcover", "heights", "forest", "crops", "industry", "stations",
                    "motorway", "plots", "countryside", "seasons"]
 PROFILES = {

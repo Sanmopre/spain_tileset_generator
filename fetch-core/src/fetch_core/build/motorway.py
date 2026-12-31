@@ -27,7 +27,7 @@ import shapely.ops
 from .industry import chance, frame, heading_of, rect, unit
 from .osm import write_layer
 from .roadnet import _rows, drop
-from .stations import Plan as Things, national, solid_free
+from .stations import Plan as Things, national, solid_free, sports_grounds
 
 LAYERS = ("motorway_objects", "motorway_lines", "motorway_areas")
 FAST = ("motorway", "trunk")
@@ -746,6 +746,7 @@ def run(ws, log) -> dict:
     houses = [(shapely.make_valid(g), r["building"]) for g, r in _rows(db, "osm_buildings", ["building"])]
     blocks = [h for h, _ in houses] + [g.buffer(.4) for layer in ("osm_barriers", "osm_masts", "osm_power_supports") for g, _ in _rows(db, layer, ["osm_id"])]
     blocks += [shapely.make_valid(g) for g, r in _rows(db, "station_areas", ["kind"])] + [shapely.make_valid(g) for g, _ in _rows(db, "water_bodies", ["osm_id"])]
+    blocks += sports_grounds(db)
     solid = shapely.STRtree(blocks)
     tracks = shapely.union_all([g.buffer(3.4) for g, r in _rows(db, "osm_railways", ["tunnel"]) if not r["tunnel"]] or [shapely.Polygon()])
     polygons = [shapely.make_valid(g) for g, r in _rows(db, "road_junctions", ["tunnel"]) if not r["tunnel"]]

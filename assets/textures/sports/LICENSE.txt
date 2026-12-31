@@ -1,0 +1,2 @@
+Poly Haven (polyhaven.com), CC0 1.0 (the assets are named in sports.json); turf and net are computed by
+tools/import_sport_textures.py, part of this project.

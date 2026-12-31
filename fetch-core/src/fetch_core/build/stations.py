@@ -626,6 +626,15 @@ def kept_near(solid, g) -> list:
     return [b.buffer(0.3) for b in solid.geometries[solid.query(g, predicate="intersects")]]
 
 
+
+def sports_grounds(db) -> list:
+    """What the build step grounds has placed: nothing of a station or a motorway stands on a court, a playground or a crane. (The rest
+    of a building site is free: many are the works on a line or a road.)"""
+    out = [shapely.make_valid(g) for g, r in _rows(db, "grounds_areas", ["layer", "kind"]) if r["layer"] == "sports" or r["kind"] == "frame"]
+    out += [g.buffer(max(r["radius"], 0.5) if r["radius"] == r["radius"] else 1.0) for g, r in _rows(db, "grounds_objects", ["radius"])]
+    return out + [g.buffer(0.4) for g, _ in _rows(db, "grounds_lines", ["kind"])]
+
+
 def run(ws, log) -> dict:
     db = ws.db_path
     drop(db, LAYERS)
@@ -650,6 +659,7 @@ def run(ws, log) -> dict:
     solid = [(shapely.make_valid(g), r) for g, r in _rows(db, "osm_buildings", ["building"])]
     solid += [(g.buffer(.4), {}) for layer in ("osm_barriers", "osm_power_supports", "osm_masts") for g, _ in _rows(db, layer, ["osm_id"])]
     solid += [(g.buffer((r["radius"] or 1) if r["radius"] == r["radius"] else 1), {}) for g, r in _rows(db, "industry_objects", ["radius"])]
+    solid += [(g, {}) for g in sports_grounds(db)]
     ways = [(g, r) for g, r in _rows(db, "road_segments", ["width", "bridge", "tunnel"])] or [(g, r) for g, r in _rows(db, "osm_roads", ["width", "bridge", "tunnel"])]
     wide = lambda g, r: g.buffer((r["width"] if r["width"] == r["width"] else 6) / 2 + 1.0, cap_style="flat")
     on_ground = lambda r: not r.get("tunnel") and not r.get("bridge")

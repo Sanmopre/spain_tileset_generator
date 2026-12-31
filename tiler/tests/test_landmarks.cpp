@@ -1,3 +1,5 @@
+#include <cmath>
+
 #include <gtest/gtest.h>
 
 #include "landmarks.hpp"
@@ -36,4 +38,20 @@ TEST(Landmarks, LinesAreCutAtFootprints) {
     ASSERT_EQ(pieces.size(), 1u);
     EXPECT_EQ(pieces[0].size(), 3u);
     EXPECT_TRUE(f.outside({{10, 10}, {30, 10}}).empty());
+}
+
+TEST(LandmarkFootprints, ACrescentWhoseMiddleIsOutsideOfItselfIsCovered) {
+    auto crescent = [](double grow) {
+        std::vector<std::array<double, 2>> r;
+        for (int i = 0; i <= 20; ++i) { const double a = 3.14159 * i / 20; r.push_back({(100 + grow) * std::cos(a), (100 + grow) * std::sin(a)}); }
+        for (int i = 20; i >= 0; --i) { const double a = 3.14159 * i / 20; r.push_back({(80 - grow) * std::cos(a), (80 - grow) * std::sin(a) - grow}); }
+        return r;
+    };
+    st::LandmarkFootprints f;
+    EXPECT_FALSE(f.coversMost(crescent(0)));
+    f.add({crescent(1.5)});
+    EXPECT_FALSE(f.covers({0, 57}));
+    EXPECT_TRUE(f.coversMost(crescent(0)));
+    EXPECT_FALSE(f.coversMost({{-20, 0}, {20, 0}, {20, 40}, {-20, 40}}));
+    EXPECT_FALSE(f.coversMost({{95, 5}, {195, 5}, {195, 105}, {95, 105}}));  // a neighbour that touches it
 }
