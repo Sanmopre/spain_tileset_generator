@@ -121,3 +121,10 @@ jobs:
             ws/latina
             !ws/latina/raw
           retention-days: 90
+      # The tileset itself: the build of Iris fetches the newest one of main and loads it (its tools/ci/real_tileset.sh), so
+      # that a change here which Iris cannot read shows within a day
+      - uses: actions/upload-artifact@v7
+        with:
+          name: tileset-latina
+          path: tiles/latina
+          retention-days: 90
