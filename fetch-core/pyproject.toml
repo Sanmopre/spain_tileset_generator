@@ -21,6 +21,7 @@ dependencies = [
     "osmium>=4",            # turn restrictions of the OSM extract
     "scipy>=1.13",          # trees and rows in the orthophoto (build step crops)
     "eclipse-sumo>=1.20",   # netconvert: the network for traffic simulations (build step roadnet)
+    "pillow>=10.1",         # pictures of landmarks, sports grounds and seasons (build/modelkit.py, build/seasons.py)
 ]
 
 [project.optional-dependencies]
