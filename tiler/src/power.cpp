@@ -227,6 +227,7 @@ int runPower(const PowerOptions& o) {
     // the wire w of a span: its points, and which way it leaves each end
     struct Wire {
         std::vector<V3> pts;
+        std::vector<Pt> swing;  // of each point: metres below the straight line between the ends, the span's own moment (0..1)
         V3 dirA, dirB;  // unit, away from the support
         bool earth;
     };
@@ -248,11 +249,19 @@ int runPower(const PowerOptions& o) {
         r.dirB = obj::unit({pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2] - 4 * s});
         if (pullA) pa = obj::add(pa, obj::mul(r.dirA, LA.insulator));
         if (pullB) pb = obj::add(pb, obj::mul(r.dirB, LB.insulator));
+        // from the place of the span, whole metres: the same in both levels and in every tile
+        const double moment = std::fmod(std::floor(std::fabs(A.p[0] + B.p[0])) * 0.137 + std::floor(std::fabs(A.p[1] + B.p[1])) * 0.071, 1.0);
         for (int k = 0; k <= segs; ++k) {
             const double t = double(k) / segs;
             r.pts.push_back({pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, power::sagZ(pa[2], pb[2], s, t)});
+            r.swing.push_back({4 * s * t * (1 - t), moment});
         }
         return r;
+    };
+    // What sits on a wire swings with it: its size, a hair more than 1, carries the numbers of its point (motion "on_wire")
+    auto carried = [](const Wire& w, int k) {
+        const Pt& s = w.swing[size_t(k)];
+        return std::array<float, 3>{float(1 + s[0] * 0.001), float(1 + s[1] * 0.01), 1.0f};
     };
     auto twin = [](const Line& l) { return l.cls == Class::HV && power::defaultHeight(l.cls, l.spec.voltage) >= 36; };
     const lights::Obstacles obstacles(ws);
@@ -273,16 +282,16 @@ int runPower(const PowerOptions& o) {
             for (size_t w = 0;; ++w) {
                 const Wire line = wireOf(sp, w, segs);
                 if (line.pts.empty()) break;
-                const char* mat = line.earth ? "steel" : l.cls == Class::LV ? "rubber" : "aluminium";
+                const char* mat = line.earth ? "steel#wire" : l.cls == Class::LV ? "rubber#wire" : "aluminium#wire";
                 const Rgb& c = line.earth ? kEarth : l.cls == Class::LV ? kBundle : kConductor;
-                if (!close) { m.tube(mat, line.pts, wireRadius(l.cls, line.earth), c); continue; }
+                if (!close) { m.tube(mat, line.pts, wireRadius(l.cls, line.earth), c, 3, &line.swing); continue; }
                 if (twin(l) && !line.earth)
                     for (double k : {-0.2, 0.2}) {
                         std::vector<V3> p = line.pts;
                         for (V3& q : p) q = {q[0] + side[0] * k, q[1] + side[1] * k, q[2]};
-                        m.tube(mat, p, 0.02, c, 5);
+                        m.tube(mat, p, 0.02, c, 5, &line.swing);
                     }
-                else m.tube(mat, line.pts, line.earth ? 0.014 : l.cls == Class::LV ? 0.025 : l.cls == Class::Dist ? 0.012 : 0.022, c, 5);
+                else m.tube(mat, line.pts, line.earth ? 0.014 : l.cls == Class::LV ? 0.025 : l.cls == Class::Dist ? 0.012 : 0.022, c, 5, &line.swing);
             }
             return;
         }
@@ -351,7 +360,7 @@ int runPower(const PowerOptions& o) {
             if (line.pts.empty()) break;
             if (line.earth) {  // balls that pilots see
                 if (lit(A) || lit(B))
-                    for (int k = 1; k < n; ++k) m.model("wire_ball", line.pts[size_t(k)], along);
+                    for (int k = 1; k < n; ++k) m.model("wire_ball", line.pts[size_t(k)], along, carried(line, k));
                 continue;
             }
             for (bool atA : {true, false}) {
@@ -366,7 +375,7 @@ int runPower(const PowerOptions& o) {
                     m.modelAlong("wire_damper", {at[0] + side[0] * k, at[1] + side[1] * k, at[2]}, {0, 0, 1}, dir);
             }
             if (two)
-                for (int k = 1; k < n; ++k) m.model("wire_spacer", line.pts[size_t(k)], along);
+                for (int k = 1; k < n; ++k) m.model("wire_spacer", line.pts[size_t(k)], along, carried(line, k));
         }
     };
 

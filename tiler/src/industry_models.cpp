@@ -398,6 +398,7 @@ void concreteSilo(Pen far, Pen near, const Thing& t) {
 void coolingTower(Pen far, Pen near, const Thing& t) {
     const double r = t.radius, h = t.height;
     if (t.design == "fan") {  // small ones: a drum with a fan on top
+        far.flue("concrete#steam", 0, 0, h * 0.9 + 0.02, r * 0.3, r * 0.5, h * 0.1);
         far.lathe("plastic", 0, 0, {{r, 0.8}, {r, h * 0.7}, {r * 0.62, h * 0.85}, {r * 0.62, h}, {r * 0.56, h}, {r * 0.56, h * 0.9}, {0, h * 0.9}}, {0.55f, 0.62f, 0.64f}, sidesOf(r));
         far.lathe(kShell, 0, 0, {{r + 0.5, -0.8}, {r + 0.5, 0.8}, {0, 0.8}}, kConcrete, sidesOf(r));
         for (int i = 0; i < 6; ++i) near.bar("aluminium", {0, 0, h * 0.95}, polar(r * 0.54, i * kPi / 3, h * 0.95), 0.4, 0.05, kGalvanised);
@@ -418,6 +419,7 @@ void coolingTower(Pen far, Pen near, const Thing& t) {
     far.lathe(kShell, 0, 0, {out.back(), in.front()}, kConcrete, 72);
     far.lathe(kShell, 0, 0, {{r + 1.5, -1.0}, {r + 1.5, 0.8}, {r + 1.0, 0.8}, {r + 1.0, 0.2}}, kConcrete, 72);
     far.lathe("water", 0, 0, {{r + 1.0, 0.3}, {0, 0.3}}, {0.05f, 0.08f, 0.08f}, 72);
+    far.flue("concrete#steam", 0, 0, 0.4, 0.5, out.back()[0] - 1.0, h - 0.4);
     const int n = 36;
     for (int i = 0; i < n; ++i)
         for (int e : {0, 1}) far.rod("concrete", polar(r + 0.4, 2 * kPi * (i + 0.5) / n, 0), polar(out[0][0] - 0.2, 2 * kPi * (i + e) / n, legs + 0.2), 0.32, kConcrete, 6);

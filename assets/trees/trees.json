@@ -310,6 +310,12 @@
    "cutoff": 0.4,
    "surface": "vegetation",
    "roughness": 0.92
+  },
+  "foliage_far_deciduous": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92
   }
  },
  "models": {
@@ -2345,7 +2351,7 @@
      "byte_length": 712,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_deciduous",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -2532,7 +2538,7 @@
      "byte_length": 712,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_deciduous",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -2719,7 +2725,7 @@
      "byte_length": 712,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_deciduous",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -2906,7 +2912,7 @@
      "byte_length": 712,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_deciduous",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -3093,7 +3099,7 @@
      "byte_length": 712,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_deciduous",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -3280,7 +3286,7 @@
      "byte_length": 712,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_deciduous",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,

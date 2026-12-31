@@ -39,6 +39,7 @@ python -m http.server 8000 --directory tiles\manzanares   # then http://localhos
 | run_pipeline.ps1 | tools/pipeline.py | |
 |---|---|---|
 | `-NoPack` | `--no-pack` | geometry as plain numbers, twice the size, for clients that cannot unpack it |
+| `-PhotoRes 0.5` | `--photo-res 0.5` | metres of a pixel of the aerial photo. 0.25 is what the flights have; 0.5 takes a quarter of the space. A workspace keeps the one it was made with |
 | `-Compress` | `--compress` | pictures that take much less memory on the graphics card ([compression](tiles.md#compression-terrain-normal-maps-and-sensor-materials)) |
 | `-Sidewalks` | `--sidewalks` | raised pavements along town streets |
 | `-BuildingProfile metropolis` | `--building-profile metropolis` | the look of the buildings outside the [zones](buildings.md) |
@@ -77,8 +78,8 @@ The pipeline calls these; the [list of steps](../../tiler/layers.json) has the o
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,worldcover,geoid,coastline,catastro,parcels,hydro,transport,gsw,bathymetry,lidar_grids]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest,industry,stations,motorway,plots] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,worldcover,geoid,coastline,catastro,parcels,hydro,transport,gsw,bathymetry,lidar_grids,sentinel2]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,roadnet,lidar_streets,hydro,landcover,heights,forest,crops,industry,stations,motorway,plots,seasons] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 

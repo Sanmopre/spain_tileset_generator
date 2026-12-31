@@ -100,7 +100,7 @@ def toll_island(mk):
     if mk.lod < 2:
         for x in (-.75, .75): [mk.box(x - .04, x + .04, y - .04, y + .04, 1.15, h - .25, "alu") for y in (y0 + .06, -.4, y1 - .06)]
         mk.box(.78, .92, -.35, .35, 1.12, 1.18, "inox"); mk.box(-.5, .5, -.6, .2, h, h + .35, "steel", .03)
-    mk.box(.25, .75, 3.6, 4.2, .2, 1.75, "p_yellow" if False else "toll_blue", .03); mk.box(.74, .765, 3.68, 4.12, .9, 1.6, "station_dark"); q = mk.sub(); q.picture(-.19, .19, 1.15, 1.5, 0, "tickets", "screen"); mk.put(q, (.767, 3.9, 0), -math.pi / 2)          # machine for cards
+    mk.box(.25, .75, 3.6, 4.2, .2, 1.75, "toll_blue", .03); mk.box(.74, .765, 3.68, 4.12, .9, 1.6, "station_dark"); q = mk.sub(); q.picture(-.19, .19, 1.15, 1.5, 0, "tickets", "screen"); mk.put(q, (.767, 3.9, 0), -math.pi / 2)          # machine for cards
     mk.box(.45, .80, -4.9, -4.5, .2, 1.15, "white", .02); mk.box(.55, .65, -4.76, -4.64, 1.0, 4.05, "white"); mk.picture(.45, .80, .95, 1.10, -4.49, "stripes")          # barrier, arm up
     if mk.lod < 2: [mk.box(.546, .654, -4.764, -4.636, 1.4 + i * .6, 1.7 + i * .6, "red") for i in range(5)]; mk.box(.5, .7, -5.6, -5.45, .2, 2.3, "steel"); mk.box(.45, .75, -5.45, -5.3, 1.7, 2.35, "black", .03); mk.spun((.6, -5.31, 2.17), (.6, -5.28, 2.17), [(.09, 0), (0, .02)], "lens_off_red", 14); mk.spun((.6, -5.31, 1.92), (.6, -5.28, 1.92), [(.09, 0), (0, .02)], "lens_green", 14)
     for y in ((8.6, 6.8, -7.5, -9.5) if mk.lod < 2 else ()): mk.lathe([(.09, .2), (.09, 1.1), (.06, 1.18), (0, 1.2)], 0, y, "sos_yellow", 14)

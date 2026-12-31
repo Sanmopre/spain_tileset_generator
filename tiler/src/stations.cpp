@@ -357,7 +357,7 @@ int runStations(const ObjectLayerOptions& o) {
         };
         if (q.kind == "platform_lamp") light(0, 0, 6.75, 6.75);
         if (q.kind == "canopy_side") light(0, 1.7, 3.5 - lighting::kUnderRoof, 3.5);
-        if (q.kind == "canopy_island") light(-1.5, 0, 3.3, 2.5), light(1.5, 0, 3.3, 2.5);
+        if (q.kind == "canopy_island") light(-1.5 * q.wide, 0, 3.35, 2.5), light(1.5 * q.wide, 0, 3.35, 2.5);
     }
     spec.emit = [&](size_t i, obj::Mesh& m) { items[i].make(m, false); };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { items[i].make(m, true); };

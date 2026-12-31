@@ -20,7 +20,7 @@ def canopy_island(mk):
     mk.lathe([(.17, 0), (.17, .04), (.125, .05), (.115, 3.0), (.115, 3.45)], 0, 0, f, 20) if mk.lod < 2 else mk.box(-.1, .1, -.1, .1, 0, 3.4, f)
     if mk.lod == 0: mk.lathe([(.24, 0), (.24, .02), (.18, .03)], 0, 0, "steel", 20); [mk.bolt(.2 * math.cos(a), .2 * math.sin(a), .02, .016, .03) for a in np.arange(6) * math.tau / 6]
     for s in (-1, 1):                                                                      # arms that get thinner outwards
-        if mk.lod < 2: mk.prism([(0, 3.05), (s * .3, 3.22), (s * (W - .15), 3.70), (s * (W - .15), 3.80), (0, 3.52)], -.05, .05, f); mk.box(s * .1, s * (W - .2), -.10, .10, 3.50, 3.51, f) if False else None
+        if mk.lod < 2: mk.prism([(0, 3.05), (s * .3, 3.22), (s * (W - .15), 3.70), (s * (W - .15), 3.80), (0, 3.52)], -.05, .05, f)
         if mk.lod == 0: mk.rod((s * .1, 0, 2.55), (s * 1.15, 0, 3.42), .035, f, 10)
         P = [(0, 3.52), (s * W, 3.86), (s * W, 3.92), (0, 3.58)]; mk.prism(P, -L, L, "station_white")                    # deck, white underneath
         if mk.lod == 0:
@@ -123,12 +123,12 @@ def underpass(mk):
 # ------------------------------------------------------------------ beside the track
 def head(mk, x, y, z, lit, n=3):
     """a signal head with its hoods; lit: number of the lens that is on, from the top"""
-    H = .33 * n + .16; mk.loft([(z, .21, .09, .19, x, y), (z + H, .21, .09, .19, x, y)], "black", 3) if False else mk.box(x - .21, x + .21, y - .09, y + .09, z, z + H, "black", .05)
+    H = .33 * n + .16; mk.box(x - .21, x + .21, y - .09, y + .09, z, z + H, "black", .05)
     mk.box(x - .30, x + .30, y - .095, y - .080, z - .09, z + H + .09, "black", .0)
     mk.box(x - .31, x + .31, y - .11, y - .095, z - .10, z + H + .10, "white", .0) if mk.lod < 2 else None
     cols = {3: ("green", "red", "amber"), 4: ("green", "red", "amber", "white"), 2: ("red", "white")}[n]
     for i, c in enumerate(cols):
-        zc = z + H - .24 - .33 * i; m = ("lens_white" if c == "white" else f"lens_{c}") if False else (f"rail_{c}" if i == lit else {"white": "glass"}.get(c, f"lens_off_{c}"))
+        zc = z + H - .24 - .33 * i; m = (f"rail_{c}" if i == lit else {"white": "glass"}.get(c, f"lens_off_{c}"))
         mk.spun((x, y + .085, zc), (x, y + .11, zc), [(.105, 0), (.10, .01), (0, .022)], m, 20)
         if mk.lod == 0:
             a = np.linspace(-.35, math.pi + .35, 13); P = [(x + .125 * math.cos(t), y + d, zc + .125 * math.sin(t)) for d, t in [(.09, t) for t in a] + [(.09 + .24 * max(.35, math.sin(max(.2, min(t, math.pi - .2)))), t) for t in a]]
