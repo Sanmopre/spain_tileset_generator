@@ -31,6 +31,7 @@ struct Model {
     std::string name, group;
     double share = 1, height = 1, extent = 0.5, width = 1;  // m; extent: how far it reaches from its origin
     std::array<Level, 3> levels;
+    json motion;   // how all of it moves (docs/guide/moving.md): [kind, numbers...], or null
     json foliage;  // for `tiler query`: [x, z, base, bottom, top, radius, trunk, shape], or null
     double size() const { return std::max(height, 2 * extent); }
 };
@@ -64,6 +65,8 @@ struct Features {
     std::function<void(GltfBuilder&, const std::vector<int>& rows)> table;
 };
 // One tile. prefix: from the tile to <layer>/assets/.
+// extras.motion and extras.motion_values of a glTF material (docs/guide/moving.md). motion: [kind, numbers...]
+void setMotion(json& material, const json& motion);
 std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int level, const std::string& prefix, Shadows shadows,
                          const Features* features = nullptr);
 Region region(const Library& lib, const std::vector<Copy>& list);

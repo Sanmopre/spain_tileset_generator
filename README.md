@@ -60,6 +60,7 @@ it on the map of [atlas](docs/guide/atlas.md).
 | [Trees and farmland](docs/guide/vegetation.md) | trees, olive groves, vineyards, fields |
 | [Measured with lidar](docs/guide/lidar.md) | ground, heights, trees and bridges from lidar |
 | [Compression, materials and queries](docs/guide/tiles.md) | what the tiles carry for clients and sensors |
+| [Things that move](docs/guide/moving.md) | flags, turbines, wires, water, traffic lights and smoke: what the tiles say about them |
 | **Build on it** | |
 | [The workspace](docs/guide/workspace.md) | the interface between fetcher and tiler |
 | [Adding a country](docs/guide/adding-a-country.md) | what a new fetcher needs |

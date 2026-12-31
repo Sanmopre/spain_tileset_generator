@@ -166,12 +166,12 @@ void turbine(obj::Mesh& m, DemCache& dem, const Turbine& t) {
                  {-ax[1] * std::sin(phase), ax[0] * std::sin(phase), std::cos(phase)}, {ax[0], ax[1], 0}, {k, k, k});
 }
 
-// On the back of the nacelle; above 150 m to the blades' tips, also half-way up the tower.
+// On the nacelle; above 150 m to the blades' tips, also half-way up the tower.
 void turbineLamps(std::vector<lights::Lamp>& out, DemCache& dem, const Turbine& t) {
     const double g = dem.ell(t.p[0], t.p[1]), tip = t.hub + t.rotor / 2;
     if (!std::isfinite(g)) return;
-    const double a = headingOf(t), s = t.rotor / 90;
-    const V3 back{t.p[0] - std::sin(a) * 5.4 * s, t.p[1] - std::cos(a) * 5.4 * s, g + t.hub + 1.95 * s + 0.2};
+    const double s = t.rotor / 90;
+    const V3 back{t.p[0], t.p[1], g + t.hub + 2.05 * s + 0.25};  // over the tower: there it stays when the nacelle turns with the wind
     out.push_back({back, 0.22, lights::warningTop("wind_turbine", tip)});
     out.push_back({{back[0], back[1], back[2] + 0.5}, 0.2, lights::warningDay("wind_turbine")});
     if (tip <= 150) return;
