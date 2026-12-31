@@ -139,6 +139,8 @@ lamps and signals carry an emissive factor; lamps under roofs are in the materia
   place, direction, length and beam of each. The kind (container ship, tanker, gas carrier, bulk carrier, cargo ship, car carrier,
   ferry, fast ferry, cruise ship, tug, trawler, yacht, motor boat, open boat) comes from its size and from what stands at that quay.
   Long rows of small boats become pontoons with boats at them. Ships are moored clear of quays, piers and each other.
+* Ships lie only where they can come to: on the sea, on water that a passage of 20 m joins to it, and at a port on a low river whose
+  mouth is outside the area (Seville). Other water has at most small boats, at its piers and in its marinas.
 * Without a photo, some quays get ships that fit them (`estimated = 1`).
 * The hull reaches below the water, which clients draw at sea level. Container ships carry instances of the same 18 boxes as the
   yards. Names, flags and company marks are left out.

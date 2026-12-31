@@ -427,9 +427,34 @@ def oil_jetties(solid, oil):
     return shapely.union_all([g for g in shapely.get_parts(solid.buffer(15)) if g.distance(oil) < 60]).intersection(oil.buffer(2500))
 
 
-def make(seen: list[Seen] | None, water, solid, sea, harbour: Harbour, quays=(), piers=(), marinas=(), boats=()) -> list[dict]:
-    """water: where ships float (without piers); solid: piers, breakwaters, bridges; boats: the piers of `busy`"""
+PASSAGE = 20.0                              # narrowest water a ship passes, m
+TIDAL = 12.0                                # highest water that seagoing ships reach on a river, m above the sea
+
+
+def reach(water, sea, ports=(), level=lambda p: 0.0):
+    """The water ships can come to: the sea, what a passage of 20 m joins to it, and, where the sea lies outside the area, the water at a
+    port on a low river (Seville). Not reservoirs, lakes and ponds. ports: polygons; level: height of the water at a point"""
+    parts = [g for g in shapely.get_parts(water.buffer(-PASSAGE / 2)) if g.area > 0]
+    ports = shapely.union_all(list(ports)) if len(ports) else shapely.Polygon()
+    shapely.prepare(sea), shapely.prepare(ports)
+    near = lambda g, d: not g.is_empty and part.distance(g) < PASSAGE / 2 + d
+    out = [sea]
+    for part in parts:
+        if near(sea, 1.0) or near(ports, 40.0) and level(part.representative_point()) < TIDAL:
+            out.append(part)
+    return shapely.union_all(out).buffer(PASSAGE / 2 + 2.0).intersection(water)
+
+
+def make(seen: list[Seen] | None, water, solid, sea, harbour: Harbour, quays=(), piers=(), marinas=(), boats=(), open_water=None) -> list[dict]:
+    """water: where ships float (without piers); solid: piers, breakwaters, bridges; boats: the piers of `busy`; open_water: where
+    ships can come to (`reach`), all of the water without it. On other water there are only small boats, at piers and in marinas."""
+    open_water = water if open_water is None else open_water
+    shapely.prepare(open_water)
+    comes = lambda x, y: open_water.intersects(shapely.Point(x, y))
     if seen:
+        # (sunlight on the waves of a reservoir and rocks on its shore look like ships too)
+        landing = shapely.union_all([harbour.boats, *[g.buffer(w / 2) for g, w in piers]])
+        seen = [s for s in seen if comes(s.x, s.y) or (s.small or s.row) and not landing.is_empty and landing.distance(shapely.Point(s.x, s.y)) < 45]
         small = [s for s in seen if s.small]
         rows = []
         for s in sorted((s for s in seen if s.row), key=lambda s: -s.length * s.beam):      # (found twice: with the quay it hangs on and without)
@@ -462,7 +487,7 @@ def make(seen: list[Seen] | None, water, solid, sea, harbour: Harbour, quays=(),
             ships += [s for s in fill([], list(boats), [beside], water, harbour) if not taken.intersects(shapely.Point(s["x"], s["y"]))]
     else:
         ships = fill(list(quays), list(piers), list(marinas), water, harbour)
-    ships = moor(ships, water, solid)
+    ships = moor([s for s in ships if s["length"] < BIG or s["design"] == "pontoon" or comes(s["x"], s["y"])], water, solid)
     shapely.prepare(sea)
     for s in ships:
         s["grp"] = f"ship_{s['x']:.0f},{s['y']:.0f}"

@@ -6,7 +6,7 @@ import rasterio
 import shapely
 from fetch_core.build import refinery
 from fetch_core.build.industry import Plan, berths, over_ships, rect
-from fetch_core.build.ships import SLIM, Harbour, Seen, _search, fill, make, moor, superstructure
+from fetch_core.build.ships import SLIM, Harbour, Seen, _search, fill, make, moor, reach, superstructure
 
 BASIN = shapely.box(0, 0, 800, 600)
 NOTHING = shapely.Polygon()
@@ -154,3 +154,28 @@ def test_boats_along_a_mapped_jetty(tmp_path):
     ws = SimpleNamespace(norm=lambda name: tmp_path / name)
     jetties = [(shapely.LineString([(25, 50), (64, 50)]), 2.0), (shapely.LineString([(125, 50), (174, 50)]), 2.0)]
     assert busy(ws, jetties) == jetties[:1]
+
+
+def test_no_ships_on_a_reservoir():
+    # sunlight on the waves, rocks on the shore: they look like ships and boats
+    seen = [Seen(300, 300, 108, 18, 0, np.array([190.0, 190, 190]), 60, 0.5), Seen(500, 300, 28, 9, 45, np.array([170.0, 160, 150]), 30, 0.2),
+            Seen(100, 500, 60, 20, 0, np.array([190.0, 190, 190]), 60, 0.5, False, True)] + [Seen(600 + 8 * k, 100, 9, 3, 0, np.array([200.0, 200, 200]), 30, 0.5, True) for k in range(6)]
+    closed = reach(BASIN, NOTHING)
+    assert closed.is_empty and len(make(seen, BASIN, NOTHING, NOTHING, Harbour())) > 6
+    assert make(seen, BASIN, NOTHING, NOTHING, Harbour(), open_water=closed) == []
+    marina = shapely.box(590, 80, 660, 120)                                                   # small boats stay in a marina
+    boats = make(seen, BASIN, NOTHING, NOTHING, Harbour(boats=marina), open_water=closed)
+    assert len(boats) == 6 and all(s["length"] < 25 for s in boats)
+    quay = berths(shapely.LineString([(0, 0), (800, 0)]).buffer(40), BASIN, [shapely.LineString([(0, 0), (800, 0)])], 40.0)
+    assert make(None, BASIN, NOTHING, NOTHING, Harbour(), quay) != [] and all(s["length"] < 25 for s in make(None, BASIN, NOTHING, NOTHING, Harbour(), quay, open_water=closed))
+
+
+def test_where_ships_can_come_to():
+    sea, dock, pond = shapely.box(0, 0, 500, 500), shapely.box(600, 100, 900, 400), shapely.box(1000, 100, 1300, 400)
+    wide, ditch = shapely.box(500, 200, 600, 240), shapely.box(900, 200, 1000, 206)
+    water = shapely.union_all([sea, wide, dock, ditch, pond])
+    there = lambda w, x, y: w.intersects(shapely.Point(x, y))
+    open_water = reach(water, sea)
+    assert water.covers(open_water) and there(open_water, 750, 250) and there(open_water, 602, 102) and not there(open_water, 1150, 250)
+    port = [shapely.box(1000, 60, 1300, 100)]                                                  # a river port, and the same at a reservoir
+    assert there(reach(water, sea, port), 1150, 250) and not there(reach(water, sea, port, lambda p: 850.0), 1150, 250)
