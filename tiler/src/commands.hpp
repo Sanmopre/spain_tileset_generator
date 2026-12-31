@@ -260,6 +260,8 @@ struct ObjectLayerOptions {
     unsigned threads = 0;
 };
 int runRail(const ObjectLayerOptions& o);
+int runStations(const ObjectLayerOptions& o);
+int runMotorway(const ObjectLayerOptions& o);
 int runBarriers(const ObjectLayerOptions& o);
 int runGreenhouses(const ObjectLayerOptions& o);
 int runEnergy(const ObjectLayerOptions& o);

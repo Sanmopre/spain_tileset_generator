@@ -197,6 +197,8 @@ int main(int argc, char** argv) {
     struct ObjCmd { const char* name; const char* help; double viewError; int level; int (*run)(const ObjectLayerOptions&); };
     static const ObjCmd kObj[] = {
         {"rail", "OSM railways: ballast, sleepers, rails, overhead lines, bridges and tunnel portals", 120.0, 16, runRail},
+        {"stations", "railway stations: platforms, roofs, signs, signals, and trains on sidings (build step stations)", 120.0, 17, runStations},
+        {"motorway", "motorway signs, gantries, guard rails, noise barriers, toll plazas and petrol stations (build step motorway)", 160.0, 17, runMotorway},
         {"barriers", "OSM walls, fences, hedges and guard rails", 40.0, 17, runBarriers},
         {"greenhouses", "OSM greenhouses and greenhouse farmland (plastic tunnels)", 120.0, 16, runGreenhouses},
         {"energy", "OSM solar fields, wind turbines and substations", 200.0, 15, runEnergy},
@@ -210,6 +212,7 @@ int main(int argc, char** argv) {
         auto& [cmd, opt] = objCmds.back();
         opt.viewError = c.viewError;
         opt.contentLevel = c.level;
+        if (c.run == runStations || c.run == runMotorway) opt.assets = "assets/transport";
         cmd->add_option("--ws", opt.ws, "workspace directory")->required();
         cmd->add_option("--out", opt.out, "output tileset directory")->required();
         cmd->add_option("--assets", opt.assets, "folder with models.json")->capture_default_str();

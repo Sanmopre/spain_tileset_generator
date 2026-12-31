@@ -28,6 +28,7 @@
 #include "common.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
+#include "lettering.hpp"
 #include "models.hpp"
 #include "plots.hpp"
 #include "street_lighting.hpp"
@@ -210,6 +211,9 @@ int runFurniture(const FurnitureOptions& o) {
     std::vector<lighting::Street> streets;
     lighting::Walls walls;
     std::vector<Pt> trees;
+    std::vector<Pt> posts;                     // of motorway signs, and what stands in stations
+    std::vector<Pt> otherLamps;
+    std::vector<std::vector<Pt>> rails;
     const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "furniture");
     const plots::KeepOut taken = plots::KeepOut::load(ws, 0.3);
     {
@@ -273,6 +277,27 @@ int runFurniture(const FurnitureOptions& o) {
             });
             db.each("osm_trees", [&](const OGRFeature*, const OGRGeometry* g) {
                 if (wkbFlatten(g->getGeometryType()) == wkbPoint) trees.push_back({g->toPoint()->getX(), g->toPoint()->getY()});
+            });
+            for (const char* table : {"motorway_objects", "station_objects"})
+                db.each(table, [&](const OGRFeature* f, const OGRGeometry* g) {
+                    if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
+                    const Pt p{g->toPoint()->getX(), g->toPoint()->getY()};
+                    const std::string kind = text(f, "kind");
+                    if (kind == "motorway_lamp") otherLamps.push_back(p);
+                    posts.push_back(p);
+                    // The legs of a gantry, and the whole width of a sign: across the front
+                    const double t = number(f, "heading", 0) * std::numbers::pi / 180;
+                    double half = kind == "gantry" ? number(f, "long", 0) / 2 : 0;
+                    if (kind == "sign")
+                        for (const lettering::Board& b : lettering::boards(text(f, "signs"))) half = std::max(half, b.w / 2);
+                    for (const double x : {-half, half})
+                        if (half > 0) posts.push_back({p[0] - std::cos(t) * x, p[1] + std::sin(t) * x});
+                });
+            db.each("motorway_lines", [&](const OGRFeature*, const OGRGeometry* g) {
+                eachLine(g, [&](const OGRLineString* l) {
+                    rails.emplace_back();
+                    for (int i = 0; i < l->getNumPoints(); ++i) rails.back().push_back({l->getX(i), l->getY(i)});
+                });
             });
         }
     }
@@ -396,6 +421,9 @@ int runFurniture(const FurnitureOptions& o) {
     if (o.streetLamps) {
         around.walls = &walls;
         around.things.insert(around.things.end(), trees.begin(), trees.end());
+        around.things.insert(around.things.end(), posts.begin(), posts.end());
+        around.lamps.insert(around.lamps.end(), otherLamps.begin(), otherLamps.end());
+        around.fences = std::move(rails);
         around.taken = [&](const Pt& p) { return replaced.covers(p) || taken.covers(p); };
         for (const lighting::Post& post : lighting::place(streets, around)) {
             const lighting::Street& street = streets[post.street];

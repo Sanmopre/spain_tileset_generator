@@ -24,11 +24,6 @@ namespace {
 
 using Ring = std::vector<Pt>;
 
-struct Yard {
-    std::vector<Ring> rings;
-    double heading = 0;
-};
-
 std::vector<Thing> loadThings(const VectorFile& db) {
     std::vector<Thing> out;
     db.each("industry_objects", [&](const OGRFeature* f, const OGRGeometry* g) {
@@ -54,18 +49,6 @@ std::vector<Line> loadLines(const VectorFile& db) {
         t.width = number(f, "width", 1); t.height = number(f, "height", 1); t.estimated = number(f, "estimated", 0) > 0;
         t.p = pointsOf(g->toLineString());
         if (t.p.size() >= 2) out.push_back(std::move(t));
-    });
-    return out;
-}
-
-std::vector<Yard> loadYards(const VectorFile& db) {
-    std::vector<Yard> out;
-    db.each("industry_areas", [&](const OGRFeature* f, const OGRGeometry* g) {
-        if (text(f, "kind") != "yard") return;
-        eachPolygon(g, [&](const OGRPolygon* p) {
-            Yard y{ringsOf(p), number(f, "heading", 0)};
-            if (!y.rings.empty() && y.rings[0].size() >= 3) out.push_back(std::move(y));
-        });
     });
     return out;
 }
@@ -114,9 +97,11 @@ Ring cut(Ring r, double x0, double y0, double x1, double y1) {
     return r;
 }
 
-constexpr double kBlock = 100, kCell = 5, kPaving = 0.17;  // the paving lies under the roads (0.25 m and more) and over the ground (0.15 m)
+constexpr double kCell = 5;  // the paving lies under the roads (0.25 m and more) and over the ground (0.15 m)
 
 // The paving of a yard in one square of kBlock metres: concrete, cut into cells that follow the ground.
+}  // namespace
+
 void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by) {
     obj::Part& p = m.part(kYard);
     const double a = y.heading * std::numbers::pi / 180, c = std::cos(a), s = std::sin(a);
@@ -139,7 +124,7 @@ void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by
                     const V3 n = std::isfinite(dx + dy) ? obj::unit({-dx / 4, -dy / 4, 1}) : V3{0, 0, 1};
                     // large patches of older and newer concrete
                     const double patch = std::sin(q[0] * 0.071 + 1.3 * std::sin(q[1] * 0.043)) * std::sin(q[1] * 0.059 + 1.7 * std::sin(q[0] * 0.031));
-                    const float t = float(0.62 + 0.07 * patch);
+                    const float t = float(y.tone * (1 + 0.11 * patch));
                     auto [known, fresh] = seen.try_emplace({std::llround(q[0] * 1000), std::llround(q[1] * 1000)}, 0u);  // cells share their corners
                     if (fresh) known->second = m.vert(p, {q[0], q[1], (std::isfinite(z) ? z : 0) + kPaving}, n, {t, t * 0.985f, t * 0.95f}, {q[0] * c - q[1] * s, -(q[0] * s + q[1] * c)});
                     at.push_back(known->second);
@@ -156,11 +141,25 @@ void pave(obj::Mesh& m, DemCache& dem, const Yard& y, long long bx, long long by
         }
 }
 
-}  // namespace
+
+std::vector<Yard> loadYards(const VectorFile& db, const char* table) {
+    std::vector<Yard> out;
+    db.each(table, [&](const OGRFeature* f, const OGRGeometry* g) {
+        const std::string kind = text(f, "kind");
+        if (kind != "yard" && kind != "forecourt" && kind != "plaza") return;
+        eachPolygon(g, [&](const OGRPolygon* p) {
+            Yard y{ringsOf(p), number(f, "heading", 0), kind == "yard" ? 0.62 : 0.50};
+            if (!y.rings.empty() && y.rings[0].size() >= 3) out.push_back(std::move(y));
+        });
+    });
+    return out;
+}
 
 std::vector<std::vector<Ring>> pavedYards(const Workspace& ws) {
     std::vector<std::vector<Ring>> out;
-    for (Yard& y : loadYards(VectorFile(ws.db()))) out.push_back(std::move(y.rings));
+    const VectorFile db(ws.db());
+    for (const char* table : {"industry_areas", "motorway_areas"})
+        for (Yard& y : loadYards(db, table)) out.push_back(std::move(y.rings));
     return out;
 }
 
@@ -199,7 +198,7 @@ int runIndustry(const IndustryOptions& o) {
     if (!db) return nothing();
     std::vector<Thing> things = loadThings(db);
     std::vector<Line> lines = loadLines(db);
-    std::vector<Yard> yards = loadYards(db);
+    std::vector<Yard> yards = loadYards(db, "industry_areas");
     {
         const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "industry");
         std::erase_if(things, [&](const Thing& t) { return replaced.covers(t.p); });

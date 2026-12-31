@@ -160,7 +160,7 @@ BARRIERS = {"wall": 1.8, "fence": 1.5, "hedge": 1.4, "retaining_wall": 1.5, "cit
 
 def barrier_row(tags: dict):
     kind = tags.get("barrier")
-    if kind not in BARRIERS:
+    if kind not in BARRIERS or transport_kind(tags) == "noise_barrier":
         return None
     h = parse_length(tags.get("height"))
     return {"barrier": kind, "height": float(h) if h and 0.2 <= h <= 25 else BARRIERS[kind],
@@ -219,6 +219,30 @@ def industry_kind(tags: dict):
         return None
     if kind == "pipeline" and (location not in ("overground", "overhead") or tags.get("tunnel", "no") != "no"):
         return None
+    return kind
+
+
+# What railways and motorways have besides tracks and lanes. The build steps stations and motorway decide what stands where, and the
+# tiler's layers of the same names draw it.
+TRANSPORT = {("railway", "platform"): "platform", ("railway", "platform_edge"): None, ("railway", "station"): "station", ("railway", "halt"): "station",
+             ("public_transport", "station"): "station", ("landuse", "railway"): "railway_land", ("railway", "signal"): "signal", ("railway", "buffer_stop"): "buffer_stop",
+             ("barrier", "toll_booth"): "toll_booth", ("highway", "motorway_junction"): "motorway_junction", ("amenity", "fuel"): "fuel",
+             ("wall", "noise_barrier"): "noise_barrier", ("barrier", "noise_barrier"): "noise_barrier"}
+RAIL_STATIONS = ("train", "light_rail", "railway")      # what makes a public_transport=station one of the railway
+
+
+def transport_kind(tags: dict):
+    """What a feature is for a railway or a motorway, or None: also for all that lies below ground."""
+    kind = next((w for (k, v), w in TRANSPORT.items() if tags.get(k) == v), None)
+    if tags.get("public_transport") == "platform" and any(tags.get(k) == "yes" for k in RAIL_STATIONS):
+        kind = "platform"
+    if kind is None or tags.get("location") in ("underground", "indoor") or tags.get("tunnel", "no") != "no" or any(tags.get(k) == "yes" for k in ABANDONED):
+        return None
+    if kind in ("platform", "station") and (tags.get("station") == "subway" or tags.get("subway") == "yes" and tags.get("train") != "yes"
+                                            or (_int_or_nan(tags.get("layer")) < 0 and tags.get("covered") != "no") or tags.get("indoor", "no") not in ("no", "area")):
+        return None
+    if kind == "station" and tags.get("public_transport") == "station" and tags.get("railway") not in ("station", "halt") and not any(tags.get(k) == "yes" for k in RAIL_STATIONS):
+        return None                 # (a bus station)
     return kind
 
 
@@ -451,6 +475,14 @@ def run(ws, log) -> dict:
         cols["kind"].append(kind)
         cols["tags"].append(tags_json(tags))
 
+    transport = {t: ([], {k: [] for k in ("osm_id", "kind", "name", "tags")}) for t in ("MultiPolygon", "LineString", "Point")}
+
+    def add_transport(table, g, oid, kind, tags):
+        geoms, cols = transport[table]
+        geoms.append(shapely.to_wkb(g))
+        for k, v in (("osm_id", oid), ("kind", kind), ("name", tags.get("name") or ""), ("tags", tags_json(tags))):
+            cols[k].append(v)
+
     grounds = {t: ([], {k: [] for k in ("osm_id", "kind", "tags")}) for t in ("MultiPolygon", "LineString", "Point")}
 
     def add_ground(table, g, oid, kind, tags):
@@ -518,6 +550,8 @@ def run(ws, log) -> dict:
             add_mast(shapely.centroid(g), oid, mrow)
         if ikind := industry_kind(tags):  # (one that is a building too stays one: the tiler draws only the tank)
             add_industry("MultiPolygon", g, oid, ikind, tags)
+        if tkind := transport_kind(tags):
+            add_transport("MultiPolygon", g, oid, tkind, tags)
         if gkind := ground_kind(tags):
             add_ground("MultiPolygon", g, oid, gkind, tags)
         if (kind := rural_kind(tags)) and not tags.get("building"):
@@ -629,6 +663,14 @@ def run(ws, log) -> dict:
             continue
         if g.geom_type == "LineString" and rural_kind(tags) == "cutline":
             add_rural("LineString", g, oid, "cutline", tags)
+        tkind = transport_kind(tags) if g.geom_type == "LineString" and not tags.get("highway") else None
+        if tkind:
+            poly = shapely.make_valid(shapely.Polygon(g.coords)) if g.is_closed and len(g.coords) >= 4 and tkind != "noise_barrier" else None
+            if poly is not None and poly.geom_type in ("Polygon", "MultiPolygon"):
+                add_transport("MultiPolygon", poly, oid, tkind, tags)
+            else:
+                add_transport("LineString", g, oid, tkind, tags)
+            continue
         brow = barrier_row(tags)
         if brow and g.geom_type == "LineString":
             add_barrier(g, oid, brow)
@@ -748,6 +790,11 @@ def run(ws, log) -> dict:
             if g is not None:
                 add_industry("Point", g, f"n{tags.get('osm_id')}", ikind, tags)
             continue
+        if tkind := transport_kind(tags):
+            g = project(wkb)
+            if g is not None:
+                add_transport("Point", g, f"n{tags.get('osm_id')}", tkind, tags)
+            continue
         mrow = mast_row(tags)
         if mrow:
             g = project(wkb)
@@ -837,6 +884,9 @@ def run(ws, log) -> dict:
     for gtype, layer in (("MultiPolygon", "osm_industry_areas"), ("LineString", "osm_industry_lines"), ("Point", "osm_industry_points")):
         geoms, cols = industry[gtype]
         write_layer(db, layer, geoms, {k: np.array(v, dtype=object) for k, v in cols.items()}, gtype, ws.crs)
+    for gtype, layer in (("MultiPolygon", "osm_transport_areas"), ("LineString", "osm_transport_lines"), ("Point", "osm_transport_points")):
+        geoms, cols = transport[gtype]
+        write_layer(db, layer, geoms, {k: np.array(v, dtype=object) for k, v in cols.items()}, gtype, ws.crs)
     for gtype, layer in (("MultiPolygon", "osm_grounds_areas"), ("LineString", "osm_grounds_lines"), ("Point", "osm_grounds_points")):
         geoms, cols = grounds[gtype]
         write_layer(db, layer, geoms, {k: np.array(v, dtype=object) for k, v in cols.items()}, gtype, ws.crs)
@@ -855,7 +905,8 @@ def run(ws, log) -> dict:
               "turn_restrictions": len(tr), "railways": len(rl_geom), "barriers": len(ba_geom), "pools": len(sp_geom), "greenhouses": len(gh_geom),
               "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom),
               "waterworks": len(wl_geom) + len(wa_geom),
-              "industry": sum(len(g) for g, _ in industry.values()), "grounds": sum(len(g) for g, _ in grounds.values()),
+              "industry": sum(len(g) for g, _ in industry.values()), "transport": sum(len(g) for g, _ in transport.values()),
+              "grounds": sum(len(g) for g, _ in grounds.values()),
               "rural": sum(len(g) for g, _ in rural.values())}
     log(f"  OSM -> {db.name}: {counts}")
     return {"pbf": source, "database": ws.rel(db), "counts": counts, **({"aeroway_overrides": over} if over else {})}

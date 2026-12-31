@@ -126,6 +126,9 @@ def segment_tags(s: dict) -> dict | None:
             t["footway"] = {"sidewalk": "sidewalk", "crosswalk": "crossing"}[sub]
         elif sub in ("driveway", "alley", "parking_aisle"):
             t["service"] = sub
+        routes = [r for r in s.get("routes") or [] if r.get("ref")]
+        if routes:
+            t["ref"] = ";".join(dict.fromkeys(r["ref"] for r in routes))
         flags = {f for r in s.get("road_flags") or [] for f in r.get("values") or []}
         surface = _whole(s.get("road_surface"))
         if surface and surface != "unknown":
@@ -192,6 +195,20 @@ def _pieces(s: dict) -> list[tuple]:
 MORE = re.compile(r"(lanes|turn:lanes|bus:lanes|psv:lanes|parking|junction|maxspeed|width|cycleway|lane_markings)(:|$)")
 
 
+def signposts(rows) -> dict[str, dict]:
+    """What the signs say that lead to a street: {id of the segment: {destination, destination:ref, junction:ref}} as OpenStreetMap writes it on the street
+    behind the sign (Overture keeps it on the one in front)."""
+    out: dict[str, dict] = {}
+    for r in rows:
+        for d in r.get("destinations") or []:
+            t = out.setdefault(d.get("to_segment_id"), {})
+            for label in d.get("labels") or []:
+                key = {"street": "destination", "unknown": "destination", "country": "destination", "route_ref": "destination:ref", "toward_route_ref": "destination:ref:to"}.get(label.get("type") or "unknown")
+                if key and label.get("value") and label["value"] not in t.get(key, "").split(";"):
+                    t[key] = ";".join(filter(None, (t.get(key), label["value"])))
+    return out
+
+
 def read_layer(folder: Path, layer: str) -> list[tuple]:
     out = []
     streets: dict[str, list] = {}              # id -> tags of its pieces
@@ -199,10 +216,13 @@ def read_layer(folder: Path, layer: str) -> list[tuple]:
     if layer == "multipolygons":
         out += _buildings(folder)
     if layer == "lines":
-        for row in _rows(folder, "segment"):
+        rows = _rows(folder, "segment")
+        signs = signposts(rows)
+        for row in rows:
             for g, s in _pieces(row):
                 t = segment_tags(s)
                 if t:
+                    t.update({k: v for k, v in signs.get(row["id"], {}).items() if k not in t})
                     out.append((g, t))
                     if "highway" in t or "railway" in t:
                         streets.setdefault(t["osm_id"], []).append(t)

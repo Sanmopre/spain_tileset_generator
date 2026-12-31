@@ -179,6 +179,13 @@ std::vector<Post> place(const std::vector<Street>& streets, const Around& around
     Points lamps(20.0), things(8.0);
     for (const Pt2& p : around.lamps) lamps.add(p);
     for (const Pt2& p : around.things) things.add(p);
+    Points fences(4.0);
+    for (const std::vector<Pt2>& f : around.fences)
+        for (size_t i = 0; i + 1 < f.size(); ++i) {
+            const double dx = f[i + 1][0] - f[i][0], dy = f[i + 1][1] - f[i][1];
+            const int n = std::max(1, int(std::ceil(std::hypot(dx, dy) / 0.3)));
+            for (int k = 0; k <= n; ++k) fences.add({f[i][0] + dx * k / n, f[i][1] + dy * k / n});
+        }
     const Carriageways roads(streets);
 
     std::vector<size_t> order;
@@ -223,11 +230,14 @@ std::vector<Post> place(const std::vector<Street>& streets, const Around& around
                     p.front = {-out2[0], -out2[1]};
                     const bool narrow = habit.mount != Mount::Tall && wall < kerb + 1.4;
                     p.mount = narrow ? Mount::Wall : habit.mount;
-                    p.foot = narrow ? from(wall - 0.05) : from(kerb + (wall > kerb + 2.4 ? 0.7 : 0.45));
+                    double off = wall > kerb + 2.4 ? 0.7 : 0.45;
+                    if (!narrow && habit.mount == Mount::Tall)  // behind the guard rail
+                        while (off < 2.0 && off + 1.0 < wall - kerb && fences.any(from(kerb + off), 0.42)) off += 0.2;
+                    p.foot = narrow ? from(wall - 0.05) : from(kerb + off);
                     if (!narrow && wall < kerb + 0.8) continue;
                     const double apart = both ? std::min(habit.spacing * 0.55, s.width * 0.8) : habit.spacing * 0.55;
                     if (lamps.any(p.foot, apart)) break;  // lit already
-                    if (roads.covers(p.foot, narrow ? -1.0 : 0.25) || (!narrow && things.any(p.foot, 1.2)) || (around.taken && around.taken(p.foot))) continue;
+                    if (roads.covers(p.foot, narrow ? -1.0 : 0.25) || (!narrow && (things.any(p.foot, 1.2) || fences.any(p.foot, 0.4))) || (around.taken && around.taken(p.foot))) continue;
                     lamps.add(p.foot);
                     out.push_back(p);
                     break;
