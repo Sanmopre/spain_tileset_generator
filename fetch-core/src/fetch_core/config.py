@@ -54,3 +54,22 @@ WORLDCOVER_URL = (
 WORLDCOVER_ATTRIBUTION = ("ESA WorldCover 2021 v200: © ESA WorldCover project 2021 / Contains modified Copernicus "
                           "Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0")
 OSM_ATTRIBUTION = "OpenStreetMap: © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright)"
+
+# --- The horizon: the land around the area (fetcher and build step horizon) -----------------------------------------
+HORIZON_M = 200_000.0       # how far past the area it goes; 0: none (init --horizon)
+# (reach past the area, cell of photo and classes, cell of heights and water), all metres; the last one goes to HORIZON_M
+HORIZON_LEVELS = [(12_000.0, 10.0, 30.0), (60_000.0, 40.0, 60.0), (1e9, 120.0, 120.0)]
+HORIZON_MAX_PX = 6000       # along a side of a grid: larger areas get larger cells
+HORIZON_JOBS = 8
+COP_DEM_URL = ("https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_{ns}_00_{ew}_00_DEM/"
+               "Copernicus_DSM_COG_10_{ns}_00_{ew}_00_DEM.tif")
+COP_WBM_URL = ("https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_{ns}_00_{ew}_00_DEM/AUXFILES/"
+               "Copernicus_DSM_COG_10_{ns}_00_{ew}_00_WBM.tif")
+S2_COMPOSITE_URL = ("https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021/{ns}/"
+                    "ESA_WorldCover_10m_2021_v200_{ns}{ew}_S2RGBNIR.tif")
+EGM2008_URL = "https://cdn.proj.org/us_nga_egm08_25.tif"
+HORIZON_ATTRIBUTION = [
+    "Horizon heights: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under "
+    "COPERNICUS by the European Union and ESA; all rights reserved",
+    "Horizon colours and land cover: © ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by "
+    "ESA WorldCover consortium, CC BY 4.0"]

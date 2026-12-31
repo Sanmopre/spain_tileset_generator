@@ -735,6 +735,7 @@ bool damOf(const Workspace& ws, const Work& w, const Waters& waters, DemCache& d
 }  // namespace
 
 std::vector<Dam> loadDams(const Workspace& ws, Sampler& sampler, DemCache& dem) {
+    const Projector proj(ws);
     std::vector<Work> works = loadWorks(ws);
     std::erase_if(works, [](const Work& w) { return !w.isDam(); });
     std::vector<Dam> out;
@@ -800,6 +801,7 @@ struct Context {
 };
 
 void placeStone(Mesh& m, const V3& p, double size, bool wet, int64_t kx, int64_t ky);
+void railing(Mesh& m, const std::vector<Pt>& line, double z, const Rgb& c, const std::string& mat);
 
 void damMesh(Mesh& m, const Dam& d, const Work& w) {
     const size_t N = d.c.size(), K = d.z.size();
@@ -932,6 +934,367 @@ void damDetail(Mesh& m, const Dam& d, const Work&) {
         m.column("steel", at(p, top + 1.05), at(p, top + 7.0), 0.09, 0.05, kSteel, 8);
         m.beam("steel", at(p, top + 6.95), at(q, top + 7.25), 0.035, 0.03, kSteel);
         m.beam("steel", at(lerp(p, q, 0.75), top + 7.2), at(off(q, d.n[i], 0.25), top + 7.3), 0.09, 0.07, shade(kSteel, 0.8));
+    }
+}
+
+// --- what a dam has to let the water out: a spillway with gates in the middle of a concrete dam, and an intake tower in the reservoir
+
+// Places on a dam: s metres along the crest, z, and how far outwards of the face there (or of the crest line, with `fromLine`).
+struct OnDam {
+    const Dam& d;
+    size_t index(double s, double& t) const {
+        size_t i = size_t(std::upper_bound(d.s.begin(), d.s.end(), s) - d.s.begin());
+        i = std::clamp<size_t>(i, 1, d.s.size() - 1);
+        t = std::clamp((s - d.s[i - 1]) / std::max(1e-6, d.s[i] - d.s[i - 1]), 0.0, 1.0);
+        return i - 1;
+    }
+    Pt line(double s) const { double t; const size_t i = index(s, t); return lerp(d.c[i], d.c[i + 1], t); }
+    Pt normal(double s) const {  // downstream
+        double t;
+        const size_t i = index(s, t);
+        const Pt n = lerp(d.n[i], d.n[i + 1], t);
+        const double l = std::hypot(n[0], n[1]);
+        return {n[0] / l, n[1] / l};
+    }
+    double foot(double s) const { double t; const size_t i = index(s, t); return (1 - t) * d.bottomDown[i] + t * d.bottomDown[i + 1] + 2.5; }
+    double reach(double s, double z, bool downstream) const {  // of the face from the crest line
+        double t;
+        const size_t i = index(s, t);
+        const auto& f = downstream ? d.down : d.up;
+        const double k = std::clamp((d.crest - z) / (d.z[0] - d.z[1]), 0.0, double(d.z.size() - 1) - 1e-6);
+        const size_t q = size_t(k);
+        auto at = [&](size_t j) { return f[j][q] + (f[j][q + 1] - f[j][q]) * (k - double(q)); };
+        return (1 - t) * at(i) + t * at(i + 1);
+    }
+    V3 out(double s, double z, double beyond, bool downstream = true) const {
+        return at(off(line(s), normal(s), (downstream ? 1 : -1) * (reach(s, z, downstream) + beyond)), z);
+    }
+};
+
+struct Spillway {
+    double s0 = 0, s1 = 0;       // along the crest, between the outer piers
+    int bays = 0;
+    double sill = 0, toe = 0;    // the lower edge of the gates; the floor of the basin at the foot
+    double half = 0;             // room under the roadway
+    static constexpr double kPier = 2.4, kDeep = 6.5;
+    double bay() const { return (s1 - s0 - kPier * (bays + 1)) / bays; }
+    double left(int i) const { return s0 + kPier + i * (bay() + kPier); }  // of bay i
+};
+
+// The spillway goes over the lowest ground, as wide as the valley floor lets it be. False: no dam for one.
+bool spillwayOf(const Dam& d, Spillway& o) {
+    if (d.body != Dam::Body::Concrete || !std::isfinite(d.water)) return false;
+    const OnDam on{d};
+    const double L = d.s.back();
+    double low = 1e300, mid = L / 2;
+    for (double s = L * 0.2; s <= L * 0.8; s += 3) {
+        double sum = 0;
+        for (double q : {-9.0, -4.5, 0.0, 4.5, 9.0}) sum += on.foot(std::clamp(s + q, 0.0, L)) / 5;
+        if (sum < low - 0.3) low = sum, mid = s;
+    }
+    const double tall = d.crest - low;
+    if (tall < 14 || L < 60) return false;
+    double width = std::clamp(L * 0.18, 20.0, 80.0);
+    auto rises = [&](double w) { return std::max(on.foot(mid - w / 2), on.foot(mid + w / 2)) - low; };
+    while (width > 17 && (rises(width) > 0.22 * tall || mid - width / 2 < 12 || mid + width / 2 > L - 12)) width -= 2;
+    if (width < 17 || rises(width) > 0.45 * tall) return false;
+    o.bays = std::max(1, int(std::lround((width - Spillway::kPier) / 13.5)));
+    o.s0 = mid - width / 2;
+    o.s1 = mid + width / 2;
+    // the gates hold the reservoir: their upper edge is above the water, under the beams of the roadway
+    const double top = d.crest - 1.6;
+    o.sill = std::max(top - Spillway::kDeep, std::min(top - 3.0, d.water - 4.5));
+    o.toe = low + 0.4;
+    return o.sill - o.toe > 6;
+}
+
+// How far the chute lies in front of the dam's face: a rounded crest under the gates, then close along the face, then the
+// curve into the basin.
+double chuteAt(const Spillway& w, double z) {
+    const double under = w.sill - z;
+    return 1.0 + 2.2 * std::exp(-under / 5.0) * fade(under, -0.5, 2.5) + 4.5 * std::pow(1 - fade(z, w.toe, w.toe + 7), 2);
+}
+
+// A surface that is seen from outside only; `s` rises to the left or right of somebody who looks upstream: `flip` as damMesh finds it.
+bool leftOf(const Dam& d) {
+    const Pt t = direction(d.c[0], d.c[1]);
+    return -t[1] * d.n[0][0] + t[0] * d.n[0][1] > 0;
+}
+
+// A body between two places along the crest, cut like `section` (z and distance from the crest line, going round it): piers, walls.
+void slab(Mesh& m, const OnDam& on, double s0, double s1, const std::vector<Pt>& section, bool downstream, const Rgb& c, const std::string& mat = "concrete") {
+    const double side = downstream ? 1 : -1;
+    auto p = [&](double s, const Pt& q) { return at(off(on.line(s), on.normal(s), side * q[1]), q[0]); };
+    std::vector<std::array<double, 2>> flat;
+    for (const Pt& q : section) flat.push_back({q[0], q[1]});
+    const auto tri = mapbox::earcut<uint32_t>(std::vector<std::vector<std::array<double, 2>>>{flat});
+    V3 mid{0, 0, 0};
+    for (const Pt& q : section) for (double s : {s0, s1}) mid = obj::add(mid, obj::mul(p(s, q), 0.5 / double(section.size())));
+    auto face = [&](const V3& a, const V3& b, const V3& e, const V3& away) {
+        const V3 n = obj::cross(obj::sub(b, a), obj::sub(e, a));
+        n[0] * away[0] + n[1] * away[1] + n[2] * away[2] > 0 ? m.tri(mat, a, b, e, c) : m.tri(mat, a, e, b, c);
+    };
+    const Pt along = direction(on.line(s0), on.line(s1));
+    for (double s : {s0, s1}) {
+        const V3 away{along[0] * (s == s0 ? -1 : 1), along[1] * (s == s0 ? -1 : 1), 0};
+        for (size_t k = 0; k + 2 < tri.size(); k += 3) face(p(s, section[tri[k]]), p(s, section[tri[k + 1]]), p(s, section[tri[k + 2]]), away);
+    }
+    const double turn = ringArea(section);
+    for (size_t i = 0; i < section.size(); ++i) {
+        const Pt a = section[i], b = section[(i + 1) % section.size()];
+        // outwards of the outline (z up, distance to the right)
+        const double dz = (turn > 0 ? 1 : -1) * (b[1] - a[1]), dd = (turn > 0 ? -1 : 1) * (b[0] - a[0]);
+        const Pt n = on.normal((s0 + s1) / 2);
+        const V3 away{n[0] * side * dd, n[1] * side * dd, dz};
+        face(p(s0, a), p(s1, a), p(s1, b), away);
+        face(p(s0, a), p(s1, b), p(s0, b), away);
+    }
+}
+
+// Water that falls: u metres across + 100 for every opening before this one, v tenths of seconds since the top. A client opens them one
+// after the other, as much as the river gets.
+void fallingSheet(Mesh& m, const std::vector<std::vector<V3>>& x, const std::vector<std::vector<Pt>>& uv, const std::vector<std::vector<Rgb>>& c, bool flip) {
+    sheet(m, "falling_water", x, c, uv, flip);
+}
+
+void spillwayMesh(Mesh& m, const Dam& d, const Spillway& w, bool close) {
+    const OnDam on{d};
+    const bool left = leftOf(d);
+    const Rgb dark{0.05f, 0.05f, 0.05f}, stained = shade(kConcrete, 0.72);
+    const double under = d.crest - 0.55, top = d.crest + 0.3, tall = w.sill - w.toe;
+    // the chute: rows along the crest, columns from the sill down
+    const int rows = std::max(2, int(std::ceil((w.s1 - w.s0) / 3.0)));
+    std::vector<double> z;
+    for (double q = w.sill; q > w.toe + 7; q -= 2) z.push_back(q);
+    for (int k = 0; k <= 7; ++k) z.push_back(std::min(z.empty() ? 1e9 : z.back() - 0.1, w.toe + 7 * std::pow(1 - k / 7.0, 1.6)));
+    std::vector<double> t{0};  // seconds that the water takes to get there
+    std::vector<double> along{0};
+    for (size_t k = 1; k < z.size(); ++k) {
+        const double run = std::hypot(z[k] - z[k - 1], on.reach((w.s0 + w.s1) / 2, z[k], true) + chuteAt(w, z[k]) - on.reach((w.s0 + w.s1) / 2, z[k - 1], true) - chuteAt(w, z[k - 1]));
+        along.push_back(along.back() + run);
+        t.push_back(t.back() + run / std::max(5.0, 0.85 * std::sqrt(2 * 9.81 * (w.sill + 3 - (z[k] + z[k - 1]) / 2))));
+    }
+    {
+        std::vector<std::vector<V3>> x;
+        std::vector<std::vector<Rgb>> c;
+        std::vector<std::vector<Pt>> uv;
+        for (int i = 0; i <= rows; ++i) {
+            const double s = w.s0 + (w.s1 - w.s0) * i / rows;
+            x.emplace_back(); c.emplace_back(); uv.emplace_back();
+            for (size_t k = 0; k < z.size(); ++k) {
+                x.back().push_back(on.out(s, z[k], chuteAt(w, z[k])));
+                c.back().push_back(shade(kConcrete, (0.80 - 0.25 * noise(s / 1.4, along[k] / 26, 31)) * (0.95 + 0.1 * noise(s / 8, along[k] / 8, 32))));
+                uv.back().push_back({s, along[k]});
+            }
+        }
+        sheet(m, "concrete", x, c, uv, left != true);
+    }
+    const double toeOut = on.reach((w.s0 + w.s1) / 2, w.toe, true) + chuteAt(w, w.toe), basin = std::clamp(tall * 0.35, 10.0, 26.0);
+    double lowest = w.toe;
+    for (double s = w.s0; s <= w.s1; s += 3) lowest = std::min(lowest, on.foot(s));
+    // training walls beside the chute and the basin, and piers between the gates that carry the roadway
+    for (int i = 0; i <= w.bays; ++i) {
+        const double a = w.s0 + i * (w.bay() + Spillway::kPier), b = a + Spillway::kPier, s = (a + b) / 2;
+        const bool outer = i == 0 || i == w.bays;
+        const double crestOut = d.half + 0.2, nose = d.half + 5.2;
+        std::vector<Pt> pier{{under, crestOut - 0.6}, {top, crestOut + 0.16}, {top, nose}, {w.sill + 1.0, nose + 0.4}};
+        pier[1] = {under, crestOut + 0.4};
+        pier[2] = {under, nose};
+        const double low = w.sill - 5.5;
+        pier.push_back({low, on.reach(s, low, true) + chuteAt(w, low) + 0.5});
+        for (double q = low; q < under; q += 1.0) pier.push_back({q, on.reach(s, q, true) - 0.4});
+        slab(m, on, a, b, pier, true, shade(kConcrete, 0.95));
+        if (outer) {
+            const double e0 = i == 0 ? a : b - 0.9, e1 = e0 + 0.9;
+            std::vector<Pt> wall;
+            for (double q : z) wall.push_back({q, on.reach(s, q, true) + chuteAt(w, q) + 2.0 + (q < w.toe + 2.8 ? 0.0 : 0.0)});
+            wall.push_back({w.toe + 2.8, toeOut + 2.4});
+            std::vector<Pt> body;
+            for (double q : z) if (q > w.toe + 2.9) body.push_back({q, on.reach(s, q, true) + chuteAt(w, q) + 2.0});
+            body.push_back({w.toe + 2.8, toeOut + 2.6});
+            body.push_back({w.toe + 2.8, toeOut + basin});
+            body.push_back({lowest - 1.5, toeOut + basin});
+            body.push_back({lowest - 1.5, on.reach(s, lowest - 1.5, true) - 0.5});
+            for (double q = lowest; q < w.sill; q += 3) body.push_back({q, on.reach(s, q, true) - 0.5});
+            slab(m, on, e0, e1, body, true, stained);
+        }
+    }
+    // the floor of the basin and its end sill, down into the ground
+    slab(m, on, w.s0 + 0.9, w.s1 - 0.9, {{w.toe, toeOut - 1.5}, {w.toe, toeOut + basin - 1.2}, {w.toe + 1.0, toeOut + basin - 0.8}, {w.toe + 1.0, toeOut + basin - 0.1}, {lowest - 1.5, toeOut + basin - 0.1}, {lowest - 1.5, toeOut - 1.5}}, true, stained);
+    for (int i = 0; i < w.bays; ++i) {
+        const double a = w.left(i), b = a + w.bay();
+        const int parts = close ? 6 : 2;
+        // the opening under the roadway: dark behind the gate, closed off by a beam
+        for (bool down : {true, false}) {
+            const double z0 = down ? w.sill - 0.3 : w.sill - 3, z1 = under;
+            for (int k = 0; k < parts; ++k) {
+                const double p = a + (b - a) * k / parts, q = a + (b - a) * (k + 1) / parts;
+                const V3 A = on.out(p, z0, 0.12, down), B = on.out(q, z0, 0.12, down), C = on.out(q, z1, 0.12, down), D = on.out(p, z1, 0.12, down);
+                left != down ? m.quad("concrete", B, A, D, C, dark) : m.quad("concrete", A, B, C, D, dark);
+            }
+            slab(m, on, a, b, {{under - 1.1, d.half + 0.3}, {under - 1.1, d.half + 1.1}, {under, d.half + 1.1}, {under, d.half + 0.3}}, down, shade(kConcrete, 0.85));
+        }
+        // the gate: a curved plate a hand's breadth above its sill, and its arms to the bearings in the piers
+        const double open = 0.55, g0 = w.sill + open, g1 = std::max(d.water + 0.8, w.sill + 3.2), gate = d.half + 2.1, round = 7.0, axis = (g0 + g1) / 2;
+        const int up = close ? 9 : 4;
+        std::vector<std::vector<V3>> x;
+        std::vector<std::vector<Rgb>> c;
+        std::vector<std::vector<Pt>> uv;
+        const double turn = std::asin(std::min(0.95, (g1 - g0) / 2 / round));
+        auto plate = [&](double s, double q) {
+            const double angle = turn * (1 - 2 * q);
+            return at(off(on.line(s), on.normal(s), gate + round * (1 - std::cos(angle))), axis + round * std::sin(angle));
+        };
+        for (int k = 0; k <= parts; ++k) {
+            x.emplace_back(); c.emplace_back(); uv.emplace_back();
+            for (int q = 0; q <= up; ++q) {
+                x.back().push_back(plate(a + 0.06 + (b - a - 0.12) * k / parts, double(q) / up));
+                c.back().push_back(shade({0.16f, 0.24f, 0.27f}, 0.85 + 0.3 * noise(double(k) * 1.7 + i * 9, double(q) * 0.6, 33)));
+                uv.back().push_back({(b - a) * k / parts, (g1 - g0) * q / up});
+            }
+        }
+        sheet(m, "painted_metal", x, c, uv, left != true);
+        if (close) {
+            for (double q : {0.08, 0.36, 0.64, 0.92})  // girders across the plate
+                for (int k = 0; k < parts; ++k) {
+                    const V3 p = plate(a + 0.06 + (b - a - 0.12) * k / parts, q), r = plate(a + 0.06 + (b - a - 0.12) * (k + 1) / parts, q);
+                    const Pt n = on.normal((a + b) / 2);
+                    const V3 o{n[0] * 0.16, n[1] * 0.16, 0};
+                    m.beam("painted_metal", obj::add(p, o), obj::add(r, o), 0.14, 0.14, {0.14f, 0.21f, 0.24f});
+                }
+            for (double s : {a + 0.5, b - 0.5})
+                for (double q : {0.2, 0.8}) {
+                    const V3 p = plate(s, q), e = at(off(on.line(s < (a + b) / 2 ? a + 0.15 : b - 0.15), on.normal(s), d.half + 5.0), axis - 0.4);
+                    m.beam("painted_metal", p, e, 0.16, 0.12, {0.14f, 0.21f, 0.24f});
+                }
+        }
+        // the water: from under the gate, down the chute, into the basin
+        const int across = std::max(2, int((b - a) / 3));
+        std::vector<std::vector<V3>> fx;
+        std::vector<std::vector<Rgb>> fc;
+        std::vector<std::vector<Pt>> fu;
+        // the bays open from the middle outwards
+        std::vector<int> order(size_t(w.bays), 0);
+        for (int k = 0; k < w.bays; ++k) order[size_t(k)] = k;
+        std::stable_sort(order.begin(), order.end(), [&](int p, int q) { return std::abs(2 * p + 1 - w.bays) < std::abs(2 * q + 1 - w.bays); });
+        const int rank = int(std::find(order.begin(), order.end(), i) - order.begin());
+        for (int k = 0; k <= across; ++k) {
+            // (it spreads over the chute behind the piers)
+            const double f = double(k) / across;
+            fx.emplace_back(); fc.emplace_back(); fu.emplace_back();
+            auto put = [&](const V3& p, double spread, double seconds, double white) {
+                fx.back().push_back(p);
+                fc.back().push_back({float(white), float(white), float(white)});
+                fu.back().push_back({100.0 * (100 * rank / w.bays) + 10 + f * (b - a) + (f - 0.5) * spread, 10 * seconds});
+            };
+            const double s = a + 0.05 + (b - a - 0.1) * f;
+            put(at(off(on.line(s), on.normal(s), d.half + 1.2), w.sill + 0.5), 0, 0.0, 0.7);
+            for (size_t q = 0; q < z.size(); ++q) {
+                const double spread = 2.0 * fade(w.sill - z[q], 5, 14), y = std::clamp(s + (f - 0.5) * spread, w.s0 + 1.0, w.s1 - 1.0);
+                put(on.out(y, z[q], chuteAt(w, z[q]) + (q == 0 ? 0.35 : 0.22)), spread, 0.2 + t[q], 0.75 + 0.25 * fade(w.sill - z[q], 0, 12));
+            }
+            for (int q = 1; q <= 5; ++q) {
+                const double y = std::clamp(s + (f - 0.5) * 2.0, w.s0 + 1.0, w.s1 - 1.0), o = (basin - 0.9) * q / 5;
+                put(at(off(on.line(y), on.normal(y), toeOut + o), w.toe + 0.25 + (q == 1 ? 0.5 : 0.75) + 0.15 * noise(y, o, 34)), 2.0, 0.2 + t.back() + o / 5.0, 1.0);
+            }
+        }
+        fallingSheet(m, fx, fu, fc, left != true);
+    }
+    if (!close) return;
+    // hoists of the gates on the piers, behind the parapet; blocks in the basin that break the stream
+    for (int i = 0; i <= w.bays; ++i) {
+        const double s = w.s0 + i * (w.bay() + Spillway::kPier) + Spillway::kPier / 2;
+        const Pt n = on.normal(s), o = off(on.line(s), n, d.half + 3.2);
+        m.box("concrete", at(o, under), {-n[1], n[0]}, 0.95, 1.5, 2.6, shade(kConcrete, 1.02));
+        m.box("steel", at(o, under + 2.6), {-n[1], n[0]}, 1.1, 1.7, 0.12, shade(kSteel, 0.8));
+        const Pt door = off(o, n, 1.5);
+        m.box("steel", at(off(door, n, 0.02), under + 0.1), {-n[1], n[0]}, 0.42, 0.03, 2.0, shade(kSteel, 0.7));
+        railing(m, {off(off(on.line(s), n, d.half + 5.0), {-n[1], n[0]}, -1.05), off(off(on.line(s), n, d.half + 5.0), {-n[1], n[0]}, 1.05)}, under, kSteel, "steel");
+    }
+    for (double s = w.s0 + 2.6; s < w.s1 - 2.4; s += 2.6) {
+        const Pt n = on.normal(s);
+        m.box("concrete", at(off(on.line(s), n, toeOut + basin * 0.45), w.toe), {-n[1], n[0]}, 0.6, 0.7, 1.5, stained);
+    }
+}
+
+// The tower in the reservoir through which the water for the town or the turbines leaves, with a footbridge to the crest.
+struct Intake { double s = 0, out = 0, r = 2.6, low = 0; };
+bool intakeOf(const Dam& d, const Spillway* w, Intake& o) {
+    if (!std::isfinite(d.water)) return false;
+    const OnDam on{d};
+    // (how deep the reservoir is follows from the ground behind the dam: the elevation model shows the water)
+    const double L = d.s.back(), low = *std::min_element(d.bottomDown.begin(), d.bottomDown.end()) + 2.5;
+    if (d.water - low < 12 || L < 70 || d.crest - d.water > 45) return false;
+    const double mid = w ? (w->s0 + w->s1) / 2 : L / 2, gap = w ? (w->s1 - w->s0) / 2 + 14 : 0.0;
+    for (double a : {0.0, 6.0, 12.0, 20.0, 30.0})
+        for (int side : {1, -1}) {
+            const double s = mid + side * (std::max(gap, L * 0.12) + a);
+            if (s < 22 || s > L - 22) continue;
+            double t;
+            const size_t i = on.index(s, t);
+            const double face = on.reach(s, std::max(d.water - 9, d.z.back()), false);
+            if (!std::isfinite(d.shore[i]) || !(on.foot(s) < d.water - 8) || face > 60) continue;
+            o = {s, std::max(face, on.reach(s, d.water, false) + 5) + 6.0, std::clamp((d.crest - low) * 0.03, 2.0, 3.6), std::max(low - 2, d.water - 25)};
+            return true;
+        }
+    return false;
+}
+
+void intakeMesh(Mesh& m, const Dam& d, const Intake& o, bool close) {
+    const OnDam on{d};
+    const Pt n = on.normal(o.s), c = off(on.line(o.s), n, -o.out), t{-n[1], n[0]};
+    const double deck = d.crest + 0.3, wide = o.r + 1.1;
+    const int sides = close ? 28 : 12;
+    // the shaft, dark and green where the water comes and goes
+    double z = o.low;
+    for (double next : {d.water - 1.0, d.water + 0.4, d.water + 1.6, deck - 0.5}) {
+        if (next <= z + 0.05 || next > deck - 0.4) continue;
+        m.column("concrete", at(c, z), at(c, next), o.r, o.r, z > d.water + 0.39 && z < d.water + 0.5 ? shade(kConcrete, 0.75) : washed(kConcrete, (z + next) / 2 - d.water), sides, false);
+        z = next;
+    }
+    m.column("concrete", at(c, z), at(c, deck - 0.5), o.r, o.r, shade(kConcrete, 0.95), sides, false);
+    m.column("concrete", at(c, deck - 1.4), at(c, deck - 0.5), o.r, wide, shade(kConcrete, 0.9), sides, false);
+    m.column("concrete", at(c, deck - 0.5), at(c, deck), wide, wide, kConcrete, sides);
+    // the house of the gates
+    const double r = o.r * 0.78;
+    m.column("plaster", at(c, deck), at(c, deck + 3.0), r, r, {0.80f, 0.77f, 0.70f}, close ? 12 : 8);
+    m.column("roof_tile", at(c, deck + 3.0), at(c, deck + 4.1), r + 0.45, 0.1, {0.52f, 0.27f, 0.17f}, close ? 12 : 8);
+    // the footbridge
+    const double from = o.out - r - 0.3, to = d.half + 0.2, len = from - to;
+    auto place = [&](double x, double y) { return off(off(on.line(o.s), n, -x), t, y); };
+    const Pt mid = place((from + to) / 2, 0);
+    m.box("concrete", at(mid, deck - 0.22), n, len / 2, 0.85, 0.22, kPaving, true);
+    for (double y : {-0.6, 0.6}) m.box("steel", at(place((from + to) / 2, y), deck - 0.9), n, len / 2, 0.09, 0.68, shade(kSteel, 0.8), true);
+    const int legs = int(len / 18);  // a long bridge stands on columns in the slope of the dam
+    for (int k = 1; k <= legs; ++k) {
+        const double x = to + len * k / (legs + 1);
+        const Pt p = place(x, 0);
+        double foot = d.water - 12;
+        for (double q = d.crest; q > d.z.back(); q -= 0.5) if (on.reach(o.s, q, false) >= x) { foot = q - 1; break; }
+        m.column("concrete", at(p, std::max(foot, o.low)), at(p, deck - 0.9), 0.42, 0.42, shade(kConcrete, 0.85), close ? 14 : 7, false);
+    }
+    if (!close) return;
+    for (double y : {-0.8, 0.8}) railing(m, {place(to + 0.1, y), place(from - (wide - r) + 0.1, y)}, deck, kSteel, "steel");
+    std::vector<Pt> round;
+    for (int k = 0; k <= 22; ++k) {  // open where the bridge arrives (from the dam: along +n)
+        const double a = std::atan2(n[1], n[0]) + 0.42 + (2 * kPi - 0.84) * k / 22;
+        round.push_back({c[0] + (wide - 0.12) * std::cos(a), c[1] + (wide - 0.12) * std::sin(a)});
+    }
+    railing(m, round, deck, kSteel, "steel");
+    for (int k = 0; k < 4; ++k) {  // windows to the lake, a door to the bridge
+        const double a = std::atan2(n[1], n[0]) + kPi / 2 * k;
+        const Pt u{std::cos(a), std::sin(a)}, p = off(c, u, r * 0.975);
+        m.box(k ? "glass" : "steel", at(p, deck + (k ? 1.1 : 0.0)), {-u[1], u[0]}, k ? 0.55 : 0.5, 0.06, k ? 1.1 : 2.1, k ? Rgb{0.05f, 0.07f, 0.09f} : shade(kSteel, 0.6));
+    }
+    // the openings of the intake, one above the other, with their racks
+    for (double q = d.water - 3.2; q < deck - 3; q += 4.5) {
+        const Pt p = off(c, t, o.r * 0.985);
+        m.box("concrete", at(p, q), n, 0.8, 0.08, 1.7, {0.04f, 0.04f, 0.04f});
+        for (int k = -2; k <= 2; ++k) m.beam("steel", at(off(off(p, t, 0.1), n, k * 0.3), q), at(off(off(p, t, 0.1), n, k * 0.3), q + 1.7), 0.03, 0.03, shade(kSteel, 0.6));
+    }
+    for (double q = d.water - 1.5; q < deck - 1; q += 0.32) {  // ladder
+        const Pt p = off(c, t, -(o.r + 0.12));
+        m.beam("steel", at(off(p, n, -0.22), q), at(off(p, n, 0.22), q), 0.018, 0.018, kSteel);
     }
 }
 
@@ -1566,6 +1929,7 @@ int runWaterworks(const WaterworksOptions& o) {
     using namespace waterworks;
     Timer timer;
     const Workspace ws = Workspace::load(o.ws);
+    const Projector proj(ws);
     std::vector<Work> works = loadWorks(ws);
     {
         const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "waterworks");
@@ -1593,8 +1957,8 @@ int runWaterworks(const WaterworksOptions& o) {
     };
     std::vector<Item> items;
     std::map<std::string, size_t> count;
-    size_t left = 0;
-    std::vector<std::string> body(works.size());
+    size_t left = 0, spillways = 0, intakes = 0;
+    std::vector<std::string> body(works.size()), stands(works.size());
     std::vector<float> top(works.size(), NAN);  // height above the water, or of a dam above its foot
     for (int i = 0; i < int(works.size()); ++i) {
         const Work& w = works[size_t(i)];
@@ -1602,7 +1966,19 @@ int runWaterworks(const WaterworksOptions& o) {
         if (w.isDam()) {
             auto d = std::make_shared<Dam>();
             if (!damOf(ws, w, all.waters, dem, *d)) { ++left; continue; }
+            auto spill = std::make_shared<Spillway>();
+            auto intake = std::make_shared<Intake>();
+            if (!spillwayOf(*d, *spill)) spill.reset();
+            if (!intakeOf(*d, spill.get(), *intake)) intake.reset();
+            auto rest = [d, spill, intake](obj::Mesh& m, bool close) {
+                if (spill) spillwayMesh(m, *d, *spill, close);
+                if (intake) intakeMesh(m, *d, *intake, close);
+            };
+            // (the detail comes on top of the first mesh: what has two shapes is in a place of its own)
             items.push_back({i, d->c[d->c.size() / 2], [d, &w](obj::Mesh& m) { damMesh(m, *d, w); }, [d, &w](obj::Mesh& m) { damDetail(m, *d, w); }});
+            if (spill || intake) items.push_back({i, d->c[d->c.size() / 2], [rest](obj::Mesh& m) { rest(m, true); }, {}});
+            spillways += spill != nullptr;
+            intakes += intake != nullptr;
             drawn(d->body == Dam::Body::Concrete ? "concrete" : "embankment", d->crest - 2.5 - *std::min_element(d->bottomDown.begin(), d->bottomDown.end()) + 0.0);
             continue;
         }
@@ -1626,6 +2002,12 @@ int runWaterworks(const WaterworksOptions& o) {
             items.push_back({i, a, [p](obj::Mesh& m) { pierMesh(m, *p); }, [p](obj::Mesh& m) { pierDetail(m, *p); }});
             drawn(p->floating ? "floating" : p->timber ? "timber" : "piles", p->deck - p->water);
             continue;
+        }
+        for (Pt p : s->rings[0]) {
+            if (!proj.toGeo(p[0], p[1])) { stands[size_t(i)].clear(); break; }
+            char t[48];
+            std::snprintf(t, sizeof t, "%s%.6f %.6f", stands[size_t(i)].empty() ? "" : " ", p[0], p[1]);
+            stands[size_t(i)] += t;
         }
         std::set<Cell> cells;
         size_t rubble = 0, quay = 0;
@@ -1673,6 +2055,7 @@ int runWaterworks(const WaterworksOptions& o) {
         }
         if (fs::exists(o.textures / "roads" / "asphalt.jpg") && fs::exists(o.textures / "roads" / "asphalt_n.jpg"))
             {
+            spec.textures["falling_water"] = {"waterworks/falling_water.jpg", "", 8.0, 0.35};
             spec.textures["asphalt"] = {"roads/asphalt.jpg", "roads/asphalt_n.jpg", 8.0, 0.9};
             spec.textures["stone_paving"] = {"roads/sidewalk.jpg", "roads/sidewalk_n.jpg", 12.0, 0.85};  // slabs of 1.2 m
         }
@@ -1684,18 +2067,20 @@ int runWaterworks(const WaterworksOptions& o) {
                        {"built", {{"type", "STRING"}, {"description", "how it is drawn: concrete, embankment, weir, floating, timber, piles, quay or rubble"}}},
                        {"height_m", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"description", "a dam or weir above its foot, the others above the water"}}},
                        {"source", {{"type", "STRING"}}},
-                       {"name", {{"type", "STRING"}}}};
+                       {"name", {{"type", "STRING"}}},
+                       {"solid_outline", {{"type", "STRING"}, {"description", "a quay or a mole, which no wave passes: its outline, \"longitude latitude\" of each corner, degrees, with spaces between them"}}}};
     spec.columns = [&](GltfBuilder& g, const std::vector<int>& rows) {
-        std::vector<std::string> ids, kinds, how, names, sources;
+        std::vector<std::string> ids, kinds, how, names, sources, outlines;
         std::vector<float> heights;
         for (int r : rows) {
             const Work& w = works[size_t(r)];
             ids.push_back(w.id); kinds.push_back(w.kind); how.push_back(body[size_t(r)]); names.push_back(w.name);
-            sources.push_back(w.source); heights.push_back(top[size_t(r)]);
+            outlines.push_back(stands[size_t(r)]); sources.push_back(w.source); heights.push_back(top[size_t(r)]);
         }
         json p = {{"osm_id", g.stringColumn(ids)}, {"kind", g.stringColumn(kinds)}, {"built", g.stringColumn(how)},
                   {"height_m", g.floatColumn(heights)}, {"source", g.stringColumn(sources)}};
         if (obj::anyText(names)) p["name"] = g.stringColumn(names);
+        if (obj::anyText(outlines)) p["solid_outline"] = g.stringColumn(outlines);
         return p;
     };
     spec.extras = {{"structures", count},
@@ -1704,6 +2089,7 @@ int runWaterworks(const WaterworksOptions& o) {
     const auto r = obj::writeLayer(ws, o.out, spec);
     std::printf("waterworks:");
     for (auto& [k, n] : count) std::printf(" %zu %s%s,", n, k.c_str(), n == 1 ? "" : "s");
+    if (spillways + intakes) std::printf(" %zu spillways, %zu intake towers,", spillways, intakes);
     std::printf(" %zu left out (on land, or without ground); %zu tiles, %.2f M triangles; %.1fs\n", left, r.tiles, r.triangles / 1e6, timer.seconds());
     for (size_t i = 0; i < works.size(); ++i)
         if (works[i].isDam() && std::isfinite(top[i])) std::printf("waterworks: dam %s %s: %s, %.0f m\n", works[i].id.c_str(), works[i].name.c_str(), body[i].c_str(), double(top[i]));

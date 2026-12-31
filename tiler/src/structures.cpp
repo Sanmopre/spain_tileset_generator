@@ -186,6 +186,7 @@ void pier(obj::Mesh& m, const Pt& c, const Pt& along, double halfAcross, double 
                                              {z1, z1, z1, z1});
     const double t = r + 0.12;
     fences::sweep(m, "concrete", across, {{t, -cap}, {t, 0}, {-t, 0}, {-t, -cap}, {t, -cap}}, kConcrete);
+    if (m.columns) for (const double x : columnsOf(half)) m.columns->push_back({c[0] + n[0] * x, c[1] + n[1] * x, r});
     for (const double x : columnsOf(half))
         m.column("concrete", {c[0] + n[0] * x, c[1] + n[1] * x, z0}, {c[0] + n[0] * x, c[1] + n[1] * x, z1 - cap}, r, r, kConcrete, close ? 16 : 7, false);
 }
@@ -218,6 +219,7 @@ bool Under::clear(const Pt& p, double margin) const {
 #include "commands.hpp"
 #include "landmarks.hpp"
 #include "vectors.hpp"
+#include "waterside.hpp"
 
 namespace st {
 
@@ -377,6 +379,12 @@ structures::Under structures::Under::load(const Workspace& ws) {
     return out;
 }
 
+std::string structures::pillarsInWater(const std::vector<std::array<double, 3>>& columns, DemCache& dem, const Projector& proj) {
+    std::vector<waterside::Standing> feet;
+    for (const auto& c : columns) feet.push_back({c[0], c[1], c[2]});
+    return waterside::inWater(feet, dem, proj);
+}
+
 int runStructures(const ObjectLayerOptions& o) {
     Timer timer;
     const Workspace ws = Workspace::load(o.ws);
@@ -468,6 +476,23 @@ int runStructures(const ObjectLayerOptions& o) {
         std::printf("structures: no road bridges or tunnels in the workspace, layer not written\n");
         return 0;
     }
+    std::vector<std::string> inWater(roads.size());
+    if (sampler.hasWater()) {
+        const Projector proj(ws);
+        for (const int i : bridgeIdx) {
+            const auto& L = roads[size_t(i)].line;
+            bool wet = false;  // (drawing a bridge to know its piers takes a while)
+            for (size_t k = 1; k < L.size() && !wet; ++k)
+                for (double t = 0; t <= 1 && !wet; t += 5 / std::max(5.0, std::hypot(L[k][0] - L[k - 1][0], L[k][1] - L[k - 1][1])))
+                    wet = std::isfinite(dem.waterLevel(L[k - 1][0] + (L[k][0] - L[k - 1][0]) * t, L[k - 1][1] + (L[k][1] - L[k - 1][1]) * t));
+            if (!wet) continue;
+            obj::Mesh m;
+            std::vector<std::array<double, 3>> columns;
+            m.columns = &columns;
+            bridge(m, dem, roads[size_t(i)], under, false);
+            inWater[size_t(i)] = structures::pillarsInWater(columns, dem, proj);
+        }
+    }
     obj::LayerSpec spec;
     spec.layer = "structures";
     spec.schemaId = "structures";
@@ -497,15 +522,18 @@ int runStructures(const ObjectLayerOptions& o) {
     spec.classProps = {{"osm_id", {{"type", "STRING"}}},
                        {"structure", {{"type", "STRING"}, {"description", "bridge (piers and parapets) or tunnel (portal)"}}},
                        {"highway", {{"type", "STRING"}}},
-                       {"name", {{"type", "STRING"}}}};
+                       {"name", {{"type", "STRING"}}},
+                       {"in_water", {{"type", "STRING"}, {"description", waterside::kInWaterMeaning}}}};
     spec.columns = [&](GltfBuilder& g, const std::vector<int>& rows) {
-        std::vector<std::string> ids, kinds, hw, names;
+        std::vector<std::string> ids, kinds, hw, names, water;
         for (int r : rows) {
             ids.push_back(roads[r].osmId); kinds.push_back(roads[r].kind); hw.push_back(roads[r].highway);
             names.push_back(roads[r].name);
+            water.push_back(inWater[size_t(r)]);
         }
         json p = {{"osm_id", g.stringColumn(ids)}, {"structure", g.stringColumn(kinds)}, {"highway", g.stringColumn(hw)}};
         if (obj::anyText(names)) p["name"] = g.stringColumn(names);
+        if (obj::anyText(water)) p["in_water"] = g.stringColumn(water);
         return p;
     };
     spec.extras = {{"road_bridges", nB}, {"tunnel_portals", portals.size()},

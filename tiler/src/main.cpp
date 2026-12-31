@@ -27,6 +27,7 @@ int main(int argc, char** argv) {
     terrain->add_option("--split-level", to.splitLevel, "external sub-tileset level")->capture_default_str();
     terrain->add_option("--tex", to.tex, "colour texture size (px)")->capture_default_str();
     terrain->add_option("--class-tex", to.classTex, "class map size (px, default = --tex)");
+    terrain->add_flag("!--no-wet-banks", to.wetBanks, "leave the photo as it is along rivers and lakes");
     terrain->add_option("--jpeg-quality", to.jpegQuality)->capture_default_str();
     terrain->add_option("--texel-error", to.texelError,
                         "imagery geometric error in texels (16 = ~1 texel per pixel at the default SSE of 16)")
@@ -132,6 +133,18 @@ int main(int argc, char** argv) {
     water->add_option("--exclude", wo.exclude, "cut out these polygons (GeoJSON or workspaces; repeatable)");
     water->add_option("--threads", wo.threads);
 
+    HorizonOptions hoo[2];
+    CLI::App* ring[2] = {app.add_subcommand("horizon", "the land around the area, out to 200 km, from the build step horizon"),
+                         app.add_subcommand("horizon_water", "the sea and the lakes around the area")};
+    for (int i = 0; i < 2; ++i) {
+        ring[i]->add_option("--ws", hoo[i].ws, "workspace directory")->required();
+        ring[i]->add_option("--out", hoo[i].out, "output tileset directory")->required();
+        ring[i]->add_option("--texel-error", hoo[i].texelError, "geometric error in texels of the photo")->capture_default_str();
+        ring[i]->add_option("--clip", hoo[i].clip, "the polygon that terrain and water were clipped to (default: the buffered AOI)");
+        ring[i]->add_option("--exclude", hoo[i].exclude, "cut out these polygons too (GeoJSON or workspaces; repeatable)");
+        ring[i]->add_option("--threads", hoo[i].threads);
+    }
+
     RoadsOptions ro;
     auto* roads = app.add_subcommand("roads", "OSM roads as textured ribbons draped on the DEM, with painted lines and bridges");
     roads->add_option("--ws", ro.ws, "workspace directory")->required();
@@ -213,6 +226,15 @@ int main(int argc, char** argv) {
     waterworks->add_option("--view-error", wwo.viewError, "error of the per-tile parents: the layer loads within ~29x this (m)")->capture_default_str();
     waterworks->add_option("--detail-error", wwo.detailError, "single stones, joints, railings and bollards within ~29x this (m)")->capture_default_str();
     waterworks->add_option("--threads", wwo.threads);
+
+    WatersideOptions wso;
+    auto* waterside = app.add_subcommand("waterside", "reeds along rivers and lakes, rocks in river beds");
+    waterside->add_option("--ws", wso.ws, "workspace directory")->required();
+    waterside->add_option("--out", wso.out, "output tileset directory")->required();
+    waterside->add_option("--assets", wso.assets, "folder with waterside.json")->capture_default_str();
+    waterside->add_option("--reed-spacing", wso.reedSpacing, "metres along the shore between two rows of reeds")->capture_default_str()->check(CLI::Range(0.3, 20.0));
+    waterside->add_option("--view-scale", wso.viewScale, "multiplies the distances from which reeds and rocks are seen")->capture_default_str();
+    waterside->add_option("--threads", wso.threads);
 
     PlotsOptions plo[2];
     static const std::pair<const char*, const char*> kPlots[] = {
@@ -324,6 +346,8 @@ int main(int argc, char** argv) {
         if (*trees) return layer(tro, runTrees);
         if (*crops) return layer(cro, runCrops);
         if (*water) return layer(wo, runWater);
+        if (*ring[0]) return layer(hoo[0], runHorizon);
+        if (*ring[1]) return layer(hoo[1], runHorizonWater);
         if (*roads) return layer(ro, runRoads);
         if (*furniture) return layer(fo, runFurniture);
         if (*airport) return layer(apo, runAirport);
@@ -332,6 +356,7 @@ int main(int argc, char** argv) {
         if (*plotCmds[0]) return layer(plo[0], runPools);
         if (*plotCmds[1]) return layer(plo[1], runPlots);
         if (*waterworks) return layer(wwo, runWaterworks);
+        if (*waterside) return layer(wso, runWaterside);
         if (*industry[0]) return layer(indo[0], runIndustry);
         if (*industry[1]) return layer(indo[1], runShips);
         if (*landmarks) return layer(lmo, runLandmarks);

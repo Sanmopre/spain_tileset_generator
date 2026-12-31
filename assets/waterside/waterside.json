@@ -1,0 +1,1118 @@
+{
+ "source": {
+  "name": "made by tools/make_waterside_assets.py; the rock's picture: Poly Haven",
+  "license": "CC0 1.0",
+  "url": "https://polyhaven.com"
+ },
+ "materials": {
+  "leaves_reed": {
+   "factor": [
+    1,
+    1,
+    1
+   ],
+   "double_sided": true,
+   "surface": "vegetation"
+  },
+  "rock_river": {
+   "texture": "rock.jpg",
+   "normal": "rock_n.jpg",
+   "surface": "rock"
+  }
+ },
+ "models": {
+  "reed_1": {
+   "height_m": 3.242,
+   "width_m": 2.086,
+   "half_extent_m": 1.23,
+   "triangles": [
+    1042,
+    407,
+    49
+   ],
+   "levels": [
+    {
+     "file": "models/reed_1_0.bin",
+     "byte_length": 67668,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 1706,
+       "index_count": 3126,
+       "index_type": 5123,
+       "min": [
+        -1.1091440916061401,
+        0.0,
+        -0.9158713221549988
+       ],
+       "max": [
+        0.9768561124801636,
+        3.241821050643921,
+        1.2301424741744995
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 20472,
+        "TEXCOORD_0": 40944,
+        "COLOR_0": 54592,
+        "indices": 61416
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/reed_1_1.bin",
+     "byte_length": 26312,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 663,
+       "index_count": 1221,
+       "index_type": 5123,
+       "min": [
+        -1.0417989492416382,
+        0.0,
+        -0.582031786441803
+       ],
+       "max": [
+        1.1049542427062988,
+        3.1793429851531982,
+        1.2305424213409424
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 7956,
+        "TEXCOORD_0": 15912,
+        "COLOR_0": 21216,
+        "indices": 23868
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/reed_1_2.bin",
+     "byte_length": 4436,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 115,
+       "index_count": 147,
+       "index_type": 5123,
+       "min": [
+        -1.320547342300415,
+        0.0,
+        -0.5262271165847778
+       ],
+       "max": [
+        0.809680163860321,
+        3.265967845916748,
+        1.1115686893463135
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1380,
+        "TEXCOORD_0": 2760,
+        "COLOR_0": 3680,
+        "indices": 4140
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "reed_2": {
+   "height_m": 2.759,
+   "width_m": 2.199,
+   "half_extent_m": 1.172,
+   "triangles": [
+    1126,
+    452,
+    59
+   ],
+   "levels": [
+    {
+     "file": "models/reed_2_0.bin",
+     "byte_length": 73068,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 1842,
+       "index_count": 3378,
+       "index_type": 5123,
+       "min": [
+        -1.1134228706359863,
+        0.0,
+        -0.8181475400924683
+       ],
+       "max": [
+        1.085864782333374,
+        2.759495735168457,
+        1.1722661256790161
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 22104,
+        "TEXCOORD_0": 44208,
+        "COLOR_0": 58944,
+        "indices": 66312
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/reed_2_1.bin",
+     "byte_length": 29208,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 736,
+       "index_count": 1356,
+       "index_type": 5123,
+       "min": [
+        -1.0458555221557617,
+        0.0,
+        -0.869883120059967
+       ],
+       "max": [
+        0.9234663844108582,
+        2.76165509223938,
+        1.1455386877059937
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 8832,
+        "TEXCOORD_0": 17664,
+        "COLOR_0": 23552,
+        "indices": 26496
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/reed_2_2.bin",
+     "byte_length": 5216,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 135,
+       "index_count": 177,
+       "index_type": 5123,
+       "min": [
+        -0.7066388726234436,
+        0.0,
+        -0.8389361500740051
+       ],
+       "max": [
+        0.851143479347229,
+        2.674581527709961,
+        1.1521635055541992
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1620,
+        "TEXCOORD_0": 3240,
+        "COLOR_0": 4320,
+        "indices": 4860
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "reed_3": {
+   "height_m": 3.726,
+   "width_m": 2.283,
+   "half_extent_m": 1.211,
+   "triangles": [
+    806,
+    331,
+    38
+   ],
+   "levels": [
+    {
+     "file": "models/reed_3_0.bin",
+     "byte_length": 52284,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 1318,
+       "index_count": 2418,
+       "index_type": 5123,
+       "min": [
+        -1.2106376886367798,
+        0.0,
+        -1.1912931203842163
+       ],
+       "max": [
+        1.0722864866256714,
+        3.7256622314453125,
+        1.0539597272872925
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 15816,
+        "TEXCOORD_0": 31632,
+        "COLOR_0": 42176,
+        "indices": 47448
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/reed_3_1.bin",
+     "byte_length": 21392,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 539,
+       "index_count": 993,
+       "index_type": 5123,
+       "min": [
+        -1.0655854940414429,
+        0.0,
+        -1.1400747299194336
+       ],
+       "max": [
+        1.0962471961975098,
+        3.7256622314453125,
+        0.8636863231658936
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 6468,
+        "TEXCOORD_0": 12936,
+        "COLOR_0": 17248,
+        "indices": 19404
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/reed_3_2.bin",
+     "byte_length": 3468,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 90,
+       "index_count": 114,
+       "index_type": 5123,
+       "min": [
+        -0.999809741973877,
+        0.0,
+        -1.0678821802139282
+       ],
+       "max": [
+        0.7171586155891418,
+        3.491014003753662,
+        0.34662285447120667
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1080,
+        "TEXCOORD_0": 2160,
+        "COLOR_0": 2880,
+        "indices": 3240
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "cattail_1": {
+   "height_m": 2.071,
+   "width_m": 1.841,
+   "half_extent_m": 1.038,
+   "triangles": [
+    911,
+    266,
+    42
+   ],
+   "levels": [
+    {
+     "file": "models/cattail_1_0.bin",
+     "byte_length": 35960,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 847,
+       "index_count": 2733,
+       "index_type": 5123,
+       "min": [
+        -0.9105797410011292,
+        0.0,
+        -0.8554315567016602
+       ],
+       "max": [
+        0.93011474609375,
+        2.0714430809020996,
+        1.0380183458328247
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 10164,
+        "TEXCOORD_0": 20328,
+        "COLOR_0": 27104,
+        "indices": 30492
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/cattail_1_1.bin",
+     "byte_length": 11676,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 280,
+       "index_count": 798,
+       "index_type": 5123,
+       "min": [
+        -0.5723835229873657,
+        0.0,
+        -0.854543924331665
+       ],
+       "max": [
+        0.7588155269622803,
+        1.9762126207351685,
+        1.0210627317428589
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 3360,
+        "TEXCOORD_0": 6720,
+        "COLOR_0": 8960,
+        "indices": 10080
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/cattail_1_2.bin",
+     "byte_length": 2772,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 70,
+       "index_count": 126,
+       "index_type": 5123,
+       "min": [
+        -0.8425787687301636,
+        0.0,
+        -0.854543924331665
+       ],
+       "max": [
+        0.38346514105796814,
+        1.964587688446045,
+        0.5010471343994141
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 840,
+        "TEXCOORD_0": 1680,
+        "COLOR_0": 2240,
+        "indices": 2520
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "cattail_2": {
+   "height_m": 1.656,
+   "width_m": 1.702,
+   "half_extent_m": 0.862,
+   "triangles": [
+    683,
+    234,
+    27
+   ],
+   "levels": [
+    {
+     "file": "models/cattail_2_0.bin",
+     "byte_length": 28544,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 679,
+       "index_count": 2049,
+       "index_type": 5123,
+       "min": [
+        -0.8621666431427002,
+        0.0,
+        -0.5914310812950134
+       ],
+       "max": [
+        0.839909017086029,
+        1.6559638977050781,
+        0.8603172898292542
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 8148,
+        "TEXCOORD_0": 16296,
+        "COLOR_0": 21728,
+        "indices": 24444
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/cattail_2_1.bin",
+     "byte_length": 10404,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 250,
+       "index_count": 702,
+       "index_type": 5123,
+       "min": [
+        -0.8621666431427002,
+        0.0,
+        -0.8094590306282043
+       ],
+       "max": [
+        0.7385119199752808,
+        1.616813063621521,
+        0.7347378730773926
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 3000,
+        "TEXCOORD_0": 6000,
+        "COLOR_0": 8000,
+        "indices": 9000
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/cattail_2_2.bin",
+     "byte_length": 2072,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 53,
+       "index_count": 81,
+       "index_type": 5123,
+       "min": [
+        -0.7983092069625854,
+        0.0,
+        -0.6715455055236816
+       ],
+       "max": [
+        0.5055572390556335,
+        1.600290298461914,
+        0.6338773369789124
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 636,
+        "TEXCOORD_0": 1272,
+        "COLOR_0": 1696,
+        "indices": 1908
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "rush_1": {
+   "height_m": 0.849,
+   "width_m": 1.302,
+   "half_extent_m": 0.702,
+   "triangles": [
+    510,
+    171,
+    19
+   ],
+   "levels": [
+    {
+     "file": "models/rush_1_0.bin",
+     "byte_length": 33660,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 850,
+       "index_count": 1530,
+       "index_type": 5123,
+       "min": [
+        -0.644332230091095,
+        0.0,
+        -0.7020707130432129
+       ],
+       "max": [
+        0.6574972867965698,
+        0.8492644429206848,
+        0.6285186409950256
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 10200,
+        "TEXCOORD_0": 20400,
+        "COLOR_0": 27200,
+        "indices": 30600
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rush_1_1.bin",
+     "byte_length": 11288,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 285,
+       "index_count": 513,
+       "index_type": 5123,
+       "min": [
+        -0.644332230091095,
+        0.0,
+        -0.5065495371818542
+       ],
+       "max": [
+        0.6574972867965698,
+        0.8492644429206848,
+        0.6285186409950256
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 3420,
+        "TEXCOORD_0": 6840,
+        "COLOR_0": 9120,
+        "indices": 10260
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rush_1_2.bin",
+     "byte_length": 2168,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 57,
+       "index_count": 57,
+       "index_type": 5123,
+       "min": [
+        -0.48148173093795776,
+        0.0,
+        -0.438875675201416
+       ],
+       "max": [
+        0.6574972867965698,
+        0.8348391652107239,
+        0.5174526572227478
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 684,
+        "TEXCOORD_0": 1368,
+        "COLOR_0": 1824,
+        "indices": 2052
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "rush_2": {
+   "height_m": 0.637,
+   "width_m": 0.973,
+   "half_extent_m": 0.553,
+   "triangles": [
+    450,
+    150,
+    17
+   ],
+   "levels": [
+    {
+     "file": "models/rush_2_0.bin",
+     "byte_length": 29700,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 750,
+       "index_count": 1350,
+       "index_type": 5123,
+       "min": [
+        -0.4852251708507538,
+        0.0,
+        -0.5530574321746826
+       ],
+       "max": [
+        0.4873456060886383,
+        0.6366533637046814,
+        0.5365370512008667
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 9000,
+        "TEXCOORD_0": 18000,
+        "COLOR_0": 24000,
+        "indices": 27000
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rush_2_1.bin",
+     "byte_length": 9900,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 250,
+       "index_count": 450,
+       "index_type": 5123,
+       "min": [
+        -0.4852251708507538,
+        0.0,
+        -0.4917536675930023
+       ],
+       "max": [
+        0.41413283348083496,
+        0.6339486241340637,
+        0.5195620059967041
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 3000,
+        "TEXCOORD_0": 6000,
+        "COLOR_0": 8000,
+        "indices": 9000
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rush_2_2.bin",
+     "byte_length": 1940,
+     "primitives": [
+      {
+       "material": "leaves_reed",
+       "vertex_count": 51,
+       "index_count": 51,
+       "index_type": 5123,
+       "min": [
+        -0.417244553565979,
+        0.0,
+        -0.44338130950927734
+       ],
+       "max": [
+        0.3759821057319641,
+        0.6339486241340637,
+        0.5195620059967041
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 612,
+        "TEXCOORD_0": 1224,
+        "COLOR_0": 1632,
+        "indices": 1836
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "rock_1": {
+   "height_m": 0.752,
+   "width_m": 1.49,
+   "half_extent_m": 0.92,
+   "triangles": [
+    1280,
+    320,
+    80
+   ],
+   "levels": [
+    {
+     "file": "models/rock_1_0.bin",
+     "byte_length": 41064,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 642,
+       "index_count": 3840,
+       "index_type": 5123,
+       "min": [
+        -0.7099489569664001,
+        -0.6902335286140442,
+        -0.8151988983154297
+       ],
+       "max": [
+        0.7803940773010254,
+        0.7523356676101685,
+        0.9201170802116394
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 7704,
+        "TEXCOORD_0": 15408,
+        "TANGENT": 20544,
+        "COLOR_0": 30816,
+        "indices": 33384
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rock_1_1.bin",
+     "byte_length": 7752,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 162,
+       "index_count": 960,
+       "index_type": 5123,
+       "min": [
+        -0.6999114155769348,
+        -0.6902335286140442,
+        -0.8023837208747864
+       ],
+       "max": [
+        0.7765569686889648,
+        0.7258257269859314,
+        0.9201170802116394
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1944,
+        "TEXCOORD_0": 3888,
+        "COLOR_0": 5184,
+        "indices": 5832
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rock_1_2.bin",
+     "byte_length": 1992,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 42,
+       "index_count": 240,
+       "index_type": 5123,
+       "min": [
+        -0.6684582233428955,
+        -0.6433603763580322,
+        -0.7752552628517151
+       ],
+       "max": [
+        0.7441774010658264,
+        0.7258257269859314,
+        0.8360782265663147
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 504,
+        "TEXCOORD_0": 1008,
+        "COLOR_0": 1344,
+        "indices": 1512
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "rock_2": {
+   "height_m": 0.561,
+   "width_m": 1.623,
+   "half_extent_m": 0.877,
+   "triangles": [
+    1280,
+    320,
+    80
+   ],
+   "levels": [
+    {
+     "file": "models/rock_2_0.bin",
+     "byte_length": 41064,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 642,
+       "index_count": 3840,
+       "index_type": 5123,
+       "min": [
+        -0.7461920380592346,
+        -0.5276705622673035,
+        -0.688506007194519
+       ],
+       "max": [
+        0.8767353296279907,
+        0.5608802437782288,
+        0.7623443007469177
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 7704,
+        "TEXCOORD_0": 15408,
+        "TANGENT": 20544,
+        "COLOR_0": 30816,
+        "indices": 33384
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rock_2_1.bin",
+     "byte_length": 7752,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 162,
+       "index_count": 960,
+       "index_type": 5123,
+       "min": [
+        -0.7461920380592346,
+        -0.5136860013008118,
+        -0.6626299023628235
+       ],
+       "max": [
+        0.8378105759620667,
+        0.5603393912315369,
+        0.7435187101364136
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1944,
+        "TEXCOORD_0": 3888,
+        "COLOR_0": 5184,
+        "indices": 5832
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rock_2_2.bin",
+     "byte_length": 1992,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 42,
+       "index_count": 240,
+       "index_type": 5123,
+       "min": [
+        -0.7187996506690979,
+        -0.5136860013008118,
+        -0.6277764439582825
+       ],
+       "max": [
+        0.8268125057220459,
+        0.5415418744087219,
+        0.715034544467926
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 504,
+        "TEXCOORD_0": 1008,
+        "COLOR_0": 1344,
+        "indices": 1512
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "rock_3": {
+   "height_m": 0.785,
+   "width_m": 1.812,
+   "half_extent_m": 0.918,
+   "triangles": [
+    1280,
+    320,
+    80
+   ],
+   "levels": [
+    {
+     "file": "models/rock_3_0.bin",
+     "byte_length": 41064,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 642,
+       "index_count": 3840,
+       "index_type": 5123,
+       "min": [
+        -0.9176180958747864,
+        -0.7042783498764038,
+        -0.8352123498916626
+       ],
+       "max": [
+        0.8942733407020569,
+        0.7853749394416809,
+        0.8865553140640259
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 7704,
+        "TEXCOORD_0": 15408,
+        "TANGENT": 20544,
+        "COLOR_0": 30816,
+        "indices": 33384
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rock_3_1.bin",
+     "byte_length": 7752,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 162,
+       "index_count": 960,
+       "index_type": 5123,
+       "min": [
+        -0.9105985164642334,
+        -0.6926475167274475,
+        -0.8352123498916626
+       ],
+       "max": [
+        0.8890522718429565,
+        0.7588173151016235,
+        0.8865553140640259
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1944,
+        "TEXCOORD_0": 3888,
+        "COLOR_0": 5184,
+        "indices": 5832
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rock_3_2.bin",
+     "byte_length": 1992,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 42,
+       "index_count": 240,
+       "index_type": 5123,
+       "min": [
+        -0.848129391670227,
+        -0.6769562363624573,
+        -0.7349755167961121
+       ],
+       "max": [
+        0.7664285898208618,
+        0.7125771045684814,
+        0.8865553140640259
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 504,
+        "TEXCOORD_0": 1008,
+        "COLOR_0": 1344,
+        "indices": 1512
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "rock_4": {
+   "height_m": 0.637,
+   "width_m": 1.837,
+   "half_extent_m": 0.922,
+   "triangles": [
+    1280,
+    320,
+    80
+   ],
+   "levels": [
+    {
+     "file": "models/rock_4_0.bin",
+     "byte_length": 41064,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 642,
+       "index_count": 3840,
+       "index_type": 5123,
+       "min": [
+        -0.9152252674102783,
+        -0.6428526639938354,
+        -0.7420701384544373
+       ],
+       "max": [
+        0.9221866726875305,
+        0.6369679570198059,
+        0.7734496593475342
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 7704,
+        "TEXCOORD_0": 15408,
+        "TANGENT": 20544,
+        "COLOR_0": 30816,
+        "indices": 33384
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rock_4_1.bin",
+     "byte_length": 7752,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 162,
+       "index_count": 960,
+       "index_type": 5123,
+       "min": [
+        -0.9152252674102783,
+        -0.6279009580612183,
+        -0.7283115386962891
+       ],
+       "max": [
+        0.9221866726875305,
+        0.6155955195426941,
+        0.7734496593475342
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 1944,
+        "TEXCOORD_0": 3888,
+        "COLOR_0": 5184,
+        "indices": 5832
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/rock_4_2.bin",
+     "byte_length": 1992,
+     "primitives": [
+      {
+       "material": "rock_river",
+       "vertex_count": 42,
+       "index_count": 240,
+       "index_type": 5123,
+       "min": [
+        -0.859775722026825,
+        -0.6276484131813049,
+        -0.6812651753425598
+       ],
+       "max": [
+        0.9221866726875305,
+        0.6155955195426941,
+        0.7298858761787415
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 504,
+        "TEXCOORD_0": 1008,
+        "COLOR_0": 1344,
+        "indices": 1512
+       }
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

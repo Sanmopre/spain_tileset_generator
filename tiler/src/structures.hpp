@@ -51,6 +51,9 @@ std::vector<double> columnsOf(double halfAcross);
 // Bridge pier: round columns under a cross beam at c (along: unit direction of the deck), from z0 to z1.
 void pier(obj::Mesh& m, const obj::Pt& c, const obj::Pt& along, double halfAcross, double z0, double z1, bool close = false);
 
+// The columns of piers (x, y, radius) that stand in a river, as the property `in_water` (waterside.hpp).
+std::string pillarsInWater(const std::vector<std::array<double, 3>>& columns, DemCache& dem, const Projector& proj);
+
 // Streets and tracks on the ground, which piers keep clear of.
 class Under {
 public:

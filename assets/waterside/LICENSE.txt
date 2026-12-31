@@ -1,0 +1,2 @@
+Reeds, cattails, rushes and river rocks for the tiler, made by tools/make_waterside_assets.py (CC0 1.0).
+The picture of the rock: Poly Haven (https://polyhaven.com), CC0 1.0 Universal.

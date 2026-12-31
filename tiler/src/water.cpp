@@ -37,6 +37,7 @@
 #include "gltf.hpp"
 #include "mask.hpp"
 #include "water_level.hpp"
+#include "water_material.hpp"
 #include "vectors.hpp"
 #include "waterworks.hpp"
 #include "workspace.hpp"
@@ -283,6 +284,8 @@ void buildFlowing(MeshBuilder& mb, Body& b, int bodyIdx, DemCache& dem, double s
     }
 }
 
+}  // namespace
+
 json waterMaterial(bool flowing, double offset, const std::string& crs) {
     // Linear base colour, semi-transparent: a usable fallback for clients without a water shader.
     const json color = flowing ? json{0.035, 0.10, 0.11, 0.8} : json{0.02, 0.075, 0.11, 0.75};
@@ -298,6 +301,8 @@ json waterMaterial(bool flowing, double offset, const std::string& crs) {
               {"texcoord_1", "flow direction (east, north), length 1 + share of white water; 0 for standing water"},
               {"color_0", "alpha: share of the bed the water hides, seen from above; 1: depth unknown (no bed in the terrain)"}}}};
 }
+
+namespace {
 
 std::vector<uint8_t> buildGlb(const std::vector<Vtx>& verts, const std::vector<Tri>& tris,
                               const std::vector<uint32_t>& triIds, const std::vector<Body>& bodies,

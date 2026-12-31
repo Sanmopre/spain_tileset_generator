@@ -13,6 +13,7 @@ struct TerrainOptions {
     int minLevel = -1;  // -1: auto
     int splitLevel = 12;
     int tex = 256;
+    bool wetBanks = true;  // dark, wet ground along rivers and lakes (waterside.hpp)
     int classTex = 0;  // 0: same as tex
     // Imagery part of the geometric error, in texels. A tile is refined when its error covers more than the
     // client's screen-space error (16 px by default), so with 16 a texel is about one screen pixel at the switch.
@@ -133,6 +134,23 @@ struct WaterOptions {
     unsigned threads = 0;
 };
 
+// The land and the water around the area (horizon.cpp), from the build step horizon.
+struct HorizonOptions {
+    std::filesystem::path ws, out;
+    int tex = 256, classTex = 64, normalPx = 128;
+    int jpegQuality = 85;
+    double texelError = 16.0;    // as TerrainOptions
+    double meshTexels = 0.3;     // height tolerance of the mesh in texels of the tile's photo; half of it next to the area (1.4 m)
+    int lakeLevel = 9;           // lakes and reservoirs are water from this level on; in coarser tiles they are photo
+    int riverLevel = 12;         // and rivers from this one on, near the area
+    double surfaceOffset = 0.3;  // as WaterOptions
+    std::filesystem::path clip;  // what terrain and water keep, and is cut out here (default: the buffered AOI)
+    std::vector<std::filesystem::path> exclude;  // cut out too: other areas next to this one
+    unsigned threads = 0;
+};
+int runHorizon(const HorizonOptions& o);
+int runHorizonWater(const HorizonOptions& o);
+
 struct RoadsOptions {
     std::filesystem::path ws, out;
     std::filesystem::path textures = "assets/textures";  // road_surfaces in textures.json; "" = untextured
@@ -246,6 +264,16 @@ int runGreenhouses(const ObjectLayerOptions& o);
 int runEnergy(const ObjectLayerOptions& o);
 int runMasts(const ObjectLayerOptions& o);       // communication masts, chimneys, water towers; lights of tall buildings
 int runStructures(const ObjectLayerOptions& o);  // road bridge piers and parapets, road tunnel portals
+
+// Reeds along rivers and lakes, rocks in river beds (waterside.cpp).
+struct WatersideOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path assets = "assets/waterside";  // waterside.json (tools/make_waterside_assets.py)
+    double reedSpacing = 0.75;  // m along the shore between two rows of clumps
+    double viewScale = 1.0;     // multiplies the distances from which reeds and rocks are seen
+    unsigned threads = 0;
+};
+int runWaterside(const WatersideOptions& o);
 
 // Swimming pools and the borders of plots (plots.hpp).
 struct PlotsOptions {

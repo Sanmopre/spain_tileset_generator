@@ -33,7 +33,7 @@ PNOA_DEFAULT_RES_M = 0.5
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
 ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "worldcover", "geoid", "coastline", "catastro", "parcels",
-               "hydro", "gsw", "bathymetry", "lidar_grids"]
+               "hydro", "gsw", "bathymetry", "lidar_grids", "horizon"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
 # lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_streets the decks;
@@ -42,15 +42,16 @@ EXTRA_SOURCES = ["overture"]
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints;
 # crops reads the farmland off the orthophoto (after the streets, the water and the canopy heights);
 # industry places tanks, cranes and container stacks between all of that, so it comes after them;
+# horizon fits the land around the area to its ground and photo;
 # plots closes the plots (walls, fences) clear of everything above, and places the pools
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "airport", "landmarks", "roadnet", "lidar_streets",
-                   "hydro", "landcover", "heights", "forest", "crops", "industry", "plots"]
+                   "hydro", "landcover", "heights", "forest", "crops", "industry", "plots", "horizon"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.5, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},
     "lowres": {"pnoa_res_m": 4.0, "dem_res_m": 25.0, "landcover_res_m": 10.0,
-               "sources": ["mdt", "pnoa", "worldcover", "geoid", "coastline", "bathymetry"],
-               "build_steps": ["sea", "dem", "ortho", "landmarks", "landcover"]},
+               "sources": ["mdt", "pnoa", "worldcover", "geoid", "coastline", "bathymetry", "horizon"],
+               "build_steps": ["sea", "dem", "ortho", "landmarks", "landcover", "horizon"]},
 }
 
 # --- Catastro INSPIRE Buildings (fetchers/catastro.py, build/catastro.py) ---------------------------------------
