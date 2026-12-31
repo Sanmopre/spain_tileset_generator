@@ -256,9 +256,16 @@ int runMotorway(const ObjectLayerOptions& o) {
         if (!kind.ends_with("_canopy")) return;
         eachPolygon(g, [&](const OGRPolygon* p) {
             Area a{kind, text(f, "name"), text(f, "colour"), number(f, "height", 5), 0, number(f, "estimated", 0) > 0, ringsOf(p), {}};
-            OGRPoint c;
-            if (a.rings.empty() || p->Centroid(&c) != OGRERR_NONE || replaced.covers({c.getX(), c.getY()})) return;
-            a.middle = {c.getX(), c.getY()};
+            if (a.rings.empty() || a.rings[0].size() < 3) return;
+            const Ring2& r = a.rings[0];  // (OGR's Centroid() needs GEOS, not built in)
+            double area = 0, mx = 0, my = 0;
+            for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++) {
+                const double ax = r[j][0] - r[0][0], ay = r[j][1] - r[0][1], bx = r[i][0] - r[0][0], by = r[i][1] - r[0][1], w = ax * by - bx * ay;
+                area += w; mx += (ax + bx) * w; my += (ay + by) * w;
+            }
+            if (std::abs(area) < 1e-6) return;
+            a.middle = {r[0][0] + mx / (3 * area), r[0][1] + my / (3 * area)};
+            if (replaced.covers(a.middle)) return;
             double z = dem.ell(a.middle[0], a.middle[1]);
             for (const Pt& q : a.rings[0]) z = std::max(z, dem.ell(q[0], q[1]) - 0.12 * a.height);  // high enough at every corner
             if (!std::isfinite(z)) return;

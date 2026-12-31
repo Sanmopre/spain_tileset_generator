@@ -88,7 +88,7 @@ TEST(Transport, WholeLayers) {
     ASSERT_EQ(runStations(o), 0);
     ASSERT_EQ(runMotorway(o), 0);
     const std::string stations = glbText(out / "stations"), motorway = glbText(out / "motorway");
-    for (const char* it : {"platform", "Villa del Rio", "train", "EXT_mesh_gpu_instancing", "concrete#studs"}) EXPECT_NE(stations.find(it), std::string::npos) << it;
+    for (const char* it : {"platform", "Villa del Rio", "train", "EXT_mesh_gpu_instancing", "concrete#studs", "concrete#platform"}) EXPECT_NE(stations.find(it), std::string::npos) << it;
     EXPECT_EQ(stations.find("no_such_model"), std::string::npos);
     for (const char* it : {"gantry", "AP-6 | Segovia", "guard_rail", "noise_barrier", "toll_canopy", "light#canopy"}) EXPECT_NE(motorway.find(it), std::string::npos) << it;
     const Workspace w = Workspace::load(ws);

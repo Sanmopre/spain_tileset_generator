@@ -56,43 +56,47 @@ bool inside(const Area& a, const Pt& p) {
     return in;
 }
 
-// The top of a platform inside one square, its corners at the height that `top` gives.
+// The part of a convex outline where axis `k` is on the side `sign` of `at`.
+std::vector<Pt> half(const std::vector<Pt>& in, int k, double at, double sign) {
+    std::vector<Pt> out;
+    for (size_t i = 0; i < in.size(); ++i) {
+        const Pt &a = in[i], &b = in[(i + 1) % in.size()];
+        const double da = (a[k] - at) * sign, db = (b[k] - at) * sign;
+        if (da >= 0) out.push_back(a);
+        if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
+            const double t = da / (da - db);
+            Pt q{a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t};
+            q[k] = at;
+            out.push_back(q);
+        }
+    }
+    return out;
+}
+
+// The top of a platform inside one square, its corners at the height that `top` gives. Its triangles are cut into fine cells, so
+// that it can follow a curved or sloping track. (OGR's Intersection() needs GEOS, not built in.)
 template <typename Top>
 void pave(obj::Mesh& m, const Area& a, double x0, double y0, Top&& top) {
-    OGRPolygon whole;
-    for (const Ring2& r : a.rings) {
-        OGRLinearRing ring;
-        for (const Pt& q : r) ring.addPoint(q[0], q[1]);
-        ring.closeRings();
-        whole.addRing(&ring);
-    }
-    constexpr double kFine = kSquare / 4;  // so that it can follow a curved or sloping track
-    for (int i = 0; i < 4; ++i)
-        for (int j = 0; j < 4; ++j) {
-            OGRLinearRing r;
-            const double x = x0 + i * kFine, y = y0 + j * kFine;
-            for (const Pt& q : {Pt{x, y}, {x + kFine, y}, {x + kFine, y + kFine}, {x, y + kFine}, {x, y}}) r.addPoint(q[0], q[1]);
-            OGRPolygon cell;
-            cell.addRing(&r);
-            const std::unique_ptr<OGRGeometry> part(whole.Intersection(&cell));
-            if (!part) continue;
-            eachPolygon(part.get(), [&](const OGRPolygon* p) {
-                const std::vector<Ring2> rings = ringsOf(p);
-                if (rings.empty() || p->get_Area() < 0.005) return;
-                obj::Mesh flat;
-                flat.feature = m.feature;
-                plots::flat(flat, kPaving, rings, 0, kPavingTone);
-                const obj::Part& f = flat.part(kPaving);
-                obj::Part& o = m.part(kPaving);
+    constexpr double kFine = kSquare / 4;
+    obj::Mesh flat;
+    plots::flat(flat, kPaving, a.rings, 0, kPavingTone);
+    const obj::Part& f = flat.part(kPaving);
+    obj::Part& o = m.part(kPaving);
+    for (size_t t = 0; t + 2 < f.idx.size(); t += 3) {
+        std::vector<Pt> whole;
+        for (size_t k = 0; k < 3; ++k) whole.push_back({f.pos[f.idx[t + k]][0], f.pos[f.idx[t + k]][1]});
+        for (int i = 0; i < 4; ++i) {
+            const std::vector<Pt> strip = half(half(whole, 0, x0 + i * kFine, 1), 0, x0 + (i + 1) * kFine, -1);
+            if (strip.size() < 3) continue;
+            for (int j = 0; j < 4; ++j) {
+                const std::vector<Pt> cell = half(half(strip, 1, y0 + j * kFine, 1), 1, y0 + (j + 1) * kFine, -1);
+                if (cell.size() < 3) continue;
                 const uint32_t base = uint32_t(o.pos.size());
-                for (size_t k = 0; k < f.pos.size(); ++k) {
-                    V3 q = f.pos[k];
-                    q[2] = top({q[0], q[1]});
-                    m.vert(o, q, {0, 0, 1}, kPavingTone);
-                }
-                for (const uint32_t k : f.idx) o.idx.push_back(base + k);
-            });
+                for (const Pt& q : cell) m.vert(o, {q[0], q[1], top(q)}, {0, 0, 1}, kPavingTone);
+                for (uint32_t k = 1; k + 1 < cell.size(); ++k) o.idx.insert(o.idx.end(), {base, base + k, base + k + 1});
+            }
         }
+    }
 }
 
 // The edge of a platform towards a track, the platform on its left.
