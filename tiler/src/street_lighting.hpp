@@ -60,6 +60,7 @@ lights::Light lamp(const lights::Colour& colour, double height);
 // Points of light below a roof hang this much lower than their lamps (m): clients draw glows a little nearer than they are, and
 // these would shine through the roof.
 inline constexpr double kUnderRoof = 0.5;
+inline constexpr double kUnseen = 0.005;  // m: the radius of such a point, too small to be seen hanging there
 
 struct Around {
     const Walls* walls = nullptr;

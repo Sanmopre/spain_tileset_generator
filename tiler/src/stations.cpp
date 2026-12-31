@@ -353,7 +353,7 @@ int runStations(const ObjectLayerOptions& o) {
     // half the light.
     for (const Object& q : objects) {
         auto light = [&](double across, double out, double up, double height) {
-            spec.lamps.push_back({{q.p[0] - q.front[1] * across + q.front[0] * out, q.p[1] + q.front[0] * across + q.front[1] * out, q.z + up}, 0.05, lighting::lamp(lighting::kNeutral, height)});
+            spec.lamps.push_back({{q.p[0] - q.front[1] * across + q.front[0] * out, q.p[1] + q.front[0] * across + q.front[1] * out, q.z + up}, height < 5 ? lighting::kUnseen : 0.05, lighting::lamp(lighting::kNeutral, height)});
         };
         if (q.kind == "platform_lamp") light(0, 0, 6.75, 6.75);
         if (q.kind == "canopy_side") light(0, 1.7, 3.5 - lighting::kUnderRoof, 3.5);
