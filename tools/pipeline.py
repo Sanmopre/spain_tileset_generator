@@ -47,6 +47,10 @@ def load_steps(path: Path | None = None) -> dict[str, dict]:
     return {s["name"]: s for s in doc["steps"]}
 
 
+# Metres of a pixel of the aerial photo in a new workspace
+PHOTO_RES = 0.25
+
+
 def steps_of(profile: str, blender: bool, steps: dict[str, dict] | None = None) -> list[str]:
     """The steps of a whole run."""
     steps = steps or load_steps()
@@ -197,7 +201,8 @@ class Run:
         a, assets = self.a, ROOT / "assets"
         mask = [x for e in a.exclude for x in ("--exclude", str(ROOT / "ws" / e))] if a.low_res else ["--clip", str(self.ws)]
         # mesh grid close to the DEM step: ~19 m (25 m DEM) or ~5 m (5 m DEM); a 25 m DEM does not need 0.5 m of mesh tolerance
-        terrain = ["--leaf-level", str(a.leaf_level or (14 if a.low_res else 17)), "--geom-level", "12" if a.low_res else "14",
+        leaf = a.leaf_level or (14 if a.low_res else 18 if self.photo_res() < 0.4 else 17)
+        terrain = ["--leaf-level", str(leaf), "--geom-level", "12" if a.low_res else "14",
                    "--mesh-error", "2" if a.low_res else "0.5", "--tex", "256", *mask]
         if a.low_res:
             terrain += ["--road-clearance", "0"]    # no roads layer: no extra detail kept under roads
@@ -206,6 +211,15 @@ class Run:
             (["--profile", a.building_profile] if a.building_profile else [])
         return {"MASK": mask, "LOWRES_MASK": mask if a.low_res else [], "TERRAIN": terrain, "PROFILES": looks,
                 "SIDEWALKS": ["--sidewalks"] if a.sidewalks else []}
+
+    def photo_res(self) -> float:
+        """Metres of a pixel of the aerial photo: what the workspace was made with, or what it will be made with."""
+        manifest = self.ws / "manifest.json"
+        if not self.a.photo_res and manifest.exists():
+            said = json.loads(manifest.read_text(encoding="utf-8")).get("workspace", {}).get("pnoa_res_m")
+            if said:
+                return float(said)
+        return self.a.photo_res or PHOTO_RES
 
     def common(self, layer: str = "") -> list[str]:
         """Options that every layer gets; the few hundred pictures of a district always stay compressed on the graphics card."""
@@ -246,7 +260,8 @@ class Run:
         again = ["--resume"] if resume else []
         if kind == "fetch":
             if name == "init":
-                self.call([self.fetch, "init", "--aoi", str(ROOT / self.a.aoi), "--ws", str(self.ws), "--profile", self.profile], name)
+                self.call([self.fetch, "init", "--aoi", str(ROOT / self.a.aoi), "--ws", str(self.ws), "--profile", self.profile,
+                           *([] if self.a.low_res else ["--ortho-res", str(self.photo_res())])], name)
             else:
                 self.call([self.fetch, name, "--ws", str(self.ws), *(again if name == "build" else [])], name)
         elif name == "blender":
@@ -289,6 +304,7 @@ class Run:
         if not self.blender and (self.out / "district").exists():     # of an earlier run with --buildings blender
             shutil.rmtree(self.out / "district")
             (self.out / ".built" / "district.json").unlink(missing_ok=True)
+        self.take_seasons()
         # the look of the viewer: github.com/Sanmopre/talos-style. Not worth stopping for: without it the viewer only looks bare
         style = ROOT / "external" / "talos-style" / "web"
         self.say(f"style: {submodule.take(style.parent)[1]}")
@@ -296,6 +312,14 @@ class Run:
             f' --optionsFile "{ROOT / "tools" / "validator_options.json"}"'    # (without the notes per tile: ~200k tiles overflow the report)
         self.call([self.tiler, *self.common(), "assemble", "--out", str(self.out), "--validator", validator,
                    *(["--style", str(style)] if (style / "talos.css").exists() else [])], "assemble")
+
+    def take_seasons(self):
+        """The greenness of every month beside the tiles (contract/seasons.md)."""
+        made, there = self.ws / "norm" / "seasons", self.out / "seasons"
+        if there.exists():
+            shutil.rmtree(there)
+        if (made / "seasons.json").exists():
+            shutil.copytree(made, there)
 
     # -- what to run --
     def workspace(self) -> dict:
@@ -415,7 +439,11 @@ def arguments(argv=None) -> argparse.Namespace:
     p.add_argument("--status")
     p.add_argument("--low-res", action="store_true", help="background terrain for large areas: ~25 m elevation, ~4 m imagery, no assets")
     p.add_argument("--exclude", type=split, default=[], help="with --low-res: workspaces whose area is cut out of the terrain")
-    p.add_argument("--leaf-level", type=int, default=0, help="deepest imagery level (default 17: 0.5 m; 14 with --low-res)")
+    p.add_argument("--leaf-level", type=int, default=0, help="deepest imagery level (default: what the photo is good for, "
+                   "18 at 0.25 m, 17 at 0.5 m; 14 with --low-res)")
+    p.add_argument("--photo-res", type=float, default=0.0, metavar="M",
+                   help="metres of a pixel of the aerial photo: 0.25 (default) is what PNOA has, 0.5 takes a quarter of the space; "
+                        "a workspace that is there keeps its own")
     p.add_argument("--building-profile", default="", help="profile outside the zones (regions/<country>/zones/profiles.json)")
     p.add_argument("--compress", action="store_true", help="pictures as KTX2: much less memory on the graphics card")
     p.add_argument("--no-pack", action="store_true", help="geometry as plain numbers, twice the size: for clients without EXT_meshopt_compression")

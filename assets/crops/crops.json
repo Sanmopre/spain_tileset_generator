@@ -94,6 +94,16 @@
    "cutoff": 0.4,
    "surface": "vegetation"
   },
+  "far_fruit": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation"
+  },
+  "far_vine": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation"
+  },
   "steel": {
    "factor": [
     0.42,
@@ -1323,7 +1333,7 @@
      "byte_length": 456,
      "primitives": [
       {
-       "material": "far",
+       "material": "far_fruit",
        "vertex_count": 12,
        "index_count": 18,
        "min": [
@@ -1495,7 +1505,7 @@
      "byte_length": 456,
      "primitives": [
       {
-       "material": "far",
+       "material": "far_fruit",
        "vertex_count": 12,
        "index_count": 18,
        "min": [
@@ -1667,7 +1677,7 @@
      "byte_length": 456,
      "primitives": [
       {
-       "material": "far",
+       "material": "far_vine",
        "vertex_count": 12,
        "index_count": 18,
        "min": [
@@ -1839,7 +1849,7 @@
      "byte_length": 456,
      "primitives": [
       {
-       "material": "far",
+       "material": "far_vine",
        "vertex_count": 12,
        "index_count": 18,
        "min": [
@@ -2011,7 +2021,7 @@
      "byte_length": 456,
      "primitives": [
       {
-       "material": "far",
+       "material": "far_vine",
        "vertex_count": 12,
        "index_count": 18,
        "min": [
@@ -2183,7 +2193,7 @@
      "byte_length": 456,
      "primitives": [
       {
-       "material": "far",
+       "material": "far_vine",
        "vertex_count": 12,
        "index_count": 18,
        "min": [
@@ -2355,7 +2365,7 @@
      "byte_length": 456,
      "primitives": [
       {
-       "material": "far",
+       "material": "far_vine",
        "vertex_count": 12,
        "index_count": 18,
        "min": [
@@ -2871,7 +2881,7 @@
      "byte_length": 456,
      "primitives": [
       {
-       "material": "far",
+       "material": "far_fruit",
        "vertex_count": 12,
        "index_count": 18,
        "min": [
