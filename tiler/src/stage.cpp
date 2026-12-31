@@ -114,7 +114,7 @@ int buildStaged(const StageRequest& r, const std::function<int(const fs::path&)>
 
     const bool drawn = r.layer == "query" ? fs::exists(stage / r.layer) : fs::exists(stage / r.layer / "tileset.json");
     // (a town without farms has no tiles of the countryside, but its birds)
-    const bool kept = drawn || fs::exists(stage / r.layer / "animals.json");
+    const bool kept = drawn || fs::exists(stage / r.layer / "birds.json");
     if (fs::exists(layer)) moveTo(layer, old);
     if (kept) {
         try {

@@ -1,8 +1,8 @@
 // tiler countryside: what the build step countryside put into the fields: machines and bales in farmyards, huts, wells and troughs, the booms of
 // centre pivots, heaps and machines of quarries (rural_things), and the fences of pastures (rural_lines). Models: tools/models/farm.py.
 //
-// It also writes countryside/animals.json: where animals live. They move, so a client draws them; the tileset only says where they
-// graze (a line of places per animal, with the ground's height) and where birds fly (a middle, a radius and a number).
+// It also writes countryside/birds.json: where birds live. They move, so a client draws them; the tileset only says where (an outline, its
+// middle and a radius) and how many.
 #include <cmath>
 #include <cstdio>
 
@@ -137,33 +137,15 @@ void fence(obj::Mesh& m, const Fence& b, double s0, double s1, bool close) {
     }
 }
 
-// countryside/animals.json
-json animals(const Workspace& ws, const VectorFile& db, DemCache& dem, size_t& walkers, size_t& flocks) {
+// countryside/birds.json
+json birdPlaces(const Workspace& ws, const VectorFile& db, DemCache& dem) {
     Projector proj(ws);
     auto geo = [&](double x, double y) {
         const double z = dem.ell(x, y);
         proj.toGeo(x, y);
         return json::array({std::round(x * 1e7) / 1e7, std::round(y * 1e7) / 1e7, std::isfinite(z) ? std::round(z * 100) / 100 : 0.0});
     };
-    std::map<std::string, size_t> herdOf;
-    json herds = json::array(), birds = json::array();
-    db.each("animal_paths", [&](const OGRFeature* f, const OGRGeometry* g) {
-        json path = json::array();
-        bool inside = true;
-        eachLine(g, [&](const OGRLineString* l) {
-            for (int i = 0; i < l->getNumPoints(); ++i) {
-                json p = geo(l->getX(i), l->getY(i));
-                inside = inside && ws.aoi.contains(p[0], p[1]);
-                path.push_back(p);
-            }
-        });
-        if (!inside || path.size() < 2) return;
-        const std::string key = text(f, "species") + "|" + text(f, "ref");
-        const auto [it, fresh] = herdOf.try_emplace(key, herds.size());
-        if (fresh) herds.push_back({{"species", text(f, "species")}, {"ref", text(f, "ref")}, {"paths", json::array()}});
-        herds[it->second]["paths"].push_back(path);
-        ++walkers;
-    });
+    json birds = json::array();
     db.each("bird_places", [&](const OGRFeature* f, const OGRGeometry* g) {
         OGREnvelope e;
         g->getEnvelope(&e);
@@ -181,9 +163,8 @@ json animals(const Workspace& ws, const VectorFile& db, DemCache& dem, size_t& w
         });
         birds.push_back({{"species", text(f, "species")}, {"ref", text(f, "ref")}, {"count", int(number(f, "count", 1))}, {"middle", at},
                          {"radius", std::round(std::hypot(e.MaxX - e.MinX, e.MaxY - e.MinY) / 2 * 10) / 10}, {"outline", ring}});
-        ++flocks;
     });
-    return {{"about", "where animals live: every path is one animal of a herd and the places where it grazes [lon, lat, ellipsoidal height]"}, {"herds", herds}, {"birds", birds}};
+    return {{"about", "where birds live: the middle and the outline of each place [lon, lat, ellipsoidal height], how many of which species"}, {"birds", birds}};
 }
 
 }  // namespace
@@ -220,8 +201,7 @@ int runCountryside(const ObjectLayerOptions& o) {
         });
     });
     const fs::path folder = fs::absolute(o.out) / "countryside";
-    size_t walkers = 0, flocks = 0;
-    const json living = animals(ws, db, dem, walkers, flocks);
+    const json living = birdPlaces(ws, db, dem);
     struct Item { int thing, line; double s0, s1; };
     std::vector<Item> items;
     for (int i = 0; i < int(things.size()); ++i) items.push_back({i, -1, 0, 0});
@@ -279,10 +259,10 @@ int runCountryside(const ObjectLayerOptions& o) {
         const auto r = obj::writeLayer(ws, o.out, spec);
         std::printf("countryside: %zu things, %zu fences; %zu tiles, %.2f M triangles; %.1fs\n", things.size(), lines.size(), r.tiles, r.triangles / 1e6, timer.seconds());
     }
-    if (walkers + flocks) {
+    if (!living["birds"].empty()) {
         fs::create_directories(folder);
-        writeJson(folder / "animals.json", living);
-        std::printf("countryside: places for %zu animals in %zu herds and %zu flocks of birds\n", walkers, living["herds"].size(), flocks);
+        writeJson(folder / "birds.json", living);
+        std::printf("countryside: places of %zu flocks of birds\n", living["birds"].size());
     }
     return 0;
 }

@@ -101,7 +101,7 @@ flowchart LR
     WS --> CR["crops"] --> LCR["crops/tileset.json<br/>olive groves, vineyards,<br/>orchards, arable fields"]
     LCR --> A
     LCR --> Q
-    WS --> CO["countryside"] --> LCO["countryside/tileset.json<br/>farmyards, bales, booms,<br/>quarries, pasture fences<br/>+ animals.json"]
+    WS --> CO["countryside"] --> LCO["countryside/tileset.json<br/>farmyards, bales, booms,<br/>quarries, pasture fences<br/>+ birds.json"]
     LCO --> A
     LCO --> Q
     TR --> LTR["trees/tileset.json<br/>instanced models,<br/>nested LOD subsets"]

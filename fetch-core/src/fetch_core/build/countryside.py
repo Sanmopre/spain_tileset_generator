@@ -1,15 +1,14 @@
-"""The working countryside: farmyards, bales, irrigation booms, quarries, firebreaks, pasture fences, huts and wells, and where animals live.
+"""The working countryside: farmyards, bales, irrigation booms, quarries, firebreaks, pasture fences, huts and wells, and where birds live.
 
 Reads   osm_rural_* (farmyards, quarries, cutlines, wells, squares), osm_buildings, the streets and tracks, water, barriers, plot_borders, trees,
         crop_fields; from the country's own steps: pastures and irrigated circles (`Pasture`, `Circle`).
 Writes  rural_things    points with a model, the heading of its front (degrees, counter-clockwise from east) and a size
         rural_lines     cattle fences, sheep nets and dry-stone walls, with their gates left open for the model `farm_gate`
         firebreaks      strips where no tree stands
-        animal_paths    one line per animal of a herd, through the places where it grazes
         bird_places     where birds live: an area with species and number
 
-The places of yards, quarries, booms, firebreaks, pastures and mapped wells are data. What stands in a yard, the bales on the stubble, the fence of
-a pasture and its herd are not in any source: they are estimated here, the same way in every run. Nothing overlaps: every thing is put
+The places of yards, quarries, booms, firebreaks, pastures and mapped wells are data. What stands in a yard, the bales on the stubble, and the fence
+of a pasture are not in any source: they are estimated here, the same way in every run. Nothing overlaps: every thing is put
 where its footprint is free of buildings, streets, water, trees, fences and of all things put before it.
 """
 from __future__ import annotations
@@ -27,7 +26,7 @@ from shapely import affinity
 from .plots import Near, lane_areas, lines, pick, polygons, rnd, street_areas, table
 from .roadnet import _rows, drop
 
-LAYERS = ("rural_things", "rural_lines", "firebreaks", "animal_paths", "bird_places")
+LAYERS = ("rural_things", "rural_lines", "firebreaks", "bird_places")
 FARM = ("farm", "farm_auxiliary", "barn", "cowshed", "stable", "sty", "livestock", "agricultural")
 # model: length along its front axis and width, m (tools/models/farm.py)
 SIZE = {"tractor_red": (5.4, 2.5), "tractor_blue": (5.4, 2.5), "tractor_green": (5.4, 2.5), "farm_trailer": (7.4, 2.5), "baler": (4.6, 2.9),
@@ -379,65 +378,7 @@ def in_pastures(pastures, ground: Ground, things: list):
                     break
 
 
-# --- animals --------------------------------------------------------------------------------------------------------------------------
-HERD = {"pig": (3.0, 45, 3.2), "cow": (1.4, 40, 6.5), "sheep": (9.0, 130, 1.9), "goat": (5.0, 50, 2.6)}   # per ha, at most, metres apart
-WALK = {"pig": 14.0, "cow": 16.0, "sheep": 12.0, "goat": 16.0}                                              # how far the herd moves from one place to the next
-
-
-def herds(pastures, ground: Ground, rows: list) -> int:
-    """One herd to an enclosure: Iberian pigs and cattle under the oaks, sheep and cattle on open grass. Every animal gets the places where
-    it grazes one after the other, as a line that it can walk without running into a tree, a wall or a trough."""
-    n_herds = 0
-    for p in pastures:
-        rng, ha = seeded(p.ref, "herd"), p.geom.area / 1e4
-        inner = p.geom.buffer(-3)
-        if inner.is_empty or rng.random() < 0.15:                    # (empty: resting)
-            continue
-        species = pick([("pig", 0, 4), ("cow", 0, 3), ("sheep", 0, 3)] if p.wooded else [("sheep", 0, 5), ("cow", 0, 4), ("goat", 0, 1)], rng.random())[0]
-        per, most, apart = HERD[species]
-        n = int(np.clip(ha * per * rng.uniform(.6, 1.4), rng.integers(6, 14), most))
-        shapely.prepare(inner)
-        x0, y0, x1, y1 = inner.bounds
-        start = next((q for q in ((rng.uniform(x0, x1), rng.uniform(y0, y1)) for _ in range(200)) if inner.contains(shapely.Point(q).buffer(2))), None)
-        if start is None:
-            continue
-        way, stops = rng.uniform(0, 2 * math.pi), [np.array(start)]
-        for _ in range(3):                                           # where the herd goes
-            for _ in range(12):
-                q = stops[-1] + WALK[species] * rng.uniform(.7, 1.3) * np.array([math.cos(way), math.sin(way)])
-                way += rng.normal(0, .8)
-                if inner.contains(shapely.Point(q)):
-                    stops.append(q)
-                    break
-        made, there = 0, [[] for _ in stops]                         # (who stands where at each of the places)
-        for k in range(n * 6):                                       # a loose spiral of places round the middle, none closer than `apart`
-            if made >= n:
-                break
-            r, t = apart * 1.05 * math.sqrt(k + .5) * .92, k * 2.39996
-            off = np.array([math.cos(t), math.sin(t)]) * r + rng.normal(0, apart * .13, 2)
-            path: list = []
-            for i, q in enumerate(stops):
-                g = shapely.Point(q + off + rng.normal(0, apart * .13, 2))
-                if not inner.contains(g) or not ground.free(shapely.LineString([path[-1], g]).buffer(.45) if path else g.buffer(1.0)):
-                    if not path:
-                        break
-                    g = path[-1]                                     # it stays where it is while the others go on
-                if any(g.distance(o) < apart * .6 for o in there[i]):
-                    path = []
-                    break
-                path.append(g)
-            if not path:
-                continue
-            for i, g in enumerate(path):
-                there[i].append(g)
-            if len(path) == 1:
-                path.append(shapely.Point(path[0].x + .3, path[0].y))
-            rows.append({"geom": shapely.LineString(path), "species": species, "ref": p.ref})
-            made += 1
-        n_herds += made > 0
-    return n_herds
-
-
+# --- birds ----------------------------------------------------------------------------------------------------------------------------
 def birds(db, buildings, squares, water, rows: list) -> None:
     """storks on church towers, pigeons on squares, swifts over the roofs of a town, gulls over harbours"""
     around = lambda q, r: shapely.MultiPolygon([q.buffer(r, quad_segs=4)])
@@ -484,7 +425,7 @@ def run(ws, log, country: Country | None = None) -> dict:
     db, country = ws.db_path, country or Country()
     if not db.exists():
         return {"skipped": "no database"}
-    drop(db, LAYERS)
+    drop(db, LAYERS + ("animal_paths",))        # (herds, of an older version)
     fields = set(pyogrio.read_info(db, layer="osm_buildings")["fields"]) if "osm_buildings" in set(pyogrio.list_layers(db)[:, 0]) else set()
     houses = []
     for g, r in _rows(db, "osm_buildings", [c for c in ("osm_id", "building", "cadastre_use") if c in fields]):
@@ -542,9 +483,7 @@ def run(ws, log, country: Country | None = None) -> dict:
     km = enclose(pastures, [(g, 0) for g in lanes], keep, mapped, ground, things, fence_rows)
     in_pastures(pastures, ground, things)
     n_bales = bales([(g, r) for g, r in _rows(db, "crop_fields", ["ref", "species", "row_angle"])], ground, things)
-    # ---- animals
-    animals: list[dict] = []
-    n_herds = herds(pastures, ground, animals)
+    # ---- birds
     flocks: list[dict] = []
     squares = [(g, r["tags"], r["osm_id"]) for g, r in rural.get("square", []) if g.geom_type in ("Polygon", "MultiPolygon")]
     harbour = [(g, r["osm_id"]) for n in ("osm_waterworks", "osm_waterworks_areas") for g, r in _rows(db, n, ["osm_id", "kind"]) if r["kind"] in ("pier", "breakwater", "quay") and g.length > 60]
@@ -558,17 +497,15 @@ def run(ws, log, country: Country | None = None) -> dict:
         table(db, "rural_lines", fence_rows, {"kind": text, "height": num, "ref": text}, "LineString", ws.crs)
     if breaks:
         table(db, "firebreaks", breaks, {"width": num, "ref": text}, "LineString", ws.crs)
-    if animals:
-        table(db, "animal_paths", animals, {"species": text, "ref": text}, "LineString", ws.crs)
     if flocks:
         table(db, "bird_places", flocks, {"species": text, "count": num, "ref": text}, "MultiPolygon", ws.crs)
     count: dict[str, int] = {}
     for t in things:
         count[t["model"]] = count.get(t["model"], 0) + 1
     kinds: dict[str, int] = {}
-    for a in animals + flocks:
-        kinds[a["species"]] = kinds.get(a["species"], 0) + a.get("count", 1)
+    for a in flocks:
+        kinds[a["species"]] = kinds.get(a["species"], 0) + a["count"]
     log(f"  {len(farm)} farmyards, {n_boom} irrigation booms, {n_quarry} quarries, {len(breaks)} firebreaks, {len(pastures)} pastures with {km:.1f} km of fence, "
-        f"{n_bales} bales; {n_herds} herds, animals {json.dumps(kinds)}")
+        f"{n_bales} bales; birds {json.dumps(kinds)}")
     return {"farmyards": len(farm), "pivots": n_boom, "quarries": n_quarry, "firebreaks": len(breaks), "pastures": len(pastures), "fence_km": round(km, 2),
-            "bales": n_bales, "things": dict(sorted(count.items())), "herds": n_herds, "animals": kinds, "credits": country.credits}
+            "bales": n_bales, "things": dict(sorted(count.items())), "birds": kinds, "credits": country.credits}
