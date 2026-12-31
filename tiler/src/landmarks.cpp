@@ -43,6 +43,8 @@ LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::stri
     if (const size_t n = addFrom("landmarks")) std::printf("%s: leaving out what lies in %zu landmark footprint(s)\n", layer.c_str(), n);
     if (const size_t n = addFrom("industry_areas"))  // tanks, silos, container stacks and yards (tiler industry)
         std::printf("%s: leaving out what lies in %zu place(s) of ports and industry\n", layer.c_str(), n);
+    if (const size_t n = addFrom("grounds_areas"))  // courts, playgrounds, bullrings, building sites (tiler sports, sites)
+        std::printf("%s: leaving out what lies in %zu sports ground(s) and building site(s)\n", layer.c_str(), n);
     return out;
 }
 

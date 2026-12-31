@@ -30,6 +30,118 @@
     "contrast": 0.85,
     "use": "exposed brick"
    },
+   "yellow_brick": {
+    "url": "https://polyhaven.com/a/yellow_brick",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.33,
+    "colour": 0.75,
+    "contrast": 0.7,
+    "use": "pale brick of the sixties"
+   },
+   "factory_brick": {
+    "url": "https://polyhaven.com/a/factory_brick",
+    "size_m": [
+     1.0,
+     1.0
+    ],
+    "polyhaven": true,
+    "mean": 0.21,
+    "colour": 1.0,
+    "contrast": 0.8,
+    "use": "dark brick"
+   },
+   "stone_tile_wall": {
+    "url": "https://polyhaven.com/a/stone_tile_wall",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.42,
+    "colour": 0.8,
+    "contrast": 0.9,
+    "use": "ashlar and stone cladding"
+   },
+   "rectangular_facade_tiles": {
+    "url": "https://polyhaven.com/a/rectangular_facade_tiles",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.3,
+    "colour": 0.5,
+    "contrast": 0.9,
+    "roughness": 0.45,
+    "use": "ceramic cladding"
+   },
+   "rectangular_facade_tiles_02": {
+    "url": "https://polyhaven.com/a/rectangular_facade_tiles_02",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.24,
+    "colour": 0.9,
+    "contrast": 0.9,
+    "roughness": 0.4,
+    "use": "glazed tiles of the seventies"
+   },
+   "exterior_wall_cladding_03": {
+    "url": "https://polyhaven.com/a/exterior_wall_cladding_03",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.6,
+    "colour": 0.6,
+    "contrast": 0.9,
+    "roughness": 0.6,
+    "use": "panels"
+   },
+   "rustic_stone_wall": {
+    "url": "https://polyhaven.com/a/rustic_stone_wall",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.27,
+    "colour": 0.55,
+    "contrast": 0.9,
+    "use": "stone houses of villages"
+   },
+   "grey_roof_tiles_02": {
+    "url": "https://polyhaven.com/a/grey_roof_tiles_02",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.13,
+    "colour": 0.8,
+    "contrast": 0.8,
+    "roughness": 0.6,
+    "use": "slate roofs"
+   },
+   "tarred_gravel": {
+    "url": "https://polyhaven.com/a/tarred_gravel",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.17,
+    "colour": 0.7,
+    "contrast": 0.8,
+    "use": "flat roofs of gravel and tar"
+   },
    "medieval_blocks_02": {
     "url": "https://polyhaven.com/a/medieval_blocks_02",
     "size_m": [
@@ -115,12 +227,174 @@
   }
  },
  "facades": {
-  "plaster_white": {
-   "normal_file": "facades/plaster_white_n.jpg",
-   "roughness_file": "facades/plaster_white_r.jpg",
-   "file": "facades/plaster_white.jpg",
+  "plaster_old": {
+   "normal_file": "facades/plaster_old_n.jpg",
+   "roughness_file": "facades/plaster_old_r.jpg",
+   "file": "facades/plaster_old.jpg",
    "size_m": [
-    8.0,
+    12.0,
+    14.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.5,
+   "windows": true,
+   "material": "white_plaster_02",
+   "avg_color_linear": [
+    0.4236,
+    0.3111,
+    0.1552
+   ],
+   "window": [
+    4,
+    4,
+    0.029,
+    0.714,
+    0.35
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1.05,
+     1.12,
+     1.3
+    ],
+    [
+     1.0,
+     0.8,
+     0.72
+    ],
+    [
+     1.06,
+     1.18,
+     1.55
+    ],
+    [
+     0.92,
+     0.95,
+     1.1
+    ],
+    [
+     1.0,
+     0.9,
+     0.7
+    ]
+   ],
+   "surface": "plaster",
+   "rooms": 0
+  },
+  "plaster_noble": {
+   "normal_file": "facades/plaster_noble_n.jpg",
+   "roughness_file": "facades/plaster_noble_r.jpg",
+   "file": "facades/plaster_noble.jpg",
+   "size_m": [
+    12.0,
+    14.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.5,
+   "windows": true,
+   "material": "white_plaster_02",
+   "avg_color_linear": [
+    0.4712,
+    0.3322,
+    0.2567
+   ],
+   "window": [
+    4,
+    4,
+    0.029,
+    0.686,
+    0.35
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1.12,
+     1.35,
+     1.45
+    ],
+    [
+     1.15,
+     1.3,
+     1.1
+    ],
+    [
+     0.95,
+     0.95,
+     1.0
+    ]
+   ],
+   "surface": "plaster",
+   "rooms": 0
+  },
+  "stone_ensanche": {
+   "normal_file": "facades/stone_ensanche_n.jpg",
+   "roughness_file": "facades/stone_ensanche_r.jpg",
+   "file": "facades/stone_ensanche.jpg",
+   "size_m": [
+    12.0,
+    14.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.5,
+   "windows": true,
+   "material": "stone_tile_wall",
+   "avg_color_linear": [
+    0.3796,
+    0.3454,
+    0.2873
+   ],
+   "window": [
+    4,
+    4,
+    0.029,
+    0.714,
+    0.35
+   ],
+   "surface": "stone",
+   "rooms": 0
+  },
+  "brick_moorish": {
+   "normal_file": "facades/brick_moorish_n.jpg",
+   "roughness_file": "facades/brick_moorish_r.jpg",
+   "file": "facades/brick_moorish.jpg",
+   "size_m": [
+    12.0,
+    14.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.5,
+   "windows": true,
+   "material": "factory_brick",
+   "avg_color_linear": [
+    0.235,
+    0.1282,
+    0.0748
+   ],
+   "window": [
+    4,
+    4,
+    0.029,
+    0.729,
+    0.35
+   ],
+   "surface": "brick",
+   "rooms": 0
+  },
+  "whitewash": {
+   "normal_file": "facades/whitewash_n.jpg",
+   "roughness_file": "facades/whitewash_r.jpg",
+   "file": "facades/whitewash.jpg",
+   "size_m": [
+    12.0,
     6.0
    ],
    "bay_m": 4.0,
@@ -128,17 +402,490 @@
    "windows": true,
    "material": "white_plaster_02",
    "avg_color_linear": [
-    0.5249,
-    0.5114,
-    0.4369
-   ]
+    0.6985,
+    0.6597,
+    0.5808
+   ],
+   "window": [
+    3,
+    2,
+    0.283,
+    0.733,
+    0.237
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1.0,
+     0.97,
+     0.9
+    ]
+   ],
+   "surface": "plaster",
+   "rooms": 0
+  },
+  "stone_village": {
+   "normal_file": "facades/stone_village_n.jpg",
+   "roughness_file": "facades/stone_village_r.jpg",
+   "file": "facades/stone_village.jpg",
+   "size_m": [
+    12.0,
+    6.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "rustic_stone_wall",
+   "avg_color_linear": [
+    0.323,
+    0.25,
+    0.1739
+   ],
+   "window": [
+    3,
+    2,
+    0.317,
+    0.717,
+    0.225
+   ],
+   "surface": "stone",
+   "rooms": 0
+  },
+  "brick_postwar": {
+   "normal_file": "facades/brick_postwar_n.jpg",
+   "roughness_file": "facades/brick_postwar_r.jpg",
+   "file": "facades/brick_postwar.jpg",
+   "size_m": [
+    12.0,
+    12.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "factory_brick",
+   "avg_color_linear": [
+    0.266,
+    0.1672,
+    0.1091
+   ],
+   "window": [
+    4,
+    4,
+    0.283,
+    0.767,
+    0.367
+   ],
+   "surface": "brick",
+   "rooms": 0
+  },
+  "plaster_postwar": {
+   "normal_file": "facades/plaster_postwar_n.jpg",
+   "roughness_file": "facades/plaster_postwar_r.jpg",
+   "file": "facades/plaster_postwar.jpg",
+   "size_m": [
+    12.0,
+    12.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "white_plaster_02",
+   "avg_color_linear": [
+    0.485,
+    0.4176,
+    0.2985
+   ],
+   "window": [
+    4,
+    4,
+    0.3,
+    0.767,
+    0.383
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1.05,
+     1.08,
+     1.12
+    ],
+    [
+     0.98,
+     0.9,
+     0.8
+    ],
+    [
+     0.9,
+     0.92,
+     0.95
+    ]
+   ],
+   "surface": "plaster",
+   "rooms": 0
+  },
+  "brick_sixties": {
+   "normal_file": "facades/brick_sixties_n.jpg",
+   "roughness_file": "facades/brick_sixties_r.jpg",
+   "file": "facades/brick_sixties.jpg",
+   "size_m": [
+    14.0,
+    12.0
+   ],
+   "bay_m": 3.5,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "yellow_brick",
+   "avg_color_linear": [
+    0.3663,
+    0.2594,
+    0.1721
+   ],
+   "window": [
+    4,
+    4,
+    0.327,
+    0.743,
+    0.5
+   ],
+   "surface": "brick",
+   "rooms": 0
+  },
+  "brick_apartments": {
+   "normal_file": "facades/brick_apartments_n.jpg",
+   "roughness_file": "facades/brick_apartments_r.jpg",
+   "file": "facades/brick_apartments.jpg",
+   "size_m": [
+    14.0,
+    12.0
+   ],
+   "bay_m": 3.5,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "red_brick_03",
+   "avg_color_linear": [
+    0.2882,
+    0.2054,
+    0.1774
+   ],
+   "window": [
+    4,
+    4,
+    0.3,
+    0.767,
+    0.429
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1.1,
+     1.0,
+     0.92
+    ],
+    [
+     0.86,
+     0.82,
+     0.8
+    ]
+   ],
+   "surface": "brick",
+   "rooms": 0
+  },
+  "tile_seventies": {
+   "normal_file": "facades/tile_seventies_n.jpg",
+   "roughness_file": "facades/tile_seventies_r.jpg",
+   "file": "facades/tile_seventies.jpg",
+   "size_m": [
+    12.0,
+    12.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "rectangular_facade_tiles_02",
+   "avg_color_linear": [
+    0.2568,
+    0.2053,
+    0.1713
+   ],
+   "window": [
+    3,
+    4,
+    0.317,
+    0.767,
+    0.575
+   ],
+   "surface": "brick",
+   "rooms": 0
   },
   "plaster_cream": {
    "normal_file": "facades/plaster_cream_n.jpg",
    "roughness_file": "facades/plaster_cream_r.jpg",
    "file": "facades/plaster_cream.jpg",
    "size_m": [
-    8.0,
+    12.0,
+    12.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "white_plaster_02",
+   "avg_color_linear": [
+    0.6511,
+    0.5288,
+    0.3346
+   ],
+   "window": [
+    3,
+    4,
+    0.3,
+    0.75,
+    0.325
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1.02,
+     1.08,
+     1.25
+    ],
+    [
+     1.0,
+     0.93,
+     0.85
+    ],
+    [
+     0.92,
+     0.97,
+     1.1
+    ]
+   ],
+   "surface": "plaster",
+   "rooms": 0
+  },
+  "brick_eighties": {
+   "normal_file": "facades/brick_eighties_n.jpg",
+   "roughness_file": "facades/brick_eighties_r.jpg",
+   "file": "facades/brick_eighties.jpg",
+   "size_m": [
+    14.0,
+    12.0
+   ],
+   "bay_m": 3.5,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "red_brick_03",
+   "avg_color_linear": [
+    0.4683,
+    0.2793,
+    0.2031
+   ],
+   "window": [
+    4,
+    4,
+    0.317,
+    0.75,
+    0.457
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     0.92,
+     0.9,
+     0.88
+    ],
+    [
+     1.05,
+     1.08,
+     1.08
+    ]
+   ],
+   "surface": "brick",
+   "rooms": 0
+  },
+  "brick_nineties": {
+   "normal_file": "facades/brick_nineties_n.jpg",
+   "roughness_file": "facades/brick_nineties_r.jpg",
+   "file": "facades/brick_nineties.jpg",
+   "size_m": [
+    12.0,
+    12.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "factory_brick",
+   "avg_color_linear": [
+    0.3741,
+    0.1946,
+    0.1115
+   ],
+   "window": [
+    3,
+    4,
+    0.283,
+    0.767,
+    0.375
+   ],
+   "surface": "brick",
+   "rooms": 0
+  },
+  "render_modern": {
+   "normal_file": "facades/render_modern_n.jpg",
+   "roughness_file": "facades/render_modern_r.jpg",
+   "file": "facades/render_modern.jpg",
+   "size_m": [
+    12.0,
+    12.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "white_plaster_02",
+   "avg_color_linear": [
+    0.3962,
+    0.407,
+    0.4045
+   ],
+   "window": [
+    3,
+    4,
+    0.283,
+    0.783,
+    0.45
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1.08,
+     1.06,
+     1.02
+    ],
+    [
+     0.8,
+     0.79,
+     0.77
+    ]
+   ],
+   "surface": "plaster",
+   "rooms": 0
+  },
+  "modern_white": {
+   "normal_file": "facades/modern_white_n.jpg",
+   "roughness_file": "facades/modern_white_r.jpg",
+   "file": "facades/modern_white.jpg",
+   "size_m": [
+    14.0,
+    12.0
+   ],
+   "bay_m": 3.5,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "exterior_wall_cladding_03",
+   "avg_color_linear": [
+    0.5383,
+    0.5335,
+    0.4896
+   ],
+   "window": [
+    4,
+    4,
+    0.083,
+    0.817,
+    0.329
+   ],
+   "surface": "plaster",
+   "rooms": 0,
+   "balconies": false
+  },
+  "modern_stone": {
+   "normal_file": "facades/modern_stone_n.jpg",
+   "roughness_file": "facades/modern_stone_r.jpg",
+   "file": "facades/modern_stone.jpg",
+   "size_m": [
+    12.0,
+    12.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "stone_tile_wall",
+   "avg_color_linear": [
+    0.257,
+    0.2346,
+    0.2004
+   ],
+   "window": [
+    3,
+    4,
+    0.25,
+    0.817,
+    0.6
+   ],
+   "surface": "stone",
+   "rooms": 0
+  },
+  "modern_ceramic": {
+   "normal_file": "facades/modern_ceramic_n.jpg",
+   "roughness_file": "facades/modern_ceramic_r.jpg",
+   "file": "facades/modern_ceramic.jpg",
+   "size_m": [
+    12.0,
+    12.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 3.0,
+   "windows": true,
+   "material": "rectangular_facade_tiles",
+   "avg_color_linear": [
+    0.3204,
+    0.3222,
+    0.3197
+   ],
+   "window": [
+    3,
+    4,
+    0.117,
+    0.833,
+    0.5
+   ],
+   "surface": "brick",
+   "rooms": 0
+  },
+  "plaster_white": {
+   "normal_file": "facades/plaster_white_n.jpg",
+   "roughness_file": "facades/plaster_white_r.jpg",
+   "file": "facades/plaster_white.jpg",
+   "size_m": [
+    12.0,
     6.0
    ],
    "bay_m": 4.0,
@@ -146,17 +893,48 @@
    "windows": true,
    "material": "white_plaster_02",
    "avg_color_linear": [
-    0.628,
-    0.5095,
-    0.3215
-   ]
+    0.5449,
+    0.5308,
+    0.4539
+   ],
+   "window": [
+    3,
+    2,
+    0.317,
+    0.75,
+    0.263
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1.0,
+     0.96,
+     0.86
+    ],
+    [
+     1.0,
+     0.92,
+     0.8
+    ],
+    [
+     0.94,
+     0.95,
+     0.97
+    ]
+   ],
+   "surface": "plaster",
+   "rooms": 0
   },
   "granite_village": {
    "normal_file": "facades/granite_village_n.jpg",
    "roughness_file": "facades/granite_village_r.jpg",
    "file": "facades/granite_village.jpg",
    "size_m": [
-    8.0,
+    12.0,
     6.0
    ],
    "bay_m": 4.0,
@@ -164,35 +942,26 @@
    "windows": true,
    "material": "medieval_blocks_02",
    "avg_color_linear": [
-    0.2846,
-    0.2532,
-    0.2345
-   ]
-  },
-  "brick_apartments": {
-   "normal_file": "facades/brick_apartments_n.jpg",
-   "roughness_file": "facades/brick_apartments_r.jpg",
-   "file": "facades/brick_apartments.jpg",
-   "size_m": [
-    7.0,
-    6.0
+    0.2933,
+    0.2609,
+    0.2414
    ],
-   "bay_m": 3.5,
-   "floor_m": 3.0,
-   "windows": true,
-   "material": "red_brick_03",
-   "avg_color_linear": [
-    0.3172,
-    0.227,
-    0.1938
-   ]
+   "window": [
+    3,
+    2,
+    0.333,
+    0.717,
+    0.225
+   ],
+   "surface": "stone",
+   "rooms": 0
   },
-  "render_modern": {
-   "normal_file": "facades/render_modern_n.jpg",
-   "roughness_file": "facades/render_modern_r.jpg",
-   "file": "facades/render_modern.jpg",
+  "villa_brick": {
+   "normal_file": "facades/villa_brick_n.jpg",
+   "roughness_file": "facades/villa_brick_r.jpg",
+   "file": "facades/villa_brick.jpg",
    "size_m": [
-    8.0,
+    12.0,
     6.0
    ],
    "bay_m": 4.0,
@@ -200,10 +969,36 @@
    "windows": true,
    "material": "white_plaster_02",
    "avg_color_linear": [
-    0.423,
-    0.4299,
-    0.4219
-   ]
+    0.5664,
+    0.4756,
+    0.3429
+   ],
+   "window": [
+    3,
+    2,
+    0.3,
+    0.767,
+    0.338
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     1.04,
+     1.08,
+     1.18
+    ],
+    [
+     1.0,
+     0.9,
+     0.78
+    ]
+   ],
+   "surface": "plaster",
+   "rooms": 0
   },
   "office_glass": {
    "normal_file": "facades/office_glass_n.jpg",
@@ -218,17 +1013,83 @@
    "windows": true,
    "material": "concrete_floor_02",
    "avg_color_linear": [
-    0.0334,
-    0.0497,
-    0.0639
-   ]
+    0.0432,
+    0.0624,
+    0.0784
+   ],
+   "window": [
+    4,
+    4,
+    0.271,
+    1.0,
+    1.0
+   ],
+   "surface": "glass",
+   "rooms": 1,
+   "balconies": false
+  },
+  "office_blue": {
+   "normal_file": "facades/office_blue_n.jpg",
+   "roughness_file": "facades/office_blue_r.jpg",
+   "file": "facades/office_blue.jpg",
+   "size_m": [
+    12.0,
+    14.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.5,
+   "windows": true,
+   "material": "concrete_floor_02",
+   "avg_color_linear": [
+    0.054,
+    0.1073,
+    0.1727
+   ],
+   "window": [
+    4,
+    4,
+    0.229,
+    1.0,
+    1.0
+   ],
+   "surface": "glass",
+   "rooms": 1,
+   "balconies": false
+  },
+  "office_fins": {
+   "normal_file": "facades/office_fins_n.jpg",
+   "roughness_file": "facades/office_fins_r.jpg",
+   "file": "facades/office_fins.jpg",
+   "size_m": [
+    12.0,
+    14.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.5,
+   "windows": true,
+   "material": "concrete_floor_02",
+   "avg_color_linear": [
+    0.0656,
+    0.0747,
+    0.0712
+   ],
+   "window": [
+    4,
+    4,
+    0.2,
+    1.0,
+    1.0
+   ],
+   "surface": "glass",
+   "rooms": 1,
+   "balconies": false
   },
   "office_ribbon": {
    "normal_file": "facades/office_ribbon_n.jpg",
    "roughness_file": "facades/office_ribbon_r.jpg",
    "file": "facades/office_ribbon.jpg",
    "size_m": [
-    8.0,
+    12.0,
     14.0
    ],
    "bay_m": 4.0,
@@ -236,10 +1097,48 @@
    "windows": true,
    "material": "white_plaster_02",
    "avg_color_linear": [
-    0.253,
-    0.2627,
-    0.2539
-   ]
+    0.2566,
+    0.2667,
+    0.2576
+   ],
+   "window": [
+    3,
+    4,
+    0.443,
+    0.9,
+    1.0
+   ],
+   "surface": "plaster",
+   "rooms": 1,
+   "balconies": false
+  },
+  "office_stone": {
+   "normal_file": "facades/office_stone_n.jpg",
+   "roughness_file": "facades/office_stone_r.jpg",
+   "file": "facades/office_stone.jpg",
+   "size_m": [
+    12.0,
+    14.0
+   ],
+   "bay_m": 3.0,
+   "floor_m": 3.5,
+   "windows": true,
+   "material": "stone_tile_wall",
+   "avg_color_linear": [
+    0.157,
+    0.1593,
+    0.1503
+   ],
+   "window": [
+    4,
+    4,
+    0.214,
+    0.9,
+    1.0
+   ],
+   "surface": "stone",
+   "rooms": 1,
+   "balconies": false
   },
   "metal_white": {
    "normal_file": "facades/metal_white_n.jpg",
@@ -257,7 +1156,63 @@
     0.794,
     0.8037,
     0.7268
-   ]
+   ],
+   "paint": [
+    [
+     1,
+     1,
+     1
+    ],
+    [
+     0.92,
+     0.96,
+     1.0
+    ],
+    [
+     0.9,
+     0.9,
+     0.86
+    ]
+   ],
+   "surface": "metal_sheet"
+  },
+  "metal_blue": {
+   "normal_file": "facades/metal_blue_n.jpg",
+   "roughness_file": "facades/metal_blue_r.jpg",
+   "file": "facades/metal_blue.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 4.0,
+   "windows": false,
+   "material": "corrugated_iron_02",
+   "avg_color_linear": [
+    0.0808,
+    0.1713,
+    0.3607
+   ],
+   "surface": "metal_sheet"
+  },
+  "metal_cream": {
+   "normal_file": "facades/metal_cream_n.jpg",
+   "roughness_file": "facades/metal_cream_r.jpg",
+   "file": "facades/metal_cream.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 4.0,
+   "windows": false,
+   "material": "corrugated_iron_02",
+   "avg_color_linear": [
+    0.7675,
+    0.6376,
+    0.3691
+   ],
+   "surface": "metal_sheet"
   },
   "concrete_panels": {
    "normal_file": "facades/concrete_panels_n.jpg",
@@ -272,10 +1227,11 @@
    "windows": false,
    "material": "white_plaster_02",
    "avg_color_linear": [
-    0.4538,
-    0.4232,
-    0.358
-   ]
+    0.4546,
+    0.424,
+    0.3586
+   ],
+   "surface": "plaster"
   },
   "metal_industrial": {
    "normal_file": "facades/metal_industrial_n.jpg",
@@ -293,7 +1249,35 @@
     0.3805,
     0.3965,
     0.404
-   ]
+   ],
+   "surface": "metal_sheet"
+  },
+  "brick_hall": {
+   "normal_file": "facades/brick_hall_n.jpg",
+   "roughness_file": "facades/brick_hall_r.jpg",
+   "file": "facades/brick_hall.jpg",
+   "size_m": [
+    8.0,
+    5.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 5.0,
+   "windows": true,
+   "material": "factory_brick",
+   "avg_color_linear": [
+    0.1959,
+    0.1163,
+    0.0771
+   ],
+   "window": [
+    2,
+    1,
+    0.32,
+    0.84,
+    0.5
+   ],
+   "surface": "brick",
+   "rooms": 2
   },
   "plaster_plain": {
    "normal_file": "facades/plaster_plain_n.jpg",
@@ -311,7 +1295,84 @@
     0.7089,
     0.6484,
     0.5287
-   ]
+   ],
+   "surface": "plaster"
+  },
+  "brick_plain": {
+   "normal_file": "facades/brick_plain_n.jpg",
+   "roughness_file": "facades/brick_plain_r.jpg",
+   "file": "facades/brick_plain.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 4.0,
+   "windows": false,
+   "material": "red_brick_03",
+   "avg_color_linear": [
+    0.3015,
+    0.1852,
+    0.1516
+   ],
+   "surface": "brick"
+  },
+  "brick_dark_plain": {
+   "normal_file": "facades/brick_dark_plain_n.jpg",
+   "roughness_file": "facades/brick_dark_plain_r.jpg",
+   "file": "facades/brick_dark_plain.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 4.0,
+   "windows": false,
+   "material": "factory_brick",
+   "avg_color_linear": [
+    0.336,
+    0.1689,
+    0.0888
+   ],
+   "surface": "brick"
+  },
+  "brick_pale_plain": {
+   "normal_file": "facades/brick_pale_plain_n.jpg",
+   "roughness_file": "facades/brick_pale_plain_r.jpg",
+   "file": "facades/brick_pale_plain.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 4.0,
+   "windows": false,
+   "material": "yellow_brick",
+   "avg_color_linear": [
+    0.423,
+    0.2685,
+    0.1544
+   ],
+   "surface": "brick"
+  },
+  "stone_plain": {
+   "normal_file": "facades/stone_plain_n.jpg",
+   "roughness_file": "facades/stone_plain_r.jpg",
+   "file": "facades/stone_plain.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "bay_m": 4.0,
+   "floor_m": 4.0,
+   "windows": false,
+   "material": "stone_tile_wall",
+   "avg_color_linear": [
+    0.4269,
+    0.3703,
+    0.2898
+   ],
+   "surface": "stone"
   },
   "granite_plain": {
    "normal_file": "facades/granite_plain_n.jpg",
@@ -329,7 +1390,8 @@
     0.3165,
     0.2805,
     0.2597
-   ]
+   ],
+   "surface": "stone"
   }
  },
  "roofs": {
@@ -353,7 +1415,52 @@
     0.2799,
     0.1151,
     0.0728
-   ]
+   ],
+   "surface": "roof_tile"
+  },
+  "slate": {
+   "normal_file": "roofs/slate_n.jpg",
+   "roughness_file": "roofs/slate_r.jpg",
+   "file": "roofs/slate.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "grey_roof_tiles_02",
+   "shapes": [
+    "hipped",
+    "hipped",
+    "gabled"
+   ],
+   "pitch_deg": 38,
+   "max_rise_m": 6.0,
+   "avg_color_linear": [
+    0.1256,
+    0.1287,
+    0.1311
+   ],
+   "surface": "roof_tile"
+  },
+  "gravel_flat": {
+   "normal_file": "roofs/gravel_flat_n.jpg",
+   "roughness_file": "roofs/gravel_flat_r.jpg",
+   "file": "roofs/gravel_flat.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "tarred_gravel",
+   "shapes": [
+    "flat"
+   ],
+   "pitch_deg": 0,
+   "max_rise_m": 0.0,
+   "avg_color_linear": [
+    0.1845,
+    0.165,
+    0.139
+   ],
+   "surface": "gravel"
   },
   "concrete_flat": {
    "normal_file": "roofs/concrete_flat_n.jpg",
@@ -373,7 +1480,8 @@
     0.3788,
     0.3447,
     0.2856
-   ]
+   ],
+   "surface": "concrete"
   },
   "metal_sheet": {
    "normal_file": "roofs/metal_sheet_n.jpg",
@@ -393,15 +1501,35 @@
     0.2978,
     0.3118,
     0.3202
-   ]
+   ],
+   "surface": "metal_sheet"
   }
  },
  "plain_variant": {
   "plaster_white": "plaster_plain",
   "plaster_cream": "plaster_plain",
+  "plaster_old": "plaster_plain",
+  "plaster_noble": "plaster_plain",
+  "plaster_postwar": "plaster_plain",
+  "whitewash": "plaster_plain",
+  "villa_brick": "plaster_plain",
+  "render_modern": "plaster_plain",
+  "modern_white": "plaster_plain",
+  "office_ribbon": "plaster_plain",
+  "brick_apartments": "brick_plain",
+  "brick_eighties": "brick_plain",
+  "tile_seventies": "brick_plain",
+  "brick_sixties": "brick_pale_plain",
+  "brick_moorish": "brick_dark_plain",
+  "brick_postwar": "brick_dark_plain",
+  "brick_nineties": "brick_dark_plain",
+  "brick_hall": "brick_dark_plain",
+  "stone_ensanche": "stone_plain",
+  "modern_stone": "stone_plain",
+  "modern_ceramic": "stone_plain",
+  "office_stone": "stone_plain",
   "granite_village": "granite_plain",
-  "brick_apartments": "plaster_plain",
-  "render_modern": "plaster_plain"
+  "stone_village": "granite_plain"
  },
  "min_windows_height_m": 3.5,
  "min_rectangularity": 0.6,
@@ -416,10 +1544,34 @@
     "transformer_tower",
     "service"
    ],
+   "years": [
+    0,
+    1955
+   ],
+   "facades": [
+    "brick_hall"
+   ],
+   "roofs": [
+    "clay_tile",
+    "metal_sheet"
+   ]
+  },
+  {
+   "types": [
+    "industrial",
+    "warehouse",
+    "factory",
+    "manufacture",
+    "hangar",
+    "transformer_tower",
+    "service"
+   ],
    "facades": [
     "metal_industrial",
     "metal_white",
     "metal_white",
+    "metal_blue",
+    "metal_cream",
     "concrete_panels"
    ],
    "roofs": [
@@ -430,46 +1582,94 @@
    "types": [
     "office"
    ],
+   "years": [
+    0,
+    1950
+   ],
    "facades": [
-    "office_glass",
-    "office_ribbon",
-    "office_ribbon",
-    "render_modern"
+    "stone_ensanche"
    ],
    "roofs": [
-    "concrete_flat"
+    "concrete_flat",
+    "slate"
    ]
   },
   {
    "types": [
-    "commercial",
+    "office"
+   ],
+   "years": [
+    1950,
+    1985
+   ],
+   "facades": [
+    "office_ribbon",
+    "office_stone",
+    "office_stone"
+   ],
+   "roofs": [
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
+   ]
+  },
+  {
+   "types": [
+    "office"
+   ],
+   "facades": [
+    "office_glass",
+    "office_blue",
+    "office_fins",
+    "office_stone",
+    "office_ribbon"
+   ],
+   "roofs": [
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
+   ]
+  },
+  {
+   "types": [
     "hospital",
+    "commercial",
     "hotel",
     "civic"
+   ],
+   "years": [
+    1965,
+    9999
+   ],
+   "profiles": [
+    "town",
+    "rural"
    ],
    "facades": [
     "office_ribbon",
     "render_modern",
-    "brick_apartments"
+    "brick_apartments",
+    "brick_eighties"
    ],
    "roofs": [
-    "concrete_flat"
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
    ]
   },
   {
    "types": [
-    "apartments",
-    "school",
-    "public",
-    "retail"
+    "hospital"
    ],
    "facades": [
     "brick_apartments",
-    "plaster_cream",
-    "render_modern"
+    "office_ribbon",
+    "brick_eighties"
    ],
    "roofs": [
-    "concrete_flat"
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
    ]
   },
   {
@@ -481,7 +1681,9 @@
     "wall"
    ],
    "facades": [
-    "granite_plain"
+    "granite_plain",
+    "granite_plain",
+    "stone_plain"
    ],
    "roofs": [
     "clay_tile"
@@ -502,7 +1704,9 @@
    ],
    "facades": [
     "granite_plain",
-    "plaster_plain"
+    "plaster_plain",
+    "plaster_plain",
+    "brick_plain"
    ],
    "roofs": [
     "clay_tile",
@@ -517,12 +1721,196 @@
     "residential",
     "commercial",
     "retail",
-    "office",
     "hotel",
     "civic",
     "public",
     "government",
-    "hospital",
+    "school",
+    "college",
+    "university",
+    "dormitory",
+    "mixed_use",
+    "construction",
+    "kindergarten"
+   ],
+   "profiles": [
+    "metropolis"
+   ],
+   "years": [
+    0,
+    1900
+   ],
+   "facades": [
+    "plaster_old",
+    "plaster_old",
+    "plaster_noble"
+   ],
+   "roofs": [
+    "clay_tile"
+   ]
+  },
+  {
+   "types": [
+    "yes",
+    "apartments",
+    "residential",
+    "commercial",
+    "retail",
+    "hotel",
+    "civic",
+    "public",
+    "government",
+    "school",
+    "college",
+    "university",
+    "dormitory",
+    "mixed_use",
+    "construction",
+    "kindergarten"
+   ],
+   "profiles": [
+    "metropolis"
+   ],
+   "years": [
+    1900,
+    1940
+   ],
+   "facades": [
+    "stone_ensanche",
+    "plaster_noble",
+    "brick_moorish",
+    "plaster_old"
+   ],
+   "roofs": [
+    "clay_tile",
+    "concrete_flat",
+    "slate"
+   ]
+  },
+  {
+   "types": [
+    "yes",
+    "apartments",
+    "residential",
+    "commercial",
+    "retail",
+    "hotel",
+    "civic",
+    "public",
+    "government",
+    "school",
+    "college",
+    "university",
+    "dormitory",
+    "mixed_use",
+    "construction",
+    "kindergarten"
+   ],
+   "profiles": [
+    "metropolis"
+   ],
+   "years": [
+    1940,
+    1960
+   ],
+   "facades": [
+    "brick_postwar",
+    "brick_postwar",
+    "plaster_postwar"
+   ],
+   "roofs": [
+    "clay_tile",
+    "concrete_flat"
+   ]
+  },
+  {
+   "types": [
+    "yes",
+    "apartments",
+    "residential",
+    "commercial",
+    "retail",
+    "hotel",
+    "civic",
+    "public",
+    "government",
+    "school",
+    "college",
+    "university",
+    "dormitory",
+    "mixed_use",
+    "construction",
+    "kindergarten"
+   ],
+   "profiles": [
+    "metropolis"
+   ],
+   "years": [
+    1960,
+    1980
+   ],
+   "facades": [
+    "brick_sixties",
+    "brick_apartments",
+    "brick_apartments",
+    "tile_seventies",
+    "plaster_cream"
+   ],
+   "roofs": [
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
+   ]
+  },
+  {
+   "types": [
+    "yes",
+    "apartments",
+    "residential",
+    "commercial",
+    "retail",
+    "hotel",
+    "civic",
+    "public",
+    "government",
+    "school",
+    "college",
+    "university",
+    "dormitory",
+    "mixed_use",
+    "construction",
+    "kindergarten"
+   ],
+   "profiles": [
+    "metropolis"
+   ],
+   "years": [
+    1980,
+    2002
+   ],
+   "facades": [
+    "brick_eighties",
+    "brick_eighties",
+    "brick_nineties",
+    "render_modern"
+   ],
+   "roofs": [
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
+   ]
+  },
+  {
+   "types": [
+    "yes",
+    "apartments",
+    "residential",
+    "commercial",
+    "retail",
+    "hotel",
+    "civic",
+    "public",
+    "government",
     "school",
     "college",
     "university",
@@ -535,14 +1923,121 @@
     "metropolis"
    ],
    "facades": [
-    "brick_apartments",
-    "brick_apartments",
-    "plaster_cream",
-    "render_modern",
-    "plaster_white"
+    "modern_white",
+    "modern_stone",
+    "modern_ceramic",
+    "render_modern"
    ],
    "roofs": [
-    "concrete_flat"
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
+   ]
+  },
+  {
+   "types": [
+    "apartments",
+    "school",
+    "public",
+    "retail"
+   ],
+   "years": [
+    0,
+    1945
+   ],
+   "facades": [
+    "plaster_old",
+    "plaster_old",
+    "brick_moorish"
+   ],
+   "roofs": [
+    "clay_tile"
+   ]
+  },
+  {
+   "types": [
+    "apartments",
+    "school",
+    "public",
+    "retail"
+   ],
+   "years": [
+    1945,
+    1962
+   ],
+   "facades": [
+    "brick_postwar",
+    "plaster_postwar"
+   ],
+   "roofs": [
+    "concrete_flat",
+    "clay_tile"
+   ]
+  },
+  {
+   "types": [
+    "apartments",
+    "school",
+    "public",
+    "retail"
+   ],
+   "years": [
+    1962,
+    1982
+   ],
+   "facades": [
+    "brick_sixties",
+    "brick_apartments",
+    "plaster_cream",
+    "tile_seventies"
+   ],
+   "roofs": [
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
+   ]
+  },
+  {
+   "types": [
+    "apartments",
+    "school",
+    "public",
+    "retail"
+   ],
+   "years": [
+    1982,
+    2002
+   ],
+   "facades": [
+    "brick_eighties",
+    "brick_nineties",
+    "plaster_cream"
+   ],
+   "roofs": [
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
+   ]
+  },
+  {
+   "types": [
+    "apartments",
+    "school",
+    "public",
+    "retail",
+    "commercial",
+    "hotel",
+    "civic"
+   ],
+   "facades": [
+    "render_modern",
+    "modern_white",
+    "modern_stone"
+   ],
+   "roofs": [
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
    ]
   },
   {
@@ -553,6 +2048,7 @@
    "facades": [
     "metal_industrial",
     "metal_white",
+    "metal_cream",
     "concrete_panels"
    ],
    "roofs": [
@@ -564,12 +2060,86 @@
     "*"
    ],
    "min_area_m2": 600,
+   "years": [
+    0,
+    1945
+   ],
    "facades": [
-    "brick_apartments",
-    "plaster_cream"
+    "plaster_old",
+    "stone_village"
    ],
    "roofs": [
-    "concrete_flat"
+    "clay_tile"
+   ]
+  },
+  {
+   "types": [
+    "*"
+   ],
+   "min_area_m2": 600,
+   "facades": [
+    "brick_apartments",
+    "plaster_cream",
+    "brick_eighties"
+   ],
+   "roofs": [
+    "concrete_flat",
+    "gravel_flat",
+    "gravel_flat"
+   ]
+  },
+  {
+   "types": [
+    "*"
+   ],
+   "years": [
+    0,
+    1950
+   ],
+   "facades": [
+    "whitewash",
+    "granite_village",
+    "stone_village",
+    "plaster_white"
+   ],
+   "roofs": [
+    "clay_tile"
+   ]
+  },
+  {
+   "types": [
+    "*"
+   ],
+   "years": [
+    1950,
+    1980
+   ],
+   "facades": [
+    "plaster_white",
+    "plaster_cream",
+    "whitewash",
+    "granite_village"
+   ],
+   "roofs": [
+    "clay_tile"
+   ]
+  },
+  {
+   "types": [
+    "*"
+   ],
+   "years": [
+    1980,
+    2006
+   ],
+   "facades": [
+    "villa_brick",
+    "plaster_white",
+    "brick_nineties",
+    "granite_village"
+   ],
+   "roofs": [
+    "clay_tile"
    ]
   },
   {
@@ -578,12 +2148,14 @@
    ],
    "facades": [
     "plaster_white",
-    "plaster_white",
-    "plaster_cream",
-    "granite_village"
+    "render_modern",
+    "modern_stone",
+    "villa_brick"
    ],
    "roofs": [
-    "clay_tile"
+    "clay_tile",
+    "clay_tile",
+    "concrete_flat"
    ]
   }
  ],

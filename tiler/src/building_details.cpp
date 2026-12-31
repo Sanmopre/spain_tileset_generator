@@ -510,6 +510,36 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
         out.rails.picture(at(b0, zf), at(f0, zf), at(f0, zf + 1.0), at(b0, zf + 1.0), rail, side);
         out.rails.picture(at(f1, zf), at(b1, zf), at(b1, zf + 1.0), at(f1, zf + 1.0), rail, side);
     };
+    // What people do to the balconies of blocks of flats: canvas awnings, all of one colour, and some glazed in.
+    static const Rgb canvases[] = {{0.05f, 0.20f, 0.09f}, {0.45f, 0.20f, 0.06f}, {0.50f, 0.42f, 0.27f}, {0.07f, 0.13f, 0.30f}, {0.38f, 0.07f, 0.05f}};
+    const bool flats = r.year >= 1955 && r.year < 1996 && r.floorM < 3.3;
+    const double awnShare = flats && x.u(95) < 0.6 ? 0.25 + 0.5 * x.u(96) : 0, glazedShare = flats && x.u(97) < 0.5 ? 0.05 + 0.2 * x.u(98) : 0;
+    const Rgb canvas = canvases[x.h(99) % 5];
+    auto livedIn = [&](const Wall& w, Pt c, double hw, double zf, uint64_t h) {
+        if (zf + r.floorM > r.eave + 0.05) return;
+        const double z = zf + r.floorM - 0.32, u = unit(h);
+        if (u < glazedShare && hw < 2.6) {  // aluminium windows on top of the railing
+            const Rgb white{0.72f, 0.72f, 0.70f};
+            const double e = depth - 0.05;
+            const Pt f0 = add(add(c, w.n, e), w.d, -hw + 0.05), f1 = add(add(c, w.n, e), w.d, hw - 0.05), b0 = add(c, w.d, -hw + 0.05), b1 = add(c, w.d, hw - 0.05);
+            out.solid.quad(at(f0, zf + 1.0), at(f1, zf + 1.0), at(f1, z + 0.1), at(f0, z + 0.1), kGlass);
+            out.thin.quad(at(b0, zf + 1.0), at(f0, zf + 1.0), at(f0, z + 0.1), at(b0, z + 0.1), kGlass);
+            out.thin.quad(at(f1, zf + 1.0), at(b1, zf + 1.0), at(b1, z + 0.1), at(f1, z + 0.1), kGlass);
+            const int panes = std::max(2, int(std::lround(2 * hw / 0.75)));
+            for (int q = 0; q <= panes; ++q)
+                out.solid.box({add(add(c, w.d, (-hw + 0.05) + (2 * hw - 0.1) * q / panes), w.n, e), w.d, 0.03, 0.03}, zf + 1.0, z + 0.1, white, Mesh::PosU | Mesh::NegU | Mesh::NegV);
+            for (const double h0 : {zf + 0.98, z + 0.04})
+                out.solid.box({add(c, w.n, e), w.d, hw - 0.02, 0.035}, h0, h0 + 0.07, white, Mesh::All & ~Mesh::PosV);
+            out.solid.box({add(c, w.n, depth / 2), w.d, hw, depth / 2}, z + 0.1, z + 0.17, white, Mesh::All & ~Mesh::PosV);
+        } else if (u > 1 - awnShare) {  // let down as far as each likes it
+            const double drop = 0.35 + 0.9 * unit(h / 1009), far = depth + 0.35, lip = 0.18;
+            const Pt a0 = add(add(c, w.n, 0.06), w.d, -hw), a1 = add(add(c, w.n, 0.06), w.d, hw), o0 = add(a0, w.n, far), o1 = add(a1, w.n, far);
+            const Rgb tone = scale(canvas, 0.8f + 0.4f * float(unit(h / 7919)));
+            out.thin.quad(at(o0, z - drop), at(o1, z - drop), at(a1, z), at(a0, z), tone);
+            out.thin.quad(at(o0, z - drop - lip), at(o1, z - drop - lip), at(o1, z - drop), at(o0, z - drop), scale(tone, 0.85f));
+            out.solid.box({add(c, w.n, 0.07), w.d, hw, 0.07}, z - 0.05, z + 0.08, {0.60f, 0.60f, 0.58f}, Mesh::All & ~Mesh::PosV);
+        }
+    };
     std::vector<std::vector<char>> hasBalcony(walls.size());
     for (size_t i = 0; i < walls.size(); ++i) {
         hasBalcony[i].assign(bayOpen[i].size(), 0);
@@ -525,6 +555,7 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
                 const double zf = r.ground + k * r.floorM;
                 if (zf + 1.2 > r.eave) break;
                 balcony(w, add(w.a, w.d, w.len / 2), w.len / 2 - 0.4, zf);
+                for (int j = 0; j < n; ++j) livedIn(w, w.bayCentre(j), std::clamp(w.bayW / 2 - 0.4, 0.7, 1.6), zf, x.h(100, int64_t(i) * 64 + j, k));
             }
             continue;
         }
@@ -539,6 +570,7 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
                 if (zf + 1.2 > r.eave) break;
                 if (k == 1 && ((int(i) == entWall && j == entBay) || hasShop[i][size_t(j)])) continue;
                 balcony(w, w.bayCentre(j), hw, zf);
+                livedIn(w, w.bayCentre(j), hw, zf, x.h(100, int64_t(i) * 64 + j, k));
             }
         }
     }

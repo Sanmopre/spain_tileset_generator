@@ -6,7 +6,9 @@ buffered AOI, so one list serves all areas. An entry:
 
     - id: bernabeu                      # unique, [a-z0-9_-]
       name: Estadio Santiago Bernabéu
-      model: models/bernabeu.glb        # .glb / .gltf as they are; .blend / .fbx / .obj / .dae through Blender
+      model: models/bernabeu.glb        # .glb / .gltf as they are; .blend / .fbx / .obj / .dae through Blender;
+                                        # .py: a script that draws the model (see modelkit.py)
+      variant: este                     # .py only: handed to scripts that draw more than one place
       anchor: {lon: -3.68834, lat: 40.45306}
       heading_deg: 0                    # turns the model clockwise (its +Y, north, points this way)
       scale: 1.0                        # or fit_length_m: 250 (the longest horizontal side, after scaling)
@@ -15,9 +17,9 @@ buffered AOI, so one list serves all areas. An entry:
       ground: terrain                   # terrain | {ortho: 715.0} | {ellipsoidal: 767.2}: height of the origin
       height_offset_m: 0
       replace:
-        footprint: auto                 # auto (the model's outline) | file.geojson (lon/lat polygons)
+        footprint: auto                 # auto (the model's own footprint, or its outline) | file.geojson (lon/lat polygons)
         buffer_m: 5                     # grows an auto footprint
-        drop: [buildings, trees, furniture, roads]
+        drop: [buildings, trees, furniture, roads]   # also barriers, plots, pools
         terrain: flatten                # flatten | none
       visible_from_m: 3000
       license: CC-BY-4.0
@@ -58,10 +60,12 @@ from rasterio.features import rasterize
 
 from .. import config
 from ..provider import region_path
+from . import modelkit
 from .airport import NODATA, weight
 from .rasters import write_array_cog
 
-DROP_LAYERS = {"buildings", "trees", "furniture", "roads"}
+DROP_DEFAULT = {"buildings", "trees", "furniture", "roads"}
+DROP_LAYERS = DROP_DEFAULT | {"barriers", "plots", "pools"}
 BLENDER_FORMATS = {".blend", ".fbx", ".obj", ".dae"}
 FLATTEN_MARGIN_M = 30.0     # blend from the levelled footprint back to the natural ground
 MAX_FLATTEN_M = 25.0        # a larger change is reported: the anchor or the footprint is probably wrong
@@ -84,7 +88,7 @@ def load_config(path: Path) -> list[dict]:
         if "model" not in e or "anchor" not in e:
             raise ValueError(f"landmark {lid}: model and anchor are required")
         rep = e.get("replace") or {}
-        drop = rep.get("drop", sorted(DROP_LAYERS))
+        drop = rep.get("drop", sorted(DROP_DEFAULT))
         if unknown := set(drop) - DROP_LAYERS:
             raise ValueError(f"landmark {lid}: unknown drop {sorted(unknown)}; choose from {sorted(DROP_LAYERS)}")
         ground = e.get("ground", "terrain")
@@ -98,7 +102,7 @@ def load_config(path: Path) -> list[dict]:
         if terrain not in ("flatten", "none"):
             raise ValueError(f"landmark {lid}: replace.terrain is flatten or none")
         out.append({
-            "id": lid, "name": str(e.get("name", lid)), "model": str(e["model"]),
+            "id": lid, "name": str(e.get("name", lid)), "model": str(e["model"]), "variant": str(e.get("variant", "")),
             "lon": float(e["anchor"]["lon"]), "lat": float(e["anchor"]["lat"]),
             "heading_deg": float(e.get("heading_deg", 0.0)),
             "scale": float(e["scale"]) if "scale" in e else None,
@@ -138,12 +142,15 @@ bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", export_apply=True, 
 """
 
 
-def prepare_model(src: Path, dst: Path, log) -> str:
-    """norm/landmarks/<id>.glb from the model file: a copy, or a Blender export. Skipped when up to date."""
+def prepare_model(src: Path, dst: Path, log, variant: str = "") -> str:
+    """norm/landmarks/<id>.glb from the model file: a copy, a drawing or a Blender export. Skipped when up to date."""
     ext = src.suffix.lower()
-    if dst.exists() and dst.stat().st_mtime >= src.stat().st_mtime:
+    made_from = [src] + ([Path(modelkit.__file__), *src.parent.glob("*.json")] if ext == ".py" else [])
+    if dst.exists() and dst.stat().st_mtime >= max(p.stat().st_mtime for p in made_from):
         return "up to date"
     dst.parent.mkdir(parents=True, exist_ok=True)
+    if ext == ".py":
+        return f"drawn, {modelkit.make(src, dst, variant).triangles} triangles"
     if ext == ".glb":
         shutil.copyfile(src, dst)
         return "copied"
@@ -151,7 +158,7 @@ def prepare_model(src: Path, dst: Path, log) -> str:
         dst.write_bytes(pack_glb(src))
         return "packed"
     if ext not in BLENDER_FORMATS:
-        raise ValueError(f"{src.name}: use .glb, .gltf or one of {sorted(BLENDER_FORMATS)}")
+        raise ValueError(f"{src.name}: use .glb, .gltf, .py or one of {sorted(BLENDER_FORMATS)}")
     blender = find_blender()
     if not blender:
         raise RuntimeError(f"{src.name}: Blender is needed to convert {ext} files (install it, or set FETCH_BLENDER)")
@@ -314,8 +321,15 @@ def to_local(e: dict, pl: dict, pts: np.ndarray) -> np.ndarray:
     return np.column_stack([p[:, 0] * c + p[:, 1] * s, -p[:, 0] * s + p[:, 1] * c, p[:, 2]])
 
 
-def footprint(e: dict, pl: dict, pts: np.ndarray, base: Path, crs: str):
-    """The replaced area in the workspace CRS `crs`: the model's outline (convex hull, grown by buffer_m) or a GeoJSON file."""
+def model_footprint(path: Path):
+    """The ground a model stands on, where its script says so (asset.extras.footprint: polygons of rings), or None."""
+    polys = _read_gltf(path)[0].get("asset", {}).get("extras", {}).get("footprint")
+    return shapely.MultiPolygon([(p[0], p[1:]) for p in polys]) if polys else None
+
+
+def footprint(e: dict, pl: dict, pts: np.ndarray, base: Path, crs: str, own=None):
+    """The replaced area in the workspace CRS `crs`: the model's own footprint or its outline (convex hull), grown by
+    buffer_m, or a GeoJSON file."""
     to_work = Transformer.from_crs(config.GEO_CRS, crs, always_xy=True)
     if e["footprint"] != "auto":
         fc = json.loads((base / e["footprint"]).read_text(encoding="utf-8"))
@@ -323,8 +337,11 @@ def footprint(e: dict, pl: dict, pts: np.ndarray, base: Path, crs: str):
         geoms = [shapely.geometry.shape(f.get("geometry", f)) for f in feats]
         g = shapely.union_all(geoms)
         return shapely.transform(g, lambda xy: np.column_stack(to_work.transform(xy[:, 0], xy[:, 1])))
-    local = to_local(e, pl, pts)
-    hull = shapely.MultiPoint(local[:, :2]).convex_hull.buffer(e["buffer_m"], quad_segs=4)
+    if own is not None:
+        hull = shapely.transform(own, lambda xy: to_local(e, pl, np.column_stack([xy, np.zeros(len(xy))]))[:, :2])
+    else:
+        hull = shapely.MultiPoint(to_local(e, pl, pts)[:, :2]).convex_hull
+    hull = hull.buffer(e["buffer_m"], quad_segs=4)
     # local tangent plane at the anchor (true north) -> lon/lat -> workspace CRS (grid north is not true north)
     aeqd = Transformer.from_crs(f"+proj=aeqd +lat_0={e['lat']} +lon_0={e['lon']} +datum=WGS84", crs,
                                 always_xy=True)
@@ -349,10 +366,10 @@ def config_path(ws) -> Path:
     return region_path("landmarks", "landmarks.yaml") or Path("landmarks.yaml")
 
 
-def flatten(dem: np.ndarray, transform, poly, target: float) -> tuple[int, float]:
-    """Levels the DEM to `target` inside `poly`, blended back over FLATTEN_MARGIN_M (smoothstep). In place."""
+def flatten(dem: np.ndarray, transform, poly, target: float, margin: float = FLATTEN_MARGIN_M) -> tuple[int, float]:
+    """Levels the DEM to `target` inside `poly`, blended back over `margin` metres (smoothstep). In place."""
     res = transform.a
-    x0, y0, x1, y1 = poly.buffer(FLATTEN_MARGIN_M).bounds
+    x0, y0, x1, y1 = poly.buffer(margin).bounds
     c0, c1 = max(0, int((x0 - transform.c) / res)), min(dem.shape[1], int(np.ceil((x1 - transform.c) / res)))
     r0, r1 = max(0, int((transform.f - y1) / res)), min(dem.shape[0], int(np.ceil((transform.f - y0) / res)))
     if c1 <= c0 or r1 <= r0:
@@ -361,7 +378,7 @@ def flatten(dem: np.ndarray, transform, poly, target: float) -> tuple[int, float
     ys = transform.f - (np.arange(r0, r1) + 0.5) * res
     gx, gy = np.meshgrid(xs, ys)
     d = shapely.distance(shapely.points(gx.ravel(), gy.ravel()), poly).reshape(gx.shape)  # 0 inside
-    w = weight(d, 0.0, FLATTEN_MARGIN_M)
+    w = weight(d, 0.0, margin)
     sub = dem[r0:r1, c0:c1]
     before = sub.copy()
     sub[:] = np.where(np.isfinite(sub), sub * (1 - w) + target * w, sub)
@@ -403,10 +420,10 @@ def run(ws, log) -> dict:
         if not src.exists():
             raise FileNotFoundError(f"landmark {e['id']}: model {src} not found")
         glb = ws.norm("landmarks") / f"{e['id']}.glb"
-        how = prepare_model(src, glb, log)
+        how = prepare_model(src, glb, log, e["variant"])
         pts = model_points(glb)
         pl = placement(e, pts)
-        fp = footprint(e, pl, pts, cfg.parent, ws.crs)
+        fp = footprint(e, pl, pts, cfg.parent, ws.crs, model_footprint(glb))
         ax, ay = to_work.transform(e["lon"], e["lat"])
         und = at(undulation, ax, ay)
         if not np.isfinite(und):

@@ -17,6 +17,7 @@
 #include "plots.hpp"
 #include "rtin.hpp"
 #include "tile_journal.hpp"
+#include "grounds.hpp"
 #include "industry.hpp"
 #include "waterworks.hpp"
 #include "workspace.hpp"
@@ -218,13 +219,15 @@ std::vector<Pit> poolPits(const Workspace& ws) {
     return out;
 }
 
-// Paved yards (tiler industry): the paving lies on the DEM, the ground under it kYardDepth lower, or the simplified mesh would
+// Paved yards (tiler industry), courts and building sites (tiler sports, sites): the paving lies on the DEM, the ground under it kYardDepth lower, or the simplified mesh would
 // show through. `level` is not used.
 constexpr float kYardDepth = 0.5f;
 std::vector<Sunk> yardGround(const Workspace& ws) {
     std::vector<Sunk> out;
     Projector proj(ws);
-    for (auto& rings : industry::pavedYards(ws)) {
+    auto paved = industry::pavedYards(ws);
+    for (auto& rings : grounds::pavedPlaces(ws)) paved.push_back(std::move(rings));
+    for (auto& rings : paved) {
         Sunk s;
         for (auto& r : rings) {
             for (auto& p : r) proj.toGeo(p[0], p[1]);

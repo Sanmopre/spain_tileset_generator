@@ -12,8 +12,8 @@ from ..workspace import now_iso
 
 def core_steps() -> dict:
     """The generic build steps, by name."""
-    from . import airport, heights, industry, landmarks, lidar, osm, plots, roadnet, sea
-    return {"sea": sea.run, "osm": osm.run, "airport": airport.run, "landmarks": landmarks.run,
+    from . import airport, grounds, heights, industry, landmarks, lidar, osm, plots, roadnet, sea
+    return {"sea": sea.run, "osm": osm.run, "airport": airport.run, "landmarks": landmarks.run, "grounds": grounds.run,
             "roadnet": roadnet.run, "heights": heights.run, "lidar": lidar.run, "lidar_streets": lidar.run_streets,
             "industry": industry.run, "plots": plots.run}
 
