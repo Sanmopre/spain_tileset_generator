@@ -504,9 +504,10 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
     // Balconies on the upper floors of the street walls, in one of four patterns per building.
     const bool balconies = r.balconies && x.u(91) < p.balconyShare;
     const int pattern = int(x.h(92) % 4);  // 0 every bay, 1 alternate bays, 2 one long balcony per wall, 3 inner bays
-    const double depth = 0.6 + 0.4 * x.u(93);
+    const bool old = r.year < 1945 || r.floorM > 3.35;  // high storeys: a house of before the blocks of flats, whose balconies are narrow, of iron
+    const double depth = old ? 0.45 + 0.2 * x.u(93) : 0.6 + 0.4 * x.u(93);
     static const Rgb rails[] = {{0.05f, 0.05f, 0.055f}, {0.80f, 0.80f, 0.77f}, {0.0f, 0.0f, 0.0f}, {0.33f, 0.40f, 0.40f}};
-    const int railStyle = int(x.h(94) % 4);
+    const int railStyle = old ? 0 : int(x.h(94) % 4);
     const Rgb rail = railStyle == 2 ? scale(r.wall, 0.92f) : rails[railStyle];
     const Rgb slab = scale(kStone, 1.05f);
     auto balcony = [&](const Wall& w, Pt c, double hw, double zf) {
