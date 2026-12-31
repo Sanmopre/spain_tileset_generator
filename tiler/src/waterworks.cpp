@@ -2009,6 +2009,7 @@ int runWaterworks(const WaterworksOptions& o) {
             std::snprintf(t, sizeof t, "%s%.6f %.6f", stands[size_t(i)].empty() ? "" : " ", p[0], p[1]);
             stands[size_t(i)] += t;
         }
+        if (!stands[size_t(i)].empty()) stands[size_t(i)] += ";";  // (clients may get the features of a tile as one text)
         std::set<Cell> cells;
         size_t rubble = 0, quay = 0;
         double high = 0;
@@ -2068,7 +2069,7 @@ int runWaterworks(const WaterworksOptions& o) {
                        {"height_m", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"description", "a dam or weir above its foot, the others above the water"}}},
                        {"source", {{"type", "STRING"}}},
                        {"name", {{"type", "STRING"}}},
-                       {"solid_outline", {{"type", "STRING"}, {"description", "a quay or a mole, which no wave passes: its outline, \"longitude latitude\" of each corner, degrees, with spaces between them"}}}};
+                       {"solid_outline", {{"type", "STRING"}, {"description", "a quay or a mole, which no wave passes: its outline, \"longitude latitude\" of each corner, degrees, with spaces between them and a ; at its end"}}}};
     spec.columns = [&](GltfBuilder& g, const std::vector<int>& rows) {
         std::vector<std::string> ids, kinds, how, names, sources, outlines;
         std::vector<float> heights;

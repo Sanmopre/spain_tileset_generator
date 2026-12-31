@@ -102,7 +102,7 @@ void wetBanks(Sampler& sampler, const Projector& proj, const GeoRect& r, int px,
 }
 
 const char* const kInWaterMeaning =
-    "piers and rocks in a river, for the wake behind them: longitude latitude height radius (degrees; m, the height of the water there above the ellipsoid), with ; between them";
+    "piers and rocks in a river, for the wake behind them: longitude latitude height radius (degrees; m, the height of the water there above the ellipsoid), with a ; after each";
 
 std::string inWater(const std::vector<Standing>& things, DemCache& dem, const Projector& proj) {
     std::string out;
@@ -112,7 +112,7 @@ std::string inWater(const std::vector<Standing>& things, DemCache& dem, const Pr
         double lon = s.x, lat = s.y;
         if (!proj.toGeo(lon, lat)) continue;
         char t[96];
-        std::snprintf(t, sizeof t, "%s%.7f %.7f %.2f %.2f", out.empty() ? "" : ";", lon, lat, level + N, s.r);
+        std::snprintf(t, sizeof t, "%.7f %.7f %.2f %.2f;", lon, lat, level + N, s.r);
         out += t;
     }
     return out;

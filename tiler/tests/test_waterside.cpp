@@ -117,7 +117,7 @@ TEST(Waterside, WhatStandsInTheWater) {
     const std::string in = waterside::inWater({{X0 + 500, Y0 + 500, 1.5}, {X0 + 500, Y0 + 700, 1.5}}, dem, proj);  // the second stands on land
     double lon = 0, lat = 0, h = 0, radius = 0;
     ASSERT_EQ(std::sscanf(in.c_str(), "%lf %lf %lf %lf", &lon, &lat, &h, &radius), 4);
-    EXPECT_EQ(in.find(';'), std::string::npos);
+    EXPECT_EQ(in.find(';'), in.size() - 1);  // one thing, with its end
     ASSERT_TRUE(proj.toUtm(lon, lat));
     EXPECT_NEAR(lon, X0 + 500, 0.05);
     EXPECT_NEAR(lat, Y0 + 500, 0.05);

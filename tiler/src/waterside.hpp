@@ -11,7 +11,7 @@ namespace st::waterside {
 // Something round that stands in the water: the middle of it and its radius (workspace CRS, metres).
 struct Standing { double x = 0, y = 0, r = 0; };
 
-// "longitude latitude height radius", with ";" between them: degrees, and metres (the height of the water there, above the
+// "longitude latitude height radius", with a ";" after each (clients may get the features of a tile as one text): degrees, and metres (the height of the water there, above the
 // ellipsoid). Only what stands in inland water with a known level (Workspace::water).
 std::string inWater(const std::vector<Standing>& things, DemCache& dem, const Projector& proj);
 extern const char* const kInWaterMeaning;  // for the schema

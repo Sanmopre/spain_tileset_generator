@@ -53,7 +53,7 @@ tile has a simple version for afar and a full one that replaces it within about 
 * Breakwaters, groynes, quays. Each stretch of the outline is land, a quay wall (kerb, slabs, bollards, fenders, ladders) or
   a slope of rock armour, chosen by the height behind it and how open the water in front is. Nearby, every stone is an
   instance of 16 broken blocks.
-* Quays, moles and breakwaters carry their outline as the property `solid_outline` (longitude and latitude by turns): waves stop
+* Quays, moles and breakwaters carry their outline as the property `solid_outline` (longitude and latitude by turns, a ";" at its end): waves stop
   there. Piers on piles let them through.
 * Piers. `floating=yes`: pontoons with guide piles, cleats, posts and a gangway; otherwise a timber or concrete deck on piles down
   to the sea floor.

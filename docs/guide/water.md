@@ -47,7 +47,7 @@ The build step `hydro` (after `osm`, before `landcover`) fuses them with OSM int
 * **Rocks** lie in the bed where a river falls (weirs, rapids), and at its banks.
 * **Wet banks.** The ground up to about half a metre above the water is darker and smoother (`--no-wet-banks` leaves it as it is).
 * **What stands in the water.** Bridge piers (`structures`, `rail`) and rocks carry the property `in_water`: "longitude latitude
-  height radius" in degrees and metres, with ";" between several. A viewer can draw the current around them.
+  height radius" in degrees and metres, with a ";" after each. A viewer can draw the current around them.
 
 In the tiler, a standing body whose IGN level is above the DEM's median, by at most `--max-level-raise` (10 m)
 and not above its dam's crest, is drawn at the IGN level: the water reaches the mapped shore instead of the

@@ -369,6 +369,32 @@ Sheet sheet(const Relief& f, const GeoRect& r, uint8_t what, const Rtin& rtin, c
         }
     }
     if (!segs.empty() && !s.tris.empty()) clipMesh(m.mask, segs, s.vs, s.tris);
+    // The neighbour can be a coarser tile, whose edge runs a little higher or lower: a strip hangs down from the edges where the
+    // sheet is cut, at the tile's sides and at the area, so that no gap shows between them. (The shore is under the land.)
+    std::map<std::pair<uint32_t, uint32_t>, int> uses;
+    for (size_t t = 0; t < s.tris.size(); t += 3)
+        for (int k = 0; k < 3; ++k) ++uses[std::minmax(s.tris[t + k], s.tris[t + (k + 1) % 3])];
+    const double depth = 1.0 + 6 * r.height() * 111320.0 / (what == kSea ? 1e5 : 2e4);
+    std::map<uint32_t, uint32_t> below;
+    auto under = [&](uint32_t v) {
+        const auto [it, fresh] = below.try_emplace(v, uint32_t(s.vs.size()));
+        if (fresh) { MaskVertex w = s.vs[v]; w.h -= depth; s.vs.push_back(w); }
+        return it->second;
+    };
+    auto cut = [&](const MaskVertex& a, const MaskVertex& b) {
+        const double ax = (a.lon - r.west) / dLon, ay = (r.north - a.lat) / dLat, bx = (b.lon - r.west) / dLon, by = (r.north - b.lat) / dLat;
+        auto near = [](double u, double v) { return std::abs(u - v) < 1e-3; };
+        for (const double side : {0.0, double(n - 1)})
+            if ((near(ax, side) && near(bx, side)) || (near(ay, side) && near(by, side))) return true;
+        auto whole = [&](double u) { return near(u, std::round(u)); };
+        return !(whole(ax) && whole(ay) && whole(bx) && whole(by));
+    };
+    for (const auto& [edge, count] : uses)
+        if (count == 1 && cut(s.vs[edge.first], s.vs[edge.second])) {
+            const auto [a, b] = edge;
+            const uint32_t c = under(a), d = under(b);
+            s.tris.insert(s.tris.end(), {a, b, d, a, d, c});
+        }
     return s;
 }
 
