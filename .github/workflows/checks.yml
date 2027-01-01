@@ -113,7 +113,7 @@ jobs:
           .venv\Scripts\pip install -c constraints.txt -e "fetch-core[test]" -e "spain-fetch[test]"
           cd tools; npm ci --ignore-scripts; npm rebuild sharp
       - name: run_pipeline.ps1
-        run: .\run_pipeline.ps1 -Aoi regions\es\examples\madrid_latina_aoi.geojson -Name latina -Compress
+        run: .\run_pipeline.ps1 -Aoi regions\es\examples\madrid_latina_aoi.geojson -Name latina -Compress -Buildings simple
       - uses: actions/upload-artifact@v7
         with:
           name: workspace-latina

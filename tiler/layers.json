@@ -16,7 +16,7 @@
   {"name": "blender", "kind": "blender", "after": ["build"], "profiles": ["full"]},
 
   {"name": "terrain", "kind": "layer", "after": ["build", "blender"], "profiles": ["full", "lowres"], "title": "Terrain", "material": "terrain",
-   "reads": ["dem", "ortho", "clean_photo", "osm", "lidar", "airport", "grounds", "hydro", "landcover", "industry", "plots", "motorway"],
+   "reads": ["dem", "ortho", "clean_photo", "osm", "lidar", "forms", "airport", "grounds", "hydro", "landcover", "industry", "plots", "motorway"],
    "args": ["{TERRAIN}"], "query": {"kind": "ground", "error": 0.02}},
   {"name": "water", "kind": "layer", "after": ["build", "blender"], "profiles": ["full", "lowres"], "title": "Water", "material": "water", "water": true,
    "reads": ["sea", "dem", "osm", "lidar", "airport", "grounds", "hydro", "places"],
@@ -28,16 +28,16 @@
    "reads": ["horizon"],
    "args": ["{MASK}"]},
   {"name": "buildings", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Buildings", "material": "building",
-   "reads": ["dem", "osm", "catastro", "lidar", "airport", "landmarks", "grounds", "heights", "roofs", "stations", "motorway", "places"],
+   "reads": ["dem", "osm", "catastro", "lidar", "forms", "airport", "landmarks", "grounds", "heights", "roofs", "stations", "motorway", "places"],
    "args": ["--textures", "{assets}/textures", "{PROFILES}"], "query": {"kind": "building", "error": 0.05}},
   {"name": "trees", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Trees", "material": "tree",
-   "reads": ["dem", "osm", "lidar", "airport", "landmarks", "grounds", "landcover", "forest", "crops", "industry", "plots", "stations", "motorway", "places"],
+   "reads": ["dem", "osm", "lidar", "forms", "airport", "landmarks", "grounds", "landcover", "forest", "crops", "industry", "plots", "stations", "motorway", "places"],
    "args": ["--assets", "{assets}/trees"], "query": {"kind": "tree", "error": 0}},
   {"name": "crops", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Farmland", "material": "tree",
    "reads": ["dem", "osm", "lidar", "airport", "landmarks", "grounds", "crops", "industry", "plots", "stations", "motorway", "places"],
    "args": ["--assets", "{assets}/crops"], "query": {"kind": "tree", "error": 0}},
   {"name": "roads", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Roads", "material": "road",
-   "reads": ["sea", "dem", "osm", "catastro", "lidar", "airport", "landmarks", "grounds", "roadnet", "lidar_streets", "hydro", "heights", "motorway", "places"],
+   "reads": ["sea", "dem", "osm", "catastro", "lidar", "forms", "airport", "landmarks", "grounds", "roadnet", "lidar_streets", "hydro", "heights", "motorway", "places"],
    "args": ["--textures", "{assets}/textures", "{SIDEWALKS}"], "query": {"kind": "ground", "error": 0.02}},
   {"name": "furniture", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Street furniture", "material": "furniture",
    "reads": ["dem", "osm", "lidar", "airport", "landmarks", "grounds", "roadnet", "lidar_streets", "industry", "plots", "stations", "motorway", "places"],
@@ -58,7 +58,7 @@
    "reads": ["dem", "osm", "lidar", "airport", "grounds", "roadnet", "motorway"],
    "args": ["--assets", "{assets}/transport", "--textures", "{assets}/textures"], "query": {"kind": "object", "error": 0.03}},
   {"name": "structures", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Bridges and tunnels", "material": "structure",
-   "reads": ["dem", "osm", "lidar", "airport", "landmarks", "grounds", "roadnet", "lidar_streets", "places"],
+   "reads": ["dem", "osm", "lidar", "forms", "airport", "landmarks", "grounds", "roadnet", "lidar_streets", "places"],
    "args": ["--textures", "{assets}/textures"], "query": {"kind": "object", "error": 0.03}},
   {"name": "waterworks", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Dams, piers and breakwaters", "material": "structure",
    "reads": ["sea", "dem", "osm", "lidar", "airport", "landmarks", "grounds", "hydro", "places"],
@@ -100,7 +100,7 @@
    "reads": ["dem", "osm", "catastro", "lidar", "airport", "grounds", "heights"],
    "args": ["--assets", "{assets}/models", "--textures", "{assets}/textures"], "query": {"kind": "object", "error": 0.03}},
   {"name": "masts", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Masts and chimneys", "material": "mast",
-   "reads": ["dem", "osm", "catastro", "lidar", "airport", "grounds", "heights"],
+   "reads": ["dem", "osm", "catastro", "lidar", "forms", "airport", "grounds", "heights"],
    "args": ["--assets", "{assets}/models", "--textures", "{assets}/textures"], "query": {"kind": "object", "error": 0.03}},
   {"name": "district", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Detailed districts", "material": "district",
    "reads": [],
@@ -110,6 +110,7 @@
    "args": ["{LOWRES_MASK}"], "query": {"kind": "building", "error": 0.05}},
 
   {"name": "query", "kind": "finish", "after": ["layers"], "profiles": ["full", "lowres"]},
-  {"name": "assemble", "kind": "finish", "after": ["query"], "profiles": ["full", "lowres"]}
+  {"name": "assemble", "kind": "finish", "after": ["query"], "profiles": ["full", "lowres"]},
+  {"name": "check", "kind": "finish", "after": ["assemble"], "profiles": ["full"]}
  ]
 }

@@ -42,6 +42,7 @@ built as before.
 
 A zone can also carry a `style`, a type of town drawn in atlas under "Area types". The detailed Blender buildings use the style
 itself; the simple ones of this layer use the profile that `styles` in `profiles.json` gives it, unless the zone names a `profile`.
+It gets the detailed buildings unless it says `"buildings": "simple"` ([which ground is detailed](detailed-buildings.md)).
 `transition_m` and `mix` blend both sides of a border: each building is looked up at a point displaced by a hash of its
 `osm_id`, up to half the transition, so buildings of both types stand side by side and every tile agrees. The rule is the same
 in `tiler/src/building_profiles.cpp`, `tools/atlas/style_zones.js` and `scripts/style_map.py` of the generator, and the shared cases in
@@ -50,7 +51,7 @@ Zones with only a `profile` keep their hard border, as before.
 
 Every other building gets the parts of its kind close up. Houses: a door between the windows, sometimes a small roof over it, chimneys, an
 aerial. Halls: roller doors, a side door, a concrete foot, rooflights and vents. Churches: a portal with steps, a round window, buttresses,
-narrow windows and a bell gable. All have gutters and downpipes. Pitched roofs stand out 0.4 m over the walls, except where another
+narrow windows and a bell gable; their towers are closed up to the bells ([false objects](false-objects.md)). All have gutters and downpipes. Pitched roofs stand out 0.4 m over the walls, except where another
 building touches them.
 
 ### Façades by age

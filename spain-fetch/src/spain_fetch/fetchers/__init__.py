@@ -2,7 +2,7 @@
 
 
 def fetchers() -> dict:
-    from fetch_core.fetchers import bathymetry, coastline, gsw, horizon, osm, overture, sentinel2, worldcover
+    from fetch_core.fetchers import bathymetry, coastline, gsw, horizon, names, osm, overture, sentinel2, worldcover
 
     from . import catastro, city_roofs, city_trees, geoid, heights, hydro, mdt, mfe, pnoa, sigpac, siose, transport
     return {
@@ -27,4 +27,5 @@ def fetchers() -> dict:
         "bathymetry": bathymetry.fetch,
         "horizon": horizon.fetch,
         "sentinel2": sentinel2.fetch,
+        "names": names.fetch,
     }

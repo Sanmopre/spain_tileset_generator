@@ -49,11 +49,11 @@ def latest_release(fs) -> str:
     return names[-1]
 
 
-def _read(fs, release: str, kind: str, bbox, dest) -> int:
+def _read(fs, release: str, kind: str, bbox, dest, path: str = "") -> int:
     import pyarrow.compute as pc
     import pyarrow.dataset as ds
     import pyarrow.parquet as pq
-    d = ds.dataset(f"{config.OVERTURE_BUCKET}/release/{release}/theme={TYPES[kind]}/", filesystem=fs, format="parquet")
+    d = ds.dataset(f"{config.OVERTURE_BUCKET}/release/{release}/theme={path or TYPES[kind]}/", filesystem=fs, format="parquet")
     w, s, e, n = bbox
     f = pc.field
     t = d.to_table(filter=(f("bbox", "xmin") <= e) & (f("bbox", "xmax") >= w)

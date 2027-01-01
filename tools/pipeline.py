@@ -2,10 +2,13 @@
 
     .venv/bin/python tools/pipeline.py --aoi regions/es/examples/test_aoi.geojson --name manzanares
 
-It runs the steps of tiler/layers.json, each after the ones it needs: fetcher (init ... build), Blender (only with
---buildings blender), the layers of the tiler, the query layer, and assemble with the validation. A step that fails stops the
+It runs the steps of tiler/layers.json, each after the ones it needs: fetcher (init ... build), Blender (not with
+--buildings simple), the layers of the tiler, the query layer, assemble with the validation, and a report of false
+objects (<out>/report/objects.md). A step that fails stops the
 run. Every layer is made beside the last good one and replaces it only when it is complete, so a failure costs no layer.
 
+--buildings simple       without the detailed districts. They are the default: every zone drawn on the map gets them unless it says simple
+                         (regions/<country>/zones/zones.geojson, the tab "Area types" of atlas); an area without zones gets one (tools/district.py)
 --only terrain,roads     just these steps, on a workspace that is already fetched
 --only changed           the layers that are out of date: made from older map data, other districts or other options than now
 --resume                 go on with a run that was stopped: the first of the steps (give the remaining ones with --only) picks
@@ -185,7 +188,7 @@ class Run:
         self.region = ROOT / "regions" / a.country
         self.ws, self.out = ROOT / "ws" / a.name, ROOT / "tiles" / a.name
         self.profile = "lowres" if a.low_res else "full"
-        self.blender = a.buildings == "blender" and not a.low_res
+        self.blender = self.detailed()
         self.env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
         # the validator holds the whole tile tree: large areas (~200k tiles) run out of Node's default heap
         self.env.setdefault("NODE_OPTIONS", "--max-old-space-size=12288")
@@ -194,6 +197,19 @@ class Run:
         self.print_lock = threading.Lock()
         self.status: Status | None = None
         self.running: list[subprocess.Popen] = []
+
+    def detailed(self) -> bool:
+        """Whether this tileset has detailed districts. Single steps of a tileset that is there go on with what it has: a new terrain with holes for
+        districts that it does not show, or the other way round, would spoil it."""
+        if self.a.low_res or self.a.buildings:
+            return self.a.buildings == "detailed" and not self.a.low_res
+        if self.a.only and not self.a.district and not {"blender", "district"} & {s for x in self.a.only for s in x.split(",")}:
+            for p in (self.out / ".built").glob("*.json"):
+                try:
+                    return "--detail" in json.loads(p.read_text(encoding="utf-8"))["options"]
+                except (OSError, ValueError, KeyError):
+                    pass
+        return True
 
     # -- commands --
     def words(self) -> dict[str, list[str]]:
@@ -273,16 +289,26 @@ class Run:
             self.call([self.tiler, "query", "--out", str(self.out)], name)
         elif name == "assemble":
             self.assemble()
+        elif name == "check":     # a list of places to look at, never a reason to stop
+            self.call([self.python, str(ROOT / "tools" / "check_objects.py"), "--ws", str(self.ws), "--out", str(self.out)], name, check=False)
         else:
             self.call(self.layer_command(name) + (again if name == "terrain" else []), name, together)
 
-    def make_districts(self):
+    def find_blender(self) -> list[str]:
+        """How the generator is told where Blender is; nothing when it is the package bpy in our own Python."""
         blender = self.a.blender or shutil.which("blender")
         if not blender and WINDOWS:
             found = Path(os.environ.get("ProgramFiles", r"C:\Program Files"), "Blender Foundation").glob("*/blender.exe")
             blender = max(found, key=lambda p: [int(n) for n in re.findall(r"\d+", p.parent.name)], default=None)
-        if not blender:
-            raise Failed("--buildings blender needs Blender 5.3 (--blender <executable>)")
+        if blender:
+            return ["--blender", str(blender)]
+        if any(self.bin.parent.glob("**/site-packages/bpy")):
+            return []
+        raise Failed("the detailed buildings need Blender 5.3: install it from blender.org, or say where it is (--blender <executable>). "
+                     "Without it: --buildings simple")
+
+    def make_districts(self):
+        blender = self.find_blender()
         generator = ROOT / "external" / "blender_procedural_generation"
         tool = [self.python, str(ROOT / "tools" / "district.py")]
         if self.a.generator != "as-is":
@@ -290,11 +316,11 @@ class Run:
         # what the generator needs besides Blender (quick when it is already there)
         self.call([self.python, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", "-r", str(generator / "requirements.txt")], "blender")
         zones = self.region / "zones" / "zones.geojson"
-        common = [*tool, "--ws", str(self.ws), "--blender", str(blender), *(["--zones", str(zones)] if zones.exists() else [])]
+        common = [*tool, "--ws", str(self.ws), *blender, *(["--zones", str(zones)] if zones.exists() else [])]
         kept = self.ws / "detail" / "districts_of_run.txt"
         kept.parent.mkdir(parents=True, exist_ok=True)
         kept.write_text("", encoding="utf-8")
-        for d in self.a.district or [None]:
+        for d in self.a.district or [None]:     # (none named: the drawn zones, or the area itself)
             self.call([*common, "--made", str(kept), *(["--district", str(ROOT / d)] if d else [])], "blender")
         # the districts of this run are the ones in the tileset. Only now: a failure above leaves the earlier ones as they were
         names = set(kept.read_text(encoding="utf-8").split("\n"))
@@ -304,10 +330,10 @@ class Run:
         kept.unlink()
 
     def assemble(self):
-        if not self.blender and (self.out / "district").exists():     # of an earlier run with --buildings blender
+        if not self.blender and (self.out / "district").exists():     # of an earlier run with detailed buildings
             shutil.rmtree(self.out / "district")
             (self.out / ".built" / "district.json").unlink(missing_ok=True)
-        self.take_seasons()
+        self.take_along()
         # the look of the viewer: github.com/Sanmopre/talos-style. Not worth stopping for: without it the viewer only looks bare
         style = ROOT / "external" / "talos-style" / "web"
         self.say(f"style: {submodule.take(style.parent)[1]}")
@@ -316,13 +342,14 @@ class Run:
         self.call([self.tiler, *self.common(), "assemble", "--out", str(self.out), "--validator", validator,
                    *(["--style", str(style)] if (style / "talos.css").exists() else [])], "assemble")
 
-    def take_seasons(self):
-        """The greenness of every month beside the tiles (contract/seasons.md)."""
-        made, there = self.ws / "norm" / "seasons", self.out / "seasons"
-        if there.exists():
-            shutil.rmtree(there)
-        if (made / "seasons.json").exists():
-            shutil.copytree(made, there)
+    def take_along(self):
+        """What a client reads beside the tiles: the greenness of every month (norm/seasons), and what places and streets are called (contract/names.md)."""
+        for name, index in (("seasons", "seasons.json"), ("names", "index.json")):
+            made, there = self.ws / "norm" / name, self.out / name
+            if there.exists():
+                shutil.rmtree(there)
+            if (made / index).exists():
+                shutil.copytree(made, there)
 
     # -- what to run --
     def workspace(self) -> dict:
@@ -354,7 +381,7 @@ class Run:
                 self.say(f"out of date: {n} ({why})")
             if not old and (self.out / "tileset.json").exists():
                 return []
-            return [n for n in every if n in old or n in ("query", "assemble")]
+            return [n for n in every if n in old or n in ("query", "assemble", "check")]
         unknown = [s for s in only if s not in self.steps]
         if unknown:
             raise Failed(f"unknown steps: {', '.join(unknown)} (known: {', '.join(self.steps)})")
@@ -376,6 +403,8 @@ class Run:
 
     def run(self) -> int:
         chosen = self.choose()
+        if "blender" in chosen:
+            self.find_blender()     # (says at once when it is missing, not after an hour of downloads)
         if not chosen:
             self.say("everything is up to date")
             return 0
@@ -454,13 +483,16 @@ def arguments(argv=None) -> argparse.Namespace:
     p.add_argument("--compress", action="store_true", help="pictures as KTX2: much less memory on the graphics card")
     p.add_argument("--no-pack", action="store_true", help="geometry as plain numbers, twice the size: for clients without EXT_meshopt_compression")
     p.add_argument("--sidewalks", action="store_true", help="raised sidewalks along town streets")
-    p.add_argument("--buildings", choices=["simple", "blender"], default="simple", help="blender: detailed districts made with Blender")
-    p.add_argument("--district", type=split, default=[], help="regions/<country>/districts/*.json (default: the middle of the area)")
+    p.add_argument("--buildings", choices=["detailed", "simple", "blender"], default="",
+                   help="detailed (the default; blender is its old name): the zones drawn on the map are made with Blender, and simple buildings stand around them; "
+                        "simple: only those")
+    p.add_argument("--district", type=split, default=[], help="regions/<country>/districts/*.json (default: the zones drawn on the map, or the area itself)")
     p.add_argument("--blender", default="", help="the Blender executable")
     p.add_argument("--generator", choices=["recorded", "newest", "as-is"], default="recorded",
                    help="version of the Blender generator: the one recorded in this repository (tested, makes the same again), the newest, or the one that is there")
     p.add_argument("--tiler", default="", help=argparse.SUPPRESS)
     a = p.parse_args(argv)
+    a.buildings = "detailed" if a.buildings == "blender" else a.buildings
     a.aoi = a.aoi or f"regions/{a.country}/examples/test_aoi.geojson"
     if WINDOWS is False:
         a.aoi, a.district = a.aoi.replace("\\", "/"), [d.replace("\\", "/") for d in a.district]

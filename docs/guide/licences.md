@@ -37,6 +37,7 @@ manifest, so only the sources a workspace actually used are listed); landmark mo
 | Overpass typeface | letters of road and station signs (`assets/textures/transport`, font in `tools/models/fonts`) | Red Hat, github.com/RedHatOfficial/Overpass | SIL Open Font License 1.1 | none on what is drawn with it; the licence goes with the font file | yes |
 | Shop windows and signs | `assets/textures/facades/shopfronts*.jpg` | drawn by `tools/make_shop_textures.py` | project's own | – | yes |
 | Hand-drawn overrides (`regions/es/overrides/`) | land cover and aeroway fixes | this project | project's own | – | yes |
+| Addresses and boundaries | street names, house numbers, postcodes; towns, districts, neighbourhoods (the folder `names/`) | Overture Maps: addresses of OpenAddresses (official registers), divisions of OpenStreetMap and geoBoundaries | addresses CC BY 4.0; divisions ODbL 1.0 | written to `ATTRIBUTION.txt` and `names/index.json` | yes, with attribution |
 | Landmark models (`regions/es/landmarks/`) | placed 3D models | drawn by this project over outlines of OpenStreetMap | outlines ODbL 1.0; your own models: per entry in `landmarks.yaml` | per entry, written to `ATTRIBUTION.txt` | yes; see below |
 
 ## Can the output be used commercially?
