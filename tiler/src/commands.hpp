@@ -13,6 +13,7 @@ struct TerrainOptions {
     int minLevel = -1;  // -1: auto
     int splitLevel = 12;
     int tex = 256;
+    bool rawPhoto = false; // the photo with its own shadows and cars, also where the workspace has a clean one
     bool wetBanks = true;  // dark, wet ground along rivers and lakes (waterside.hpp)
     int classTex = 0;  // 0: same as tex
     // Imagery part of the geometric error, in texels. A tile is refined when its error covers more than the

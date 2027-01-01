@@ -49,7 +49,7 @@ flowchart TB
     RAW --> BUILD
     subgraph BUILD["build"]
         direction LR
-        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied, sea floor<br/>from EMODnet)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B8["roadnet<br/>curated streets: lanes,<br/>junctions, roundabouts;<br/>XML and SUMO network"] ~~~ B9["plots<br/>swimming pools; walls, fences<br/>and gates along plot lines"] ~~~ B7["hydro<br/>OSM + IGN + satellite<br/>water fused"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"]
+        B1["dem<br/>orthometric + ellipsoidal<br/>(geoid applied, sea floor<br/>from EMODnet)"] ~~~ B2["ortho<br/>JPEG COG mosaic"] ~~~ B3["osm<br/>buildings, roads, water,<br/>trees, street furniture"] ~~~ B8["roadnet<br/>curated streets: lanes,<br/>junctions, roundabouts;<br/>XML and SUMO network"] ~~~ B9["plots<br/>swimming pools; walls, fences<br/>and gates along plot lines"] ~~~ B7["hydro<br/>OSM + IGN + satellite<br/>water fused"] ~~~ B4["landcover<br/>SIOSE + OSM + WorldCover<br/>fused to classes"] ~~~ B5["catastro<br/>Catastro + OSM buildings"] ~~~ B6["heights<br/>building ground heights"] ~~~ B10["clean_photo<br/>orthophoto without<br/>shadows and cars"]
     end
     BUILD --> NORM[("norm/*.tif<br/>db/ws_*.gpkg<br/>manifest.json")]
 ```

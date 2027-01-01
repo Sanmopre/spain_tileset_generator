@@ -248,7 +248,7 @@ def made_with(name: str) -> list[str]:
     """The options that the layers of a tileset were made with and the page does not ask for: a rebuilt layer has to match the others."""
     seen = made_options(name)
     plain = ["--no-pack"] if seen and "--meshopt" not in seen else []
-    return plain + [ours for theirs, ours in (("--ktx2", "--compress"), ("--sidewalks", "--sidewalks")) if theirs in seen]
+    return plain + [ours for theirs, ours in (("--ktx2", "--compress"), ("--sidewalks", "--sidewalks"), ("--raw-photo", "--raw-photo")) if theirs in seen]
 
 
 def district_file(name: str, d: dict, aoi: dict) -> str:
