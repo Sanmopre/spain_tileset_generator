@@ -433,6 +433,8 @@ def _array(name, values):
 def run(ws, log) -> dict:
     db = ws.db_path
     bg, bc = _table(db, "osm_buildings")
+    if "whole_id" in bc:        # the step city_roofs divided them, and does so again: start from the buildings as they were
+        bg, bc = _table(db, "osm_buildings_whole")
     if not bc:
         log("  no osm_buildings (run build osm first): skipped")
         return {"skipped": "no osm_buildings"}

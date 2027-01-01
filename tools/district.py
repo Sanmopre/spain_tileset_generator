@@ -69,6 +69,15 @@ def looks_of(row):
     out = {k: round(float(row[k]), 2) for k in ("height", "roof_height") if row.get(k)}
     if row.get("height_source") == "lidar" and row.get("roof_z"):       # measured: from the street in front of it, where the generator starts
         out["height"] = round(float(row["roof_z"]) - float(row["street_z"]), 2)
+    if row.get("roof_kind"):                                            # seen in the aerial photo (build step roofs)
+        rise = float(row.get("roof_rise") or 0)
+        top = float(row["roof_eave"]) + rise                            # above the mean ground, like "height"
+        if row.get("roof_z") and row.get("street_z") and row.get("height"):
+            top += float(row["roof_z"]) - float(row["street_z"]) - float(row["height"])
+        out.update(height=round(top, 2), roof_cover=row["roof_kind"], roof_rgb=row["roof_rgb"])
+        out["roof_height"] = round(rise, 2)
+        shape = str(row.get("roof_shape") or "").lower()
+        row = {**row, "roof_shape": "flat" if not rise else shape if shape not in ("", "flat") else "any", "roof_colour": None, "roof_material": None}
     out.update({k: str(row[k]).lower() for k in ("roof_shape", "roof_colour", "roof_material", "colour", "material") if row.get(k)})
     return out
 

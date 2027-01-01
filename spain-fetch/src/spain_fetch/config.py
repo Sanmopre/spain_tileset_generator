@@ -32,15 +32,17 @@ PNOA_DEFAULT_RES_M = 0.25               # what the flights have since 2017; coar
 # "full": everything (terrain at 0.25 m imagery, buildings, trees, roads, furniture).
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
-ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "mfe", "city_trees", "worldcover", "geoid", "coastline", "catastro", "parcels",
+ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "mfe", "city_trees", "city_roofs", "worldcover", "geoid", "coastline", "catastro", "parcels",
                "hydro", "transport", "gsw", "bathymetry", "lidar_grids", "sentinel2", "names", "horizon"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
 # lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_streets the decks;
+# city_roofs divides the buildings at the levels of their roofs that a city has measured;
 # airport grades the DEM under pavement, landmarks levels it under placed models (and must precede landcover);
 # grounds lays out sports grounds, playgrounds and building sites and levels the DEM under courts (before the streets are laid on it);
 # roadnet makes the curated streets (needs the final ground and buildings), which landcover paints;
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints;
+# roofs reads the colour and the material of every roof off the photo and gives it its slopes (needs the final heights);
 # crops reads the farmland off the orthophoto (after the streets, the water and the canopy heights);
 # industry places tanks, cranes and container stacks between all of that, so it comes after them;
 # clean_photo takes the shadows and cars out of the photo (it computes the shadows from buildings and trees; landcover says what is paved);
@@ -49,8 +51,8 @@ EXTRA_SOURCES = ["overture"]
 # plots closes the plots (walls, fences) clear of everything above, and places the pools;
 # names gathers what places and streets are called, and the house numbers;
 # seasons makes the monthly greenness that clients tint the ground with
-ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "forms", "airport", "landmarks", "grounds", "roadnet", "lidar_streets",
-                   "hydro", "landcover", "heights", "clean_photo", "forest", "crops", "industry", "stations",
+ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "forms", "city_roofs", "airport", "landmarks", "grounds", "roadnet", "lidar_streets",
+                   "hydro", "landcover", "heights", "roofs", "clean_photo", "forest", "crops", "industry", "stations",
                    "motorway", "plots", "countryside", "names", "seasons", "horizon"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.25, "dem_res_m": 5.0, "landcover_res_m": 1.0,
@@ -132,6 +134,37 @@ MFE_PAGE = 1000
 MADRID_TREES_URL = "https://datos.madrid.es/dataset/300761-0-arbolado-especies/resource/300761-8-arbolado-especies/download/300761-6-arbolado-especies.csv"
 MADRID_BOUNDS = (-3.89, 40.31, -3.51, 40.65)
 MADRID_TREES_ATTRIBUTION = "Trees of Madrid: © Ayuntamiento de Madrid (datos.madrid.es), CC BY 4.0"
+
+# --- Roof pieces measured by a city (fetcher city_roofs, build step city_roofs) -------------------------------------
+# https://datos.madrid.es/dataset/213565-0-cartografia-distritos-1-1000: one zip per district, from the flight of 2013. Number in the address ->
+# district and the box of its buildings (EPSG:25830), so that only the districts of the area are downloaded.
+MADRID_MAP_URL = ("https://datos.madrid.es/dataset/213565-0-cartografia-distritos-1-1000/resource/213565-{n}-cartografia-distritos-1-1000-zip/"
+                  "download/213565-{n}-cartografia-distritos-1-1000-zip.zip")
+MADRID_MAP_YEAR = 2013
+MADRID_MAP_ATTRIBUTION = "Roof outlines and heights of Madrid (map 1:1000, 2013): © Ayuntamiento de Madrid (datos.madrid.es), CC BY 4.0"
+MADRID_MAP_DISTRICTS = {
+    2: ("Arganzuela", (438704, 4470602, 442775, 4473934)),
+    3: ("Retiro", (441219, 4471860, 443887, 4474773)),
+    4: ("Chamartín", (441388, 4476541, 443866, 4481622)),
+    5: ("Chamberí", (438960, 4475227, 441554, 4477610)),
+    6: ("Moncloa-Aravaca", (429026, 4472358, 439919, 4481292)),
+    7: ("Latina", (430165, 4467957, 438698, 4474222)),
+    8: ("Carabanchel", (434780, 4467770, 440104, 4473007)),
+    9: ("Usera", (438875, 4468273, 442044, 4471707)),
+    10: ("Puente de Vallecas", (441649, 4468160, 447181, 4472965)),
+    11: ("Moratalaz", (443774, 4471709, 446995, 4474234)),
+    12: ("Hortaleza", (442995, 4477881, 448741, 4484847)),
+    13: ("Villa de Vallecas", (442813, 4463180, 452930, 4471135)),
+    14: ("Barajas", (446860, 4477494, 455252, 4484653)),
+    15: ("San Blas-Canillejas", (445076, 4473646, 454613, 4477859)),
+    16: ("Villaverde", (438490, 4463600, 444072, 4468380)),
+    17: ("Fuencarral-El Pardo", (425193, 4480150, 448700, 4498654)),
+    18: ("Centro", (438781, 4472987, 441374, 4475783)),
+    19: ("Tetuán", (439538, 4477546, 441707, 4480650)),
+    20: ("Vicálvaro", (446802, 4467503, 455899, 4475126)),
+    21: ("Ciudad Lineal", (442914, 4473907, 447224, 4481643)),
+    22: ("Salamanca", (441267, 4474569, 444027, 4477192)),
+}
 
 ATTRIBUTION = [
     "Elevation (MDT05) and orthophotos (PNOA): © Instituto Geográfico Nacional de España, CC BY 4.0, scne.es",

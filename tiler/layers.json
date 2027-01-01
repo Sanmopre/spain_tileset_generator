@@ -28,7 +28,7 @@
    "reads": ["horizon"],
    "args": ["{MASK}"]},
   {"name": "buildings", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Buildings", "material": "building",
-   "reads": ["dem", "osm", "catastro", "lidar", "forms", "airport", "landmarks", "grounds", "heights", "stations", "motorway"],
+   "reads": ["dem", "osm", "catastro", "lidar", "forms", "airport", "landmarks", "grounds", "heights", "roofs", "stations", "motorway"],
    "args": ["--textures", "{assets}/textures", "{PROFILES}"], "query": {"kind": "building", "error": 0.05}},
   {"name": "trees", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Trees", "material": "tree",
    "reads": ["dem", "osm", "lidar", "airport", "landmarks", "grounds", "landcover", "forest", "crops", "industry", "plots", "stations", "motorway"],

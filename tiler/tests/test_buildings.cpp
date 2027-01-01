@@ -8,6 +8,10 @@
 #include "building_details.hpp"
 #include "building_profiles.hpp"
 #include "mask.hpp"
+#include "commands.hpp"
+#include "district.hpp"
+#include "geo.hpp"
+#include "invented.hpp"
 
 using namespace st;
 using bdetail::Obb;
@@ -303,4 +307,68 @@ TEST(BuildingDetails, ABellTowerOpensOnlyUnderItsRoof) {
         }
     }
     EXPECT_GE(dark, 4 * 2 * 4u);  // two on each side
+}
+
+// A building whose roof the workspace drew: two slopes and two gables, 8 m walls and 3 m of roof.
+TEST(Buildings, RoofsAreDrawnAsTheWorkspaceHasThem) {
+    using namespace st::invented;
+    GDALAllRegister();
+    const fs::path ws = fs::temp_directory_path() / "tiler_test_roofs", out = fs::temp_directory_path() / "tiler_test_roofs_out";
+    makeWorkspace(ws, out);
+    auto face = [](std::vector<std::array<double, 3>> q) {
+        q.push_back(q[0]);
+        std::string s = "POLYGON Z((";
+        for (size_t i = 0; i < q.size(); ++i) s += (i ? "," : "") + std::to_string(X0 + 100 + q[i][0]) + " " + std::to_string(Y0 + 500 + q[i][1]) + " " + std::to_string(q[i][2]);
+        return s + "))";
+    };
+    const fs::path database = st::Workspace::load(ws).db();
+    GDALDataset* db = GetGDALDriverManager()->GetDriverByName("GPKG")->Create(database.string().c_str(), 0, 0, 0, GDT_Unknown, nullptr);
+    addLayer(db, "osm_buildings", {{{{"osm_id", "way/1"}, {"building", "house"}, {"height", "11"}, {"area_m2", "240"}, {"ground_min", "3"}, {"ground_max", "3"}, {"ground_mean", "3"},
+                                     {"roof_eave", "8"}, {"roof_rise", "3"}, {"roof_kind", "clay_tile"}, {"roof_rgb", "#a06040"}}, "POLYGON" + box(100, 500, 120, 512)}});
+    auto slope = [&](const char* rgb, const std::string& g) { return std::pair<std::map<std::string, std::string>, std::string>{{{"osm_id", "way/1"}, {"part", "0"}, {"role", "slope"}, {"kind", "clay_tile"}, {"rgb", rgb}}, g}; };
+    auto gable = [&](const std::string& g) { return std::pair<std::map<std::string, std::string>, std::string>{{{"osm_id", "way/1"}, {"part", "0"}, {"role", "gable"}}, g}; };
+    addLayer(db, "roof_faces", {slope("#a06040", face({{0, 0, 0}, {20, 0, 0}, {20, 6, 3}, {0, 6, 3}})), slope("#905030", face({{0, 6, 3}, {20, 6, 3}, {20, 12, 0}, {0, 12, 0}})),
+                                gable(face({{20, 0, 0}, {20, 12, 0}, {20, 6, 3}})), gable(face({{0, 12, 0}, {0, 0, 0}, {0, 6, 3}}))});
+    GDALClose(db);
+
+    st::BuildingsOptions o;
+    o.ws = ws;
+    o.out = out;
+    o.textures = fs::path(ASSETS_DIR) / "textures";
+    o.threads = 1;
+    ASSERT_EQ(st::runBuildings(o), 0);
+
+    double roofArea = 0, top = -1e9, low = 1e9;
+    for (auto& e : fs::recursive_directory_iterator(out)) {
+        if (e.path().extension() != ".glb") continue;
+        const st::GlbFile g = st::GlbFile::read(e.path());
+        for (const json& node : g.doc["nodes"]) {
+            if (!node.contains("mesh")) continue;
+            const auto t = node["translation"].get<std::array<double, 3>>();
+            for (const json& p : g.doc["meshes"][node["mesh"].get<int>()]["primitives"]) {
+                if (g.doc["materials"][p["material"].get<int>()].value("name", "").rfind("roof_photo_clay_tile", 0)) continue;
+                const auto pos = g.floats(p["attributes"]["POSITION"], 3);
+                const auto idx = g.indices(p["indices"]);
+                const auto up = st::toYUp(st::normalize(st::geodeticToEcef(9.0015, 50.005, 0)));
+                for (size_t i = 0; i + 2 < idx.size(); i += 3) {
+                    st::Vec3 q[3];
+                    for (int k = 0; k < 3; ++k) {
+                        for (int c = 0; c < 3; ++c) q[k][c] = pos[3 * idx[i + k] + c] + t[c];
+                        const double h = st::ecefToGeodetic({q[k][0], -q[k][2], q[k][1]})[2];
+                        top = std::max(top, h);
+                        low = std::min(low, h);
+                    }
+                    const st::Vec3 n = st::cross(q[1] - q[0], q[2] - q[0]);
+                    EXPECT_GT(st::dot(n, up), 0);  // they look upwards
+                    roofArea += st::dot(n, up) / 2;
+                }
+            }
+        }
+    }
+    EXPECT_NEAR(top, 3 + 8 + 3, 0.05);
+    EXPECT_NEAR(low, 3 + 8, 0.05);
+    EXPECT_NEAR(roofArea, 240, 2);  // seen from above it covers the building once
+    EXPECT_NE(glbText(out).find("complex"), std::string::npos);
+    fs::remove_all(ws);
+    fs::remove_all(out);
 }

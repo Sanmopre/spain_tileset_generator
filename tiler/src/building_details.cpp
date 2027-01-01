@@ -296,6 +296,7 @@ RoofPlan planRoof(const Ctx& x) {
         plan.v0 = std::min(plan.v0, pv); plan.v1 = std::max(plan.v1, pv);
     }
     plan.centroid = centroidOf({&ext});
+    if (r.roof) return plan;  // nothing stands on slopes
 
     // Stair and lift housing ("casetón"): near the middle of the roof, along the building.
     if (plan.area >= 100 && x.u(51) < x.p.housingShare) {
@@ -406,6 +407,8 @@ void roofParts(const Request& r, const DetailParams& p, Parts& out) {
         out.thin.quad({xa, ys, zl}, {xb, ys, zl}, {xb, yn, zh}, {xa, yn, zh}, kSolar);
     }
 }
+
+namespace { void sloped(const Request& r, const DetailParams& p, Parts& out); }
 
 void closeParts(const Request& r, const DetailParams& p, Parts& out) {
     const Ctx x{r, p};
@@ -609,6 +612,7 @@ void closeParts(const Request& r, const DetailParams& p, Parts& out) {
             }
         }
 
+    if (r.roof) return sloped(r, p, out);
     // Roof clutter: water tanks and AC units, clear of the housing, the panels and each other.
     std::vector<Obb> taken = plan.solar;
     if (plan.housing) taken.push_back(plan.house);
@@ -735,6 +739,8 @@ struct Yard {  // the walls of a building and how to put things on them
     }
 };
 
+void chimneys(Yard& y);
+
 void house(Yard& y, bool shed) {
     const Request& r = y.r;
     const Ctx& x = y.x;
@@ -759,9 +765,15 @@ void house(Yard& y, bool shed) {
         }
     }
     y.gutters(x.h(205) % 2 ? Rgb{0.33f, 0.20f, 0.13f} : Rgb{0.45f, 0.46f, 0.46f});
+    if (!shed && r.roof) chimneys(y);
+}
+
+// Chimneys near the ridge.
+void chimneys(Yard& y) {
+    const Request& r = y.r;
+    const Ctx& x = y.x;
     const RoofPlan plan = planRoof(x);
-    if (shed || !r.roof || plan.area < 45) return;
-    // chimneys near the ridge
+    if (plan.area < 45) return;
     const int count = x.u(206) < 0.8 ? 1 + int(plan.area > 160 && x.u(207) < 0.6) : 0;
     const Pt v = left(plan.axis);
     const double ridge = r.eave + y.over(add(Pt{0, 0}, plan.centroid, 1.0));
@@ -981,6 +993,23 @@ void tower(Yard& y) {
             y.slab(w, s - half, s + half, top, top + 0.12, 0.06, {0.17f, 0.09f, 0.045f});
         }
     }
+}
+}  // namespace
+
+namespace {
+// On the slopes of a city building: gutters, chimneys, and an antenna standing in the tiles.
+void sloped(const Request& r, const DetailParams& p, Parts& out) {
+    Yard y(r, p, out);
+    y.gutters(Rgb{0.45f, 0.46f, 0.46f});
+    chimneys(y);
+    const RoofPlan plan = planRoof(y.x);
+    const Obb mast{add(plan.centroid, plan.axis, (plan.u1 - plan.u0) * 0.08), plan.axis, 0.03, 0.03};
+    if (y.x.u(131) >= p.antennaShare || !fits(r.rings, mast, 0.6)) return;
+    const double z = r.eave + y.over(mast.c);
+    const Pt v = left(plan.axis);
+    out.solid.box(mast, z - 0.1, z + 2.6, kMetal, Mesh::All & ~Mesh::Bottom);
+    out.solid.box({mast.c, v, 0.6, 0.015}, z + 2.1, z + 2.13, kMetal);
+    out.solid.box({mast.c, v, 0.45, 0.015}, z + 2.4, z + 2.43, kMetal);
 }
 }  // namespace
 
