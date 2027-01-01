@@ -20,6 +20,7 @@
 #include "common.hpp"
 #include "district.hpp"
 #include "mask.hpp"
+#include "tunnels.hpp"
 #include "vectors.hpp"
 #include "workspace.hpp"
 
@@ -45,8 +46,14 @@ LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::stri
         std::printf("%s: leaving out what lies in %zu place(s) of ports and industry\n", layer.c_str(), n);
     if (const size_t n = addFrom("station_areas")) std::printf("%s: leaving out what lies in %zu platform(s)\n", layer.c_str(), n);
     if (const size_t n = addFrom("motorway_areas")) std::printf("%s: leaving out what lies in %zu toll plaza(s) and petrol station(s)\n", layer.c_str(), n);
+    if (const size_t n = addFrom("helipad_areas")) std::printf("%s: leaving out what lies in %zu safety area(s) of helipads\n", layer.c_str(), n);
     if (const size_t n = addFrom("grounds_areas"))  // courts, playgrounds, bullrings, building sites (tiler sports, sites)
         std::printf("%s: leaving out what lies in %zu sports ground(s) and building site(s)\n", layer.c_str(), n);
+    if (layer != "roads" && layer != "tunnels") {  // over the ramps and cuttings of road tunnels there is nothing but the sky
+        const size_t before = out.size();
+        for (auto& p : tunnels::Places::load(ws).open) out.add(std::move(p));
+        if (out.size() > before) std::printf("%s: leaving out what lies in %zu cutting(s) of road tunnels\n", layer.c_str(), out.size() - before);
+    }
     return out;
 }
 

@@ -37,6 +37,7 @@
 #include "ktx2.hpp"
 #include "landmarks.hpp"
 #include "structures.hpp"
+#include "tunnels.hpp"
 #include "vectors.hpp"
 #include "waterworks.hpp"
 #include "workspace.hpp"
@@ -177,6 +178,8 @@ struct Road {
     structures::Span span;          // bridges: the way it is a piece of
     std::vector<double> crossings;  // zebra crossings: distance along the way
     double length = 0;              // curated: of the whole street
+    tunnels::Profile profile;       // curated: a tunnel or its ramp
+    tunnels::Field heights;         // curated: a junction of those
 };
 
 // --- sidewalks ----------------------------------------------------------------------------------------------------
@@ -328,7 +331,7 @@ public:
             cap(sts_.back(), 1, mat);
         }
         if (r.bridge && st_.concrete >= 0) bridgeSides(st_.concrete);
-        if (sw_.env && !r.bridge && sidewalkStreet(r.highway)) {
+        if (sw_.env && !r.bridge && r.profile.empty() && sidewalkStreet(r.highway)) {
             const std::string& sn = st_.surfaces[r.surface].name;
             if (sn == "asphalt" || sn == "concrete" || sn == "setts")
                 for (int side : {1, -1}) sidewalkMetres_ += sidewalk(side);
@@ -433,6 +436,18 @@ private:
             sts_.push_back(st);
         }
         const double L = sts_.back().s;
+        if (!r.profile.empty()) {
+            for (auto& st : sts_) {
+                const double middle = dem(st.c), up = dem_.undulation(st.c[0], st.c[1]);
+                if (!std::isfinite(middle) || !std::isfinite(up)) return false;
+                const double deck = r.profile.at(r.span.from + (r.span.to - r.span.from) * (L > 0 ? st.s / L : 0)) + up;
+                for (double c : cols_) {
+                    const double h = dem(across(st, c));
+                    st.h.push_back(tunnels::sunkHeight(std::isfinite(h) ? h : middle, middle, deck) + lift_);
+                }
+            }
+            return true;
+        }
         for (auto& st : sts_) {
             // Bridge deck: straight between the end heights, but never below the ground across it (embankments and
             // approach ramps rise above that line near the abutments, and the terrain would cover the deck there).
@@ -600,6 +615,8 @@ private:
             }
             const double h = dem(p);
             if (std::isfinite(h)) last = h;
+            if (!r.heights.empty())
+                if (const double up = dem_.undulation(p[0], p[1]); std::isfinite(up)) return r.heights.at(p) + up + lift_;
             return (std::isfinite(h) ? h : last) + lift_;
         };
         if (!std::isfinite(dem(pts[0])) && !std::isfinite(dem(r.middle))) return false;
@@ -1203,8 +1220,11 @@ RoadsRead readRoads(const Workspace& ws, const RoadStyle& style) {
         });
     VectorFile::each(layer, [&](const OGRFeature* f, const OGRGeometry* geom) {
         if (wkbFlatten(geom->getGeometryType()) != wkbLineString) return;
-        if (!text(f, "tunnel").empty()) { ++in.tunnels; return; }
+        tunnels::Profile profile = tunnels::profileOf(text(f, "profile"));
+        const bool under = !text(f, "tunnel").empty();
+        if (under && profile.empty()) { ++in.tunnels; return; }
         Road r;
+        r.profile = std::move(profile);
         r.osmId = text(f, "osm_id");
         r.highway = text(f, "highway");
         r.name = text(f, "name");
@@ -1230,7 +1250,7 @@ RoadsRead readRoads(const Workspace& ws, const RoadStyle& style) {
             r.length = lengthOf(r.line);
             if (auto it = marks.find(r.id); it != marks.end()) r.marks = it->second;
         }
-        if (replaced.empty()) { in.roads.push_back(std::move(r)); return; }
+        if (replaced.empty() || under) { in.roads.push_back(std::move(r)); return; }  // (a district stands over its tunnels)
         for (auto& piece : replaced.outside(r.line)) {  // the parts outside placed landmark models
             Road part = r;
             part.span = structures::Span::of(r.line, piece);
@@ -1245,8 +1265,10 @@ RoadsRead readRoads(const Workspace& ws, const RoadStyle& style) {
         if (!curated || !l) continue;
         const bool island = l->GetLayerDefn()->GetFieldIndex("junction") < 0;
         VectorFile::each(l, [&](const OGRFeature* f, const OGRGeometry* g) {
-            if (!text(f, "tunnel").empty()) return;
             Road r;
+            r.heights = tunnels::fieldOf(text(f, "heights"));
+            const bool under = !text(f, "tunnel").empty();
+            if (under && r.heights.empty()) return;
             r.curated = true;
             r.median = island && text(f, "kind") == "median";
             r.island = island && !r.median;

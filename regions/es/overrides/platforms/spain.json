@@ -1,0 +1,5 @@
+{"about": "Oil and gas platforms at sea: the maps do not have them. Places from published positions (to about 200 m), shapes made up. heading: of the side with the helideck, degrees; length, width: of the decks (m); deck: height of the lowest deck above the sea (m).",
+ "platforms": [
+  {"id": "casablanca", "name": "CASABLANCA", "lon": 1.3583, "lat": 40.7177, "heading": 20, "length": 52, "width": 30, "deck": 18, "pad": 11.0},
+  {"id": "gaviota", "name": "GAVIOTA", "lon": -2.6894, "lat": 43.5039, "heading": 330, "length": 48, "width": 28, "deck": 20, "pad": 11.0}
+ ]}

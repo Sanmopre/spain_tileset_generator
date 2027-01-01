@@ -2,6 +2,7 @@
 // its photo, its map of land-cover classes and its normal map (terrain.cpp).
 #pragma once
 #include <filesystem>
+#include <functional>
 #include <vector>
 
 #include "common.hpp"
@@ -23,6 +24,7 @@ struct GroundTile {
     std::vector<uint32_t> tris;
     std::vector<MaskSeg> segs;  // open edges on these get skirts, like those on the border of the tile
     double skirt = 5;           // m
+    std::function<bool(const MaskVertex&, const MaskVertex&)> shallow;  // edges over a road tunnel: hardly any skirt (none: all deep)
     std::vector<uint8_t> rgb, cls, normals;  // tex^2 RGB, classTex^2, normalPx^2 RGB (empty: no normal map)
     int tex = 256, classTex = 256, normalPx = 0;
     int jpegQuality = 88;

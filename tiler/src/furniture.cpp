@@ -22,6 +22,7 @@
 #include <map>
 #include <numbers>
 #include <optional>
+#include <set>
 #include <unordered_map>
 
 #include "commands.hpp"
@@ -86,7 +87,7 @@ struct Way {
     std::vector<double> chain;  // distance along the line at each vertex
     double width = 4;
     bool bridge = false, oneway = false;
-    std::string osmId;
+    std::string osmId, highway;
 };
 struct Nearest {
     const Way* way = nullptr;
@@ -154,7 +155,7 @@ private:
 // --- instances --------------------------------------------------------------------------------------------------
 struct Item {  // one OSM object
     std::string osmId, kind, name, tags, model, place;
-    bool placed = false;
+    bool placed = false, listed = false;  // listed: by the city, which has measured where it stands
 };
 uint64_t fnv1a(const std::string& s) {
     uint64_t h = 1469598103934665603ull;
@@ -182,7 +183,7 @@ void addTable(GltfBuilder& g, const std::vector<Item>& items, const std::vector<
                         {{"osm_id", {{"type", "STRING"}}},
                          {"kind", {{"type", "STRING"}, {"description", "first matching OSM key=value, e.g. highway=street_lamp"}}},
                          {"model", {{"type", "STRING"}, {"description", "model drawn (assets/models)"}}},
-                         {"placement", {{"type", "STRING"}, {"description", "free, face_road, road_edge or across_road; street: a lamp in a row along its street, not in OSM"}}},
+                         {"placement", {{"type", "STRING"}, {"description", "free, face_road, road_edge or across_road; listed: as the city has measured it; street: a lamp in a row along its street, not in OSM"}}},
                          {"name", {{"type", "STRING"}}},
                          {"tags", {{"type", "STRING"}, {"description", "all OSM tags of the node, as JSON"}}}}}}}}}};
     json props = {{"osm_id", g.stringColumn(ids)},   {"kind", g.stringColumn(kinds)},
@@ -229,11 +230,14 @@ int runFurniture(const FurnitureOptions& o) {
             if (!geom || wkbFlatten(geom->getGeometryType()) != wkbPoint) continue;
             if (replaced.covers({geom->toPoint()->getX(), geom->toPoint()->getY()})) continue;
             if (taken.covers({geom->toPoint()->getX(), geom->toPoint()->getY()})) continue;  // a wall or a pool is there
+            const std::string listed = text(f.get(), "listed");
+            if (listed == "twice") continue;  // the city has listed it too, and knows better where it stands
             Item it;
             it.osmId = text(f.get(), "osm_id");
             it.kind = text(f.get(), "kind");
             it.name = text(f.get(), "name");
             it.tags = text(f.get(), "tags");
+            it.listed = listed == "city";
             items.push_back(std::move(it));
             points.push_back({geom->toPoint()->getX(), geom->toPoint()->getY()});
         }
@@ -245,6 +249,7 @@ int runFurniture(const FurnitureOptions& o) {
                 if (!text(f.get(), "tunnel").empty()) continue;
                 Way w;
                 w.osmId = text(f.get(), "osm_id");
+                w.highway = text(f.get(), "highway");
                 w.width = std::clamp(number(f.get(), "width", 4), 1.5, 40.0);
                 w.bridge = !text(f.get(), "bridge").empty();
                 const std::string ow = text(f.get(), "oneway");
@@ -318,6 +323,81 @@ int runFurniture(const FurnitureOptions& o) {
         const lighting::Mounted m = lighting::mounted(mount);
         lamps.push_back({{p[0] + front[0] * m.reach, p[1] + front[1] * m.reach, h + m.height}, 0.05, lighting::lamp(colour, m.height)});
     };
+    // What the city has listed stays where it is, unless that is on the carriageway; it only has to be turned: a sign towards the
+    // traffic on its side of the street, everything else towards the street.
+    const int post = cat.lib.at("sign_post");
+    auto placeListed = [&](uint32_t ii, const FRule& rule, const json& tags) {
+        Item& it = items[ii];
+        Pt p = points[ii];
+        const Nearest nr = wayIndex.nearest(p);
+        const double yaw = double(fnv1a(it.osmId) % 3600) / 3600.0 * 2 * std::numbers::pi;
+        Pt front = {std::sin(yaw), std::cos(yaw)};
+        const bool sign = it.kind == "traffic_sign" || it.kind == "highway=traffic_signals";
+        if (nr.way) {
+            const double side = nr.dist >= 0 ? 1.0 : -1.0, edge = nr.way->width / 2 + 0.45;
+            const Pt left = {-nr.t[1], nr.t[0]};
+            if (std::abs(nr.dist) < edge) p = {nr.q[0] + left[0] * side * edge, nr.q[1] + left[1] * side * edge};
+            if (sign) {
+                const bool right = ws.region.leftHandTraffic() ? nr.dist >= 0 : nr.dist < 0;  // of who drives along the way
+                const double s = nr.way->oneway || right ? 1.0 : -1.0;
+                front = {-s * nr.t[0], -s * nr.t[1]};
+            } else {
+                front = {-side * left[0], -side * left[1]};
+            }
+        }
+        if (replaced.covers(p)) return;
+        const double h = dem.ell(p[0], p[1]);
+        double lon = p[0], lat = p[1];
+        if (!std::isfinite(h) || !proj.toGeo(lon, lat) || !ws.aoiBuffered.contains(lon, lat)) { ++outside; return; }
+        auto put = [&](int model, double up, const Pt& f, float high = 1.f) { inst.push_back({lon, lat, h + up, models::yawTo(f[0], f[1]), {1.f, high, 1.f}, model, int(ii)}); };
+        it.place = "listed";
+        it.model = rule.model;
+        if (it.kind == "traffic_sign") {
+            double top = 0;
+            for (const char* key : {"plates", "plates:back"}) {
+                std::vector<std::string> names;
+                std::string list = tags.value(key, std::string());
+                for (size_t a = 0; a < list.size();) {
+                    const size_t b = std::min(list.find(';', a), list.size());
+                    names.push_back(list.substr(a, b - a));
+                    a = b + 1;
+                }
+                const Pt f = std::string(key) == "plates" ? front : Pt{-front[0], -front[1]};
+                double z = 2.2;  // (the height that the rules ask for over a pavement)
+                for (size_t k = names.size(); k-- > 0;) {
+                    const auto m = cat.lib.byName.find("plate_" + names[k]);
+                    if (m == cat.lib.byName.end()) continue;
+                    const double tall = cat.lib.models[size_t(m->second)].height * 2;  // (it is measured from its middle)
+                    put(m->second, z + tall / 2, f);
+                    ++perModel["plate_" + names[k]];
+                    z += tall + 0.04;
+                }
+                top = std::max(top, z);
+            }
+            if (top < 2.3) return;
+            it.model = "sign_post";
+            put(post, 0, front, float(top));
+        } else if (it.kind == "highway=street_lamp") {
+            static const std::set<std::string> kWide = {"motorway", "trunk", "primary", "secondary", "motorway_link", "trunk_link"};
+            lighting::Mount mount = tags.value("lamp_mount", std::string()) == "lantern" ? lighting::Mount::OldPost
+                                    : nr.way && kWide.count(nr.way->highway) && std::abs(nr.dist) < nr.way->width / 2 + 6 ? lighting::Mount::Tall : lighting::Mount::Post;
+            it.model = lighting::mounted(mount).model;
+            put(cat.lib.at(it.model), 0, front);
+            around.lamps.push_back(p);
+            const lighting::Street* street = nr.way ? &streets[size_t(nr.way - ways.data())] : nullptr;
+            lights::Colour colour = lighting::kSodium;
+            if (tags.value("lamp_type", std::string()) == "led") {  // 3000 K or 4000 K, one for a whole street
+                colour = lighting::colourOf(!street ? it.osmId : street->name.empty() ? street->id : street->name, street ? street->highway : "");
+                if (colour == lighting::kSodium) colour = lighting::kWarm;
+            }
+            light(p, front, h, mount, colour);
+        } else {
+            put(rule.modelIndex, 0, front);
+        }
+        it.placed = true;
+        ++perModel[it.model];
+        around.things.push_back(p);
+    };
     for (uint32_t ii = 0; ii < items.size(); ++ii) {
         Item& it = items[ii];
         json tags = json::parse(it.tags.empty() ? "{}" : it.tags, nullptr, false);
@@ -329,6 +409,7 @@ int runFurniture(const FurnitureOptions& o) {
         }
         if (rule->modelIndex < 0) { ++notDrawn; continue; }
         const Pt p0 = points[ii];
+        if (it.listed) { placeListed(ii, *rule, tags); continue; }
         const Nearest nr = wayIndex.nearest(p0);
         const double hw = nr.way ? nr.way->width / 2 : 0;
         const Pt left = {-nr.t[1], nr.t[0]};

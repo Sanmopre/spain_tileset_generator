@@ -18,11 +18,10 @@ from xml.sax.saxutils import quoteattr
 import numpy as np
 import shapely
 
-from . import geom
+from . import geom, tunnels
 from .layout import Net
 
 FORMAT = "1.0"
-TUNNEL_DEPTH = 5.5
 
 
 class Names:
@@ -45,20 +44,21 @@ class Names:
 
 
 class Heights:
-    """Height of every street: the ground, straight decks on bridges, ramps down into tunnels. ground(xy array) -> metres"""
+    """Height of every street: the ground, straight decks on bridges, tunnels and their ramps (tunnels.py). ground(xy array) -> metres"""
 
-    def __init__(self, net: Net, ground):
+    def __init__(self, net: Net, ground, buildings=()):
         self.net, self.ground = net, ground
         g = net.graph
+        self.tunnels = tunnels.solve(net, ground, buildings)
         above = {i: bool(g.roads[i].bridge) for i in net.line}
-        below = {i: g.roads[i].level[1] for i in net.line}
+        below = {i: i in self.tunnels.roads for i in net.line}
         J = net.junctions
         ids = list(J)
         base = dict(zip(ids, ground(np.array([J[k].xy for k in ids])))) if ids else {}
-        off = {k for k in ids if len(J[k].arms) > 1 and (all(above[i] for i, _ in J[k].arms) or all(below[i] for i, _ in J[k].arms))}
+        off = {k for k in ids if len(J[k].arms) > 1 and all(above[i] for i, _ in J[k].arms)}
         near = defaultdict(list)
         for i in net.line:
-            if above[i] or below[i]:
+            if above[i]:
                 a, b = net.at[i, 0], net.at[i, 1]
                 L = max(geom.length(net.line[i]), 1.0)
                 near[a].append((b, L)), near[b].append((a, L))
@@ -71,41 +71,37 @@ class Heights:
                 most, base[k] = max(most, abs(z - base[k])), z
             if most < 0.005:
                 break
-        far = {k: 0.0 for k in ids if k not in off}          # metres of tunnel to the nearest mouth
-        heap = [(0.0, k) for k in far]
-        while heap:
-            d, k = heapq.heappop(heap)
-            if d > far[k]:
-                continue
-            for n, L in near[k]:
-                if n in off and d + L < far.get(n, math.inf):
-                    far[n] = d + L
-                    heapq.heappush(heap, (d + L, n))
-        self.base, self.far, self.off, self.above, self.below = base, far, off, above, below
+        self.base, self.off, self.above, self.below = base, off, above, below
 
     def junction(self, k) -> float:
-        z = self.base[k]
-        return z - self._deep(self.far.get(k, 0)) if k in self.off and any(self.below[i] for i, _ in self.net.junctions[k].arms) else z
+        return float(self.tunnels.over(k, self.net.junctions[k].xy)[0]) if k in self.tunnels.junctions else self.base[k]
 
-    @staticmethod
-    def _deep(d):
-        return TUNNEL_DEPTH * np.sin(np.clip(np.asarray(d, float) / 70.0, 0, 1) * np.pi / 2) ** 2
+    def flat(self, k) -> bool:
+        """it lies on the ground"""
+        return k not in self.off and k not in self.tunnels.junctions
 
-    def road(self, i, line: np.ndarray, sides: bool = False) -> np.ndarray:
+    def outline(self, k, p) -> np.ndarray:
+        """of a junction at points"""
+        if k in self.tunnels.junctions:
+            return self.tunnels.over(k, p)
+        return np.full(len(p), self.junction(k)) if k in self.off else self.ground(np.asarray(p))
+
+    def road(self, i, line: np.ndarray) -> np.ndarray:
         """heights of the points of a line along road i, in the direction of the road"""
         if not (self.above[i] or self.below[i]):
             return self.ground(line)
         t = geom.stations(line)
         t = t / max(t[-1], 1e-9)
+        if self.below[i]:
+            z, mid = self.tunnels.height(i, line, t), self.net.line[i]
+            deep = np.clip((self.ground(geom.at(mid, t * geom.length(mid))) - z) / 0.5, 0, 1)
+            return self.ground(line) * (1 - deep) + z * deep          # level from kerb to kerb where it leaves the ground
         a, b = self.net.at[i, 0], self.net.at[i, 1]
         ends = self.ground(np.array([self.net.line[i][0], self.net.line[i][-1]]))
         z0 = self.base[a] if a in self.off else ends[0]
         z1 = self.base[b] if b in self.off else ends[1]
         z = z0 + (z1 - z0) * t
-        if self.above[i]:
-            return np.maximum(z, self.ground(line)) if not {a, b} & self.off else z
-        L = geom.length(self.net.line[i])
-        return z - self._deep(np.minimum(self.far.get(a, 0) + t * L, self.far.get(b, 0) + (1 - t) * L))
+        return np.maximum(z, self.ground(line)) if not {a, b} & self.off else z
 
 
 # --------------------------------------------------------------------------------------------- writing
@@ -187,7 +183,7 @@ def write_xml(net: Net, z: Heights, path: Path, about: dict) -> dict:
         if j.outline is not None:
             big = max(geom.polygons(j.outline), key=lambda q: q.area)
             c = shapely.get_coordinates(big.exterior)[:-1]
-            w.append(f"      <outline>{_pts(c, _ground(net, z, k, c), o)}</outline>")
+            w.append(f"      <outline>{_pts(c, z.outline(k, c), o)}</outline>")
         for t in j.turns:
             n += 1
             sign = j.signs.get(t.src[:2], "none")
@@ -208,10 +204,6 @@ def write_xml(net: Net, z: Heights, path: Path, about: dict) -> dict:
 
 def _buses(r, d) -> tuple:
     return r.bus[0 if d == "f" else 1]
-
-
-def _ground(net, z, k, p):
-    return np.full(len(p), z.junction(k)) if k in z.off else z.ground(np.asarray(p))
 
 
 def _turn_z(net, z, k, t):
@@ -250,7 +242,7 @@ def write_sumo(net: Net, z: Heights, folder: Path, about: dict) -> None:
         a = {"id": f"j{k}", "x": f"{j.xy[0] - o[0]:.2f}", "y": f"{j.xy[1] - o[1]:.2f}", "z": f"{z.junction(k):.2f}", "type": SUMO_KIND.get(j.kind, j.kind)}
         if j.outline is not None:
             c = shapely.get_coordinates(max(geom.polygons(j.outline.simplify(0.1)), key=lambda q: q.area).exterior)[:-1]
-            a["shape"] = _pts(c, _ground(net, z, k, c), o)
+            a["shape"] = _pts(c, z.outline(k, c), o)
         n.append(_tag("node", a, pad="  "))
     e, c = [head, "<edges>"], [head, "<connections>"]
     linked = set()
@@ -340,10 +332,10 @@ def medians(net: Net, z: Heights, buildings=(), widest: float = 7.0, largest: fl
     g = net.graph
     flat = [i for i, p in net.line.items() if not z.below[i] and not g.roads[i].bridge and not g.roads[i].tunnel and not g.roads[i].level[1]]
     band = {i: geom.ribbon(net.line[i], g.roads[i].side(True), g.roads[i].side(False)) for i in flat}
-    paved = shapely.union_all([*band.values(), *(j.outline for k, j in net.junctions.items() if j.outline is not None and k not in z.off)])
+    paved = shapely.union_all([*band.values(), *(j.outline for k, j in net.junctions.items() if j.outline is not None and z.flat(k))])
     one = [i for i in flat if g.roads[i].oneway and g.roads[i].rank >= 4 and not g.roads[i].ring and g.roads[i].cls != "service"]
     near = {net.at[i, e] for i in one for e in (0, 1)}
-    ground = shapely.union_all([*(band[i] for i in one), *(net.junctions[k].outline for k in near if net.junctions[k].outline is not None and k not in z.off)])
+    ground = shapely.union_all([*(band[i] for i in one), *(net.junctions[k].outline for k in near if net.junctions[k].outline is not None and z.flat(k))])
     gaps = ground.buffer(widest / 2).buffer(-widest / 2).difference(paved.buffer(0.02, join_style="mitre")).buffer(-0.3).buffer(0.3)
     tree = shapely.STRtree([band[i] for i in one])
     rings = [shapely.Point(q.centre).buffer(q.radius) for q in net.rings]
@@ -374,6 +366,11 @@ def medians(net: Net, z: Heights, buildings=(), widest: float = 7.0, largest: fl
     return out
 
 
+def _profile(k) -> str:
+    """"share of the length,height;..." of a street that leaves the ground"""
+    return ";".join(f"{s / k.s[-1]:.5f},{h:.2f}" for s, h in zip(k.s, k.z)) if k else ""
+
+
 def tables(net: Net, z: Heights, buildings=()) -> dict:
     """layer -> (geometry type, geometries, columns): the streets as they are drawn"""
     g, names = net.graph, Names(net)
@@ -387,6 +384,7 @@ def tables(net: Net, z: Heights, buildings=()) -> dict:
         for k, v in {"road": names.road[i], "osm_id": r.osm[0], "highway": r.cls, "name": r.name, "width": l + rt, "lanes": float(r.lanes), "surface": r.surface,
                      "bridge": r.bridge, "tunnel": r.tunnel, "layer": float(r.layer), "oneway": "yes" if r.oneway else "",
                      "lift0": float(ends[0]) if r.bridge else 0.0, "lift1": float(ends[1]) if r.bridge else 0.0,
+                     "profile": _profile(z.tunnels.roads.get(i)),
                      "from_junction": f"j{net.at[i, 0]}", "to_junction": f"j{net.at[i, 1]}",
                      "lanes_forward": float(r.nf), "lanes_backward": float(r.nb), "lane_width": r.lw, "park_left": r.park[0], "park_right": r.park[1],
                      "roundabout": f"rb{r.ring}" if r.ring else "", "speed": r.speed,
@@ -398,23 +396,24 @@ def tables(net: Net, z: Heights, buildings=()) -> dict:
             continue
         top = max((g.roads[i] for i, _ in j.arms), key=lambda r: (r.rank, r.width), default=None) or max((g.roads[i] for i in j.inner), key=lambda r: r.rank)
         surf = sorted((g.roads[i] for i, _ in j.arms), key=lambda r: -r.rank)
-        deep = any(z.below[i] for i, _ in j.arms) and all(z.below[i] for i, _ in j.arms)
+        deep = bool(j.arms) and all(g.roads[i].level[1] for i, _ in j.arms)
         jun.append(shapely.MultiPolygon(geom.polygons(j.outline)))
-        for c, v in {"junction": f"j{k}", "kind": j.kind, "highway": top.cls, "surface": next((r.surface for r in surf if r.surface), ""), "bridge": "yes" if k in z.off and not deep else "",
+        for c, v in {"junction": f"j{k}", "kind": j.kind, "highway": top.cls, "surface": next((r.surface for r in surf if r.surface), ""), "bridge": "yes" if k in z.off else "",
                      "tunnel": "yes" if deep else "", "layer": float(j.level[2]), "lift": float(z.junction(k) - z.ground(j.xy[None])[0]) if k in z.off else 0.0,
+                     "heights": ";".join(f"{x:.2f},{y:.2f},{h:.2f}" for x, y, h in z.tunnels.junctions[k][0]) if k in z.tunnels.junctions else "",
                      "x": float(j.xy[0]), "y": float(j.xy[1]), "roundabout": f"rb{j.ring}" if j.ring else ""}.items():
             jc[c].append(v)
     mk, mc = [], defaultdict(list)
     for m in net.marks:
         r = g.roads[m.road]
-        if m.s1 <= m.s0 or r.level[1]:
+        if m.s1 <= m.s0 or r.level[1] and m.road not in z.tunnels.roads:
             continue
         shift = (r.side(True) - r.side(False)) / 2
         mk.append(shapely.LineString(m.line))
         for c, v in {"road": names.road[m.road], "kind": m.kind, "s0": m.s0, "s1": m.s1, "off": m.off - shift, "width": m.width, "dash": m.dash, "gap": m.gap, "turns": m.turns, "junction": ""}.items():
             mc[c].append(v)
     for k, kind, p, width, dash, gap in net.over:
-        if k in z.off or net.junctions[k].level[1]:
+        if k in z.off or net.junctions[k].level[1] and k not in z.tunnels.junctions:
             continue
         mk.append(shapely.LineString(p))
         for c, v in {"road": "", "kind": kind, "s0": 0.0, "s1": geom.length(p), "off": 0.0, "width": width, "dash": dash, "gap": gap, "turns": "", "junction": f"j{k}"}.items():
@@ -438,4 +437,5 @@ def tables(net: Net, z: Heights, buildings=()) -> dict:
     out = {"road_segments": ("LineString", seg, sc), "road_junctions": ("MultiPolygon", jun, jc), "road_marks": ("LineString", mk, mc),
            "road_islands": ("Polygon", isl, ic),
            "road_fixes": ("Point", [shapely.Point(x, y) for _, x, y, _ in fx], {"kind": [f[0] for f in fx], "osm_id": [f[3] for f in fx]})}
+    out |= tunnels.tables(net, z.tunnels, z.ground)
     return {k: v for k, v in out.items() if v[1]}

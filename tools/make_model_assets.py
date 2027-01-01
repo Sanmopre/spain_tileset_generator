@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:] = [str(HERE / "models")] + [p for p in sys.path if "scripts" not in Path(p).parts]        # (a helper process inherits what bpy added, and would find that one's folder in place of bpy)
 OUT = HERE.parent / "assets" / "models"
-SETS = ("street", "power", "energy", "masts", "rail", "farm")
+SETS = ("street", "power", "energy", "masts", "rail", "farm", "signs")
 # models that move as a whole (docs/guide/moving.md)
 MOTION = {"turbine_rotor": ["rotor", 4.0, 16.0], "turbine_nacelle": ["yaw"], "wire_ball": ["on_wire"], "wire_spacer": ["on_wire"]}
 
@@ -35,12 +35,12 @@ def one(name):
     import core
     import numpy as np
     import pictures
-    if not pictures.CELLS: pictures.print_atlas(None)
+    if not pictures.CELLS: pictures.print_atlas(None); __import__("signs").atlas()
     t = time.time(); f = kits()[name][1]; sizes = {m: v["size"] for m, v in pictures.MATERIALS.items()}; levels, hidden = [], []; opt = getattr(f, "options", {})
     for lod in range(3):
         mk = core.Mesh(lod); f(mk); d, h = core.finish(mk, sizes, **{**opt, **(dict(shade=0) if 0 else {})}); hidden.append(h)
         for m, e in d.items(): e["p"] = np.asarray(e["p"], float)
-        levels.append(core.write_level(OUT / "models" / f"{name}_{lod}.bin", d, lambda m: lod == 0 and pictures.MATERIALS[m]["picture"] not in (None, "print", "cells")))
+        levels.append(core.write_level(OUT / "models" / f"{name}_{lod}.bin", d, lambda m: lod == 0 and pictures.MATERIALS[m]["picture"] not in (None, "print", "signs", "cells")))
         if lod == 0: P = np.concatenate([e["p"] for e in d.values()])
     lo, hi = P.min(0), P.max(0)
     tri = [core.triangles(l) for l in levels]

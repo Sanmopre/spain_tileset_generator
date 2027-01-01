@@ -39,6 +39,7 @@ FOLLOWUPS = [
     (("airport",), ("heights",), "airport grading changes the ground"),
     (("landmarks",), ("grounds", "landcover", "heights"), "landmarks changed"),
     (("ortho",), ("grounds",), "courts take their colour from the photo"),
+    (("osm", "catastro", "lidar", "airport", "heights", "sea"), ("helipads",), "the buildings or the ground under helipads changed"),
     (("grounds",), ("landcover", "heights", "stations", "motorway", "plots"), "the ground under courts is levelled, and walls keep off them"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
     (("ortho",), ("crops",), "the orthophoto changed"),

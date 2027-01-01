@@ -344,6 +344,43 @@ def counted_trees(ws, geoms: list, cols: dict, log) -> tuple[list, dict]:
     return [geoms[i] for i in stay] + [shapely.to_wkb(p) for p in points], out
 
 
+# m: as near as this, an object of the map is one that the city has listed
+SAME_OBJECT = {"highway=street_lamp": 25.0, "traffic_sign": 40.0, "highway=stop": 40.0, "highway=give_way": 40.0, "highway=traffic_signals": 30.0}
+
+
+def listed_objects(ws, geoms: list, cols: dict, log) -> tuple[list, dict]:
+    """The lamps, signs, benches... that a city has listed (raw/city_objects/*.geojson: points in WGS84 with kind, tags, ref) join those of the
+    map. Column `listed`: "city" for them, and "twice" for an object of the map that is one of theirs: it is not drawn, but the streets still
+    learn from it where a junction has lights or a stop sign."""
+    cols = {**cols, "listed": [""] * len(geoms)}
+    rows, credits = [], ws.manifest.setdefault("attribution", [])
+    for f in sorted(ws.p("raw", "city_objects").glob("*.geojson")):
+        doc = json.loads(f.read_text(encoding="utf-8"))
+        rows += doc["features"]
+        if doc["features"] and doc.get("credit") and doc["credit"] not in credits:
+            credits.append(doc["credit"])
+    if not rows:
+        return geoms, cols
+    to = Transformer.from_crs("OGC:CRS84", ws.crs, always_xy=True)
+    xy = np.array([r["geometry"]["coordinates"][:2] for r in rows], float)
+    points = shapely.points(*to.transform(xy[:, 0], xy[:, 1]))
+    kinds = np.array([r["properties"]["kind"] for r in rows], object)
+    old = shapely.from_wkb(np.array(geoms, dtype=object)) if geoms else np.empty(0, object)
+    mine = np.array([{"highway=stop": "traffic_sign", "highway=give_way": "traffic_sign"}.get(k, k) for k in cols["kind"]], object)
+    for k in set(kinds):
+        here = np.flatnonzero(mine == k)
+        if len(here):
+            near = shapely.STRtree(points[kinds == k]).query(old[here], predicate="dwithin", distance=SAME_OBJECT.get(k, 12.0))[0]
+            for i in here[np.unique(near)]:
+                cols["listed"][i] = "twice"
+    for r in rows:
+        p = r["properties"]
+        for c, v in {"osm_id": str(p.get("ref") or ""), "kind": p["kind"], "name": "", "tags": json.dumps(p.get("tags") or {}, ensure_ascii=False, sort_keys=True), "listed": "city"}.items():
+            cols[c].append(v)
+    log(f"  {len(rows)} street objects listed by the city; {cols['listed'].count('twice')} of the map are among them")
+    return geoms + [shapely.to_wkb(p) for p in points], cols
+
+
 def turn_restrictions(pbf, log) -> list:
     """Forbidden and only allowed turns (relations type=restriction) as [((x, y) just before the junction, (x, y) of it, (x, y) just
     after, "no" or "only")], WGS84. GDAL gives relations without the roles of their members, so this reads the file with osmium."""
@@ -450,6 +487,7 @@ def run(ws, log) -> dict:
                                      "material", "colour")}
     l_geom, l = [], {k: [] for k in ("osm_id", "class_id", "grp", "tag", "name", "area_m2", "intermittent", "tags")}
     a_geom, a = [], {k: [] for k in ("osm_id", "aeroway", "ref", "name", "surface")}
+    pads, hospitals = [], []                        # helipads (shape, tags), for the build step helipads
     gh_geom, gh = [], {k: [] for k in ("osm_id", "kind", "name", "height", "area_m2")}
     en_geom, en = [], {k: [] for k in ("osm_id", "power", "source", "method", "substation", "voltage", "height",
                                        "rotor_diameter", "name", "operator", "area_m2")}
@@ -569,6 +607,10 @@ def run(ws, log) -> dict:
             if tags.get("building") == "greenhouse":
                 continue  # drawn by the greenhouses layer, not as a building
         aero = tags.get("aeroway") or tags.get("area:aeroway")
+        if tags.get("amenity") == "hospital" or tags.get("healthcare") == "hospital" or tags.get("building") == "hospital":
+            hospitals.append(g)
+        if aero == "helipad":
+            pads.append((oid, g, tags))
         if aero in AEROWAY_AREAS:
             a_geom.append(shapely.to_wkb(g))
             a["osm_id"].append(oid)
@@ -768,6 +810,7 @@ def run(ws, log) -> dict:
     ps_geom, ps = [], {k: [] for k in ("osm_id", "power", "height", "design", "structure", "material", "tags")}
     ep_geom, ep = [], {k: [] for k in ("osm_id", "power", "source", "method", "substation", "voltage", "height",
                                        "rotor_diameter", "name", "operator", "hub_height")}
+    ep_tags = []
     for wkb, tags in read("points"):
         erow = energy_row(tags)
         if erow:
@@ -778,6 +821,7 @@ def run(ws, log) -> dict:
                 for k, v in erow.items():
                     ep[k].append(v)
                 ep["hub_height"].append(_f(parse_length(tags.get("hub_height") or tags.get("height:hub"))))
+                ep_tags.append(tags)
             continue
         if gkind := ground_kind(tags):
             g = project(wkb)
@@ -819,6 +863,8 @@ def run(ws, log) -> dict:
             if g is not None:
                 add_rural("Point", g, f"n{tags.get('osm_id')}", kind, tags)
         aero = tags.get("aeroway")
+        if aero == "helipad" and (g := project(wkb)) is not None:
+            pads.append((f"n{tags.get('osm_id')}", g, tags))
         if aero in AEROWAY_POINTS:
             g = project(wkb)
             if g is not None:
@@ -859,7 +905,12 @@ def run(ws, log) -> dict:
 
     write_layer(db, "osm_power_supports", ps_geom,
                 {k: np.array(v, dtype=float if k == "height" else object) for k, v in ps.items()}, "Point", ws.crs)
+    f_geom, fv = listed_objects(ws, f_geom, fv, log)
     write_layer(db, "osm_street_furniture", f_geom, {k: np.array(v, dtype=object) for k, v in fv.items()}, "Point", ws.crs)
+    from . import helipads
+    on_roofs = helipads.write_places(db, pads, [shapely.from_wkb(w) for w in b_geom], hospitals, ws.crs)
+    flat = [i for i, o in enumerate(a["osm_id"]) if not (a["aeroway"][i] == "helipad" and o in on_roofs)]      # (the ground is not paved and levelled under those)
+    a_geom, a = [a_geom[i] for i in flat], {k: [v[i] for i in flat] for k, v in a.items()}
     # Airports drawn by hand (overrides/aeroways/*.geojson) replace and add to OSM's aeroways
     from . import aeroway_overrides
     over = aeroway_overrides.apply(aeroway_overrides.load(to_w.transform, buf_w),
@@ -871,6 +922,15 @@ def run(ws, log) -> dict:
     num = ("voltage", "height", "rotor_diameter", "area_m2", "hub_height")
     write_layer(db, "osm_energy", en_geom, {k: np.array(v, dtype=float if k in num else object) for k, v in en.items()},
                 "MultiPolygon", ws.crs)
+    from . import turbines
+    wind = [i for i, s in enumerate(ep["source"]) if s == "wind"]
+    if wind:
+        sizes = {k: [ep[k][i] for i in wind] for k in ("rotor_diameter", "hub_height", "height")}
+        found = turbines.complete([shapely.from_wkb(ep_geom[i]) for i in wind], [ep_tags[i] for i in wind], sizes["rotor_diameter"], sizes["hub_height"], sizes["height"])
+        for k in ("rotor_diameter", "hub_height"):
+            for i, v in zip(wind, sizes[k]):
+                ep[k][i] = v
+        log(f"  {len(wind)} wind turbines; for {found} the size comes from the model, the rated power or the turbine beside them")
     write_layer(db, "osm_energy_points", ep_geom,
                 {k: np.array(v, dtype=float if k in num else object) for k, v in ep.items()}, "Point", ws.crs)
     write_layer(db, "osm_masts", ma_geom, {k: np.array(v, dtype=float if k == "height" else object) for k, v in ma.items()},

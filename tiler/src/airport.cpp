@@ -1351,7 +1351,9 @@ void Airport::read() {
         lines.push_back({text(f, "osm_id"), text(f, "aeroway"), text(f, "ref"), text(f, "name"), text(f, "surface"), text(f, "runway"),
                          number(f, "width", 0), pointsOf(g->toLineString())});
     });
+    const bool pads = db.table("helipads") != nullptr;  // then the layer helipads draws them
     db.each("osm_aeroway_areas", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (pads && text(f, "aeroway") == "helipad") return;
         eachPolygon(g, [&](const OGRPolygon* p) {
             areas.push_back({text(f, "osm_id"), text(f, "aeroway"), text(f, "ref"), text(f, "name"), ringsOf(p)});
         });
