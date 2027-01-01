@@ -77,3 +77,9 @@ def test_the_map_has_the_helideck(ws, monkeypatch):
     assert found["platforms"] == 1 and "field" not in found["helipads"]       # n3 is its helideck
     (g, _), = _rows(ws.db_path, "sea_platforms")
     assert (g.x, g.y) == pytest.approx((300 - 22, 300))
+
+
+def test_a_deck_over_the_joint_of_two_houses():
+    houses = [shapely.box(0, 0, 20, 12), shapely.box(0, 12, 20, 30)]
+    assert h.on_roof(shapely.box(2, 4, 18, 20), {}, houses, shapely.STRtree(houses))
+    assert not h.on_roof(shapely.box(12, 4, 32, 24), {}, houses, shapely.STRtree(houses))

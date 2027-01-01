@@ -52,6 +52,9 @@ def on_roof(g, tags: dict, buildings: list, tree) -> bool:
     for i in tree.query(p, predicate="intersects"):
         if g.area == 0 or shapely.intersection(buildings[i], g).area > 0.6 * g.area:
             return True
+    if g.area > 0:                               # over the joint of two houses
+        below = [buildings[i] for i in tree.query(g, predicate="intersects")]
+        return bool(below) and shapely.intersection(shapely.union_all(below), g).area > 0.8 * g.area
     return False
 
 
