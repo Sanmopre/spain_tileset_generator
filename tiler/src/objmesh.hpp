@@ -99,6 +99,9 @@ public:
     void wall(const std::string& mat, const std::vector<Pt>& line, const std::vector<double>& z0,
               const std::vector<double>& z1, double t, const Rgb& c, double along = NAN);
 
+    // Adds the shapes of `m`, whose materials get `suffix` at the end of their names.
+    void take(const Mesh& m, const std::string& suffix);
+
 private:
     std::map<std::string, Part> parts_;
 };
@@ -107,6 +110,9 @@ private:
 // PBR (white base), with the id in extras.surface_material.
 json gltfMaterial(const std::string& name);
 std::string motionOf(const std::string& name);
+// What floats on the sea and rises and falls with the tide: any material with this at the end of its name, its pictures as without it.
+// "...#gangway": one end on land; TEXCOORD_0.x says how much of the tide each vertex follows.
+inline const std::string kAfloat = "#afloat", kGangway = "#gangway";
 
 // Tiling pictures of a material: files relative to LayerSpec::textureDir, metres covered by one copy.
 struct Texture {
@@ -143,6 +149,7 @@ struct LayerSpec {
     std::map<std::string, json> materials;            // material -> its whole glTF material (lamps), in place of gltfMaterial's
     std::vector<Model> models;                        // what Mesh::placed refers to
     std::function<json(GltfBuilder&, const std::vector<int>& rows)> columns;  // row keys -> property table columns
+    std::string motion;                               // how everything of the layer moves (extras.motion), or ""
     std::vector<lights::Lamp> lamps;                  // warning lights, in coarse tiles of their own (inside the AOI)
     json extras;                                      // tileset asset extras (layer, credits, counts)
 };

@@ -118,6 +118,13 @@ std::vector<Pt> tangents(const std::vector<Pt>& l, int k) {
 }  // namespace
 
 // --- plain geometry ---------------------------------------------------------------------------------------------------
+double springTide(double lon, double lat) {
+    if (lat < 30.5) return 1.5;                            // the Canary Islands
+    if (lat > 30.5 && lat < 34 && lon < -10) return 1.4;   // Madeira
+    if (lon < -5.6 || lat > 42.9) return lat > 41.8 ? 2.5 : 2.0;  // the Atlantic: Biscay and Galicia, Portugal and the gulf of Cadiz
+    return lon < -4.0 ? 0.6 : 0.3;                         // the Strait and the Mediterranean
+}
+
 std::vector<Pt> resample(const std::vector<Pt>& line, double step, bool closed) {
     std::vector<Pt> l = line, out;
     if (closed && !l.empty()) l.push_back(l.front());
@@ -1367,6 +1374,7 @@ struct Pier {
     std::vector<Ring> rings;
     double half = 1.2, deck = 0, water = 0, bed = 0, land = NAN;
     bool floating = false, timber = false, rails = false, steelDeck = false;
+    bool tidal = false;  // a pontoon on the sea
 };
 
 void railing(Mesh& m, const std::vector<Pt>& line, double z, const Rgb& c, const std::string& mat) {
@@ -1376,7 +1384,8 @@ void railing(Mesh& m, const std::vector<Pt>& line, double z, const Rgb& c, const
         for (size_t i = 0; i + 1 < p.size(); ++i) m.beam(mat, at(p[i], z + h), at(p[i + 1], z + h), h > 1 ? 0.035 : 0.018, h > 1 ? 0.035 : 0.018, c);
 }
 
-void pierMesh(Mesh& m, const Pier& p) {
+// `fixed`: where the piles of a pontoon go, which stay when it rises with the tide.
+void pierShapes(Mesh& m, Mesh& fixed, const Pier& p) {
     const std::string deck = p.steelDeck ? "steel" : p.timber || p.floating ? "wood" : "concrete";
     const Rgb col = deck == "wood" ? kTimber : deck == "steel" ? kSteel : kPaving;
     const double thick = p.floating ? 0.18 : p.timber ? 0.12 : 0.4;
@@ -1410,7 +1419,7 @@ void pierMesh(Mesh& m, const Pier& p) {
         const double step = p.floating ? 12 : 5;
         for (double x = x0 + 1; x < x1; x += step)
             for (double y = y0 + 1; y < y1; y += step)
-                if (inRings(p.rings, {x, y})) m.column(p.timber ? "wood" : "concrete", {x, y, p.bed - 1}, {x, y, p.deck - thick}, 0.25, 0.25, washed(p.timber ? kTimber : kConcrete, 0.4), 10, false);
+                if (inRings(p.rings, {x, y})) fixed.column(p.timber ? "wood" : "concrete", {x, y, p.bed - 1}, {x, y, p.deck - thick}, 0.25, 0.25, washed(p.timber ? kTimber : kConcrete, 0.4), 10, false);
         return;
     }
     const std::vector<double> s = chain(p.l);
@@ -1452,9 +1461,9 @@ void pierMesh(Mesh& m, const Pier& p) {
         for (int k = 0; k <= n; ++k) {  // guide piles
             const auto [q, d] = spot(std::clamp(L * k / n, 1.0, std::max(1.0, L - 0.8)));
             const Pt a = off(q, {-d[1], d[0]}, (k % 2 ? 1 : -1) * (p.half + 0.32));
-            m.column("steel", at(a, p.bed - 2), at(a, p.water + 0.7), 0.2, 0.2, shade(kSteel, 0.35), 14, false);
-            m.column("steel", at(a, p.water + 0.7), at(a, p.water + 2.9), 0.2, 0.2, shade(kSteel, 0.9), 14, false);
-            m.column("plastic", at(a, p.water + 2.9), at(a, p.water + 3.25), 0.23, 0.02, kWhite, 14, true);
+            fixed.column("steel", at(a, p.bed - 2), at(a, p.water + 0.7), 0.2, 0.2, shade(kSteel, 0.35), 14, false);
+            fixed.column("steel", at(a, p.water + 0.7), at(a, p.water + 2.9), 0.2, 0.2, shade(kSteel, 0.9), 14, false);
+            fixed.column("plastic", at(a, p.water + 2.9), at(a, p.water + 3.25), 0.23, 0.02, kWhite, 14, true);
         }
     } else {
         const double bent = p.timber ? 3.0 : 5.0;
@@ -1485,7 +1494,16 @@ void pierMesh(Mesh& m, const Pier& p) {
     }
 }
 
-void pierDetail(Mesh& m, const Pier& p) {
+// Shapes of a pontoon on the sea rise and fall with it.
+void pierMesh(Mesh& m, const Pier& p) {
+    if (!p.tidal) return pierShapes(m, m, p);
+    Mesh up;
+    up.feature = m.feature;
+    pierShapes(up, m, p);
+    m.take(up, obj::kAfloat);
+}
+
+void pierFittings(Mesh& m, const Pier& p) {
     if (!p.rings.empty()) return;
     const std::vector<double> s = chain(p.l);
     const std::vector<Pt> t = tangents(p.l, 1);
@@ -1520,24 +1538,48 @@ void pierDetail(Mesh& m, const Pier& p) {
             m.box("plastic", at(q, p.deck + 0.95), u, 0.13, 0.11, 0.12, {0.05f, 0.16f, 0.36f});
         }
     }
-    if (p.floating && std::isfinite(p.land) && p.land > p.deck + 0.35) {  // the gangway from the quay
-        const double run = std::min(L * 0.6, std::max(4.0, (p.land - p.deck) * 4));
-        const Pt u = direction(p.l[0], p.l[1]), v = {-u[1], u[0]};
-        const Pt a = off(p.l[0], u, -1.0), b = off(p.l[0], u, run);
-        const V3 A = at(a, p.land + 0.08), B = at(b, p.deck + 0.12);
-        for (double e : {0.55, -0.55}) {
-            const V3 o = {v[0] * e, v[1] * e, 0};
-            m.beam("aluminium", obj::add(A, o), obj::add(B, o), 0.06, 0.06, {0.6f, 0.61f, 0.62f});
-            m.beam("aluminium", obj::add(obj::add(A, o), {0, 0, 1}), obj::add(obj::add(B, o), {0, 0, 1}), 0.025, 0.025, {0.6f, 0.61f, 0.62f});
-            for (int k = 0; k <= 5; ++k) {
-                const V3 q = obj::add(obj::add(A, obj::mul(obj::sub(B, A), k / 5.0)), o);
-                m.beam("aluminium", q, obj::add(q, {0, 0, 1}), 0.02, 0.02, {0.6f, 0.61f, 0.62f});
-            }
+}
+
+// From the quay down to a pontoon.
+void gangway(Mesh& m, const Pier& p) {
+    if (!p.floating || !p.rings.empty() || !std::isfinite(p.land) || p.land <= p.deck + 0.35) return;
+    const double L = chain(p.l).back();
+    const double run = std::min(L * 0.6, std::max(4.0, (p.land - p.deck) * 4));
+    const Pt u = direction(p.l[0], p.l[1]), v = {-u[1], u[0]};
+    const Pt a = off(p.l[0], u, -1.0), b = off(p.l[0], u, run);
+    const V3 A = at(a, p.land + 0.08), B = at(b, p.deck + 0.12);
+    for (double e : {0.55, -0.55}) {
+        const V3 o = {v[0] * e, v[1] * e, 0};
+        m.beam("aluminium", obj::add(A, o), obj::add(B, o), 0.06, 0.06, {0.6f, 0.61f, 0.62f});
+        m.beam("aluminium", obj::add(obj::add(A, o), {0, 0, 1}), obj::add(obj::add(B, o), {0, 0, 1}), 0.025, 0.025, {0.6f, 0.61f, 0.62f});
+        for (int k = 0; k <= 5; ++k) {
+            const V3 q = obj::add(obj::add(A, obj::mul(obj::sub(B, A), k / 5.0)), o);
+            m.beam("aluminium", q, obj::add(q, {0, 0, 1}), 0.02, 0.02, {0.6f, 0.61f, 0.62f});
         }
-        const V3 l = {v[0] * 0.5, v[1] * 0.5, 0.05}, r = {-v[0] * 0.5, -v[1] * 0.5, 0.05};
-        m.quad("aluminium", obj::add(A, r), obj::add(B, r), obj::add(B, l), obj::add(A, l), {0.5f, 0.51f, 0.52f});
-        m.quad("aluminium", obj::add(A, l), obj::add(B, l), obj::add(B, r), obj::add(A, r), {0.3f, 0.3f, 0.31f});
     }
+    const V3 l = {v[0] * 0.5, v[1] * 0.5, 0.05}, r = {-v[0] * 0.5, -v[1] * 0.5, 0.05};
+    m.quad("aluminium", obj::add(A, r), obj::add(B, r), obj::add(B, l), obj::add(A, l), {0.5f, 0.51f, 0.52f});
+    m.quad("aluminium", obj::add(A, l), obj::add(B, l), obj::add(B, r), obj::add(A, r), {0.3f, 0.3f, 0.31f});
+}
+
+void pierDetail(Mesh& m, const Pier& p) {
+    if (!p.tidal) {
+        pierFittings(m, p);
+        return gangway(m, p);
+    }
+    Mesh up, way;
+    up.feature = way.feature = m.feature;
+    pierFittings(up, p);
+    m.take(up, obj::kAfloat);
+    gangway(way, p);
+    if (way.parts().empty()) return;
+    // the end on the pontoon goes with the tide, the one on the quay stays
+    const Pt u = direction(p.l[0], p.l[1]);
+    const double run = std::min(chain(p.l).back() * 0.6, std::max(4.0, (p.land - p.deck) * 4));
+    Part& part = way.part("aluminium");
+    for (size_t i = 0; i < part.pos.size(); ++i)
+        part.uv[i] = {std::clamp(((part.pos[i][0] - p.l[0][0]) * u[0] + (part.pos[i][1] - p.l[0][1]) * u[1] + 1) / (run + 1), 0.0, 1.0), 0};
+    m.take(way, obj::kGangway);
 }
 
 // --- solid structures: breakwaters, groynes, quays
@@ -1875,7 +1917,7 @@ bool solidOf(const Work& w, const Everything& all, DemCache& dem, double clearan
     return wetEdges >= 3;
 }
 
-bool pierOf(const Work& w, const Everything& all, DemCache& dem, double clearance, Pier& p) {
+bool pierOf(const Work& w, const Everything& all, DemCache& dem, const Projector& proj, double clearance, Pier& p) {
     static const std::set<std::string> wood = {"wood", "timber", "decking"}, metal = {"metal", "steel", "iron"};
     p.floating = w.floating;
     p.timber = wood.count(w.surface) || wood.count(w.material);
@@ -1891,6 +1933,7 @@ bool pierOf(const Work& w, const Everything& all, DemCache& dem, double clearanc
     }
     if (!std::isfinite(level) || !std::isfinite(N) || double(over) < 0.25 * double(l.size())) return false;  // on land
     p.water = level + N + clearance;
+    p.tidal = p.floating && std::abs(level) < 0.75;
     auto ground = [&](const Pt& q) { return dem.ell(q[0], q[1]); };
     std::vector<double> bed, shore;
     for (auto& q : l) bed.push_back(dem.bed(q[0], q[1])), shore.push_back(ground(q));
@@ -1917,6 +1960,8 @@ bool pierOf(const Work& w, const Everything& all, DemCache& dem, double clearanc
     }
     p.deck = p.floating ? p.water + 0.55
                         : p.water + std::clamp(std::isfinite(w.height) ? w.height : std::isfinite(p.land) ? p.land + 0.1 - p.water : 1.4, 0.9, 7.0);
+    double lon = l[0][0], lat = l[0][1];
+    if (!p.floating && std::abs(level) < 0.75 && proj.toGeo(lon, lat)) p.deck = std::max(p.deck, p.water + springTide(lon, lat) + 0.5);
     return true;
 }
 
@@ -1997,7 +2042,7 @@ int runWaterworks(const WaterworksOptions& o) {
         } else if (solid && !solidOf(w, all, dem, o.surfaceOffset, *s)) { ++left; continue; }
         if (!solid) {
             auto p = std::make_shared<Pier>();
-            if (!pierOf(w, all, dem, o.surfaceOffset, *p)) { ++left; continue; }
+            if (!pierOf(w, all, dem, proj, o.surfaceOffset, *p)) { ++left; continue; }
             const Pt a = p->l.empty() ? p->rings[0][0] : p->l[p->l.size() / 2];
             items.push_back({i, a, [p](obj::Mesh& m) { pierMesh(m, *p); }, [p](obj::Mesh& m) { pierDetail(m, *p); }});
             drawn(p->floating ? "floating" : p->timber ? "timber" : "piles", p->deck - p->water);

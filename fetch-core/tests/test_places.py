@@ -75,6 +75,18 @@ def test_a_town_beach_is_full_and_a_lonely_one_nearly_empty():
     assert P.beach(sand, "b", NONE, town, P.Places(NONE))["parasols"] == 0
 
 
+def test_nothing_on_a_beach_stands_where_the_tide_comes():
+    sand, sea = box(0, 0, 900, 100), box(-500, -900, 1400, 0)
+    town = Near([box(x, 130, x + 12, 150) for x in range(0, 900, 15)])
+    slope = lambda q: np.clip(q[:, 1], 0, None) * .1
+    gijon, alicante = P.dry_above(-5.65, 43.54), P.dry_above(-0.48, 38.34)
+    assert gijon > 2.3 > 1 > alicante                               # (spring tides rise to 2.3 m at Gijon)
+    put = P.Places(town)
+    assert P.beach(sand, "b", Near([sea]), town, put, slope, gijon)["parasols"] > 20
+    loose = [t for t in put.things if t["model"] != "boardwalk"]
+    assert min(t["geom"].y for t in loose) * .1 >= gijon
+
+
 def test_salt_ponds_take_their_colour_from_the_photo():
     ponds = [(box(0, 0, 50, 40), "a"), (box(53, 0, 103, 40), "b")]
     put = P.Places(NONE)

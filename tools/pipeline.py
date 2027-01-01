@@ -345,8 +345,9 @@ class Run:
                    *(["--style", str(style)] if (style / "talos.css").exists() else [])], "assemble")
 
     def take_along(self):
-        """What a client reads beside the tiles: the greenness of every month (norm/seasons), and what places and streets are called (contract/names.md)."""
-        for name, index in (("seasons", "seasons.json"), ("names", "index.json")):
+        """What a client reads beside the tiles: the greenness of every month (norm/seasons), what places and streets are called (contract/names.md),
+        the sea's colours and the floods (docs/guide/water.md)."""
+        for name, index in (("seasons", "seasons.json"), ("names", "index.json"), ("sea", "sea.json"), ("flood", "flood.json")):
             made, there = self.ws / "norm" / name, self.out / name
             if there.exists():
                 shutil.rmtree(there)

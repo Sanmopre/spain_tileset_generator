@@ -157,7 +157,15 @@ TEST(Ships, AMarinaWithoutShipsHasItsBoats) {
     GDALClose(db);
     ASSERT_EQ(runShips(o), 0);
     ASSERT_TRUE(fs::exists(out / "ships" / "tileset.json"));
-    EXPECT_NE(glbText(out / "ships").find("yacht"), std::string::npos);
+    const std::string lake = glbText(out / "ships");
+    EXPECT_NE(lake.find("yacht"), std::string::npos);
+    EXPECT_EQ(lake.find("afloat"), std::string::npos);  // no tide on a lake
+    db = static_cast<GDALDataset*>(GDALOpenEx(database.string().c_str(), GDAL_OF_VECTOR | GDAL_OF_UPDATE, nullptr, nullptr, nullptr));
+    ASSERT_NE(db, nullptr);
+    db->ExecuteSQL("UPDATE ships SET sea = 1", nullptr, nullptr);
+    GDALClose(db);
+    ASSERT_EQ(runShips(o), 0);
+    EXPECT_NE(glbText(out / "ships").find("\"motion\":\"afloat\""), std::string::npos);
     fs::remove_all(ws);
     fs::remove_all(out);
 }
