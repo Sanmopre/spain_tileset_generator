@@ -18,5 +18,8 @@ std::vector<uint8_t> encodeKtx2(const std::vector<uint8_t>& pixels, int w, int h
 std::vector<uint8_t> jpegToKtx2(const std::filesystem::path& jpg, bool normalMap);
 // A PNG with transparency.
 std::vector<uint8_t> rgbaToKtx2(const std::filesystem::path& png, float alphaCutoff = 0);
+// A JPEG of three colours and a grey one of the same size as its alpha, as KTX2 or as a PNG.
+std::vector<uint8_t> jointToKtx2(const std::filesystem::path& rgb, const std::filesystem::path& alpha, bool srgb, float alphaCutoff = 0);
+void jointToPng(const std::filesystem::path& rgb, const std::filesystem::path& alpha, const std::filesystem::path& to);
 
 }  // namespace st

@@ -23,6 +23,23 @@ and cut them out of the land of the first with `tiler horizon --exclude ws/other
 An existing workspace gets it with `spain-fetch fetch --only horizon`, `spain-fetch build --steps horizon`, `tiler horizon`,
 `tiler horizon_water` and `tiler assemble`.
 
+### Towns and woods around the area
+
+The first 25 km of that land have buildings and trees, so a town on the next hill is a town and not its photo:
+
+* **Towns** (layer `horizon_towns`): the buildings of Overture Maps in their true outlines, drawn by the same code as those of the area,
+  with roofs and windows but without what is only seen close up. Overture knows the floors of a part of them; the others take those of their
+  neighbours of the same size. There are no streets, walls or street furniture, only the photo of the ground.
+* **Trees** (layer `horizon_trees`): in the first 1.2 km each tree stands for itself, by the canopy height map, as in the area.
+* **Woods** (layer `horizon_woods`): beyond that a wood is made of pieces 24 m wide, each a card with pictures of some 15 trees from 64
+  directions ([trees at a distance](vegetation.md#trees-at-a-distance)). Where the canopy map has less, a piece has three or four trees, or there
+  is none. Further out fewer and larger pieces stand for the same wood, and towards the outer edge woods get thinner, so that they don't end in a line. The species are those that are native there.
+
+`--around 40` (`-Around 40`) sets another distance in km, and `--around 0` leaves all of it out. The step `around` of `fetch` takes some 50 to
+300 MB (`raw/around`), and that of `build` writes a small workspace of its own, `norm/around`, which the three layers read. An existing
+workspace with a horizon gets them with `spain-fetch fetch --only around`, `spain-fetch build --steps around`, the three layers and `tiler assemble`. With
+several areas, give the three layers the same `--exclude` as the horizon.
+
 ## Low-resolution areas
 
 To fill the space around the detailed areas, a workspace can use the `lowres` profile: terrain only, with MDT25

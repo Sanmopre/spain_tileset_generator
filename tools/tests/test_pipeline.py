@@ -115,6 +115,15 @@ def test_an_area_without_a_horizon(town):
     assert float(init[init.index("--horizon") + 1]) == 0
 
 
+def test_towns_and_woods_around(town):
+    town.run("--around", "5", "--exclude", "other", "--jobs", "1")
+    init = next(c for s, c in town.calls if s == "init")
+    assert float(init[init.index("--around") + 1]) == 5
+    for layer in ("horizon_towns", "horizon_trees", "horizon_woods"):
+        call = next(c for s, c in town.calls if layer in c)
+        assert call[call.index("--exclude") + 1].endswith("other"), layer
+
+
 def test_the_deepest_imagery_follows_the_photo(town):
     def asked():
         town.calls.clear()

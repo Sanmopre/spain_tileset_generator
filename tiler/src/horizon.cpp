@@ -234,6 +234,7 @@ struct Making {
     const Data& data;
     const AreaMask& mask;
     fs::path dir;
+    GeoRect area;
     double meshErrorAt(int z) const {  // about as much as a texel of its photo sees
         return std::clamp(tileHeightM(z) / o.tex * o.meshTexels * (z >= 12 ? 0.5 : 1.0), 1.0, 60.0);
     }
@@ -255,7 +256,8 @@ TileResult groundTile(const Making& m, const TileId& t, const Rtin& rtin, const 
     const int n = gridOf(t.z);
     Relief f = relief(m.data, r, n, t.z >= m.o.lakeLevel, t.z >= m.o.riverLevel);
     if (f.sea && std::find(f.water.begin(), f.water.end(), kLand) == f.water.end()) return {};  // open sea: nobody sees its floor
-    const double err = m.meshErrorAt(t.z);
+    double err = m.meshErrorAt(t.z);
+    if (t.z >= 11 && distanceM(r, m.area) < m.o.townsM) err = std::min(err, 2.5);  // houses stand on it (around.cpp)
     std::vector<float> up, both;
     if (f.sea || f.lake) {
         up.assign(f.h.size(), 1.f);
@@ -531,7 +533,7 @@ int runRing(const HorizonOptions& o, bool water) {
     const GeoRect area = ws.aoiBuffered.bounds();
     const double lat = (area.south + area.north) / 2;
     const Plan plan = planTiles(data, area, mask, o.tex);
-    const Making m{o, ws, data, mask, out};
+    const Making m{o, ws, data, mask, out, area};
     const unsigned threads = o.threads ? o.threads : defaultThreads();
     std::vector<std::unique_ptr<Sampler>> samplers;
     std::vector<std::unique_ptr<DemCache>> dems;

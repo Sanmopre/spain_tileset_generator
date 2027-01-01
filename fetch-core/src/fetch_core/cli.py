@@ -37,7 +37,8 @@ def make_app(provider: Provider) -> typer.Typer:
              ortho_res: Optional[float] = typer.Option(None, help="orthophoto resolution, m/px (default: profile)"),
              dem_res: Optional[float] = typer.Option(None, help="elevation grid, m (default: profile)"),
              landcover_res: Optional[float] = typer.Option(None, help="land-cover raster, m/px (default: profile)"),
-             horizon: Optional[float] = typer.Option(None, min=0.0, help="how far the land around the area goes, km (default 200; 0: none)")):
+             horizon: Optional[float] = typer.Option(None, min=0.0, help="how far the land around the area goes, km (default 200; 0: none)"),
+             around: Optional[float] = typer.Option(None, min=0.0, help="how far towns and woods stand on that land, km (default 25; 0: none)")):
         """Buffer the AOI, snap it to the chunk grid and write the workspace skeleton."""
         if profile not in provider.profiles:
             raise typer.BadParameter(f"unknown profile {profile!r}; choose from {profiles}")
@@ -48,6 +49,8 @@ def make_app(provider: Provider) -> typer.Typer:
                 settings[provider.setting_keys[opt]] = float(val)
         if horizon is not None:
             settings["horizon_m"] = horizon * 1000.0
+        if around is not None:
+            settings["around_m"] = around * 1000.0
         if provider.check_settings:
             try:
                 provider.check_settings(settings)

@@ -3,6 +3,6 @@ fetch_core's."""
 
 
 def steps() -> dict:
-    from . import catastro, countryside, crops, dem, forest, hydro, landcover, ortho
-    return {"dem": dem.run, "ortho": ortho.run, "catastro": catastro.run, "hydro": hydro.run,
+    from . import around, catastro, countryside, crops, dem, forest, hydro, landcover, ortho
+    return {"around": around.run, "dem": dem.run, "ortho": ortho.run, "catastro": catastro.run, "hydro": hydro.run,
             "landcover": landcover.run, "forest": forest.run, "crops": crops.run, "countryside": countryside.run}

@@ -30,6 +30,7 @@
 #include "crops.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
+#include "mask.hpp"
 #include "models.hpp"
 #include "plots.hpp"
 #include "vectors.hpp"
@@ -132,7 +133,7 @@ std::vector<Instance> fewerKinds(const models::Library& lib, const std::vector<I
     for (size_t i = 0; i < base.size(); ++i) {
         std::string n = lib.models[i].name;
         base[i] = int(i);
-        if (n.ends_with("_b")) if (const auto a = lib.byName.find(n.replace(n.size() - 1, 1, "a")); a != lib.byName.end()) base[i] = a->second;
+        if (n.ends_with("_b") || n.ends_with("_c")) if (const auto a = lib.byName.find(n.replace(n.size() - 1, 1, "a")); a != lib.byName.end()) base[i] = a->second;
     }
     std::map<std::string, std::map<int, size_t>> count;
     for (const Instance& i : list) ++count[lib.models[size_t(i.model)].group][base[size_t(i.model)]];
@@ -208,6 +209,7 @@ private:
     const LandmarkFootprints replaced;
     const plots::KeepOut taken;     // swimming pools, and walls and fences between plots
     const CropGround crops;         // the trees of olive groves and orchards stand in the layer crops
+    AreaMask others;                // other areas next to this one
     const structures::Under ways;   // no trunk on a street or a track
 
     std::vector<int> levels;  // of the tile tree, coarse to fine
@@ -232,6 +234,7 @@ private:
 Trees::Trees(const Workspace& w, const TreesOptions& options, const fs::path& folder)
     : ws(w), o(options), out(folder), threads(options.threads ? options.threads : defaultThreads()), lib(models::Library::load(options.assets / "trees.json")),
       roles(w), replaced(LandmarkFootprints::load(w, "trees")), taken(plots::KeepOut::load(w, 0.6)), crops(CropGround::load(w)), ways(structures::Under::load(w)) {
+    for (const auto& e : o.exclude) others.drop.push_back(readMaskPolygons(e));
     for (size_t i = 0; i < lib.models.size(); ++i)
         for (int g = 0; g < NumGroups; ++g)
             if (lib.models[i].group == kGroupNames[g]) byGroup[g].push_back(int(i));
@@ -317,7 +320,7 @@ std::vector<int> Trees::modelsOf(std::string name) const {
     const std::string first = name.substr(0, name.find(' '));
     if (first.empty()) return {};
     for (size_t i = 0; i < lib.models.size(); ++i)
-        for (const std::string& s : lib.models[i].species) {
+        if (lib.models[i].group != "grove") for (const std::string& s : lib.models[i].species) {
             if (s == name || (s.find(' ') != std::string::npos && name.starts_with(s + " "))) { exact.push_back(int(i)); break; }  // (a variety)
             if (s == first) { genus.push_back(int(i)); break; }
         }
@@ -467,6 +470,7 @@ std::vector<Instance> Trees::grow(TileId t, Projector& proj, Sampler& smp) {
         }
     }
     if (auto it = osmTrees.find(t); it != osmTrees.end()) inst.insert(inst.end(), it->second.begin(), it->second.end());
+    if (others.active()) std::erase_if(inst, [&](const Instance& i) { return !others.kept(i.lon, i.lat); });
     for (auto& i : inst) {
         double x = i.lon, y = i.lat;
         proj.toUtm(x, y);
@@ -547,7 +551,7 @@ void Trees::writeCoarse() {
             if (o.lodLevels[l] == id.z) share = cumShare[l];
         const auto c = copies(fewerKinds(lib, *list, id.z >= 16 ? 4 : 3), std::pow(1.f / share, 0.2f));  // 1/16 -> 1.74, 1/4 -> 1.32, all -> 1
         noteUsed(c);
-        writeFile(out / (id.path() + ".glb"), models::glb(lib, c, 2, "../../assets/", int(id.z) >= o.shadowMinLevel ? kOwn : kNone));
+        writeFile(out / (id.path() + ".glb"), models::glb(lib, c, 2, "../../assets/", int(id.z) >= o.shadowMinLevel ? kOwn : kNone, nullptr, id.z <= 15));
         record(id, models::region(lib, c), list->size());
     });
 }
@@ -564,7 +568,7 @@ void Trees::writeFar() {
         const auto& [id, list] = farJobs[i];
         const auto c = copies(fewerKinds(lib, *list, 2), farGrow);
         noteUsed(c);
-        writeFile(out / "far" / (id.path() + ".glb"), models::glb(lib, c, 2, "../../../assets/", kNone));
+        writeFile(out / "far" / (id.path() + ".glb"), models::glb(lib, c, 2, "../../../assets/", kNone, nullptr, true));
         std::lock_guard lk(mtx);
         farWritten[id] = models::region(lib, c);
     });
@@ -636,7 +640,7 @@ void Trees::writeTree(const Timer& timer) {
         if (levels[d] == o.cardLevel) l["query"] = true;  // tiler query reads the crowns there
         lod.push_back(l);
     }
-    json extras = {{"layer", "trees"}, {"instances", total}, {"instancing", true}, {"refine", "REPLACE"}, {"lod", lod}};
+    json extras = {{"layer", o.folder}, {"instances", total}, {"instancing", true}, {"refine", "REPLACE"}, {"lod", lod}};
     if (!farWritten.empty()) extras["far"] = {{"share", o.farShare}, {"geometric_error", o.farError}, {"tiles", farWritten.size()}};
     extras["models"] = {{"source", lib.source}, {"files", "assets/"}};
     extras["credits"] = json::array({"Tree models: " + lib.source.value("name", std::string()) + ", " + lib.source.value("license", std::string())});
@@ -658,8 +662,9 @@ void Trees::writeTree(const Timer& timer) {
 
 int runTrees(const TreesOptions& o) {
     Timer timer;
-    const Workspace ws = Workspace::load(o.ws);
-    const fs::path out = fs::absolute(o.out) / "trees";
+    Workspace ws = Workspace::load(o.ws);
+    if (o.nearOnly) ws.aoiBuffered = ws.aoiNear;
+    const fs::path out = fs::absolute(o.out) / o.folder;
     fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
     fs::create_directories(out);
     Trees trees(ws, o, out);
