@@ -24,6 +24,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from scipy import ndimage
 
 ROOT = Path(__file__).resolve().parents[1]
 GEN = ROOT / "external" / "blender_procedural_generation"
@@ -75,9 +76,20 @@ def leaf_atlas(name: str):
     F.atlas(str(gen), name, sprays)
 
 
+def save_cut_out(im: Image.Image, path: Path):
+    """The holes get the colour of the nearest leaf: black in them mixes into the leaves in the smaller copies of the picture that
+    are drawn from some distance on, and the plants turn black."""
+    a = np.array(im.convert("RGBA"))
+    on = a[..., 3] > 127
+    if on.any():
+        at = ndimage.distance_transform_edt(~on, return_distances=False, return_indices=True)
+        a[..., :3] = a[at[0], at[1], :3]
+    Image.fromarray(a, "RGBA").save(path, optimize=True)
+
+
 def save_leaf(name: str, size=1024):
     im = Image.open(GEN / "textures" / "generated" / f"leaf_{name}.png")
-    im.resize((size, size), Image.BOX).save(OUT / "textures" / f"leaf_{name}.png", optimize=True)
+    save_cut_out(im.resize((size, size), Image.BOX), OUT / "textures" / f"leaf_{name}.png")
 
 
 def save_bark(src: str, out: str, tint, size=512):
@@ -278,7 +290,7 @@ def arable_atlas():
     big = np.zeros((1024, 2048, 4), np.uint8)
     for i, n in enumerate(ARABLE):
         big[i // 4 * 512:i // 4 * 512 + 512, i % 4 * 512:i % 4 * 512 + 512] = plant_picture(n)
-    Image.fromarray(big, "RGBA").save(OUT / "textures" / "arable.png", optimize=True)
+    save_cut_out(Image.fromarray(big, "RGBA"), OUT / "textures" / "arable.png")
     return big
 
 
@@ -394,7 +406,7 @@ class Far:
         for (x, y), (w, h), (c, a, _), view in self.items:
             c, a = np.pad(c, ((m, m), (m, m), (0, 0))), np.pad(a, m)
             rgba[y:y + h, x:x + w, :3] = TP.srgb(TP.spread(c / np.maximum(a, 1e-3)[..., None], a) * 1.10); rgba[y:y + h, x:x + w, 3] = np.clip(a * 1.35, 0, 1)
-        Image.fromarray((rgba * 255 + .5).clip(0, 255).astype(np.uint8), "RGBA").save(OUT / "textures" / "far.png", optimize=True)
+        save_cut_out(Image.fromarray((rgba * 255 + .5).clip(0, 255).astype(np.uint8), "RGBA"), OUT / "textures" / "far.png")
         return H
 
 

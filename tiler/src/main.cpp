@@ -28,6 +28,7 @@ int main(int argc, char** argv) {
     terrain->add_option("--tex", to.tex, "colour texture size (px)")->capture_default_str();
     terrain->add_option("--class-tex", to.classTex, "class map size (px, default = --tex)");
     terrain->add_flag("!--no-wet-banks", to.wetBanks, "leave the photo as it is along rivers and lakes");
+    terrain->add_flag("--raw-photo", to.rawPhoto, "the photo as it was taken, with its shadows and cars (default: norm/ortho_clean.tif, if it is there)");
     terrain->add_option("--jpeg-quality", to.jpegQuality)->capture_default_str();
     terrain->add_option("--texel-error", to.texelError,
                         "imagery geometric error in texels (16 = ~1 texel per pixel at the default SSE of 16)")

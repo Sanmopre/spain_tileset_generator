@@ -73,6 +73,7 @@ struct Workspace {
     fs::path dem() const { return root / "norm" / "dem_ellipsoidal.tif"; }
     fs::path demOrthometric() const { return root / "norm" / "dem_orthometric.tif"; }
     fs::path ortho() const { return root / "norm" / "ortho.tif"; }
+    fs::path orthoClean() const { return root / "norm" / "ortho_clean.tif"; }   // without shadows and cars (build step clean_photo)
     fs::path landcover() const { return root / "norm" / "landcover.tif"; }
     // build step forest: canopy height m / species group / stand cover %, uint8, 255 = no data
     fs::path forest() const { return root / "norm" / "forest.tif"; }
@@ -106,7 +107,7 @@ private:
 // Per-thread raster access: warped reads in EPSG:4326 over tile bounds.
 class Sampler {
 public:
-    explicit Sampler(const Workspace& ws);
+    explicit Sampler(const Workspace& ws, bool rawPhoto = false);
     ~Sampler();
     Sampler(const Sampler&) = delete;
     Sampler& operator=(const Sampler&) = delete;
