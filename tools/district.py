@@ -299,7 +299,7 @@ def make_request(ws, spec, folder, out, zones=None):
     near = [n for n in names if any(w["tags"].get("name") == n and any(math.dist(p, (x, y)) < radius + 30 for p in w["pts"]) for w in ways)]
     r = {"contract": CONTRACT, "name": spec["name"], "crs": crs, "center": [x, y], "radius": radius, "ring": spec.get("ring", 25),
          "middle": middle, "block": spec.get("block", 100), "states": spec.get("states", True),
-         "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style"), folder, near, out),
+         "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style") or spec.get("around"), folder, near, out),
          "zones": None if spec.get("style") else style_zones(zones), "buildings": buildings, "ways": ways, "nodes": nodes}
     if area is not None:
         r["area"] = [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for p in polygons(area)]
@@ -332,8 +332,9 @@ def slug(text):
     return re.sub(r"\W+", "_", plain_).strip("_").lower()[:40].strip("_")
 
 
+# (the streets reach over the edge of the zones: "around" is the style out there, the one of the largest zone, unless the map has a default)
 def zones_of(area, crs, zones):
-    """the zones in an area (lon/lat) -> ([(zone, its detailed ground in metres)], whether the ground outside the zones may be detailed). The last zone drawn lies on top,
+    """the zones in an area (lon/lat) -> ([(zone, its style, its detailed ground in metres)], whether the ground outside the zones may be detailed). The last zone drawn lies on top,
     as for the styles: a simple one takes its ground out of the detailed ones below it"""
     if not zones:
         return [], True
@@ -350,8 +351,8 @@ def zones_of(area, crs, zones):
         g = metres(shapely.geometry.shape(z["geometry"]))
         out = [(q, h.difference(g)) for q, h in out]
         if kind == "detailed":
-            out.append((p.get("name") or f"zone {i + 1}", g.intersection(aoi)))
-    return [(q, g) for q, g in out if g.area > 100], (doc.get("style_defaults") or {}).get("buildings") != "simple"
+            out.append(((p.get("name") or f"zone {i + 1}", p.get("style")), g.intersection(aoi)))
+    return [(*q, g) for q, g in out if g.area > 100], (doc.get("style_defaults") or {}).get("buildings") != "simple"
 
 
 def districts_of(ws, zones=None):
@@ -369,18 +370,18 @@ def districts_of(ws, zones=None):
         return shapely.get_coordinates(c[inside]) if found else np.empty((0, 2)), shapely.area(found)[inside] if found else np.empty(0)
 
     if drawn:
-        whole = shapely.union_all([g.buffer(TOGETHER / 2) for _, g in drawn])
+        whole = shapely.union_all([g.buffer(TOGETHER / 2) for *_, g in drawn])
         out = []
         for part in polygons(whole):
-            mine = [(n, g.intersection(part)) for n, g in drawn if part.intersects(g)]
-            g = shapely.union_all([g for _, g in mine])
+            mine = [(n, s, g.intersection(part)) for n, s, g in drawn if part.intersects(g)]
+            g = shapely.union_all([g for *_, g in mine])
             if not len(centres(g)[0]):
-                print(f"{', '.join(n for n, _ in mine)}: no buildings there, left out")
+                print(f"{', '.join(n for n, *_ in mine)}: no buildings there, left out")
                 continue
             name = base = slug(mine[0][0]) or "zone"
             while name in {d["name"] for d in out}:
                 name = f"{base}_{sum(d['name'].startswith(base) for d in out) + 1}"
-            out.append({"name": name, "area": lonlat(g), "middle": 0})
+            out.append({"name": name, "area": lonlat(g), "middle": 0, "around": max(mine, key=lambda m: m[2].area if m[1] else 0)[1]})
         return out
     if not outside:
         return []

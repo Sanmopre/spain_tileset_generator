@@ -284,7 +284,7 @@ def detailed_ground(shape) -> dict:
     whole = False
     drawn, outside = district.zones_of(shape, config.WORK_CRS, z if z.exists() else None)
     if drawn:
-        ground = shapely.union_all([g for _, g in drawn])
+        ground = shapely.union_all([g for *_, g in drawn])
     elif outside:
         ground = buffer_aoi(shape, 0, config.WORK_CRS)[0]
         whole = ground.area <= district.WHOLE_KM2 * 1e6
@@ -293,7 +293,7 @@ def detailed_ground(shape) -> dict:
     else:
         ground = shapely.Polygon()
     blocks = ground.buffer(50).area / 1e4 if not ground.is_empty else 0      # (they reach over the edge)
-    return {"zones": [n for n, _ in drawn], "km2": round(ground.area / 1e6, 2), "blocks": int(np.ceil(blocks)), "whole": whole}
+    return {"zones": [n for n, *_ in drawn], "km2": round(ground.area / 1e6, 2), "blocks": int(np.ceil(blocks)), "whole": whole}
 
 
 def building_profiles() -> list[str]:

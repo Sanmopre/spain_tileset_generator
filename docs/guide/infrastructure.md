@@ -37,7 +37,7 @@ tile has a simple version for afar and a full one that replaces it within about 
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
 
-| `masts` | communication towers and masts, chimneys and water towers (`man_made=*`, table `osm_masts`), and the warning lights of tall buildings. Lattice towers with four braced legs, guyed masts, poles, all with panel antennas and dishes; tapered chimneys. Masts mapped on a building are left out. |
+| `masts` | communication towers and masts, chimneys and water towers (`man_made=*`, table `osm_masts`), and the warning lights of tall buildings. Lattice towers with four braced legs, guyed masts, poles, all with panel antennas and dishes; tapered chimneys, as wide as mapped. Masts on a building are left out, chimneys and water towers that are one are not ([false objects](false-objects.md)). |
 
 **Dams, piers and breakwaters** (`tiler waterworks`, build tables `osm_waterworks` and `osm_waterworks_areas`):
 

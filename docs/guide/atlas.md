@@ -14,7 +14,8 @@ base map) that shows what the project holds:
   extent, and on demand the chunk grid coloured by download state (done, partial, missing, failed: the sea chunks
   the elevation and imagery services do not cover show as failed);
 * per workspace: chunks fetched per source, build steps done, the tiler layers written (with their object counts),
-  the validator result, the database contents, and a link to the tileset's 3D viewer (served by atlas);
+  the validator result, the database contents, a link to the tileset's 3D viewer (served by atlas), and
+  the [false objects](false-objects.md) that were found in it, on the map;
 * the building zones, the landmarks, the airports and power lines of all workspace databases, and the hand-drawn
   aeroway overrides.
 

@@ -51,7 +51,7 @@ Zones with only a `profile` keep their hard border, as before.
 
 Every other building gets the parts of its kind close up. Houses: a door between the windows, sometimes a small roof over it, chimneys, an
 aerial. Halls: roller doors, a side door, a concrete foot, rooflights and vents. Churches: a portal with steps, a round window, buttresses,
-narrow windows and a bell gable. All have gutters and downpipes. Pitched roofs stand out 0.4 m over the walls, except where another
+narrow windows and a bell gable; their towers are closed up to the bells ([false objects](false-objects.md)). All have gutters and downpipes. Pitched roofs stand out 0.4 m over the walls, except where another
 building touches them.
 
 ### Façades by age

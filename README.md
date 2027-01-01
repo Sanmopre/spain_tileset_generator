@@ -63,6 +63,8 @@ it on the map of [atlas](docs/guide/atlas.md).
 | [Measured with lidar](docs/guide/lidar.md) | ground, heights, trees and bridges from lidar |
 | [Compression, materials and queries](docs/guide/tiles.md) | what the tiles carry for clients and sensors |
 | [Things that move](docs/guide/moving.md) | flags, turbines, wires, water, traffic lights and smoke: what the tiles say about them |
+| [False objects](docs/guide/false-objects.md) | what is no house, and the report of what floats, overlaps or has a wrong height |
+| [Names](contract/names.md) | towns, streets and house numbers for clients |
 | **Build on it** | |
 | [The workspace](docs/guide/workspace.md) | the interface between fetcher and tiler |
 | [Adding a country](docs/guide/adding-a-country.md) | what a new fetcher needs |

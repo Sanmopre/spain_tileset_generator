@@ -156,6 +156,7 @@ def test_drawn_zones_are_detailed_unless_they_say_simple(town):
     a, b = zones(((0, 0, 200, 200), {"name": "Casco antiguo (centro)", "style": "urban"}), ((700, 700, 900, 900), {"style": "village"}))
     assert a["name"] == "casco_antiguo_centro" and a["m2"] == pytest.approx(40000, rel=0.01) and b["m2"] == pytest.approx(40000, rel=0.01)
     one, = zones(((0, 0, 200, 200), {"name": "x", "style": "urban"}), ((210, 0, 400, 200), {"name": "y", "style": "village"}))
+    assert one["around"] == "urban" and a["around"] == "urban"                      # the style of the streets beyond the edge
     assert one["name"] == "x" and one["m2"] == pytest.approx(78000, rel=0.01)       # neighbours are built together
     one, = zones(((0, 0, 400, 400), {"name": "x", "style": "urban"}), ((0, 0, 400, 200), {"name": "y", "style": "village", "buildings": "simple"}))
     assert one["m2"] == pytest.approx(80000, rel=0.01)
