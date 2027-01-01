@@ -305,7 +305,7 @@ class Run:
         if not self.blender and (self.out / "district").exists():     # of an earlier run with --buildings blender
             shutil.rmtree(self.out / "district")
             (self.out / ".built" / "district.json").unlink(missing_ok=True)
-        self.take_seasons()
+        self.take_folders()
         # the look of the viewer: github.com/Sanmopre/talos-style. Not worth stopping for: without it the viewer only looks bare
         style = ROOT / "external" / "talos-style" / "web"
         self.say(f"style: {submodule.take(style.parent)[1]}")
@@ -314,13 +314,14 @@ class Run:
         self.call([self.tiler, *self.common(), "assemble", "--out", str(self.out), "--validator", validator,
                    *(["--style", str(style)] if (style / "talos.css").exists() else [])], "assemble")
 
-    def take_seasons(self):
-        """The greenness of every month beside the tiles (contract/seasons.md)."""
-        made, there = self.ws / "norm" / "seasons", self.out / "seasons"
-        if there.exists():
-            shutil.rmtree(there)
-        if (made / "seasons.json").exists():
-            shutil.copytree(made, there)
+    def take_folders(self):
+        """What lies beside the tiles: the greenness of every month (build step seasons), the sea's colours and the floods (docs/guide/water.md)."""
+        for name in ("seasons", "sea", "flood"):
+            made, there = self.ws / "norm" / name, self.out / name
+            if there.exists():
+                shutil.rmtree(there)
+            if (made / f"{name}.json").exists():
+                shutil.copytree(made, there)
 
     # -- what to run --
     def workspace(self) -> dict:

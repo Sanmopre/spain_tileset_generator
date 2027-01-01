@@ -175,6 +175,11 @@ def gap_water(ws, known, extent, to_w, log):
     return out
 
 
+def without_shore(gaps: list, sea, near: float = 40.0) -> list:
+    """Without what satellites call water beside the sea: a beach between the tides, which has its own look (build step shore)."""
+    return gaps if sea is None else [g for g in gaps if g.distance(sea) > near]
+
+
 def worldcover_water(ws, transform, shape):
     """WorldCover's water on a grid of the workspace (boolean), or None without WorldCover."""
     files = sorted(ws.p("raw", "worldcover").glob("*.tif"))
@@ -347,6 +352,7 @@ def run(ws, log) -> dict:
     if sea is not None:
         known.append(sea)
     gaps = gap_water(ws, shapely.union_all(known) if known else None, extent, to_w, log)
+    gaps = without_shore(gaps, sea)
     for k, g in enumerate(gaps):
         rows.append({"geom": g, "id": f"gsw:{k}", "source": "gsw", "name": "", "kind": "water",
                      "persistence": "", "mapped_level": float("nan"), "ign_id": ""})

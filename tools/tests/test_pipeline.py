@@ -123,13 +123,14 @@ def test_the_deepest_imagery_follows_the_photo(town):
     assert made["init"][made["init"].index("--ortho-res") + 1] == "0.5" and made["terrain"][made["terrain"].index("--leaf-level") + 1] == "17"
 
 
-def test_the_seasons_go_into_the_tileset(town):
-    made, there = town.root / "ws" / "town" / "norm" / "seasons", town.root / "tiles" / "town" / "seasons"
+@pytest.mark.parametrize("name", ["seasons", "sea", "flood"])
+def test_the_folders_beside_the_tiles_go_into_the_tileset(town, name):
+    made, there = town.root / "ws" / "town" / "norm" / name, town.root / "tiles" / "town" / name
     made.mkdir(parents=True)
-    (made / "seasons.json").write_text("{}")
+    (made / f"{name}.json").write_text("{}")
     town.run("--jobs", "1")
-    assert (there / "seasons.json").exists()
-    (made / "seasons.json").unlink()
+    assert (there / f"{name}.json").exists()
+    (made / f"{name}.json").unlink()
     town.run("--jobs", "1", "--only", "assemble")
     assert not there.exists()
 

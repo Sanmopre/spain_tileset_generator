@@ -153,3 +153,10 @@ def test_sea_floor(tmp_path):
     assert out[:, 250:].max() <= -1.0                       # never above SEA_FLOOR_MAX_M
     assert out[250, 499] < out[250, 260] - 5                # deeper offshore
     assert any("EMODnet" in a for a in ws.manifest["attribution"])
+
+
+def test_a_beach_between_the_tides_is_no_lake():
+    sea = shapely.box(0, 0, 1000, 500)
+    beach, pond = shapely.box(100, 512, 900, 560), shapely.box(100, 700, 200, 800)
+    assert hydro.without_shore([beach, pond], sea) == [pond]
+    assert hydro.without_shore([beach, pond], None) == [beach, pond]

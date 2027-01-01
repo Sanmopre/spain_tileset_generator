@@ -188,6 +188,10 @@ TEST(Waterworks, HarbourLayer) {
     for (const char* id : {"way_1", "way_2", "way_3", "way_4"}) EXPECT_NE(all.find(id), std::string::npos) << id;
     EXPECT_EQ(all.find("way_5"), std::string::npos);
     for (const char* how : {"rubble", "floating", "timber"}) EXPECT_NE(all.find(how), std::string::npos) << how;
+    // the pontoon goes with the tide, its piles and the pier stay
+    EXPECT_NE(all.find("wood#afloat"), std::string::npos);
+    EXPECT_NE(all.find("\"motion\":\"afloat\""), std::string::npos);
+    EXPECT_EQ(all.find("rock#afloat"), std::string::npos);
     EXPECT_NE(all.find("EXT_mesh_gpu_instancing"), std::string::npos);  // the stones
     EXPECT_NE(all.find("solid_outline"), std::string::npos);  // what the waves of the sea stop at
     fs::remove_all(ws);

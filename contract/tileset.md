@@ -11,6 +11,8 @@ writes (an area's, a layer's, the world's). Tilesets made before the number exis
 | Buildings and their states | `district/buildings.json`, the property table `ref` of the tiles |
 | Lights and their groups | the names of the light nodes |
 | The query layer | `query/`, with a version of its own: `contract/query.md` |
+| The sea's colours and the floods | `sea/sea.json`, `flood/flood.json` (only where there are any): `docs/guide/water.md` |
+| What moves | `extras.motion`, `extras.motion_values`: `docs/guide/moving.md` |
 | Who made it | `asset.generator`: `tiler <version>` |
 
 **When the number changes.** Raise `kTilesetFormat` (`tiler/src/common.hpp`) and `contract/tileset.json` together when a

@@ -221,7 +221,25 @@ void Mesh::wall(const std::string& mat, const std::vector<Pt>& line, const std::
 std::string motionOf(const std::string& name) {
     const auto at = name.find('#');
     const std::string end = at == std::string::npos ? "" : name.substr(at + 1);
-    return end == "wire" ? "hang" : end == "smoke" || end == "steam" ? end : "";
+    return end == "wire" ? "hang" : end == "gangway" ? "afloat" : end == "smoke" || end == "steam" ? end : "";
+}
+
+// The material that something afloat is made of.
+std::string ashore(const std::string& name) {
+    return name.ends_with(kAfloat) ? name.substr(0, name.size() - kAfloat.size()) : name;
+}
+
+void Mesh::take(const Mesh& m, const std::string& suffix) {
+    for (const auto& [mat, from] : m.parts()) {
+        Part& to = part(mat + suffix);
+        const uint32_t base = uint32_t(to.pos.size());
+        to.pos.insert(to.pos.end(), from.pos.begin(), from.pos.end());
+        to.nrm.insert(to.nrm.end(), from.nrm.begin(), from.nrm.end());
+        to.col.insert(to.col.end(), from.col.begin(), from.col.end());
+        to.fid.insert(to.fid.end(), from.fid.begin(), from.fid.end());
+        to.uv.insert(to.uv.end(), from.uv.begin(), from.uv.end());
+        for (uint32_t i : from.idx) to.idx.push_back(base + i);
+    }
 }
 
 json gltfMaterial(const std::string& name) {
@@ -274,7 +292,7 @@ json gltfMaterial(const std::string& name) {
     }
     m["pbrMetallicRoughness"] = pbr;
     m["extras"] = {{"surface_material", id}};
-    if (const std::string how = motionOf(name); !how.empty()) models::setMotion(m, json::array({how}));
+    if (const std::string how = motionOf(name); !how.empty()) models::setMotion(m, name.ends_with(kGangway) ? json::array({how, 1}) : json::array({how}));
     return m;
 }
 
@@ -374,10 +392,16 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
         if (auto own = spec.materials.find(id); own != spec.materials.end()) {
             if (own->second.contains("extensions"))
                 for (const auto& [name, value] : own->second["extensions"].items()) g.useExtension(name);
-            return materials[id] = g.addMaterial(own->second);
+            json whole = own->second;
+            if (!spec.motion.empty()) models::setMotion(whole, json::array({spec.motion}));
+            return materials[id] = g.addMaterial(whole);
         }
-        json m = gltfMaterial(id);
-        if (auto t = spec.textures.find(id); t != spec.textures.end()) {
+        const std::string made = ashore(id);
+        json m = gltfMaterial(made);
+        m["name"] = id;
+        if (made != id) models::setMotion(m, json::array({"afloat"}));
+        else if (!spec.motion.empty() && motionOf(id).empty()) models::setMotion(m, json::array({spec.motion}));
+        if (auto t = spec.textures.find(made); t != spec.textures.end()) {
             if (sampler < 0) sampler = g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR, 10497, 10497);
             auto tex = [&](const std::string& file) {  // tiles are at <layer>/{z}/{x}/{y}.glb
                 const int img = g.addImageUri("../../assets/" + assetName(file));
@@ -398,7 +422,7 @@ TileOut buildTile(const Projector& pj, const LayerSpec& spec, const Mesh& mesh, 
             std::vector<float> uv;
             for (auto& q : p.uv) uv.insert(uv.end(), {float(q[0]), float(q[1])});
             a["TEXCOORD_0"] = g.addVec2(uv);
-        } else if (auto t = spec.textures.find(mat); t != spec.textures.end()) {
+        } else if (auto t = spec.textures.find(ashore(mat)); t != spec.textures.end()) {
             const std::vector<float> uv = textureCoordinates(p, t->second.size, mat == "falling_water");
             a["TEXCOORD_0"] = g.addVec2(uv);
             if (!t->second.normalFile.empty()) a["TANGENT"] = g.addVec4(computeTangents(pos, nr, uv, p.idx));

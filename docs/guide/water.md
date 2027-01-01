@@ -18,7 +18,7 @@ The build step `hydro` (after `osm`, before `landcover`) fuses them with OSM int
   permanence and level, and the crest of a dam touching it. IGN bodies OSM lacks are added.
 * **Satellite water.** Places that GSW saw as water at least half the time *and* that ESA WorldCover 2021 classes
   as water, away from all mapped water, become water bodies (salt pans, marsh lagoons). Requiring both keeps out
-  land reclaimed since 1984 and one-off floods.
+  land reclaimed since 1984 and one-off floods. Within 40 m of the sea it is a beach that the tide wets, and is left out.
 * **Permanence.** Water that is mostly not there gets `draw = 0`: OSM `intermittent=yes` / `seasonal=*`,
   IGN sporadic or seasonal bodies (unless GSW saw them wet at least 40 % of the time), and OSM streams that run
   along IGN seasonal watercourses. The land cover leaves it to SIOSE, and the water layer leaves it out
@@ -48,6 +48,35 @@ The build step `hydro` (after `osm`, before `landcover`) fuses them with OSM int
 * **Wet banks.** The ground up to about half a metre above the water is darker and smoother (`--no-wet-banks` leaves it as it is).
 * **What stands in the water.** Bridge piers (`structures`, `rail`) and rocks carry the property `in_water`: "longitude latitude
   height radius" in degrees and metres, with a ";" after each. A viewer can draw the current around them.
+
+**The sea's edge** (build step `shore`, after `horizon`; `fetch_core/build/shore.py`):
+
+* **A floor that rises to the coast.** The elevation models end at the coastline and EMODnet knows nothing of the last hundred metres. Off a
+  beach the floor now falls by 2 %, off rocks steeply, and quays and moles stand in the full depth. A client can lower
+  the sea with the tide, and the beach lies bare.
+* **Sand under the water.** The aerial photo shows water there. What lies above the lowest spring tide gets the colour of the beach
+  behind it, wet, and the surf in the photo disappears.
+* **The sea's own colours.** `norm/sea/colours.png` is the photo without surf, boats and glitter: sand, rock and seagrass seen through the shallows,
+  and brown water off a river's mouth. Alpha says how much is known there. Around the area it is the satellite's.
+* **Boats afloat.** Ships at sea and floating jetties have the motion `afloat` ([moving.md](moving.md)): they rise and fall with the
+  tide, a gangway with one end.
+
+**Floods** (fetcher `floods`, build step `floods`): the official maps of how deep the rivers flood the land once in 10, 100 and 500
+years (SNCZI, 25 m grid) become the height of the water's surface in `norm/flood/`, smooth, and under the ground where the map is dry. The maps
+cover the rivers that were studied; elsewhere there is no flood. Only spain-fetch has them.
+
+Both folders go into the tileset beside the tiles, for clients that know them. Both pictures have north up and east right,
+in the plane that touches the Earth at `middle` (longitude, latitude) and is `size_m` wide and high.
+
+| file | what it holds |
+|---|---|
+| `sea/sea.json` | `foreshore` (true: the floor rises to the beach, so a tide can fall), `colours` (the picture's name), `far_color` (linear RGB far out) |
+| `flood/flood.json` | `years`, `size` (cells), `levels`, `flow`, `fastest` (m/s), `attribution` |
+| `flood/levels.bin` | zlib; little-endian float32, from the north row by row, each cell one ellipsoidal height of the water (m) per entry of `years` |
+| `flood/flow.png` | the current of the 100 year flood: red east, green north, 128 is still, 127 steps are `fastest` |
+
+An old workspace: `fetch --only floods`, `build --steps hydro,landcover,shore,floods`, then the tiler's `terrain`, `water`,
+`waterworks`, `ships` and `waterside`.
 
 In the tiler, a standing body whose IGN level is above the DEM's median, by at most `--max-level-raise` (10 m)
 and not above its dam's crest, is drawn at the IGN level: the water reaches the mapped shore instead of the

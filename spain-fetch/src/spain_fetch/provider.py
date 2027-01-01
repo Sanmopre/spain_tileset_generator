@@ -44,6 +44,8 @@ FOLLOWUPS = [
     (("ortho",), ("crops",), "the orthophoto changed"),
     (("dem", "lidar", "airport", "landmarks", "ortho"), ("horizon",), "the horizon joins the area's ground and photo"),
     (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "stations", "motorway", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
+    (("sea", "dem", "lidar", "airport", "landmarks", "landcover", "ortho", "horizon"), ("shore",), "the sea floor and the wet sand lie in the ground and the photo"),
+    (("dem", "lidar"), ("floods",), "a flood is as deep over the ground as the maps say"),
 ]
 
 
