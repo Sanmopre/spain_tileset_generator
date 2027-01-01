@@ -144,7 +144,9 @@ def cemetery(g, ref, houses: Near, ways: Near, walls: Near, put: Places, canopy=
                     gone.append(at.buffer(2.45))
                 else:
                     gone.append(at.buffer(w / 2 + 0.6))
-            rest = ring.difference(shapely.union_all([*gone, houses.union(ring, 0.5), walls.union(ring, 2.5)]))
+            # (where the map has a wall along the edge that one is enough; one that only meets it leaves no gap)
+            there = [l.buffer(0.1) for l in lines(ring.intersection(walls.union(ring, 2.5).buffer(2.5))) if l.length > 7]
+            rest = ring.difference(shapely.union_all([*gone, *there, houses.union(ring, 0.5)]))
             for l in lines(rest):
                 if l.length > 1.5:
                     put.lines.append({"geom": l, "kind": "cemetery_wall", "height": 2.4, "ref": ref})
@@ -364,22 +366,25 @@ def salt_pans(ponds, lanes: Near, put: Places, colour=lambda g: None) -> int:
 
 
 # --- landfills ------------------------------------------------------------------------------------------------------------------------
-def landfill(g, ref, put: Places, slope_at, colour=lambda g: None) -> int:
-    """Where waste is tipped now (flat, and bare in the photo): open waste with the compactor on it, lorries beside it, a net against the wind; gas wells on the finished part."""
+def landfill(g, ref, put: Places, slope_at, colour=lambda g: None, litter=lambda x, y: 0.0) -> int:
+    """Where waste is tipped now (where the photo shows litter, else flat and bare): open waste with the compactor on it, lorries beside it, a net against the wind; gas wells on the finished part."""
     n = 0
     for p in polygons(g):
         inner, rng = p.buffer(-12), seeded(ref, round(p.area), "waste")
         if p.area < 4000 or inner.is_empty:
             continue
         x0, y0, x1, y1 = inner.bounds
-        spots = [(x, y) for x, y in zip(rng.uniform(x0, x1, 500), rng.uniform(y0, y1, 500)) if inner.contains(shapely.Point(x, y))]
-        spots.sort(key=lambda q: slope_at(*q, 20.0) + 0.1 * rng.random())
         radius = float(np.clip(math.sqrt(p.area) / 9, 9, 34))
+        gap = max(radius, math.sqrt(inner.area / 700))
+        spots = [(x + gap * .3 * rng.uniform(-1, 1), y + gap * .3 * rng.uniform(-1, 1)) for x in np.arange(x0 + gap / 2, x1, gap) for y in np.arange(y0 + gap / 2, y1, gap)]
+        spots = [q for q in spots if inner.contains(shapely.Point(q))]
+        spots.sort(key=lambda q: slope_at(*q, 20.0) + 0.1 * rng.random())
 
         def green(q):
             c = colour(shapely.Point(q).buffer(radius * .7))
             return 0.0 if c is None else max(float(c[1]) - float(c[0]), 0.0)
-        spots = sorted(spots[:80], key=lambda q: slope_at(*q, 20.0) + green(q) / 25) + spots[80:]
+        best = lambda q: 3 * slope_at(*q, 20.0) + green(q) / 25 - max(litter(*q), 0.0) / 10
+        spots = sorted(spots[:400], key=best) + spots[400:]
         for x, y in spots[:120]:
             face = shapely.Point(x, y).buffer(radius)
             if not inner.covers(face) or not put.free(face):
@@ -527,6 +532,22 @@ def lift(g, r, pylons: Near, towers, houses: Near, ground, put: Places) -> bool:
     return True
 
 
+def _litter(ws):
+    """How much a place looks like open waste in the photo: rough and grey (about 10), where earth and grass are smooth or brown (below 0)."""
+    p = ws.norm("ortho.tif")
+    if not p.exists():
+        return lambda x, y: 0.0
+    ds = rasterio.open(p)
+
+    def at(x, y, half=20.0):
+        a = ds.read([1, 2, 3], window=rasterio.windows.from_bounds(x - half, y - half, x + half, y + half, ds.transform), boundless=True, fill_value=0).astype(float)
+        if a.shape[1] < 3 or a.shape[2] < 3:
+            return 0.0
+        v, u = np.gradient(a.mean(axis=0), ds.res[0] * 2)      # (per half metre, whatever the photo's resolution)
+        return float(np.hypot(u, v).mean() - (a.max(axis=0) - a.min(axis=0)).mean())
+    return at
+
+
 def _canopy(ws):
     """(x, y) -> height of the trees there by the canopy map, 0 where there is none"""
     p = ws.norm("forest.tif")
@@ -604,7 +625,7 @@ def run(ws, log) -> dict:
         for k, n in beach(g, ref, sea, everywhere, put, height_at).items():
             count[k] += n
     n_pond = salt_pans(ponds, ways, put, _photo(ws))
-    n_dump = sum(landfill(g, ref, put, steepness(ws), _photo(ws)) for g, ref in dumps)
+    n_dump = sum(landfill(g, ref, put, steepness(ws), _photo(ws), _litter(ws)) for g, ref in dumps)
     text, num = object, float
     if put.things:
         table(db, "place_things", put.things, {"model": text, "heading": num, "size": num, "length": num, "width": num, "group": text, "source": text, "ref": text}, "Point", ws.crs)

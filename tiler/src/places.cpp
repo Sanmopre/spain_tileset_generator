@@ -235,11 +235,16 @@ int runPlaces(const ObjectLayerOptions& o) {
     std::vector<Wall> walls;
     std::vector<Lift> lifts;
     std::map<std::string, size_t> count;
+    Projector proj(ws);
+    auto inside = [&](Pt p) {      // (the map reaches further than the ground that is drawn)
+        proj.toGeo(p[0], p[1]);
+        return ws.aoiBuffered.contains(p[0], p[1]);
+    };
     db.each("place_things", [&](const OGRFeature* f, const OGRGeometry* g) {
         if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
         Thing t{text(f, "model"), text(f, "group"), text(f, "source"), text(f, "ref"), {g->toPoint()->getX(), g->toPoint()->getY()}, number(f, "heading", 0), number(f, "size", 1), 0};
         t.z = dem.ell(t.p[0], t.p[1]);
-        if (!std::isfinite(t.z) || replaced.covers(t.p)) return;
+        if (!std::isfinite(t.z) || !inside(t.p) || replaced.covers(t.p)) return;
         ++count[t.model];
         things.push_back(std::move(t));
     });
@@ -255,7 +260,7 @@ int runPlaces(const ObjectLayerOptions& o) {
                 l.what = split<std::string>(text(f, "supports"), [](const std::string& s) { return s; });
                 if (l.h.size() != l.p.size() || l.what.size() != l.p.size()) return;
                 // (one that runs out of the area ends at its last support with ground under it)
-                auto ground = [&](size_t i) { return std::isfinite(dem.ell(l.p[i][0], l.p[i][1])); };
+                auto ground = [&](size_t i) { return inside(l.p[i]) && std::isfinite(dem.ell(l.p[i][0], l.p[i][1])); };
                 size_t a = 0, b = l.p.size();
                 while (a < b && !ground(a)) ++a;
                 while (b > a && !ground(b - 1)) --b;
@@ -296,7 +301,7 @@ int runPlaces(const ObjectLayerOptions& o) {
                 z.push_back(dem.ell(q[0], q[1]));
                 c[0] += q[0] / double(p[0].size()), c[1] += q[1] / double(p[0].size());
             }
-            if (z.empty() || !std::all_of(z.begin(), z.end(), [](double v) { return std::isfinite(v); })) return;
+            if (z.empty() || !inside(c) || !std::all_of(z.begin(), z.end(), [](double v) { return std::isfinite(v); })) return;
             std::nth_element(z.begin(), z.begin() + long(z.size() / 2), z.end());
             ++count[kind];
             const auto linear = [&](const char* name) { return float(std::pow(std::clamp(number(f, name, 120) / 255, 0.0, 1.0), 2.2)); };
@@ -310,7 +315,8 @@ int runPlaces(const ObjectLayerOptions& o) {
     for (int i = 0; i < int(walls.size()); ++i) {
         const double n = walls[size_t(i)].length();
         const int k = std::max(1, int(std::round(n / 60)));
-        for (int j = 0; j < k; ++j) items.push_back({kWall, i, n * j / k, n * (j + 1) / k});
+        for (int j = 0; j < k; ++j)
+            if (inside(fences::at(walls[size_t(i)], n * (j + 0.5) / k).p)) items.push_back({kWall, i, n * j / k, n * (j + 1) / k});
     }
     for (int i = 0; i < int(lifts.size()); ++i)
         for (size_t j = 0; j < lifts[size_t(i)].p.size(); ++j) {

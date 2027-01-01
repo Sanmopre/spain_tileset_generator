@@ -30,7 +30,7 @@ def niches(mk, seed, tiers=4, cols=4):
     """A piece of a wall of niches (nichos), 3.2 m long: openings one above the other, closed by stones of marble with flowers in front."""
     rng = random.Random(seed); w, h, d, z0 = .80, .78, 2.5, .28; L = cols * w; top = z0 + tiers * h
     mk.box(-L / 2, L / 2, -d / 2, d / 2 - .30, 0, top + .1, "limewash")                                      # the body
-    mk.box(-L / 2, L / 2, -d / 2 - .02, d / 2 + .02, 0, z0 - .08, "granite", .01)
+    mk.box(-L / 2, L / 2, -d / 2 - .02, d / 2 + .02, -1.1, z0 - .08, "granite", .01)     # (the foot goes down into a slope)
     for i in range(tiers + 1): mk.box(-L / 2, L / 2, d / 2 - .32, d / 2, z0 + i * h - .08, z0 + i * h, "limewash")
     for i in range(cols + 1):
         x = -L / 2 + i * w; mk.box(max(-L / 2, x - .05), min(L / 2, x + .05), d / 2 - .32, d / 2 - .005, z0, top, "limewash")
@@ -61,8 +61,8 @@ def niche_wall_3(mk): niches(mk, 3, 5)
 
 
 def tomb(mk, mat, head, seed):
-    """a grave under its slab, head to the back: 2.3 x 1.0 m"""
-    mk.box(-.52, .52, -1.15, 1.15, 0, .16, "granite", .015); mk.box(-.46, .46, -1.08, 1.06, .16, .36, mat, .015); mk.box(-.49, .49, -1.10, 1.09, .36, .44, mat, .02)
+    """a grave under its slab, head to the back: 2.3 x 1.0 m; its foot goes down into a slope"""
+    mk.box(-.52, .52, -1.15, 1.15, -.7, .16, "granite", .015); mk.box(-.46, .46, -1.08, 1.06, .16, .36, mat, .015); mk.box(-.49, .49, -1.10, 1.09, .36, .44, mat, .02)
     if head == "stone":
         mk.prism([(-.42, .44), (.42, .44), (.42, 1.05), (.25, 1.22), (-.25, 1.22), (-.42, 1.05)], -1.06, -.94, mat); cross(mk, 0, -1.0, 1.22, .55, mat, .09)
     elif head == "cross": mk.box(-.28, .28, -1.06, -.78, .44, .70, mat, .02); cross(mk, 0, -.92, .70, 1.15, mat, .12)
@@ -88,7 +88,7 @@ def tomb_angel(mk): tomb(mk, "marble", "angel", 19)
 @kit
 def pantheon(mk):
     """a family's chapel, 3.2 x 3.8 m, with an iron door"""
-    mk.box(-1.75, 1.75, -2.0, 2.15, 0, .30, "granite", .02); mk.box(-1.55, 1.55, -1.85, 1.55, .30, 3.2, "sandstone", .01)
+    mk.box(-1.75, 1.75, -2.0, 2.15, -1.1, .30, "granite", .02); mk.box(-1.55, 1.55, -1.85, 1.55, .30, 3.2, "sandstone", .01)
     for s in (-1, 1):
         mk.box(s * 1.45 - .18, s * 1.45 + .18, 1.5, 1.86, .30, 3.0, "marble", .02); mk.box(s * 1.45 - .24, s * 1.45 + .24, 1.48, 1.92, 2.95, 3.2, "marble", .02)
         if mk.lod < 2:
@@ -109,7 +109,7 @@ def pantheon(mk):
 @kit
 def cemetery_cross(mk):
     """the cross in the middle, on three steps"""
-    for i in range(3): r = 1.7 - i * .42; mk.box(-r, r, -r, r, i * .24, i * .24 + .24, "granite", .02)
+    for i in range(3): r = 1.7 - i * .42; mk.box(-r, r, -r, r, i * .24 - (0 if i else .7), i * .24 + .24, "granite", .02)
     mk.box(-.42, .42, -.42, .42, .72, 1.65, "sandstone", .03); mk.box(-.52, .52, -.52, .52, 1.65, 1.80, "sandstone", .03); mk.lathe([(.20, 1.8), (.15, 3.7), (.24, 3.9)], 0, 0, "sandstone", 12); cross(mk, 0, 0, 3.9, 1.6, "iron", .12)
 
 
@@ -117,7 +117,7 @@ def cemetery_cross(mk):
 def cemetery_gate(mk):
     """two piers, an arch with its cross, and iron leaves standing open; 5 m wide"""
     for s in (-1, 1):
-        mk.box(s * 2.1 - .42, s * 2.1 + .42, -.40, .40, 0, 3.6, "limewash", .02); mk.box(s * 2.1 - .50, s * 2.1 + .50, -.48, .48, 0, .45, "granite", .02); mk.box(s * 2.1 - .52, s * 2.1 + .52, -.50, .50, 3.6, 3.8, "sandstone", .03)
+        mk.box(s * 2.1 - .42, s * 2.1 + .42, -.40, .40, -.6, 3.6, "limewash", .02); mk.box(s * 2.1 - .50, s * 2.1 + .50, -.48, .48, -.6, .45, "granite", .02); mk.box(s * 2.1 - .52, s * 2.1 + .52, -.50, .50, 3.6, 3.8, "sandstone", .03)
         mk.lathe([(.10, 3.8), (.24, 4.0), (.24, 4.25), (.05, 4.5)], s * 2.1, 0, "sandstone", 12)
         mk.box(s * 1.66 - .03, s * 1.66 + .03, -1.68, -.05, .12, .17, "iron"); mk.box(s * 1.66 - .03, s * 1.66 + .03, -1.68, -.05, 2.2, 2.25, "iron")
         for i in range(mk.num(13, 9, 5)): y = -.08 - i * 1.58 / (mk.num(13, 9, 5) - 1); mk.rod((s * 1.66, y, .10), (s * 1.66, y, 2.45), .011, "iron", 6)

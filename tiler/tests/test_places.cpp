@@ -47,7 +47,8 @@ TEST(Places, ThingsWallsPondsAndLifts) {
     addLayer(p.db, "place_things", {{{{"model", "tomb_marble"}, {"heading", "30"}, {"size", "1"}, {"group", "cemetery"}, {"ref", "graves_1"}}, at(50, 500)},
                                     {{{"model", "windmill"}, {"heading", "200"}, {"size", "0.9"}, {"group", "windmill"}, {"ref", "mill_1"}}, at(90, 300)},
                                     {{{"model", "heap_salt"}, {"heading", "0"}, {"size", "5"}, {"group", "salt"}, {"ref", "salt_1"}}, at(90, 500)},
-                                    {{{"model", "waste_tip"}, {"heading", "0"}, {"size", "12"}, {"group", "landfill"}, {"ref", "dump_1"}}, at(140, 500)}});
+                                    {{{"model", "waste_tip"}, {"heading", "0"}, {"size", "12"}, {"group", "landfill"}, {"ref", "dump_1"}}, at(140, 500)},
+                                    {{{"model", "tomb_dark"}, {"heading", "0"}, {"size", "1"}, {"group", "cemetery"}, {"ref", "beyond_the_area"}}, at(50, 980)}});
     addLayer(p.db, "place_lines", {{{{"kind", "cemetery_wall"}, {"height", "2.4"}, {"heights", ""}, {"ref", "graves_2"}}, line(20, 400, 180, 400)},
                                    {{{"kind", "litter_net"}, {"height", "5"}, {"heights", ""}, {"ref", "dump_2"}}, line(20, 450, 80, 450)},
                                    {{{"kind", "chair_lift"}, {"height", "11"}, {"heights", "4.60,4.60"}, {"supports", "station,station"}, {"spacing", "22"}, {"sag", "0.02"}, {"seats", "4"}, {"ref", "lift_1"}},
@@ -59,6 +60,7 @@ TEST(Places, ThingsWallsPondsAndLifts) {
     const std::string all = glbText(p.out / "places");
     for (const char* id : {"graves_1", "mill_1", "salt_1", "dump_1", "graves_2", "dump_2", "lift_1", "pond_1"}) EXPECT_NE(all.find(id), std::string::npos) << id;
     EXPECT_EQ(all.find("only_an_outline"), std::string::npos);
+    EXPECT_EQ(all.find("beyond_the_area"), std::string::npos);
     EXPECT_TRUE(fs::exists(p.out / "places" / "tileset.json"));
 }
 

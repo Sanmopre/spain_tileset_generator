@@ -50,6 +50,15 @@ def test_a_cemetery_has_a_wall_a_gate_and_rows_that_do_not_overlap():
     assert [(t["model"], t["heading"]) for t in again.things] == [(t["model"], t["heading"]) for t in put.things]
 
 
+def test_a_wall_of_the_map_along_a_cemetery_is_enough():
+    mapped = [shapely.LineString([(-1, 0), (-1, 70)]), shapely.LineString([(90, 30), (130, 30)])]      # along the west; the other only meets the east side
+    put = P.Places(NONE)
+    P.cemetery(box(0, 0, 90, 70), "w1", NONE, Near([box(43, -20, 47, 40)]), Near(mapped), put)
+    wall = shapely.union_all([l["geom"] for l in put.lines])
+    assert wall.intersection(box(-3, 8, 3, 62)).is_empty
+    assert wall.intersection(box(87, 5, 93, 65)).length > 55
+
+
 def test_a_town_beach_is_full_and_a_lonely_one_nearly_empty():
     sand, sea = box(0, 0, 900, 60), box(-500, -900, 1400, 0)
     town = Near([box(x, 90, x + 12, 110) for x in range(0, 900, 15)])
@@ -80,6 +89,10 @@ def test_a_landfill_has_one_open_face_with_its_machines():
     assert P.landfill(box(0, 0, 400, 300), "d", put, lambda x, y, r: 0.0) == 1
     kinds = [t["model"] for t in put.things]
     assert kinds.count("waste_tip") == 1 and kinds.count("landfill_compactor") == 1 and kinds.count("landfill_gas_well") > 15
+    seen = P.Places(NONE)                                     # the photo shows the waste in one corner
+    P.landfill(box(0, 0, 400, 300), "d", seen, lambda x, y, r: 0.0, litter=lambda x, y: 10.0 if x > 300 and y > 200 else -10.0)
+    tip = next(t["geom"] for t in seen.things if t["model"] == "waste_tip")
+    assert tip.x > 300 and tip.y > 200
     assert P.landfill(box(0, 0, 40, 30), "small", P.Places(NONE), lambda x, y, r: 0.0) == 0
 
 
