@@ -55,6 +55,7 @@ LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::stri
     if (const size_t n = addFrom("station_areas")) std::printf("%s: leaving out what lies in %zu platform(s)\n", layer.c_str(), n);
     if (const size_t n = addFrom("motorway_areas")) std::printf("%s: leaving out what lies in %zu toll plaza(s) and petrol station(s)\n", layer.c_str(), n);
     if (const size_t n = addFrom("helipad_areas")) std::printf("%s: leaving out what lies in %zu safety area(s) of helipads\n", layer.c_str(), n);
+    if (const size_t n = addFrom("place_areas")) std::printf("%s: leaving out what lies in %zu place(s) with models of their own\n", layer.c_str(), n);
     if (const size_t n = addFrom("grounds_areas"))  // courts, playgrounds, bullrings, building sites (tiler sports, sites)
         std::printf("%s: leaving out what lies in %zu sports ground(s) and building site(s)\n", layer.c_str(), n);
     if (layer != "roads" && layer != "tunnels") {  // over the ramps and cuttings of road tunnels there is nothing but the sky

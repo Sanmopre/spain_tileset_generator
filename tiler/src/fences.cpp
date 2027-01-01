@@ -315,4 +315,42 @@ void roughWall(Mesh& m, const Line& b, double s0, double s1, double t, const Rgb
     sweep(m, "stone", path(l, z, s0), {{t + 0.05, -0.4}, {t + 0.02, h * 0.5}, {t - 0.02, h - 0.06}, {t - 0.09, h}, {-t + 0.09, h}, {-t + 0.02, h - 0.06}, {-t - 0.02, h * 0.5}, {-t - 0.05, -0.4}}, c, true, true);
 }
 
+void heap(Mesh& m, const std::string& mat, const Pt& at0, double R, double a0, double steep, double rough, const Rgb& c, DemCache& dem, bool close) {
+    constexpr double kPi = 3.14159265358979;
+    const double seed = std::fmod(at0[0] * 0.37 + at0[1] * 0.61, 50.0);
+    const int rings = close ? 14 : 5, sides = close ? 40 : 14;
+    const double top = dem.ell(at0[0], at0[1]) + R * steep * 0.92;
+    auto wave = [&](double x, double y) { return std::sin(x * 1.3 + seed) * std::sin(y * 1.7 + seed * 2) * 0.5 + std::sin(x * 3.1 + y * 2.3 + seed) * 0.3 + std::sin(x * 7.3 - y * 6.1) * 0.2; };
+    auto point = [&](int i, int j) {
+        const double f = double(i) / rings, a = a0 + 2 * kPi * j / sides, r = f * R * (1 + 0.10 * std::sin(a * 2 + seed) + 0.05 * std::sin(a * 5 + seed * 3));
+        const double x = std::cos(a) * r, y = std::sin(a) * r;
+        // (a blunt tip; the foot runs out a little flatter)
+        double h = R * steep * (1 - std::sqrt(f * f + 0.012)) + R * 0.03 * std::sin(a * 9 + seed) * f * (1 - f) + rough * wave(x, y) * std::min(1.0, 4 * f) * (f < 0.99 ? 1 : 0);
+        const double g = dem.ell(at0[0] + x, at0[1] + y);
+        const double z = f > 0.99 ? g - 0.15 : std::max(top - R * steep * 0.92 + h, g - 0.10);
+        return V3{at0[0] + x, at0[1] + y, z};
+    };
+    obj::Part& p = m.part(mat);
+    const uint32_t base = uint32_t(p.pos.size());
+    std::vector<V3> v;
+    for (int i = 0; i <= rings; ++i)
+        for (int j = 0; j < sides; ++j) v.push_back(point(i, j));
+    auto at = [&](int i, int j) { return v[size_t(i * sides + (j + sides) % sides)]; };
+    for (int i = 0; i <= rings; ++i)
+        for (int j = 0; j < sides; ++j) {
+            const V3 du = obj::sub(at(std::min(i + 1, rings), j), at(std::max(i - 1, 0), j)), dv = obj::sub(at(std::max(i, 1), j + 1), at(std::max(i, 1), j - 1));
+            V3 n = i ? obj::unit(obj::cross(du, dv)) : V3{0, 0, 1};
+            if (n[2] < 0) n = obj::mul(n, -1);
+            const float shade = float(0.92 + 0.10 * wave(v[size_t(i * sides + j)][0] * 0.7, v[size_t(i * sides + j)][1] * 0.7) - (i == rings ? 0.12 : 0));
+            const V3& q = v[size_t(i * sides + j)];
+            m.vert(p, q, n, {c[0] * shade, c[1] * shade, c[2] * shade}, {q[0] - at0[0], q[1] - at0[1]});
+        }
+    for (int i = 0; i < rings; ++i)
+        for (int j = 0; j < sides; ++j) {
+            const uint32_t a = base + uint32_t(i * sides + j), b = base + uint32_t(i * sides + (j + 1) % sides), e = a + uint32_t(sides), d = b + uint32_t(sides);
+            if (i) p.idx.insert(p.idx.end(), {a, e, b});
+            p.idx.insert(p.idx.end(), {b, e, d});
+        }
+}
+
 }  // namespace st::fences

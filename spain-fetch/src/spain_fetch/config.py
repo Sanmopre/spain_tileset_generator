@@ -53,7 +53,7 @@ EXTRA_SOURCES = ["overture"]
 # seasons makes the monthly greenness that clients tint the ground with
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "city_roofs", "airport", "landmarks", "grounds", "roadnet", "lidar_streets",
                    "hydro", "landcover", "heights", "roofs", "helipads", "clean_photo", "forest", "crops", "industry", "stations",
-                   "motorway", "plots", "countryside", "seasons", "horizon"]
+                   "motorway", "plots", "countryside", "places", "seasons", "horizon"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.25, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},

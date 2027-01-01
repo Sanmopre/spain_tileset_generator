@@ -444,6 +444,17 @@ class Part:
                 v = np.column_stack([q[:, 0], np.zeros(len(q)), q[:, 1]])
                 self.add(mat, v, np.tile((0.0, -1.0, 0.0), (len(q), 1)), q, np.arange(len(q)).reshape(-1, 3))
 
+    def porch(self, mat: str, x, y, z, w, d, h, openings=(), turn=0.0, top: str | None = "") -> None:
+        """A block by the middle of its foot with real openings in its front: (u from the middle, z above its foot, Window).
+        For portals and gables in front of a wall; the windows have to be less deep than the block."""
+        with self.at(x, y, z, turn):
+            a, b = w / 2, d / 2
+            self.wall(mat, (-a, -b), (a, -b), 0, h, [(u + a, v, o) for u, v, o in openings])
+            for p, q in (((a, -b), (a, b)), ((a, b), (-a, b)), ((-a, b), (-a, -b))):
+                self.wall(mat, p, q, 0, h)
+            if top is not None:
+                self.cap(top or mat, rectangle(0, 0, w, d), h)
+
     def front(self, mat: str, a, b, z0: float, z1: float, rows, extra=()) -> None:
         """A wall with rows of windows. A row: (z, Window, spacing in metres or a whole number of windows[, margin])."""
         length = math.dist(a, b)
@@ -559,6 +570,27 @@ class Part:
             for k in range(4):
                 a = math.radians(45 + 90 * k)
                 self.spire(mat, rectangle(w * 0.6 * math.cos(a), w * 0.6 * math.sin(a), w * 0.3, w * 0.3), h * 0.45, h * 0.2)
+
+    def buttresses(self, mat: str, path, z0, z1, every, w=1.2, out=2.2, top=0.0, close=True, margin=0.0) -> None:
+        """Piers that step back once on their way up, along a ring or line; top: height of the pinnacle on each."""
+        p = ccw(path) if close else np.asarray(path, float)
+        ends = np.vstack([p, p[:1]]) if close else p
+        h = z1 - z0
+        one = Part()
+        for lo, hi, o in ((0, 0.55, out), (0.55, 0.9, out * 0.7)):
+            one.box(mat, 0, -o / 2, lo * h, w, o, (hi - lo) * h, bottom=False)
+            one.faces(mat, [(-w / 2, -o, hi * h), (w / 2, -o, hi * h), (w / 2, -o * 0.55, (hi + 0.08) * h), (-w / 2, -o * 0.55, (hi + 0.08) * h)], [(0, 1, 2), (0, 2, 3)])
+        if top:
+            one.pinnacle(mat, 0, -out * 0.35, h * 0.9, top, w * 0.8)
+        for a, b in zip(ends, ends[1:]):
+            length = math.dist(a, b)
+            if length < every * 0.6:
+                continue
+            n = max(1, round((length - 2 * margin) / every))
+            turn = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+            for i in range(n + 1):
+                t = (margin + (length - 2 * margin) * i / n) / length
+                self.put(one, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z0, turn)
 
     def steps(self, mat: str, x, y, z, w, d, h, n=6, turn=0.0) -> None:
         """Steps going down towards the front (-y) from a landing at height z + h."""
@@ -734,6 +766,12 @@ class Model(Part):
     def outline(self, name: str) -> dict:
         """The outlines of OpenStreetMap kept for this landmark (models/outlines.json)."""
         return json.loads((self.here / "outlines.json").read_text(encoding="utf-8"))[name]
+
+    def plan(self, name: str) -> dict:
+        """The same outlines as polygons, by their id in OpenStreetMap; the footprint of the model becomes all of them."""
+        plan = {p["id"]: polygon(p["rings"]) for p in self.outline(name)["parts"]}
+        self.footprint = shapely.union_all(list(plan.values())).buffer(0.5).buffer(-0.3)
+        return plan
 
     @property
     def triangles(self) -> int:

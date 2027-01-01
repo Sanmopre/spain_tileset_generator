@@ -1,5 +1,5 @@
 {
- "source": "Poly Haven (polyhaven.com), CC0 1.0; nets, sprig, sheet, film, mosaic, foliage and ripples computed by tools/import_plot_textures.py",
+ "source": "Poly Haven (polyhaven.com), CC0 1.0; nets, sprig, sheet, film, mosaic, foliage, litter and ripples computed by tools/import_plot_textures.py",
  "materials": {
   "plaster": {
    "file": "plaster.jpg",
@@ -90,6 +90,12 @@
    "normal_file": "foliage_n.jpg",
    "size_m": 1.2,
    "roughness": 0.75
+  },
+  "gravel#litter": {
+   "file": "litter.jpg",
+   "normal_file": "litter_n.jpg",
+   "size_m": 8.0,
+   "roughness": 0.85
   },
   "water": {
    "file": "",

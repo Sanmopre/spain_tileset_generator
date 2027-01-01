@@ -26,6 +26,7 @@
 // Surfaces are tessellated to short edges (so they follow the ellipsoid) and cut into content tiles by
 // triangle centroid: no polygon clipping is needed and tiles join without gaps.
 #include <cmath>
+#include <memory>
 #include <cstdio>
 #include <map>
 #include <tuple>
@@ -468,7 +469,19 @@ double defaultWidth(const std::string& waterway) {
 std::vector<Body> readBodies(const Workspace& ws, const WaterOptions& o, size_t& hidden, bool& fused) {
     std::vector<Body> bodies;
     const VectorFile db(ws.db());  // (none in low-resolution workspaces, which have no OSM extract: only the sea then)
+    // What the build step places draws in a way of its own: the ponds of salt pans.
+    std::unique_ptr<OGRGeometry> own;
+    OGRMultiPolygon ponds;
+    db.each("place_areas", [&](const OGRFeature* f, const OGRGeometry* g) {
+        if (text(f, "drop") == "water") eachPolygon(g, [&](const OGRPolygon* p) { ponds.addGeometry(p); });
+    });
+    if (!ponds.IsEmpty()) own.reset(ponds.UnaryUnion());
     auto addPolys = [&](Body b, const OGRGeometry* g) {
+        std::unique_ptr<OGRGeometry> rest;
+        if (own && g->Intersects(own.get())) {
+            rest.reset(g->Difference(own.get()));
+            if (rest) g = rest.get();
+        }
         eachPolygon(g, [&](const OGRPolygon* p) {
             std::vector<Ring> rings = ringsOf(p);
             if (rings.empty()) return;

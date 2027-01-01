@@ -8,4 +8,4 @@ Made by tools/import_plot_textures.py from Poly Haven textures (https://polyhave
   brown_planks_03: https://polyhaven.com/a/brown_planks_03
   gravel_floor_02: https://polyhaven.com/a/gravel_floor_02
 
-The nets, the sprig, the sheet, the film, the mosaic, the foliage and the ripples are computed by the script.
+The nets, the sprig, the sheet, the film, the mosaic, the foliage, the litter and the ripples are computed by the script.

@@ -20,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:] = [str(HERE / "models")] + [p for p in sys.path if "scripts" not in Path(p).parts]        # (a helper process inherits what bpy added, and would find that one's folder in place of bpy)
 OUT = HERE.parent / "assets" / "models"
-SETS = ("street", "power", "energy", "masts", "rail", "farm", "signs")
+SETS = ("street", "power", "energy", "masts", "rail", "farm", "signs", "places")
 # models that move as a whole (docs/guide/moving.md)
 MOTION = {"turbine_rotor": ["rotor", 4.0, 16.0], "turbine_nacelle": ["yaw"], "wire_ball": ["on_wire"], "wire_spacer": ["on_wire"]}
 
