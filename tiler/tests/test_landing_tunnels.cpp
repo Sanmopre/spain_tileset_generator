@@ -73,7 +73,7 @@ TEST(Tunnels, ADistrictIsOpenOverTheRamps) {
     f.write(reinterpret_cast<const char*>(tri.data()), 24);
     f.close();
     const double x = X0, y = Y0 + 150;
-    std::ofstream(dir / "district.json") << json{{"contract", 2}, {"name", "town"}, {"crs", "EPSG:25832"}, {"origin", {x, y, 3.0}}, {"lod_ranges", json::object()}, {"buildings", json::array()},
+    std::ofstream(dir / "district.json") << json{{"contract", 3}, {"name", "town"}, {"crs", "EPSG:25832"}, {"origin", {x, y, 3.0}}, {"lod_ranges", json::object()}, {"buildings", json::array()},
         {"footprints", {{{x, y}, {x + 100, y}, {x + 100, y + 100}, {x, y + 100}}}}, {"blocks", {{{"id", "a"}, {"uri", "b.glb"}, {"box", {x, y, x + 100, y + 100}}}}}}.dump();
     struct Names { Names() { Detail::names = {"all"}; } ~Names() { Detail::names.clear(); } } all;
     {
