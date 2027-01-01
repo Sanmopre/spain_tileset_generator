@@ -315,8 +315,7 @@ void roughWall(Mesh& m, const Line& b, double s0, double s1, double t, const Rgb
     sweep(m, "stone", path(l, z, s0), {{t + 0.05, -0.4}, {t + 0.02, h * 0.5}, {t - 0.02, h - 0.06}, {t - 0.09, h}, {-t + 0.09, h}, {-t + 0.02, h - 0.06}, {-t - 0.02, h * 0.5}, {-t - 0.05, -0.4}}, c, true, true);
 }
 
-void heap(Mesh& m, const std::string& mat, const Pt& at0, double R, double a0, double steep, double rough, const Rgb& c, DemCache& dem, bool close,
-          const std::function<Rgb(double, double)>& tint) {
+void heap(Mesh& m, const std::string& mat, const Pt& at0, double R, double a0, double steep, double rough, const Rgb& c, DemCache& dem, bool close) {
     constexpr double kPi = 3.14159265358979;
     const double seed = std::fmod(at0[0] * 0.37 + at0[1] * 0.61, 50.0);
     const int rings = close ? 14 : 5, sides = close ? 40 : 14;
@@ -344,8 +343,7 @@ void heap(Mesh& m, const std::string& mat, const Pt& at0, double R, double a0, d
             if (n[2] < 0) n = obj::mul(n, -1);
             const float shade = float(0.92 + 0.10 * wave(v[size_t(i * sides + j)][0] * 0.7, v[size_t(i * sides + j)][1] * 0.7) - (i == rings ? 0.12 : 0));
             const V3& q = v[size_t(i * sides + j)];
-            const Rgb own = tint ? tint(q[0] - at0[0], q[1] - at0[1]) : c;
-            m.vert(p, q, n, {own[0] * shade, own[1] * shade, own[2] * shade}, {q[0] - at0[0], q[1] - at0[1]});
+            m.vert(p, q, n, {c[0] * shade, c[1] * shade, c[2] * shade}, {q[0] - at0[0], q[1] - at0[1]});
         }
     for (int i = 0; i < rings; ++i)
         for (int j = 0; j < sides; ++j) {

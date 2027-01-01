@@ -63,7 +63,6 @@ void chainLink(Mesh& m, const Line& b, double s0, double s1, const Rgb& c, bool 
 
 // Loose stuff tipped on the ground, its middle at p: radius R, its sides as steep as `steep`, uneven by `rough` m. `tint`: a colour for each place of it
 // (metres from the middle), in place of c.
-void heap(Mesh& m, const std::string& mat, const Pt& p, double R, double turn, double steep, double rough, const Rgb& c, DemCache& dem, bool close,
-          const std::function<Rgb(double, double)>& tint = nullptr);
+void heap(Mesh& m, const std::string& mat, const Pt& p, double R, double turn, double steep, double rough, const Rgb& c, DemCache& dem, bool close);
 
 }  // namespace st::fences

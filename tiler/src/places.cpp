@@ -153,28 +153,52 @@ void wall(obj::Mesh& m, const Wall& b, double s0, double s1, bool close) {
 }
 
 // Open waste: a low uneven mound in all colours, and loose bags and boxes on it.
+double wasteWave(const Thing& t, double x, double y) {
+    return std::sin(x * 0.9 + t.size) * std::sin(y * 1.1 + t.size * 2) * 0.5 + std::sin(x * 2.1 + y * 1.7 + t.size) * 0.3 + std::sin(x * 4.3 - y * 3.1) * 0.2;
+}
+// The edge of a tip in this direction, metres from its middle.
+double wasteEdge(const Thing& t, double a) { return t.size * (0.86 + 0.09 * std::sin(a * 2 + t.size) + 0.05 * std::sin(a * 5 + t.size * 3)); }
+// The top of the waste: a layer over the ground, steep where it is tipped and running out on the other side.
+double wasteTop(const Thing& t, const Pt& p, DemCache& dem) {
+    const double x = p[0] - t.p[0], y = p[1] - t.p[1], a = std::atan2(y, x), f = std::hypot(x, y) / wasteEdge(t, a), g = dem.ell(p[0], p[1]);
+    if (f >= 1) return g;
+    const double u = std::min(1.0, (1 - f) / (0.14 + 0.36 * (0.5 - 0.5 * std::cos(a - t.heading * kPi / 180)))), k = u * u * (3 - 2 * u);
+    return g + k * (std::min(3.2, t.size * 0.13) + 0.3 * wasteWave(t, x, y));
+}
 void waste(obj::Mesh& m, const Thing& t, DemCache& dem, bool close) {
-    static const Rgb bags[] = {{0.86f, 0.86f, 0.84f}, {0.07f, 0.07f, 0.08f}, {0.16f, 0.28f, 0.52f}, {0.75f, 0.68f, 0.50f}, {0.62f, 0.14f, 0.11f}, {0.20f, 0.42f, 0.24f}, {0.80f, 0.62f, 0.12f},
-                               {0.55f, 0.50f, 0.44f}};
-    const double R = t.size, steep = 0.15;
-    auto tint = [&](double x, double y) {
-        const double v = std::sin(x * 12.9898 + y * 78.233 + t.size) * 43758.5453, f = v - std::floor(v);
-        const Rgb dirt{0.36f, 0.33f, 0.28f}, &b = bags[size_t(f * 7.999)];
-        const float k = float(0.25 + 0.35 * (f * 7.999 - std::floor(f * 7.999)));
-        return Rgb{dirt[0] + (b[0] - dirt[0]) * k, dirt[1] + (b[1] - dirt[1]) * k, dirt[2] + (b[2] - dirt[2]) * k};
+    static const Rgb bags[] = {{0.70f, 0.70f, 0.68f}, {0.03f, 0.03f, 0.035f}, {0.10f, 0.20f, 0.42f}, {0.45f, 0.38f, 0.26f}, {0.45f, 0.08f, 0.06f}, {0.10f, 0.28f, 0.14f}, {0.55f, 0.55f, 0.52f},
+                               {0.05f, 0.05f, 0.055f}};
+    const int rings = close ? 22 : 8, sides = close ? 64 : 20;
+    obj::Part& part0 = m.part("gravel#litter");
+    const uint32_t base = uint32_t(part0.pos.size());
+    auto at = [&](int i, int j) {
+        // (rings closer together towards the edge, where it is steep)
+        const double f = 1 - std::pow(1 - double(i) / rings, 1.5), a = 2 * kPi * j / sides, r = f * wasteEdge(t, a);
+        const Pt p{t.p[0] + std::cos(a) * r, t.p[1] + std::sin(a) * r};
+        return V3{p[0], p[1], i == rings ? dem.ell(p[0], p[1]) - 1.0 : wasteTop(t, p, dem) + 0.02};
     };
-    fences::heap(m, "gravel", t.p, R, t.heading * kPi / 180, steep, 0.3, {0.4f, 0.38f, 0.33f}, dem, close, tint);
-    const int n = int(R * R * (close ? 2.2 : 0.35));
-    for (int i = 0; i < n; ++i) {
-        const double a = part(t.ref, i * 5) * 2 * kPi, f = std::sqrt(part(t.ref, i * 5 + 1)) * 0.97, q = part(t.ref, i * 5 + 2), size = 0.10 + 0.28 * part(t.ref, i * 5 + 3) * part(t.ref, i * 5 + 4);
-        const Pt p{t.p[0] + std::cos(a) * f * R, t.p[1] + std::sin(a) * f * R};
-        const double ground = dem.ell(t.p[0], t.p[1]) + R * steep * 0.92 - R * steep + R * steep * (1 - std::sqrt(f * f + 0.012)), z = std::max(ground, dem.ell(p[0], p[1]));
-        const Rgb& c = bags[size_t(q * 7.999)];
-        const double turn = q * 57;
-        // (a bag: a box with its top drawn in)
-        const V3 foot{p[0], p[1], z - 0.15};
-        const double s = close ? size : size * 2;
-        m.column("plastic", foot, {p[0] + 0.3 * s * std::cos(turn), p[1] + 0.3 * s * std::sin(turn), z + s * 1.1}, s, s * 0.45, c, close ? 6 : 4);
+    for (int i = 0; i <= rings; ++i)
+        for (int j = 0; j < sides; ++j) {
+            const V3 q = at(i, j), du = obj::sub(at(std::min(i + 1, rings), j), at(std::max(i - 1, 0), j)), dv = obj::sub(at(std::max(i, 1), j + 1), at(std::max(i, 1), j - 1));
+            V3 n = i ? obj::unit(obj::cross(du, dv)) : V3{0, 0, 1};
+            if (n[2] < 0) n = obj::mul(n, -1);
+            const float c = float(0.95 + 0.25 * wasteWave(t, (q[0] - t.p[0]) * 0.4, (q[1] - t.p[1]) * 0.4) - (i == rings ? 0.2 : 0));
+            m.vert(part0, q, n, {c, c * 0.97f, c * 0.92f}, {q[0] - t.p[0], q[1] - t.p[1]});
+        }
+    for (int i = 0; i < rings; ++i)
+        for (int j = 0; j < sides; ++j) {
+            const uint32_t a = base + uint32_t(i * sides + j), b = base + uint32_t(i * sides + (j + 1) % sides), e = a + uint32_t(sides), d = b + uint32_t(sides);
+            if (i) part0.idx.insert(part0.idx.end(), {a, e, b});
+            part0.idx.insert(part0.idx.end(), {b, e, d});
+        }
+    const int n = int(t.size * t.size * (close ? 1.6 : 0.25));
+    for (int i = 0; i < n; ++i) {  // loose bags on it
+        const double a = part(t.ref, i * 5) * 2 * kPi, f = std::sqrt(part(t.ref, i * 5 + 1)) * 0.95, q = part(t.ref, i * 5 + 2), r = f * wasteEdge(t, a);
+        const double s = (0.10 + 0.24 * part(t.ref, i * 5 + 3) * part(t.ref, i * 5 + 4)) * (close ? 1 : 1.8), turn = q * 57;
+        const Pt p{t.p[0] + std::cos(a) * r, t.p[1] + std::sin(a) * r};
+        const double z = wasteTop(t, p, dem);
+        if (!std::isfinite(z)) continue;
+        m.column("plastic", {p[0], p[1], z - 0.1}, {p[0] + 0.25 * s * std::cos(turn), p[1] + 0.25 * s * std::sin(turn), z + s * 0.75}, s, s * 0.62, bags[size_t(q * 7.999)], close ? 6 : 4);
     }
 }
 
@@ -201,11 +225,12 @@ void pond(obj::Mesh& m, const Pond& p, DemCache& dem, bool close) {
     }
 }
 
-void place(obj::Mesh& m, const Thing& t, DemCache& dem) {
+void place(obj::Mesh& m, const Thing& t, DemCache& dem, const Thing* under) {
     const double a = t.heading * kPi / 180;
     const Pt f{std::cos(a), std::sin(a)};
     const float s = float(t.size);
-    auto z = [&](double along, double side) { const double e = dem.ell(t.p[0] + f[0] * along - f[1] * side, t.p[1] + f[1] * along + f[0] * side); return std::isfinite(e) ? e : t.z; };
+    auto z = [&](double along, double side) { const double e = dem.ell(t.p[0] + f[0] * along - f[1] * side, t.p[1] + f[1] * along + f[0] * side);
+        return !std::isfinite(e) ? t.z : under ? wasteTop(*under, {t.p[0] + f[0] * along - f[1] * side, t.p[1] + f[1] * along + f[0] * side}, dem) : e; };
     for (const char* sloping : {"landfill_compactor", "dump_truck", "boardwalk", "pedal_boat", "waste_bales", "beach_umbrella_blue", "beach_umbrella_red", "beach_umbrella_green",
                                 "beach_umbrella_orange", "beach_parasol_straw"})
         if (t.model == sloping) {
@@ -308,6 +333,9 @@ int runPlaces(const ObjectLayerOptions& o) {
             ponds.push_back({std::move(p), z[z.size() / 2] + 0.05, kind, text(f, "ref"), {linear("red"), linear("green"), linear("blue")}, c});
         });
     });
+    std::vector<const Thing*> tips;
+    for (const Thing& t : things)
+        if (t.model == "waste_tip") tips.push_back(&t);
     enum What { kThing, kWall, kSpan, kMast, kPond };
     struct Item { What what; int i; double s0, s1; };
     std::vector<Item> items;
@@ -356,7 +384,7 @@ int runPlaces(const ObjectLayerOptions& o) {
     const models::Library library = models::Library::load(o.assets / "models.json");
     spec.library = &library;
     spec.textureDir = o.textures;
-    spec.textures = plots::textures(o.textures, {"stone", "gravel", "plaster", "concrete", "wire_mesh#chain"});
+    spec.textures = plots::textures(o.textures, {"stone", "gravel#litter", "plaster", "concrete", "wire_mesh#chain"});
     spec.textures["water#brine"] = {"", "plots/ripples_n.jpg", 3.0, 0.07};
     spec.detailError = o.detailError;
     spec.detailReplaces = true;
@@ -370,7 +398,10 @@ int runPlaces(const ObjectLayerOptions& o) {
         const Thing& t = things[i];
         if (t.model == "heap_salt") fences::heap(m, "plaster", t.p, t.size, t.heading * kPi / 180, 0.72, 0.03, {0.95f, 0.94f, 0.93f}, dem, close);
         else if (t.model == "waste_tip") waste(m, t, dem, close);
-        else place(m, t, dem);
+        else {
+            const auto tip = std::find_if(tips.begin(), tips.end(), [&](const Thing* w) { return std::hypot(w->p[0] - t.p[0], w->p[1] - t.p[1]) < w->size; });
+            place(m, t, dem, t.model == "landfill_compactor" && tip != tips.end() ? *tip : nullptr);  // (the compactor drives on the waste)
+        }
     };
     spec.emit = [&, draw](size_t i, obj::Mesh& m) { draw(i, m, false); };
     spec.emitDetail = [&, draw](size_t i, obj::Mesh& m) { draw(i, m, true); };
