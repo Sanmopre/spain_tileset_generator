@@ -58,6 +58,7 @@ it on the map of [atlas](docs/guide/atlas.md).
 | [Buildings, plots and landmarks](docs/guide/buildings.md) | sources, looks by zone, pools and walls, your own models |
 | [Infrastructure](docs/guide/infrastructure.md) | power, rail, bridges, energy, airports, lights |
 | [Sports and building sites](docs/guide/sports-and-building-sites.md) | pitches, playgrounds, golf, camping, bullrings, cranes |
+| [The aerial photo](docs/guide/aerial-photo.md) | how shadows and cars are taken out of it |
 | [Trees and farmland](docs/guide/vegetation.md) | trees, olive groves, vineyards, fields |
 | [The countryside and its birds](docs/guide/countryside.md) | farmyards, bales, irrigation booms, quarries, pastures, birds |
 | [Cemeteries, beaches, mills and lifts](docs/guide/places.md) | tombs, parasols, salt pans, landfills, windmills, ski lifts, cable cars |
