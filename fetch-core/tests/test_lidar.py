@@ -251,3 +251,8 @@ def test_no_trunk_on_the_road():
     assert moved == 1 and new[0].distance(road) == pytest.approx(.6, abs=.01)
     assert new[1] is None and new[2] is None            # a house there, another tree there
     assert new[3] is at[3] and new[4] is at[4]
+
+
+def test_no_trees_in_the_sea():
+    trees = [(5.0, 5.0, None, 7.0, 3.0, "lidar"), (15.0, 5.0, None, 7.0, 3.0, "lidar"), (15.0, 6.0, 0, 7.0, 3.0, "map")]
+    assert lidar.ashore(trees, [shapely.box(10, 0, 20, 20)]) == [trees[0], trees[2]] and lidar.ashore(trees, []) == trees

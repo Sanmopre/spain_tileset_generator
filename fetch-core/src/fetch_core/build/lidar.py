@@ -37,6 +37,7 @@ from rasterio.warp import Resampling, reproject
 from ..provider import current
 from .osm import write_layer
 from .rasters import workspace_grid, write_array_cog
+from .sea import load_sea
 
 NODATA = -9999.0
 GROUND, VEGETATION, BUILDING, BRIDGE = (2, 8), (3, 4, 5), (6,), (17,)
@@ -319,6 +320,16 @@ def crowns(chm):
 
 
 COUNTED = 3.5   # m round a tree that a city has counted, where every crown is its own
+
+
+def ashore(trees: list, sea: list) -> list:
+    """Without what was measured over the sea: masts, waves and birds are no trees."""
+    if not sea or not trees:
+        return trees
+    at = shapely.points([(t[0], t[1]) for t in trees])
+    wet = np.zeros(len(trees), bool)
+    wet[shapely.STRtree(at).query(sea, predicate="contains")[1]] = True
+    return [t for t, w in zip(trees, wet) if not w or t[2] is not None]
 
 
 def merge_trees(found, mapped, covered, counted=()):
@@ -655,7 +666,7 @@ def run(ws, log) -> dict:
             write_layer(db, "osm_trees_map", [shapely.to_wkb(p) for p in tg], mcols, "Point", crs)
     seen_at = lambda px, py: bool(cover[min(max(int((ctr.f - py) / COVER_CELL), 0), chh - 1), min(max(int((px - ctr.c) / COVER_CELL), 0), cw - 1)])
     counted = {j for j, c in enumerate(mcols.get("counted", ())) if c == 1}
-    trees = merge_trees(found, mapped, seen_at, counted)
+    trees = ashore(merge_trees(found, mapped, seen_at, counted), load_sea(ws))
     tell = lambda k, t, empty: mcols[k][t[2]] if t[2] is not None and k in mcols else empty
     write_layer(db, "osm_trees", [shapely.to_wkb(shapely.Point(t[0], t[1])) for t in trees], {
         "osm_id": np.array([tell("osm_id", t, "") or f"lidar{j}" for j, t in enumerate(trees)], dtype=object),
