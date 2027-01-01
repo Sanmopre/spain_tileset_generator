@@ -276,6 +276,8 @@ json gltfMaterial(const std::string& name) {
     } else if (name == "vegetation#sprig") {
         m["alphaMode"] = "MASK";
         m["alphaCutoff"] = 0.4;
+    } else if (name == "water#brine") {  // thick water of its own colour, no bottom to be seen (salt pans)
+        pbr["roughnessFactor"] = 0.07;
     } else if (id == "water") {  // clear water over a floor (pools); seas and lakes are the layer water
         pbr["baseColorFactor"] = {0.02, 0.25, 0.34, 0.40};
         pbr["roughnessFactor"] = 0.03;

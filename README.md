@@ -61,6 +61,7 @@ it on the map of [atlas](docs/guide/atlas.md).
 | [The aerial photo](docs/guide/aerial-photo.md) | how shadows and cars are taken out of it |
 | [Trees and farmland](docs/guide/vegetation.md) | trees, olive groves, vineyards, fields |
 | [The countryside and its birds](docs/guide/countryside.md) | farmyards, bales, irrigation booms, quarries, pastures, birds |
+| [Cemeteries, beaches, mills and lifts](docs/guide/places.md) | tombs, parasols, salt pans, landfills, windmills, ski lifts, cable cars |
 | [Measured with lidar](docs/guide/lidar.md) | ground, heights, trees and bridges from lidar |
 | [Compression, materials and queries](docs/guide/tiles.md) | what the tiles carry for clients and sensors |
 | [Things that move](docs/guide/moving.md) | flags, turbines, wires, water, traffic lights and smoke: what the tiles say about them |

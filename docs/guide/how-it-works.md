@@ -103,6 +103,8 @@ flowchart LR
     LCR --> Q
     WS --> CO["countryside"] --> LCO["countryside/tileset.json<br/>farmyards, bales, booms,<br/>quarries, pasture fences<br/>+ birds.json"]
     LCO --> A
+    WS --> PL["places"] --> LPL["places/tileset.json<br/>cemeteries, beaches, salt pans,<br/>landfills, windmills, lifts"]
+    LPL --> A
     LCO --> Q
     TR --> LTR["trees/tileset.json<br/>instanced models,<br/>nested LOD subsets"]
     W --> LW["water/tileset.json<br/>sea, lakes and rivers,<br/>material = water"]

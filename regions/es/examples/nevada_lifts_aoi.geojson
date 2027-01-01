@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "nevada"}, "geometry": {"type": "Polygon", "coordinates": [[[-3.405766, 37.077424], [-3.374234, 37.077424], [-3.374234, 37.102576], [-3.405766, 37.102576], [-3.405766, 37.077424]]]}}]}

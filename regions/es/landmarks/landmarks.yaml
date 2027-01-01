@@ -238,3 +238,286 @@ landmarks:
     visible_from_m: 4000
     license: ODbL-1.0
     attribution: "Outline © OpenStreetMap contributors"
+  - id: alcazar_toledo
+    name: Alcázar de Toledo
+    model: models/alcazar_toledo.py
+    anchor: {lon: -4.0206, lat: 39.858}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 5000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: catedral_toledo
+    name: Catedral Primada de Toledo
+    model: models/catedral_toledo.py
+    anchor: {lon: -4.0237, lat: 39.8571}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 5000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: san_juan_reyes
+    name: Monasterio de San Juan de los Reyes, Toledo
+    model: models/san_juan_reyes.py
+    anchor: {lon: -4.0317, lat: 39.8577}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 3000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: puerta_bisagra
+    name: Puerta de Bisagra, Toledo
+    model: models/puerta_bisagra.py
+    anchor: {lon: -4.025, lat: 39.8627}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 2500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: alcazaba
+    name: Alcazaba de la Alhambra, Granada
+    model: models/alcazaba.py
+    anchor: {lon: -3.59176, lat: 37.17708}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools], terrain: none}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: nazaries
+    name: Palacios Nazaríes, Alhambra de Granada
+    model: models/nazaries.py
+    anchor: {lon: -3.58968, lat: 37.17756}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools], terrain: none}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: carlos_v
+    name: Palacio de Carlos V, Alhambra de Granada
+    model: models/carlos_v.py
+    anchor: {lon: -3.58994, lat: 37.17676}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 3000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: catedral_granada
+    name: Catedral de Granada
+    model: models/catedral_granada.py
+    anchor: {lon: -3.5991, lat: 37.1765}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: mezquita
+    name: Mezquita-Catedral de Córdoba
+    model: models/mezquita.py
+    anchor: {lon: -4.7794, lat: 37.8789}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: calahorra
+    name: Torre de la Calahorra, Córdoba
+    model: models/calahorra.py
+    anchor: {lon: -4.77662, lat: 37.87564}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 2500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: catedral_valencia
+    name: Catedral de Valencia y Miguelete
+    model: models/catedral_valencia.py
+    anchor: {lon: -0.3752, lat: 39.4753}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: serranos
+    name: Torres de Serranos, Valencia
+    model: models/serranos.py
+    anchor: {lon: -0.3759, lat: 39.4792}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 2500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: quart
+    name: Torres de Quart, Valencia
+    model: models/quart.py
+    anchor: {lon: -0.3839, lat: 39.4758}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 2500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: lonja_seda
+    name: Lonja de la Seda, Valencia
+    model: models/lonja_seda.py
+    anchor: {lon: -0.3784, lat: 39.4744}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 2500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: palau_arts
+    name: Palau de les Arts Reina Sofía, Valencia
+    model: models/palau_arts.py
+    anchor: {lon: -0.3559, lat: 39.458}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 6000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: hemisferic
+    name: L'Hemisfèric, Valencia
+    model: models/hemisferic.py
+    anchor: {lon: -0.35387, lat: 39.45669}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: museu_ciencies
+    name: Museu de les Ciències Príncipe Felipe, Valencia
+    model: models/museu_ciencies.py
+    anchor: {lon: -0.35185, lat: 39.4556}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 5000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: umbracle
+    name: L'Umbracle, Valencia
+    model: models/umbracle.py
+    anchor: {lon: -0.35376, lat: 39.45536}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 3000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: agora
+    name: L'Àgora, Valencia
+    model: models/agora.py
+    anchor: {lon: -0.34974, lat: 39.45392}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 6000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: sagrada_familia
+    name: Sagrada Família, Barcelona
+    model: models/sagrada_familia.py
+    anchor: {lon: 2.1744, lat: 41.4036}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 9000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_glories
+    name: Torre Glòries, Barcelona
+    model: models/torre_glories.py
+    anchor: {lon: 2.189515, lat: 41.403514}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 7000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: arc_triomf
+    name: Arc de Triomf, Barcelona
+    model: models/arc_triomf.py
+    anchor: {lon: 2.18065, lat: 41.39101}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 2500
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: colom
+    name: Monument a Colom, Barcelona
+    model: models/colom.py
+    anchor: {lon: 2.17777, lat: 41.3758}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 3000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: hotel_w
+    name: Hotel W, Barcelona
+    model: models/hotel_w.py
+    anchor: {lon: 2.19, lat: 41.3684}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 6000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: hotel_arts
+    name: Hotel Arts, Barcelona
+    model: models/hotel_arts.py
+    anchor: {lon: 2.19622, lat: 41.38689}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 7000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_mapfre
+    name: Torre Mapfre, Barcelona
+    model: models/torre_mapfre.py
+    anchor: {lon: 2.19735, lat: 41.38778}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 7000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: guggenheim
+    name: Museo Guggenheim Bilbao
+    model: models/guggenheim.py
+    anchor: {lon: -2.934, lat: 43.2687}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 5000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_iberdrola
+    name: Torre Iberdrola, Bilbao
+    model: models/torre_iberdrola.py
+    anchor: {lon: -2.93865, lat: 43.26798}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 8000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: san_mames
+    name: Estadio de San Mamés, Bilbao
+    model: models/san_mames.py
+    anchor: {lon: -2.9494, lat: 43.2642}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, roads, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_sant_sebastia
+    name: Torre de Sant Sebastià, Barcelona
+    model: models/torre_teleferic.py
+    variant: sebastia
+    rope_m: 69                          # where the cable car hangs (build step places)
+    anchor: {lon: 2.18781, lat: 41.37317}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, barriers, plots, pools]}
+    visible_from_m: 6000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
+  - id: torre_jaume_i
+    name: Torre de Jaume I, Barcelona
+    model: models/torre_teleferic.py
+    variant: jaume
+    rope_m: 71
+    anchor: {lon: 2.18011, lat: 41.37208}
+    origin: model
+    replace: {buffer_m: 1.5, drop: [buildings, trees, furniture, barriers, plots, pools]}
+    visible_from_m: 6000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"

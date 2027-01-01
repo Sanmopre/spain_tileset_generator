@@ -54,7 +54,7 @@ EXTRA_SOURCES = ["overture"]
 # what reads those; floods makes the surfaces of the 10, 100 and 500 year floods
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "city_roofs", "airport", "landmarks", "grounds", "roadnet", "lidar_streets",
                    "hydro", "landcover", "heights", "roofs", "clean_photo", "forest", "crops", "industry", "stations",
-                   "motorway", "plots", "countryside", "seasons", "horizon", "shore", "floods"]
+                   "motorway", "plots", "countryside", "places", "seasons", "horizon", "shore", "floods"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.25, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},
