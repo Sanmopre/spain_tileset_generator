@@ -55,6 +55,9 @@ class Workspace:
     def norm(self, *names):
         return self.root.joinpath("norm", *names)
 
+    def raw(self, source):
+        return self.root / "raw" / source
+
     def put(self, name, a, cell, **more):
         a = a if a.ndim == 3 else a[None]
         with rasterio.open(self.norm(name), "w", driver="GTiff", count=a.shape[0], height=a.shape[1], width=a.shape[2], dtype=a.dtype, crs=self.crs,
@@ -82,6 +85,8 @@ def test_a_beach_gets_a_floor_wet_sand_and_the_colour_of_its_water(tmp_path, mon
     photo = np.empty((3, 1200, 1200), "uint8")
     photo[:, :600] = np.array([40, 95, 105])[:, None, None]
     photo[:, 600:] = np.array([205, 185, 150])[:, None, None]
+    glitter = np.random.default_rng(1).integers(-30, 31, (600, 1200))           # one flat colour would be a map maker's fill
+    photo[:, :600] = np.clip(photo[:, :600].astype(int) + glitter, 0, 255)
     ws.put("ortho.tif", photo, 0.5)
 
     report = shore.run(ws, lambda _: None)
@@ -103,6 +108,20 @@ def test_a_beach_gets_a_floor_wet_sand_and_the_colour_of_its_water(tmp_path, mon
     shore.run(ws, lambda _: None)
     again = np.asarray(Image.open(ws.norm("sea", "colours.png"))).astype(int)
     assert np.abs(again[140, 150, :3] - [40, 95, 105]).max() < 6
+
+
+def test_a_flat_fill_in_the_photo_is_no_water():
+    rgb = np.random.default_rng(2).integers(20, 40, (3, 200, 200)).astype("float32")
+    rgb[:, :, 120:] = np.array([20, 43, 51])[:, None, None]
+    fill = shore.painted_over(rgb, 4.0)
+    assert fill[:, 125:].all() and not fill[:, :90].any()
+
+
+def test_the_satellites_empty_sea_takes_the_colour_around_it():
+    rgb = np.full((3, 400, 400), 60.0, "float32")
+    rgb[:, :200, 200:] = np.nan
+    out, seen = shore.satellite_sea(rgb, np.ones((400, 400), bool), 10.0)
+    assert np.abs(out - 60).max() < 1 and not seen[100, 300] and seen[300, 300]
 
 
 def test_without_sea_nothing_is_left(tmp_path, monkeypatch):

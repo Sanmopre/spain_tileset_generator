@@ -5,7 +5,7 @@ tide bares looks like wet sand (into the photo), and norm/sea/sea.json with a pi
   floor     The elevation models end at the coastline, and the bathymetry (115 m) knows nothing of the last hundred metres. Off a beach the
             floor falls slowly (BEACH_SLOPE), off rocks steeply, in front of quays and moles at once. Never above what the land beside it has.
   photo     The aerial photo shows the water over that sand. What lies above LOW_TIDE_M gets the colour of the beach behind it, wet.
-  colours   The photo again (the area's, and around it the satellite's in the same tone, step horizon), without surf, boats and glitter: it shows
+  colours   The photo again (the area's, and around it the satellite's in the same tone), without surf, boats and glitter: it shows
             sand, rock and seagrass through the shallows and the brown water of rivers.
 """
 from __future__ import annotations
@@ -24,6 +24,7 @@ from rasterio.windows import Window
 from scipy import ndimage
 
 from .. import config
+from .horizon import GAMMA, TONE
 from .plane import plane_grid
 from .rasters import build_vrt, write_array_cog, write_cog
 from .sea import load_sea
@@ -208,6 +209,36 @@ def _paint(ws, floor: dict, log) -> int:
     return len(patches)
 
 
+def satellite_sea(rgb: np.ndarray, wet: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
+    """The satellite's sea without its edges: nothing where the picture was empty but the sea around it, softly, and no traces of masked
+    clouds off the coast, where only broad changes of colour are the water's. Also: where it really had seen something."""
+    seen = np.isfinite(rgb).all(axis=0)
+    sea = seen & wet
+    if not sea.any():
+        return rgb, seen
+    usual = np.median(rgb[:, sea], axis=1)
+    weight, thin = broad(sea.astype("float32"), 350.0 / cell), broad(sea.astype("float32"), 1500.0 / cell)
+    off = np.clip((ndimage.distance_transform_edt(ndimage.binary_closing(np.pad(wet, 8, mode="edge"), iterations=6)[8:-8, 8:-8], sampling=cell) - 600.0) / 900.0, 0, 1)
+    near = np.clip(ndimage.distance_transform_edt(seen, sampling=cell) / 400.0, 0, 1)    # the edge of what it has seen
+    out = rgb.copy()
+    for c in range(3):
+        light = np.where(sea, rgb[c], 0.0)
+        widest = (broad(light, 1500.0 / cell) + 0.05 * usual[c]) / (thin + 0.05)
+        low = (broad(light, 350.0 / cell) + 0.05 * widest) / (weight + 0.05)
+        mine = np.where(seen, rgb[c] * (1 - off) + low * off, low)
+        out[c] = np.where(wet, mine * near + low * (1 - near), rgb[c])
+    return out, seen
+
+
+def painted_over(rgb: np.ndarray, cell: float) -> np.ndarray:
+    """Where a photo has one flat colour instead of water: map makers fill the open sea so, with a soft edge."""
+    flat = np.ones(rgb.shape[1:], bool)
+    for c in rgb:
+        flat &= ndimage.maximum_filter(c, 9) - ndimage.minimum_filter(c, 9) <= 2.0
+    flat = ndimage.binary_opening(flat, iterations=max(1, int(round(40.0 / cell))))
+    return ndimage.distance_transform_edt(~flat, sampling=cell) < 90.0 if flat.any() else flat
+
+
 def _tag(path) -> str:
     with rasterio.open(path) as ds:
         return ds.tags().get("photo", "")
@@ -220,11 +251,14 @@ def _colours(ws, sea, out, log) -> dict:
     # the photo as it was taken: the painted sand would show through the water
     first = ws.norm("sea_photo.tif")
     stamp = ws.manifest["build"].get("ortho", {}).get("built_at", "")
-    around = ws.norm("horizon") / "0_photo.tif"
+    around = ws.raw("horizon") / "0_photo.tif"      # as the satellite measured it: the horizon's photo takes up the tone of the land here
     if around.exists():
         with rasterio.open(around) as ds:
+            refl = ds.read().astype("float32") / 10000.0
+            refl[:, refl.max(axis=0) <= 0] = np.nan
             for c in range(3):
-                reproject(rasterio.band(ds, c + 1), rgb[c], dst_transform=plane.transform, dst_crs=plane.crs, dst_nodata=np.nan, resampling=Resampling.bilinear)
+                reproject(TONE[c, 0] + TONE[c, 1] * np.clip(refl[c], 0, 1) ** GAMMA, rgb[c], src_transform=ds.transform, src_crs=ds.crs, src_nodata=np.nan,
+                          dst_transform=plane.transform, dst_crs=plane.crs, dst_nodata=np.nan, resampling=Resampling.bilinear)
     if not first.exists() or _tag(first) != stamp:
         own = np.zeros((4, *shape), "float32")
         with rasterio.open(ws.norm("ortho.tif")) as ds:
@@ -241,7 +275,7 @@ def _colours(ws, sea, out, log) -> dict:
         own = ds.read().astype("float32")
     inside = own[3] > 127
     blank = (np.abs(own[:3] - np.array(config.SEA_RGB, "float32")[:, None, None]).max(axis=0) < 3) | (own[:3].max(axis=0) < 1)     # where the photo had nothing
-    inside &= ~ndimage.binary_dilation(blank, iterations=2)
+    inside &= ~ndimage.binary_dilation(blank, iterations=2) & ~painted_over(own[:3], cell)
     to_plane = pyproj.Transformer.from_crs(ws.crs, plane.crs, always_xy=True)
     import shapely
     flat = [shapely.transform(g, lambda a: np.column_stack(to_plane.transform(a[:, 0], a[:, 1]))) for g in sea]
@@ -254,13 +288,14 @@ def _colours(ws, sea, out, log) -> dict:
         box = np.zeros(shape, bool)
         box |= own[3] > 127
         wet |= (w == 1) & ~box
-    known = np.isfinite(rgb).all(axis=0)
+    rgb, known = satellite_sea(rgb, wet, cell)
     both = wet & known & inside
     off_coast = ndimage.distance_transform_edt(wet, sampling=cell)
     if both.sum() > 1000:
         # the satellite's water in the tone of the photo's, by what both show off the coast
         where = both & (off_coast > min(250.0, 0.5 * float(off_coast[both].max())))
         rgb += (np.median(own[:3][:, where], axis=1) - np.median(rgb[:, where], axis=1))[:, None, None]
+        both = wet & inside & np.isfinite(rgb).all(axis=0)      # also where the satellite's colour is guessed from around
         # Flights of other days meet in the photo, with another light on the water: off the coast the broad colour is the satellite's,
         # and the photo has the detail
         wide = 180.0 / cell
@@ -271,7 +306,7 @@ def _colours(ws, sea, out, log) -> dict:
             sat = broad(np.where(both, rgb[c], 0.0), wide) / weight
             own[c] = np.where(both, np.maximum(own[c] + (sat - low) * far, 0.8 * np.minimum(rgb[c], own[c])), own[c])
     blend = np.clip(ndimage.distance_transform_edt(inside, sampling=cell) / 250.0, 0, 1)
-    rgb = np.where(inside, own[:3] * blend + np.where(known, rgb, own[:3]) * (1 - blend), rgb)
+    rgb = np.where(inside, own[:3] * blend + np.where(np.isfinite(rgb).all(axis=0), rgb, own[:3]) * (1 - blend), rgb)
     seen = wet & np.isfinite(rgb).all(axis=0)
     if not seen.any():
         return {}
