@@ -64,6 +64,12 @@ MATERIALS = {
     "farm_green": _paint(34, 84, 44), "farm_cream": _paint(214, 196, 120), "red_oxide": _paint(136, 54, 38), "wrap": _m("plastic", (206, 214, 204), .32, 0, "grain", .7),
     "straw": _m("vegetation", (255, 255, 255), .92, 0, "straw", .9), "drystone": _m("stone", (255, 255, 255), .95, 0, "drystone", 2.0),
     "soot": _m("concrete", (30, 28, 27), .95),
+    # cemeteries, beaches, salt pans, ski lifts (places.py)
+    "marble": _m("stone", (232, 230, 226), .35, 0, "granite", 2.4), "marble_dark": _m("stone", (92, 92, 96), .3, 0, "granite", 2.4), "sandstone": _m("stone", (222, 196, 152), .9, 0, "granite", 1.6),
+    "limewash": _m("plaster", (250, 248, 242), .95, 0, "grain", 1.6),
+    "cloth_white": _m("plastic", (236, 234, 226), .95), "cloth_blue": _m("plastic", (28, 92, 168), .95), "cloth_red": _m("plastic", (196, 44, 40), .95), "cloth_yellow": _m("plastic", (240, 196, 52), .95),
+    "cloth_green": _m("plastic", (44, 138, 96), .95), "cloth_orange": _m("plastic", (236, 122, 40), .95), "flower_red": _m("vegetation", (206, 36, 52), .95), "flower_yellow": _m("vegetation", (244, 200, 60), .95),
+    "flower_white": _m("vegetation", (240, 236, 232), .95), "leaves": _m("vegetation", (58, 92, 44), .95),
     # what moves by itself in clients that know how (docs/guide/moving.md: the kinds and their numbers); without them it stands still
     "flag": _m("plastic", (255, 255, 255), .8, 0, "print", motion=("flag", 1.7)),
     "jet": _m("glass", (176, 200, 200), .05, 0, alpha=.45, motion=("jet", 1.6)), "ripples": _m("glass", (30, 58, 60), .04, 0, motion=("ripples",)),

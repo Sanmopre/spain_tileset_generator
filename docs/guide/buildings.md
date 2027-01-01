@@ -110,6 +110,12 @@ Famous buildings replace what the pipeline generates at their spot. [regions/es/
 | Manzanares el Real | Castillo de los Mendoza |
 | Seville | Cathedral and Giralda, Torre del Oro, Plaza de España, Setas, Torre Sevilla |
 | Huelva | Monumento a la Fe Descubridora |
+| Toledo | Alcázar, Cathedral, San Juan de los Reyes, Puerta de Bisagra |
+| Granada | Alcazaba, Nasrid palaces and palace of Charles V in the Alhambra, Cathedral |
+| Córdoba | Mosque-Cathedral, Torre de la Calahorra |
+| Valencia | Cathedral with the Micalet, Torres de Serranos, Torres de Quart, Lonja de la Seda; Palau de les Arts, Hemisfèric, Museu de les Ciències, Umbracle and Àgora |
+| Barcelona | Sagrada Família, Torre Glòries, Arc de Triomf, W hotel, Hotel Arts, Torre Mapfre, Columbus monument, the two towers of the port's cable car |
+| Bilbao | Guggenheim Museum, Torre Iberdrola, San Mamés |
 
 They are not files but **drawings**: each has a script in `regions/es/landmarks/models/` that builds it from walls with real openings, columns, roofs and domes
 (the kit is [modelkit.py](../../fetch-core/src/fetch_core/build/modelkit.py)) over the outlines and heights that OpenStreetMap has of it (`outlines.json`, written by

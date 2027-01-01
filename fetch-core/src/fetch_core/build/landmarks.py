@@ -112,7 +112,7 @@ def load_config(path: Path) -> list[dict]:
             "drop": sorted(set(drop)), "terrain": terrain,
             "visible_from_m": float(e.get("visible_from_m", 3000.0)),
             "license": str(e.get("license", "")), "attribution": str(e.get("attribution", "")),
-            "source": str(e.get("source", "")),
+            "source": str(e.get("source", "")), "rope_m": float(e.get("rope_m", "nan")),
         })
     return out
 
@@ -469,7 +469,7 @@ def run(ws, log) -> dict:
 
 FIELDS = ["id", "name", "model", "lon", "lat", "heading_deg", "scale", "origin_x", "origin_y", "origin_z",
           "min_x", "min_y", "min_z", "max_x", "max_y", "max_z", "base_ellipsoidal_m", "drop", "visible_from_m",
-          "license", "attribution", "source"]
+          "license", "attribution", "source", "rope_m"]
 
 
 def _write_layer(ws, rows) -> None:
@@ -485,7 +485,7 @@ def _write_layer(ws, rows) -> None:
                 "min_x": pl["min"][0], "min_y": pl["min"][1], "min_z": pl["min"][2],
                 "max_x": pl["max"][0], "max_y": pl["max"][1], "max_z": pl["max"][2],
                 "base_ellipsoidal_m": base_ell, "drop": ",".join(e["drop"]), "visible_from_m": e["visible_from_m"],
-                "license": e["license"], "attribution": e["attribution"], "source": e["source"]}
+                "license": e["license"], "attribution": e["attribution"], "source": e["source"], "rope_m": e["rope_m"]}
         for k in FIELDS:
             cols[k].append(vals[k])
         geoms.append(shapely.to_wkb(shapely.MultiPolygon([fp]) if fp.geom_type == "Polygon" else fp))
