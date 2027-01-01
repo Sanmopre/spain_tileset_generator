@@ -542,7 +542,7 @@ namespace {
 std::string journalKey(const TerrainOptions& o, const Workspace& ws) {
     const json manifest = readJsonFile(o.ws / "manifest.json");
     json k = {o.leafLevel, o.geomLevel, o.meshError, o.minLevel, o.tex, o.classTex, o.jpegQuality, o.unlit, o.metadata,
-              o.ktx2 || Compression::ktx2, o.meshopt || Compression::meshopt, o.normalPx, o.roadClearance, o.roadMaxError, o.fieldClearance, o.fieldMaxError, o.poolMaxError,
+              o.ktx2 || Compression::ktx2, o.meshopt || Compression::meshopt, o.normalPx, o.rawPhoto, o.wetBanks, o.roadClearance, o.roadMaxError, o.fieldClearance, o.fieldMaxError, o.poolMaxError,
               fs::absolute(o.ws).generic_string(), o.clip.generic_string(), manifest.value("build", json::object()),
               manifest.value("chunks", json::array())};
     for (auto& e : o.exclude) k.push_back(e.generic_string());
@@ -632,7 +632,7 @@ int runTerrain(const TerrainOptions& o) {
     std::vector<std::unique_ptr<Sampler>> samplers;
     std::vector<std::unique_ptr<Projector>> projectors;
     std::vector<std::map<int, Rtin>> rtins(threads);
-    for (unsigned i = 0; i < threads; ++i) samplers.push_back(std::make_unique<Sampler>(ws)), projectors.push_back(std::make_unique<Projector>(ws));
+    for (unsigned i = 0; i < threads; ++i) samplers.push_back(std::make_unique<Sampler>(ws, o.rawPhoto)), projectors.push_back(std::make_unique<Projector>(ws));
     TileJournal journal(tdir / "unfinished.txt", journalKey(o, ws), o.resume);
     if (o.resume) std::printf("terrain: continuing, %zu tiles are already there\n", journal.size());
     std::vector<TileResult> results(all.size());

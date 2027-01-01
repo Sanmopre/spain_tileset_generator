@@ -45,12 +45,13 @@ EXTRA_SOURCES = ["overture"]
 # roofs reads the colour and the material of every roof off the photo and gives it its slopes (needs the final heights);
 # crops reads the farmland off the orthophoto (after the streets, the water and the canopy heights);
 # industry places tanks, cranes and container stacks between all of that, so it comes after them;
+# clean_photo takes the shadows and cars out of the photo (it computes the shadows from buildings and trees; landcover says what is paved);
 # horizon fits the land around the area to its ground and photo;
 # stations places platforms, signals and parked trains, motorway the signs, tolls and petrol stations: both between all of that too;
 # plots closes the plots (walls, fences) clear of everything above, and places the pools;
 # seasons makes the monthly greenness that clients tint the ground with
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "city_roofs", "airport", "landmarks", "grounds", "roadnet", "lidar_streets",
-                   "hydro", "landcover", "heights", "roofs", "forest", "crops", "industry", "stations",
+                   "hydro", "landcover", "heights", "roofs", "clean_photo", "forest", "crops", "industry", "stations",
                    "motorway", "plots", "countryside", "seasons", "horizon"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.25, "dem_res_m": 5.0, "landcover_res_m": 1.0,
