@@ -16,6 +16,7 @@ a chimney."""
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 import pyogrio
@@ -27,6 +28,7 @@ CHURCHES = {"church", "cathedral", "chapel", "basilica", "monastery", "religious
 TOWER_TYPES = {"bell_tower", "defensive", "clock", "watchtower", "minaret", "campanile"}
 TOWER_BUILDINGS = {"tower", "bell_tower", "campanile", "minaret", "clock_tower"}
 PLAIN_BUILDINGS = {"gate", "city_gate", "gatehouse", "triumphal_arch", "wall", "city_wall", "windmill", "lighthouse", "obelisk", "pigeonry", "dovecote", "transformer_tower"}
+BRIDGE = re.compile(r"^(puente|pasarela|viaducto|viaducte|pont|ponte|viaduto|passarel·?la|passarela)\b", re.I)
 NO_BUILDINGS = {"bridge", "bridge_structure", "viaduct"}      # some maps list them with the buildings; the layer structures draws the bridges
 PLAIN_MADE = {"windmill", "lighthouse", "obelisk"}
 MAST_KINDS = {"chimney", "water_tower", "communications_tower"}     # what the layer masts has models for, instead of a building
@@ -188,7 +190,7 @@ def decide(bg, bc, towers, tc, masts, mc, measured, crossing=None) -> tuple:
         report["chimneys" if what == "chimney" else "other masts"] += 1
 
     for i in range(n):
-        if kind[i] in NO_BUILDINGS:
+        if kind[i] in NO_BUILDINGS or (kind[i] in ("yes", "") and BRIDGE.match(name[i]) and not height[i] > 2):
             keep[i] = False
             report["bridges left out"] += 1
 

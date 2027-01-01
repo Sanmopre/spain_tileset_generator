@@ -98,3 +98,7 @@ def test_trees_and_buildings_do_not_share_a_place():
 def test_a_bridge_is_no_block_of_flats():
     b, _, report = table(forms.decide(*buildings((shapely.box(0, 0, 100, 10), "bridge_structure", 5.0), (shapely.box(200, 0, 220, 10), "house", 5.0)), *NONE, [], {}, unmeasured))
     assert [r["building"] for r in b] == ["house"] and report["bridges left out"] == 1
+    bg, cols = buildings((shapely.box(0, 0, 100, 10), "yes", NAN), (shapely.box(200, 0, 220, 10), "yes", NAN), (shapely.box(300, 0, 320, 10), "yes", 9.0))
+    cols["name"] = np.array(["Puente de Segovia", "Los Puentes", "Puente de Vallecas"], dtype=object)
+    b, _, report = table(forms.decide(bg, cols, *NONE, [], {}, unmeasured))
+    assert [r["name"] for r in b] == ["Los Puentes", "Puente de Vallecas"]          # (a name on a building that was measured is an address)

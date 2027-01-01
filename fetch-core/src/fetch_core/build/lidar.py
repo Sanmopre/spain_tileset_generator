@@ -563,7 +563,7 @@ def run(ws, log) -> dict:
                 r = height_of(np.nan_to_num(tall[sub]), inside, hit(gb.buffer(-1.3)))
                 said = new["height"][b]
                 if np.isfinite(said) and said > 0:          # somebody measured it, and drew its parts finer than the grid
-                    if not (r and gb.area >= TRUSTED_AREA and r[1] >= 0.6 and r[0] - said > max(5.0, 0.35 * r[0])):
+                    if not (r and gb.area >= TRUSTED_AREA and r[1] >= 0.6 and r[0] - said > max(4.0, 0.2 * r[0])):
                         stats["mapped_heights_kept"] += 1
                         continue
                     stats["mapped_heights_far_too_low"] += 1

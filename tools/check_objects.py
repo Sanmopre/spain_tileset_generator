@@ -45,6 +45,7 @@ IN_WATER, ON_ROAD, OVERLAP = 0.5, 0.35, 0.25      # shares of a building
 LEAST = 15.0            # m2 of an overlap that counts
 OFF, OFF_SHARE = 4.0, 0.3        # metres, and share of the height, between a building and its measured height
 MISSING_HEIGHT, MISSING_AREA = 6.0, 120.0
+EDGE = 40.0             # metres at the edge of the area where buildings are left out because their middle is outside
 GROUND, WATER, BUILDING, OBJECT = 0, 1, 2, 3
 NO_NAME = 65535
 
@@ -173,6 +174,7 @@ class Check:
         self.ws = Workspace(ws)
         self.index = json.loads((out / "query" / "index.json").read_text(encoding="utf-8"))
         self.cls = np.array([s["class"] for s in self.index["surfaces"]] + [255], int)
+        self.paved = np.array([s["class"] == GROUND and s["material"] != "terrain" for s in self.index["surfaces"]] + [False])
         self.ground = Ground(ws / "norm" / "dem_ellipsoidal.tif")
         self.grids = lidar.Grids(self.ws)
         files = lidar.sources(self.ws)
@@ -180,7 +182,7 @@ class Check:
         self.db = self.ws.db_path
         self.layers = {r[0] for r in pyogrio.list_layers(self.db)} if self.db.exists() else set()
         self.back = pyproj.Transformer.from_crs(self.ws.crs, 4326, always_xy=True)
-        self.found, self.parts, self.seen = [], [], {"buildings": 0, "objects": 0, "trees": 0, "buildings_measured": 0}
+        self.found, self.parts, self.covered, self.seen = [], [], [], {"buildings": 0, "objects": 0, "trees": 0, "buildings_measured": 0}
         geoms, c = rows(self.db, self.layers, "osm_buildings", ["osm_id", "cadastre_ref", "name", "building", "cadastre_year", "part_of"])
         self.known = {}
         for i in range(len(geoms)):
@@ -221,7 +223,9 @@ class Check:
         add = lambda *a, **k: found.append((a, k))
 
         # ---- pieces: how far over the ground each begins and ends
-        idx, obj = q["idx"][solid], np.where(kind[solid] == BUILDING, q["object"][solid].astype(np.int64), 100000)
+        both = solid | ((kind == GROUND) & self.paved[q["surface"]])           # the road on a bridge holds its railings
+        idx, its = q["idx"][both], kind[both]
+        obj = np.where(its == BUILDING, q["object"][both].astype(np.int64), 100000 + its)
         label, n = pieces(p, idx, obj)
         c = p[idx.ravel()]
         over = c[:, 2] - self.ground.at(c[:, 0], c[:, 1])
@@ -237,11 +241,12 @@ class Check:
         first[label[::-1]] = np.arange(len(label))[::-1]
         for i in range(n):
             ref = q["names"][obj[first[i]]] if obj[first[i]] < len(q["names"]) else ""
-            parts.append((b0[i], b1[i], low[i], top[i], ref, int(kind[solid][first[i]]), self.index["surfaces"][int(q["surface"][solid][first[i]])]["material"]))
+            parts.append((b0[i], b1[i], low[i], top[i], ref, int(its[first[i]]), self.index["surfaces"][int(q["surface"][both][first[i]])]["material"]))
 
         # ---- buildings on the grid
-        houses = (kind[solid] == BUILDING) & (obj != NO_NAME)
-        counts = [0, int(len(np.unique(label[kind[solid] == OBJECT]))), len(foot), 0]
+        counts = [0, int(len(np.unique(label[its == OBJECT]))), len(foot), 0]
+        idx, obj = q["idx"][solid], q["object"][solid].astype(np.int64)
+        houses, measured = (kind[solid] == BUILDING) & (obj != NO_NAME), None
         if houses.any():
             tri, who = p[idx[houses]], obj[houses]
             highest = tri[:, :, 2].max(1)
@@ -252,8 +257,11 @@ class Check:
             topmost = drawn(tri, who.astype(float), up, shape, t, -1).astype(int)
             refs = np.unique(who)
             counts[0] = len(refs)
-            area = {int(r): float(((last == r) | (one == r)).sum()) for r in refs}
-            centre = {int(r): (c.mean(0)) for r in refs for c in [tri[who == r].reshape(-1, 3)[:, :2]]}
+            part = ndimage.find_objects(topmost + 1)            # the piece of the grid where each building is seen
+            seen_at = [(int(r), part[r]) for r in refs if r < len(part) and part[r] is not None]
+            n_last, n_one, n_both = (np.bincount(g[g >= 0].astype(int), minlength=int(refs[-1]) + 1) for g in (last, one, np.where(last == one, last, -1)))
+            area = {int(r): float(n_last[r] + n_one[r] - n_both[r]) for r in refs}
+            centre = dict(zip(refs.tolist(), np.column_stack([np.bincount(np.searchsorted(refs, who), tri[:, :, k].mean(1)) for k in (0, 1)]) / np.bincount(np.searchsorted(refs, who))[:, None]))
             names = {int(r): q["names"][r] for r in refs}
 
             twice = last != one
@@ -270,16 +278,16 @@ class Check:
                 wt = p[q["idx"][wet]]
                 level = drawn(wt, wt[:, :, 2].mean(1), np.arange(len(wt)), shape, t, np.nan)
                 water = np.isfinite(level) & (level > ground - 0.3)
-                for r in refs:
-                    at = topmost == r
-                    if at.sum() >= 8 and (share := water[at].mean()) > IN_WATER:
+                for r, s in seen_at:
+                    at = topmost[s] == r
+                    if at.sum() >= 8 and (share := water[s][at].mean()) > IN_WATER:
                         add("in_water", *centre[int(r)], f"{share:.0%} of it stands in water", at.sum() * share, **self.label(names[int(r)]), area_m2=int(at.sum()))
 
             road = self.roads(box, shape, t)
             if road is not None:
-                for r in refs:
-                    at = topmost == r
-                    k = int((road & at).sum())
+                for r, s in seen_at:
+                    at = topmost[s] == r
+                    k = int((road[s] & at).sum())
                     if k >= LEAST and k > ON_ROAD * at.sum() and self.known.get(names[int(r)], {}).get("building") not in ("roof", "carport", "bridge", "train_station"):
                         add("on_road", *centre[int(r)], f"{k} of its {int(at.sum())} m² lie on a street", k, **self.label(names[int(r)]), area_m2=int(at.sum()))
 
@@ -297,12 +305,13 @@ class Check:
             real = measured_grid(self.lidar, self.cloud, self.grids, box, shape)
             if np.isfinite(real).any():
                 edge = ndimage.binary_erosion(topmost >= 0, iterations=1)
-                for r in refs:
-                    at = (topmost == r) & edge & np.isfinite(real) & np.isfinite(ground)
+                good = edge & np.isfinite(real) & np.isfinite(ground)
+                for r, s in seen_at:
+                    at = (topmost[s] == r) & good[s]
                     if at.sum() < 12:
                         continue
                     counts[3] += 1
-                    ours, seen = float(np.median(roof[at] - ground[at])), float(np.percentile(real[at], 60))
+                    ours, seen = float(np.median(roof[s][at] - ground[s][at])), float(np.percentile(real[s][at], 60))
                     if abs(ours - seen) <= max(OFF, OFF_SHARE * max(ours, seen)):
                         continue
                     new = float(self.known.get(names[int(r)], {}).get("cadastre_year") or 0) >= 2010
@@ -311,25 +320,55 @@ class Check:
                     if kind_ == "not_measured" and (at.sum() < 30 or self.known.get(names[int(r)], {}).get("building") in ("roof", "carport")):
                         continue
                     add(kind_, *centre[int(r)], text, abs(ours - seen) * math.sqrt(at.sum()), **self.label(names[int(r)]), height_m=whole(ours), measured_m=whole(seen), area_m2=int(at.sum()))
-                things = drawn(p[q["idx"][solid]], np.ones(int(solid.sum())), np.arange(int(solid.sum())), shape, t, 0) > 0
-                bare = (np.nan_to_num(real) > MISSING_HEIGHT) & ~ndimage.binary_dilation(things, iterations=3)
+                high = np.where(np.nan_to_num(real) > MISSING_HEIGHT, np.minimum(np.nan_to_num(real), 255), 0).astype(np.uint8)
                 if len(foot):                   # some surveys count thick crowns as roofs
                     crowns = shapely.points(foot[:, :2]).tolist()
-                    bare &= ~rasterize([(g.buffer(max(float(r), 2.0) + 2, quad_segs=2), 1) for g, r in zip(crowns, plants["r"])], out_shape=shape, transform=t, dtype="uint8").astype(bool)
-                blobs, k = ndimage.label(ndimage.binary_opening(bare, iterations=3))
-                for i, s in enumerate(ndimage.find_objects(blobs), 1):
-                    at = blobs[s] == i
-                    if at.sum() >= MISSING_AREA:
-                        cy, cx = ndimage.center_of_mass(at)
-                        high = float(np.median(real[s][at]))
-                        add("missing", box[0] + (s[1].start + cx + .5) * CELL, box[3] - (s[0].start + cy + .5) * CELL, f"something of {high:.0f} m and {int(at.sum())} m² was measured here", at.sum(),
-                            measured_m=whole(high), area_m2=int(at.sum()))
+                    high[rasterize([(g.buffer(max(float(r), 2.0) + 2, quad_segs=2), 1) for g, r in zip(crowns, plants["r"])], out_shape=shape, transform=t, dtype="uint8") > 0] = 0
+                measured = zlib.compress(high.tobytes(), 1)
+        things = drawn(p[q["idx"][solid]], np.ones(int(solid.sum())), np.arange(int(solid.sum())), shape, t, 0) > 0
+        self.covered.append((box, shape, np.packbits(things), measured))
         return found, parts, tuple(counts)
 
     def roads(self, box, shape, t):
         geoms, c = rows(self.db, self.layers, "road_segments", ["width", "tunnel", "bridge"], box)
         on = [g.buffer(max(float(w or 0) / 2 - 0.5, 1.0), cap_style="flat") for g, w, u, b in zip(geoms, c.get("width", ()), c.get("tunnel", ()), c.get("bridge", ())) if not u and not b]
         return rasterize([(g, 1) for g in on if not g.is_empty], out_shape=shape, transform=t, dtype="uint8").astype(bool) if on else None
+
+    def missing(self):
+        """What was measured and nothing stands there. A building is in the tile of its middle and reaches over the next one, so this looks at all of them together."""
+        boxes = shapely.STRtree([shapely.box(*c[0]) for c in self.covered])
+        area = shapely.union_all([shapely.geometry.shape(f["geometry"]) for f in json.loads(self.ws.p("aoi.geojson").read_text(encoding="utf-8"))["features"]])
+        shapely.prepare(area := shapely.transform(area, lambda a: np.column_stack(self.back.transform(a[:, 0], a[:, 1], direction="INVERSE"))).buffer(-EDGE))
+
+        def part(box, shape, other, other_shape):
+            """the pieces of two grids that cover the same ground"""
+            dx, dy = round((other[0] - box[0]) / CELL), round((box[3] - other[3]) / CELL)
+            r0, r1, c0, c1 = max(dy, 0), min(dy + other_shape[0], shape[0]), max(dx, 0), min(dx + other_shape[1], shape[1])
+            return np.s_[r0:r1, c0:c1], np.s_[r0 - dy:r1 - dy, c0 - dx:c1 - dx]
+        for n, (box, shape, _, measured) in enumerate(self.covered):
+            if not measured:
+                continue
+            high = np.frombuffer(zlib.decompress(measured), np.uint8).reshape(shape)
+            things, done = np.zeros(shape, bool), np.zeros(shape, bool)
+            for k in boxes.query(shapely.box(*box)):
+                other, other_shape, bits, its = self.covered[k]
+                here, there = part(box, shape, other, other_shape)
+                things[here] |= np.unpackbits(bits, count=other_shape[0] * other_shape[1]).reshape(other_shape)[there].astype(bool)
+                if k < n and its:
+                    done[here] = True
+            bare = (high > 0) & ~done & ~ndimage.binary_dilation(things, iterations=3)
+            blobs, _ = ndimage.label(ndimage.binary_opening(bare, iterations=3))
+            for i, s in enumerate(ndimage.find_objects(blobs), 1):
+                at = blobs[s] == i
+                if at.sum() >= MISSING_AREA:
+                    d = ndimage.distance_transform_edt(np.pad(at, 1))[1:-1, 1:-1]          # where it is widest: its middle may lie in a yard
+                    y, x = np.unravel_index(d.argmax(), d.shape)
+                    x, y = box[0] + (s[1].start + x + .5) * CELL, box[3] - (s[0].start + y + .5) * CELL
+                    if not area.contains(shapely.Point(x, y)):
+                        continue
+                    top = float(np.median(high[s][at]))
+                    self.add("missing", x, y, f"something of {top:.0f} m and {int(at.sum())} m² was measured here", at.sum(),
+                             measured_m=whole(top), area_m2=int(at.sum()))
 
     def floating(self):
         """pieces that no chain of others that touch each other ties to the ground"""
@@ -352,6 +391,9 @@ class Check:
                 if least[group[i]] > GAP:
                     air.setdefault(group[i], []).append(i)
             for members in air.values():
+                members = [i for i in members if self.parts[i][5] != GROUND]
+                if not members:
+                    continue
                 if (b1[members].max(0) - b0[members].min(0)).max() < CRUMB:       # what simplifying left of a lamp or a wire
                     continue
                 i = max(members, key=lambda k: np.prod(b1[k] - b0[k] + 0.1))
@@ -396,6 +438,7 @@ class Check:
                 self.parts += parts
                 for key, v in zip(self.seen, n):
                     self.seen[key] += v
+        self.missing()
         self.floating()
         self.ships()
         self.found.sort(key=lambda f: (list(KINDS).index(f["kind"]), -f["weight"]))

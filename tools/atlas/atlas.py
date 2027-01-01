@@ -188,6 +188,12 @@ def tileset_info(name: str) -> dict | None:
                 info["validation"] = {k: v.get(k) for k in ("numErrors", "numWarnings", "numInfos")}
             except Exception:
                 pass
+        objects = d / "report" / "objects.geojson"          # false objects (tools/check_objects.py)
+        if objects.exists():
+            try:
+                info["objects"] = read_json(objects)["counts"]
+            except Exception:
+                pass
     return info
 
 

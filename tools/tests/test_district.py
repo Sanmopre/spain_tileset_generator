@@ -181,3 +181,12 @@ def test_the_request_has_the_area(town):
     q = district.make_request(ws, spec, ws, ws, ws / "zones.geojson")
     assert q["center"] == [440100, 4470050] and q["radius"] == 112 and q["middle"] == 0 and q["zones"]
     assert shapely.Polygon(q["area"][0]["exterior"]).area == pytest.approx(20000, rel=0.01)
+
+
+def test_what_stands_on_the_ground_of_a_landmark_is_left_out(gpkg):
+    assert district.read_landmarks(gpkg, BOX) == []         # a workspace without them
+    write(gpkg, "landmarks", [shapely.box(19, 0, 31, 11), shapely.box(40, 0, 42, 2)], id=["gate", "hill"], drop=["buildings,trees", "trees"])
+    write(gpkg, "osm_masts", [shapely.Point(5, 5), shapely.Point(8, 8)], kind=["chimney", "mast"], diameter=[3.0, 1.0], height=[40.0, 20.0])
+    marks = district.read_landmarks(gpkg, BOX)
+    assert len(marks) == 2 and marks[1].area > 3.14 * 1.5 ** 2
+    assert {b["ref"] for b in district.read_buildings(gpkg, BOX, marks)} == {"w2"}          # without the church, which is the landmark
