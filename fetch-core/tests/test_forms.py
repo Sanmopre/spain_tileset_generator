@@ -102,3 +102,27 @@ def test_a_bridge_is_no_block_of_flats():
     cols["name"] = np.array(["Puente de Segovia", "Los Puentes", "Puente de Vallecas"], dtype=object)
     b, _, report = table(forms.decide(bg, cols, *NONE, [], {}, unmeasured))
     assert [r["name"] for r in b] == ["Los Puentes", "Puente de Vallecas"]          # (a name on a building that was measured is an address)
+
+
+def test_a_bridge_among_the_buildings_is_drawn_as_one():
+    from rasterio.transform import from_origin
+
+    from fetch_core.build.forms import bridges, open_under
+
+    deck, pier = shapely.box(0, -5, 100, 5), shapely.box(40, -8, 46, 8)
+    path = shapely.LineString([(-5, 2), (105, 2)])
+    (line, row), = bridges([deck, pier], ["Puente Viejo", ""], ["", "stone"], ["a", "b"], [], [path])
+    assert row["name"] == "Puente Viejo" and row["material"] == "stone" and row["osm_id"] == "a"
+    assert 9 < row["width"] < 11 and abs(line.interpolate(50).y) < 0.6      # (in its middle, not where the path is)
+    assert not bridges([deck], [""], [""], ["a"], [path], [])               # a street runs over it: the streets draw it
+
+    transform = from_origin(-20, 40, 2, 2)
+    y = 40 - 2 * (np.arange(40) + 0.5)
+    ground = np.repeat(np.where(np.abs(y) < 5, 110.0, 100.0)[:, None], 70, axis=1)
+    x = -20 + 2 * (np.arange(70) + 0.5)
+    ground[:, (x < 10) | (x > 90)] = 110.0                                  # the banks
+    ground[:, (x > 50) & (x < 54)] = 104.0                                  # a hole in the measured bridge
+    heights, cells = open_under(ground, transform, line, row["width"])
+    assert np.allclose(heights, 110.0) and cells > 100
+    middle = ground[np.argmin(np.abs(y))]
+    assert (middle[(x > 16) & (x < 84)] < 105).all() and (middle[(x < 8) | (x > 92)] == 110).all()

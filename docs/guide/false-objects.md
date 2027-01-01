@@ -13,7 +13,7 @@ Maps keep chimneys, bell towers and city gates with the buildings, and a buildin
 | bell, clock and defence towers | `man_made=tower` with `tower:type`, `building=bell_tower`..., or a part of a church that is slender and higher than its middle | a building of its own with the form `tower`: closed walls, arched openings and a clock only under the roof, a steep roof. A tower mapped inside a church is cut out of it |
 | chimneys, water towers, communication towers | `man_made=*`, or a round thing without a name, at most 12 m wide and much higher than that | leaves the buildings; the layer `masts` draws it, as high and wide as it is |
 | gates, windmills, lighthouses, walls | `building=gate`, `historic=city_gate`... | the form `plain`: walls without windows and doors. Known ones get a [model of their own](sports-and-building-sites.md) |
-| bridges | the type `bridge` of some maps, or a name that begins with puente, pont, viaducto... and no measured height | left out: the layer `structures` draws bridges |
+| bridges | the type `bridge` of some maps, or a name that begins with puente, pont, viaducto... and no measured height | left out of the buildings. Where no street runs over one, the layer `structures` draws it from its outline: of stone or brick with round arches, piers and parapets, else as a plain deck on piers. Where the measured ground has the bridge in it as a dam, the ground under it is lowered to that on both sides |
 | domes | round parts of churches that are higher than the rest | a round roof |
 | trees in buildings | a tree inside an outline | the tree goes; where lidar saw only crowns and no roof, the building does |
 
