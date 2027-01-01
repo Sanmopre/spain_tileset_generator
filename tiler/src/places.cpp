@@ -209,17 +209,18 @@ struct Pond {
     Rgb c{};
     Pt middle{};
 };
-// A pond of a saltworks: brine in the colour that it has in the photo, or the white crust; salt along its edge.
+// A pond of a saltworks: brine in the colour that it has in the photo, or the ground of the photo; salt along its edge.
 void pond(obj::Mesh& m, const Pond& p, DemCache& dem, bool close) {
     const bool dry = p.kind == "salt_pan";
-    plots::flat(m, dry ? "sand" : "water#brine", p.ring, p.z, p.c);
+    if (!dry) plots::flat(m, "water#brine", p.ring, p.z, p.c);  // (a dry one is best as the photo has it)
     const double wide = close ? 0.55 : 0.8;
     for (const auto& ring : p.ring) {
         fences::Line b;
         std::vector<Pt> around = ring;
         around.push_back(ring.front());
         if (!fences::survey(b, around, close ? 2.0 : 12.0, dem)) continue;
-        for (double& z : b.ground) z = p.z;
+        if (!dry)
+            for (double& z : b.ground) z = p.z;
         std::vector<Pt> section{{-wide, -0.05}, {-wide * 0.3, 0.05}, {wide * 0.3, 0.06}, {wide, -0.05}};
         fences::sweep(m, "sand", fences::path(b), section, {0.80f, 0.77f, 0.73f}, false, true);
     }

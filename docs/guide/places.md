@@ -10,7 +10,7 @@ the places replace).
 |---|---|---|
 | Cemeteries | OSM `landuse=cemetery`, `amenity=grave_yard`; the long narrow buildings in them | those buildings become walls of niches; a white wall (unless the map has one) with a gate where the path comes in, rows of tombs, family vaults, a cross, cypresses along the main paths |
 | Beaches | OSM `natural=beach` by the sea or a large lake | with a town behind them: blocks of straw parasols with beds, coloured umbrellas, a beach bar with its wooden walk every 200 to 300 m, showers, lifeguard towers, pedal boats. Elsewhere a few umbrellas |
-| Salt pans | OSM `landuse=salt_pond` | every pond in the colour that it has in the aerial photo, or white and dry, a crust of salt along its edge, sluices, heaps of salt |
+| Salt pans | OSM `landuse=salt_pond` | every pond in the colour that it has in the aerial photo, or dry as the photo has it, a crust of salt along its edge, sluices, heaps of salt |
 | Landfills | OSM `landuse=landfill` | one open face of waste, where the photo shows it (else on flat bare ground), with the compactor, a lorry and a net against the wind, pressed bales, gas wells on the finished part |
 | Windmills | OSM `man_made=windmill`, or a name that says so; else three or more round buildings of 5 to 10 m in a row on a ridge | a white mill with its cap, sails and tail pole in place of the building, all of a ridge facing about the same way |
 | Lifts and cable cars | OSM `aerialway=chair_lift`, `gondola`, `cable_car`, `drag_lift` and the like, with their mapped pylons and stations | masts with their wheels, two sagging ropes, chairs (as wide as the map says), cabins or T-bars, a station at each end; no trees under it |
@@ -29,4 +29,4 @@ Tables: `place_things`, `place_lines` (walls, nets and lifts; `heights` has the 
 The models are drawn by `tools/models/places.py` (`tools/make_model_assets.py --only places`).
 
 Examples: `regions/es/examples/consuegra_mills_aoi.geojson` (12 windmills), `nevada_lifts_aoi.geojson` (9 lifts),
-`barceloneta_aoi.geojson` (beaches, a gondola and the cable car of the port), `santapola_salt_aoi.geojson` (128 salt ponds).
+`barceloneta_aoi.geojson` (beaches, a gondola and the cable car of the port), `santapola_salt_aoi.geojson` (64 salt ponds).

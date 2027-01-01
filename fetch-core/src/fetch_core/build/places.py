@@ -20,6 +20,7 @@ import re
 import numpy as np
 import pyogrio
 import rasterio
+import rasterio.features
 import shapely
 
 from .countryside import Ground, footprint, seeded, steepness
@@ -324,7 +325,7 @@ def put_walk(at, s, deep, ref, put, p):
 
 
 # --- salt pans ------------------------------------------------------------------------------------------------------------------------
-def salt_pans(ponds, lanes: Near, put: Places, colour=lambda g: None) -> int:
+def salt_pans(ponds, lanes: Near, put: Places, colour=lambda g: None, patchy=lambda g: 0.0) -> int:
     """Ponds of a saltworks in the colours that the photo shows: the stronger the brine the redder, and where the salt falls out nearly white. Heaps of it
     stand beside the tracks, sluices in the banks."""
     geoms = [(q, r) for g, r in ponds for q in polygons(g) if q.area > 60]
@@ -336,7 +337,7 @@ def salt_pans(ponds, lanes: Near, put: Places, colour=lambda g: None) -> int:
         beside = [j for j in near.ids(q, 12) if j != i]
         rgb = colour(q)
         rgb = (150, 92, 84) if rgb is None else tuple(float(v) for v in rgb)
-        dry = min(rgb) > 148
+        dry = sum(rgb) / 3 > 158 or (sum(rgb) / 3 > 125 and patchy(q) > 45)     # (bare salt, or pale and in patches)
         put.areas.append({"geom": shapely.MultiPolygon([q]), "kind": "salt_pan" if dry else "brine", "drop": "water", "ref": ref, "red": rgb[0], "green": rgb[1], "blue": rgb[2]})
         for j in beside[:3]:
             if j > i:                                                 # the sluice in the bank between two ponds
@@ -548,6 +549,27 @@ def _litter(ws):
     return at
 
 
+def _patchy(ws):
+    """How far the light and the dark parts of an outline lie apart in the photo (0 to 255); brine is even, drying ground is not."""
+    p = ws.norm("ortho.tif")
+    if not p.exists():
+        return lambda g: 0.0
+    ds = rasterio.open(p)
+
+    def spread(g):
+        inner = g.buffer(-4)
+        if inner.is_empty:
+            return 0.0
+        try:
+            w = rasterio.features.geometry_window(ds, [inner])
+        except rasterio.errors.WindowError:
+            return 0.0
+        a = ds.read([1, 2, 3], window=w).mean(axis=0)
+        a = a[rasterio.features.geometry_mask([inner], a.shape, ds.window_transform(w), invert=True) & (a > 0)]
+        return float(np.subtract(*np.percentile(a, (90, 10)))) if len(a) > 12 else 0.0
+    return spread
+
+
 def _canopy(ws):
     """(x, y) -> height of the trees there by the canopy map, 0 where there is none"""
     p = ws.norm("forest.tif")
@@ -572,7 +594,9 @@ def run(ws, log) -> dict:
     rural: dict[str, list] = {}
     for layer in ("osm_rural_areas", "osm_rural_lines", "osm_rural_points"):
         for g, r in _rows(db, layer, ["osm_id", "kind", "tags"]):
-            rural.setdefault(r["kind"], []).append((g, r))
+            # (a source can hold one thing under two of its themes, as land and as water)
+            if not any(r["osm_id"] == o["osm_id"] and g.equals(h) for h, o in rural.get(r["kind"], [])):
+                rural.setdefault(r["kind"], []).append((g, r))
     fields = set(pyogrio.read_info(db, layer="osm_buildings")["fields"]) if "osm_buildings" in have else set()
     houses = [(g, r.get("building") or "yes", r.get("name") or "", r["osm_id"])
               for g, r in _rows(db, "osm_buildings", [c for c in ("osm_id", "building", "name") if c in fields])]
@@ -624,7 +648,7 @@ def run(ws, log) -> dict:
     for g, ref in beaches:
         for k, n in beach(g, ref, sea, everywhere, put, height_at).items():
             count[k] += n
-    n_pond = salt_pans(ponds, ways, put, _photo(ws))
+    n_pond = salt_pans(ponds, ways, put, _photo(ws), _patchy(ws))
     n_dump = sum(landfill(g, ref, put, steepness(ws), _photo(ws), _litter(ws)) for g, ref in dumps)
     text, num = object, float
     if put.things:
