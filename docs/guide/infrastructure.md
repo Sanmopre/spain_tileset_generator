@@ -165,7 +165,8 @@ where a crossing would be cut open otherwise. The same heights are in `roads.xml
   so that pavements and streets beside a ramp are level up to its wall. The road keeps the depth that was measured in the dent.
 * `tiler tunnels` draws walls, ceilings, lamps every 9 m, fans, exit signs, SOS posts, emergency doors, the face over each mouth with its height sign,
   and retaining walls with a parapet along the ramps. `tiler terrain` cuts the ground open over the ramps; no other layer puts anything there.
-  The ground of a detailed district is cut open in the same way.
+  The ground of a detailed district is cut open in the same way: nothing that stands there (parked cars, benches) reaches over a ramp, and the wall
+  down the edge of its ground does not hang into a tunnel.
 * Lamps burn day and night (`tunnel/lamps`). The roads stay empty.
 * A short "tunnel" under a house on ground level stays a passage on the ground.
 * Heights (query layer): from a point in a tunnel the surface below is its road, from above it is the street on top.
@@ -178,7 +179,8 @@ The build step `helipads` takes every `aeroway=helipad` and `heliport` of the ma
 green lights round the edge, windsock), a **slab** on the ground, or a **field** in the country (a cleared circle with white stones). Pads of hospitals get
 the white cross with the red H. Sizes and markings follow the European rules for heliports (CS-HPT-DSN): lights at most 5 m apart, a white edge of 30 cm,
 the yellow touchdown circle, a windsock of 2.4 m. Platforms at **sea** are listed in `regions/<country>/overrides/platforms/*.json`, because the map does not
-have them: for Spain Casablanca and Gaviota, both drawn in one generic shape.
+have them: for Spain Casablanca and Gaviota, both drawn in one generic shape. Detailed districts have them too: `tools/district.py` tells the
+generator to leave the ground of a slab and its safety area free.
 
 ## What a city has listed
 

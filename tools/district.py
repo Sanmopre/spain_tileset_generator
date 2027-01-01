@@ -138,6 +138,7 @@ def read_buildings(gpkg, box, landmarks=()):
     building_ref() of the first (tallest) part: the generator picks the looks by it, the previews in atlas use the same, and Iris
     knows the building by it. What stands for the most part on the ground of a landmark's model is left out"""
     models = shapely.union_all(list(landmarks)) if len(landmarks) else None
+    decks = shapely.union_all([g for r, g in rows(gpkg, "helipads", box) if r["place"] == "roof"])       # the layer helipads puts them on the roofs
     found = []
     for r, g in rows(gpkg, "osm_buildings", box):
         if (r.get("building") or "yes") in NO_BUILDING:
@@ -169,16 +170,20 @@ def read_buildings(gpkg, box, landmarks=()):
         elif kind in SHOPS and "public" not in b["use"]:
             b["use"] = "4_2_retail"
         b["osm_ids"].append(str(r.get("osm_id") or r.get("cadastre_ref")))
-        b["parts"].append({"floors_above": min(floors, 7) if kind in CIVIC and not r.get("levels") else floors, **looks_of(r),
+        looks = looks_of(r)
+        if g.intersection(decks).area > 4:          # no roof slopes up through a deck
+            looks = {**{k: v for k, v in looks.items() if k != "roof_height"}, "roof_shape": "flat"}
+        b["parts"].append({"floors_above": min(floors, 7) if kind in CIVIC and not r.get("levels") else floors, **looks,
                            "polys": [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for p in polys]})
     return list(groups.values())
 
 
 def read_landmarks(gpkg, box):
-    """the ground of what the tileset puts inside a district itself: the models of landmarks that stand in for a building, and chimneys and
-    water towers (the layer masts)"""
+    """the ground of what the tileset puts inside a district itself: the models of landmarks that stand in for a building, chimneys and
+    water towers (the layer masts), and the slabs where helicopters land (the layer helipads)"""
     models = [shapely.make_valid(g) for r, g in rows(gpkg, "landmarks", box) if "buildings" in (r.get("drop") or "").split(",")]
     wide = lambda r: (r.get("diameter") or max(4.0, 0.12 * (r.get("height") or 40))) / 2 + 0.6
+    models += [shapely.make_valid(g) for r, g in rows(gpkg, "helipads", box) if r["place"] != "roof"]
     return models + [g.buffer(wide(r), quad_segs=4) for r, g in rows(gpkg, "osm_masts", box) if r.get("kind") in ("chimney", "water_tower")]
 
 
@@ -210,8 +215,10 @@ def read_streets(gpkg, box):
             continue
         for p in polygons(g):
             way("a", r, points(p.exterior), t)
+    clear = shapely.union_all([g for _, g in rows(gpkg, "helipad_areas", box)])       # nothing stands where helicopters land, nor close by
+    shapely.prepare(clear)
     for r, g in rows(gpkg, "osm_street_furniture", box):
-        if r.get("listed") == "twice":          # the city has listed it too
+        if r.get("listed") == "twice" or clear.intersects(g.centroid):        # (the city has listed it too)
             continue
         t = tags_of(r)
         k, _, v = (r.get("kind") or "").partition("=")
@@ -221,6 +228,8 @@ def read_streets(gpkg, box):
             nodes.append({"id": f"n{r['osm_id']}", "xy": [round(c.x, 3), round(c.y, 3)], "tags": t})
     for r, g in rows(gpkg, "osm_trees", box):
         c = g.centroid
+        if clear.intersects(c):
+            continue
         t = {"natural": "tree", **{k: str(r[k]) for k in ("species", "leaf_type") if r.get(k)}}
         if r.get("crown_diameter"):             # measured (build step lidar): the crown stands here, this high and this wide
             t.update(height=str(round(float(r["height"]), 1)), diameter_crown=str(round(float(r["crown_diameter"]), 1)))

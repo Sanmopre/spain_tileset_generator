@@ -734,10 +734,10 @@ Soup rayVolumes(const json& building, const json& origin, double inset) {
 struct Openings {
     struct Place { std::vector<Ring2> rings; double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300; };
     std::vector<Place> places;
-    void add(const std::vector<Ring2>& polygon, double e0, double n0) {
+    void add(const std::vector<Ring2>& polygon, double e0, double n0, double wider = 0.15) {
         Place p;
         for (size_t k = 0; k < polygon.size(); ++k) {
-            Ring2 r = tunnels::movedOut(polygon[k], 0.15, k > 0);
+            Ring2 r = tunnels::movedOut(polygon[k], wider, k > 0);
             if (r.size() < 3) continue;
             for (auto& q : r) {
                 q = {q[0] - e0, n0 - q[1]};
@@ -751,6 +751,21 @@ struct Openings {
     bool has(double x, double z) const {
         for (const Place& p : places)
             if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && inRings(p.rings, x, z)) return true;
+        return false;
+    }
+    // Whether a thing may not stand where it is: its middle is over an opening, or, if it is low (a parked car, a bench, not a lamp with its
+    // arm), any part of it.
+    bool under(const Box& box, const Mat& m) const {
+        if (places.empty()) return false;
+        const Box out = box.moved(m);
+        if (has((out.lo[0] + out.hi[0]) / 2, (out.lo[2] + out.hi[2]) / 2)) return true;
+        if (out.hi[1] - out.lo[1] > 3 || std::max(out.hi[0] - out.lo[0], out.hi[2] - out.lo[2]) > 12) return false;
+        constexpr int n = 8;
+        for (int i = 0; i <= n; ++i)
+            for (int k = 0; k <= n; ++k) {
+                const Vec3 q = transformed(m, {box.lo[0] + (box.hi[0] - box.lo[0]) * i / n, box.lo[1], box.lo[2] + (box.hi[2] - box.lo[2]) * k / n});
+                if (has(q[0], q[2])) return true;
+            }
         return false;
     }
 };
@@ -837,7 +852,8 @@ void cutOut(std::map<int, Soup>& soups, const Openings& open) {
 }
 
 // Walls down the outer edge of the ground: its open edges that lie on the outline of the district (segments x0, z0, x1, z1).
-void groundSkirt(std::map<int, Soup>& soups, const std::vector<std::array<double, 4>>& outline, double depth) {
+// Over a road tunnel they are only a hand deep, or they would hang into it.
+void groundSkirt(std::map<int, Soup>& soups, const std::vector<std::array<double, 4>>& outline, const Openings& tunnels, double deep) {
     constexpr double tol = 0.02;
     auto on = [&](const std::array<double, 4>& l, double x, double z) {
         const double dx = l[2] - l[0], dz = l[3] - l[1], q = std::clamp(((x - l[0]) * dx + (z - l[1]) * dz) / (dx * dx + dz * dz), 0.0, 1.0);
@@ -864,6 +880,13 @@ void groundSkirt(std::map<int, Soup>& soups, const std::vector<std::array<double
         for (auto& [_, e] : edges) {
             if (e.first != 1) continue;
             const auto [a, c] = e.second;
+            double depth = deep;
+            if (!tunnels.places.empty()) {
+                const double x = s.pos[3 * a], z = s.pos[3 * a + 2], dx = s.pos[3 * c] - x, dz = s.pos[3 * c + 2] - z;
+                const int n = 1 + int(std::hypot(dx, dz) / 0.5);
+                for (int k = 0; k <= n && depth == deep; ++k)
+                    if (tunnels.has(x + dx * k / n, z + dz * k / n)) depth = std::min(deep, 0.15);
+            }
             const uint32_t v = uint32_t(s.pos.size() / 3);
             for (const auto& [src, down] : {std::pair{a, 0.0}, {c, 0.0}, {c, depth}, {a, depth}}) {
                 s.pos.insert(s.pos.end(), {s.pos[3 * src], float(s.pos[3 * src + 1] - down), s.pos[3 * src + 2]});
@@ -1073,9 +1096,11 @@ int runDistrict(const DistrictOptions& o) {
                 if (p != q) outline.push_back({p[0] - e0, n0 - p[1], q[0] - e0, n0 - q[1]});
             }
 
-        Openings open;
+        Openings open, tunnels;  // tunnels: also where they are covered
         for (const auto* list : {&ramps.open, &ramps.lid})
             for (const auto& p : *list) open.add(p, e0, n0);
+        for (const auto* list : {&ramps.open, &ramps.lid, &ramps.covered})
+            for (const auto& p : *list) tunnels.add(p, e0, n0, 0.6);
 
         // distances at which the levels change, by family: the largest of the generator's groups in it
         double range[kFamilies][kLevels] = {};
@@ -1174,7 +1199,7 @@ int runDistrict(const DistrictOptions& o) {
                     if (!open.places.empty()) cutOut(w.soups, open);
                     std::erase_if(w.soups, [](const auto& s) { return s.second.idx.empty(); });
                     if (w.empty()) continue;
-                    groundSkirt(w.soups, outline, o.skirt);
+                    groundSkirt(w.soups, outline, tunnels, o.skirt);
                     w.box.lo[1] -= o.skirt;
                     const Region tr = region(w.box);
                     r.add(tr);
@@ -1195,7 +1220,7 @@ int runDistrict(const DistrictOptions& o) {
                     for (const Item& i : b.items[fam][lod]) {
                         const Box box = i.building >= 0 ? b.buildings[i.building] : b.meshes[i.mesh].box.moved(i.m);
                         const Vec3 mid = (box.lo + box.hi) * 0.5;
-                        if (fam != kBuildings && open.has(mid[0], mid[2])) continue;  // nothing stands over a ramp
+                        if (fam != kBuildings && open.under(b.meshes[i.mesh].box, i.m)) continue;  // nothing stands over a ramp
                         cells[lod][cellAt(mid, lod)].push_back(&i);
                         for (int l = lod; l <= last; ++l) used[l].insert(cellAt(mid, l));
                     }

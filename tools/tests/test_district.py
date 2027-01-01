@@ -193,6 +193,18 @@ def test_the_request_has_the_area(town):
     assert shapely.Polygon(q["area"][0]["exterior"]).area == pytest.approx(20000, rel=0.01)
 
 
+def test_a_place_where_helicopters_land_is_left_free(gpkg):
+    pad, roof = shapely.box(100, 100, 120, 120), shapely.box(1, 1, 8, 8)
+    write(gpkg, "helipads", [pad, roof], place=["ground", "roof"])
+    write(gpkg, "helipad_areas", [pad.buffer(3)], drop=["trees"])
+    write(gpkg, "osm_trees", [shapely.Point(110, 110), shapely.Point(122, 110), shapely.Point(140, 110)], osm_id=["1", "2", "3"])
+    write(gpkg, "osm_street_furniture", [shapely.Point(110, 122), shapely.Point(110, 140)], osm_id=["4", "5"], kind=["amenity=bench"] * 2)
+    assert [g.bounds for g in district.read_landmarks(gpkg, BOX)] == [pad.bounds]           # the house under the deck stays
+    assert {n["id"] for n in district.read_streets(gpkg, BOX)[1]} == {"t3", "n5"}
+    shapes = {b["ref"]: [p.get("roof_shape") for p in b["parts"]] for b in district.read_buildings(gpkg, BOX)}
+    assert shapes["w2"] == ["flat", "flat"] and shapes["w3"] == [None]                       # no roof slopes up through a deck
+
+
 def test_what_stands_on_the_ground_of_a_landmark_is_left_out(gpkg):
     assert district.read_landmarks(gpkg, BOX) == []         # a workspace without them
     write(gpkg, "landmarks", [shapely.box(19, 0, 31, 11), shapely.box(40, 0, 42, 2)], id=["gate", "hill"], drop=["buildings,trees", "trees"])

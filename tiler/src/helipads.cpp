@@ -10,7 +10,6 @@
 
 #include "commands.hpp"
 #include "industry_pen.hpp"
-#include "landmarks.hpp"
 #include "lights.hpp"
 #include "objmesh.hpp"
 #include "plots.hpp"
@@ -422,7 +421,6 @@ int runHelipads(const ObjectLayerOptions& o) {
     const Workspace ws = Workspace::load(o.ws);
     Sampler sampler(ws);
     DemCache dem(sampler);
-    const LandmarkFootprints replaced = LandmarkFootprints::load(ws, "helipads");
     std::vector<Pad> pads;
     std::vector<Platform> platforms;
     const VectorFile db(ws.db());
@@ -454,7 +452,6 @@ int runHelipads(const ObjectLayerOptions& o) {
             a.plane = {0, 0, a.deck};
             a.low = a.roof;
         } else {
-            if (replaced.covers(a.p)) return;  // (a district has its own ground; the decks on its roofs stay)
             // a plane just above the ground, no steeper than a helicopter may stand on
             obj::Mesh none;
             const Pen p(none, a.p, 0, a.angle);
