@@ -4,7 +4,7 @@
 def fetchers() -> dict:
     from fetch_core.fetchers import bathymetry, coastline, gsw, horizon, osm, overture, sentinel2, worldcover
 
-    from . import catastro, city_trees, floods, geoid, heights, hydro, mdt, mfe, pnoa, sigpac, siose, transport
+    from . import catastro, city_roofs, city_trees, floods, geoid, heights, hydro, mdt, mfe, pnoa, sigpac, siose, transport
     return {
         "mdt": mdt.fetch,
         "pnoa": pnoa.fetch,
@@ -14,6 +14,7 @@ def fetchers() -> dict:
         "sigpac": sigpac.fetch,
         "mfe": mfe.fetch,
         "city_trees": city_trees.fetch,
+        "city_roofs": city_roofs.fetch,
         "worldcover": worldcover.fetch,
         "geoid": geoid.fetch,
         "coastline": coastline.fetch,

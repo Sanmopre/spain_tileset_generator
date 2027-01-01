@@ -2,7 +2,7 @@
 # everything is explained; the steps are in tiler\layers.json.
 #
 # .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
-#                    [-Compress] [-NoPack] [-Sidewalks] [-BuildingProfile metropolis] [-LeafLevel 17] [-PhotoRes 0.5]
+#                    [-Compress] [-NoPack] [-Sidewalks] [-BuildingProfile metropolis] [-LeafLevel 17] [-PhotoRes 0.5] [-RawPhoto]
 #                    [-LowRes [-Exclude manzanares,huelva]]                 background terrain for large areas
 #                    [-Buildings blender [-District regions\es\districts\madrid_latina.json] [-Blender blender.exe]
 #                                        [-UpdateGenerator]]                detailed districts; the version of the generator
@@ -26,6 +26,7 @@ param(
     [switch]$Compress,
     [switch]$NoPack,
     [switch]$Sidewalks,
+    [switch]$RawPhoto,
     [switch]$Resume,
     [ValidateSet("simple", "blender")][string]$Buildings = "simple",
     [string[]]$District = @(),
@@ -52,6 +53,7 @@ if ($Horizon -ge 0) { $list += @("--horizon", $Horizon.ToString([cultureinfo]::I
 if ($LowRes) { $list += "--low-res" }
 if ($Compress) { $list += "--compress" }
 if ($NoPack) { $list += "--no-pack" }
+if ($RawPhoto) { $list += "--raw-photo" }
 if ($Sidewalks) { $list += "--sidewalks" }
 if ($Resume) { $list += "--resume" }
 if ($UpdateGenerator) { $list += @("--generator", "newest") } elseif ($PinnedGenerator) { $list += @("--generator", "as-is") }

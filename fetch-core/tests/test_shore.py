@@ -88,6 +88,7 @@ def test_a_beach_gets_a_floor_wet_sand_and_the_colour_of_its_water(tmp_path, mon
     glitter = np.random.default_rng(1).integers(-30, 31, (600, 1200))           # one flat colour would be a map maker's fill
     photo[:, :600] = np.clip(photo[:, :600].astype(int) + glitter, 0, 255)
     ws.put("ortho.tif", photo, 0.5)
+    ws.put("ortho_clean.tif", photo, 0.5)
 
     report = shore.run(ws, lambda _: None)
     assert report["sea"] and report["painted"] >= 1 and report["bared_ha"] > 2
@@ -96,6 +97,7 @@ def test_a_beach_gets_a_floor_wet_sand_and_the_colour_of_its_water(tmp_path, mon
     assert np.abs(ell - floor - 50).max() < 0.01 and (floor[61:] == 1.5).all()
     assert floor[60, 20] > -0.5
     after = ws.read("ortho.tif").astype(int)
+    assert ws.read("ortho_clean.tif")[0, 560, 600] > 130                       # the photo that the terrain wears, too
     assert after[0, 560, 600] > 130 and after[0, 50, 600] < 70                 # wet sand near the beach, water further out
     assert np.abs(after[:, 900, 600] - [205, 185, 150]).max() < 8
     said = json.loads(ws.norm("sea", "sea.json").read_text())

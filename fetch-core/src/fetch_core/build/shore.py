@@ -135,10 +135,9 @@ def _floor(ws, sea, log) -> tuple[dict, np.ndarray]:
             "_sand": (paint.astype("float32"), made.astype("float32"), (classes == SAND) & land, beside < 45.0, transform)}, wet
 
 
-def _paint(ws, floor: dict, log) -> int:
-    """Wet sand for the photo of what low tide bares."""
-    sand, height, dry, by_water, grid = floor.pop("_sand")
-    path = ws.norm("ortho.tif")
+def _paint(ws, what: tuple, path, log) -> int:
+    """Wet sand for a photo of what low tide bares."""
+    sand, height, dry, by_water, grid = what
     if not (sand > 0.3).any() or not dry.any():
         return 0
     patches = []
@@ -205,7 +204,7 @@ def _paint(ws, floor: dict, log) -> int:
         write_cog(vrt, path, compress="JPEG", quality=90, blocksize=512, overview_resampling="average", BIGTIFF="IF_SAFER", num_threads="ALL_CPUS")
         vrt.unlink()
     shutil.rmtree(folder, ignore_errors=True)
-    log(f"  wet sand painted into {len(patches)} pieces of the photo")
+    log(f"  wet sand painted into {len(patches)} pieces of {path.name}")
     return len(patches)
 
 
@@ -333,7 +332,10 @@ def run(ws, log) -> dict:
     out.mkdir()
     said = _colours(ws, sea, out, log)
     floor, _ = _floor(ws, sea, log)
-    painted = _paint(ws, floor, log) if "_sand" in floor else 0
+    # the photo as it was taken, and the one without shadows and cars that the terrain wears (clean_photo)
+    photos = [p for p in (ws.norm("ortho.tif"), ws.norm("ortho_clean.tif")) if p.exists()]
+    what = floor.pop("_sand", None)
+    painted = [_paint(ws, what, p, log) for p in photos][0] if what and photos else 0
     if "middle" not in said:
         plane = plane_grid(ws, COLOUR_CELL_M)
         said |= {"middle": plane.middle, "size_m": plane.size_m}
@@ -341,4 +343,4 @@ def run(ws, log) -> dict:
         "version": 1, "about": "The sea of this area: its own colour (colours.png, alpha: how much is known) and whether the sea floor rises to the "
         "coast, so that a tide can fall. East is right, north is up, in the plane that touches the Earth in the middle.",
         "foreshore": True, **said}, indent=1), encoding="utf-8")
-    return {"sea": True, "painted": painted, **floor, "outputs": ["norm/sea/sea.json", "norm/dem_orthometric.tif", "norm/dem_ellipsoidal.tif", "norm/ortho.tif"]}
+    return {"sea": True, "painted": painted, **floor, "outputs": ["norm/sea/sea.json", "norm/dem_orthometric.tif", "norm/dem_ellipsoidal.tif", *(f"norm/{p.name}" for p in photos)]}

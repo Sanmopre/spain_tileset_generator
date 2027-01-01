@@ -256,3 +256,31 @@ def test_no_trunk_on_the_road():
 def test_no_trees_in_the_sea():
     trees = [(5.0, 5.0, None, 7.0, 3.0, "lidar"), (15.0, 5.0, None, 7.0, 3.0, "lidar"), (15.0, 6.0, 0, 7.0, 3.0, "map")]
     assert lidar.ashore(trees, [shapely.box(10, 0, 20, 20)]) == [trees[0], trees[2]] and lidar.ashore(trees, []) == trees
+
+
+def test_half_metre_grids_do_as_well_as_points(tmp_path):
+    """the ground and the surface as the IGN gives them (MDT50cm, MDS50cm), instead of points"""
+    ws = make(tmp_path)
+    ws.p("raw", "lidar", "invented.laz").unlink()
+    c = (np.arange(400) + .5) * .5
+    x, y = np.meshgrid(c, 200 - c)
+    low = ground(x + X, y + Y)
+    top = low.copy()
+    for ox, oy, w, d, eave, rise, kind in HOUSES.values():
+        k = (x > ox) & (x < ox + w) & (y > oy) & (y < oy + d)
+        if kind:
+            top[k] = ground(ox + w / 2 + X, oy + d / 2 + Y) + eave + roof(kind, w, d, rise, x[k] - ox - w / 2, y[k] - oy - d / 2)
+    for tx, ty, h, r in TREES:
+        q = np.hypot(x - tx, y - ty); k = q < r
+        top[k] = ground(tx + X, ty + Y) + h - .45 * h * (q[k] / r) ** 2
+    for name, a in (("MDT50cm-invented", low), ("MDS50cm-invented", top)):
+        write_array_cog(a.astype("float32"), ws.p("raw", "lidar", f"{name}.tif"), rasterio.transform.Affine(.5, 0, X, 0, -.5, Y + 200), CRS, nodata=-9999.0)
+    report = lidar.run(ws, lambda *_: None)
+    assert report["blocks_from_points"] and report["buildings_measured"] == 4
+    _, cols = table(ws, "osm_buildings")
+    assert [str(v) for v in cols["roof_shape"][:4]] == ["flat", "gabled", "hipped", "skillion"]
+    for k, (_, _, _, _, eave, rise, _) in enumerate(list(HOUSES.values())[:4]):
+        assert float(cols["height"][k]) == pytest.approx(eave + rise, abs=.5)
+    with rasterio.open(ws.norm("dem_orthometric.tif")) as ds:
+        v = next(ds.sample([(X + 100, Y + 170)]))[0]
+    assert v == pytest.approx(ground(X + 100, Y + 170), abs=.1)      # the bank that the old model does not have
