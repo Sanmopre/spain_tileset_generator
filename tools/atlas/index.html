@@ -176,10 +176,10 @@ const groups = {
   ws_full: L.featureGroup().addTo(map), ws_low: L.featureGroup().addTo(map), tilesets: L.featureGroup(),
   zones: L.featureGroup().addTo(map), airports: L.featureGroup().addTo(map), power: L.featureGroup().addTo(map), infra: L.featureGroup(),
   landmarks: L.featureGroup().addTo(map), overrides: L.featureGroup().addTo(map), chunks: L.featureGroup().addTo(map),
-  draft: L.featureGroup().addTo(map),
+  draft: L.featureGroup().addTo(map), objects: L.featureGroup().addTo(map),
 };
 const overlayNames = {ws_full:"Workspaces (full)", ws_low:"Workspaces (lowres)", tilesets:"Tileset bounds", zones:"Building zones",
-  airports:"Airports", power:"Power lines", infra:"Railways, energy, greenhouses", landmarks:"Landmarks", overrides:"Aeroway overrides", chunks:"Chunk state"};
+  airports:"Airports", power:"Power lines", infra:"Railways, energy, greenhouses", landmarks:"Landmarks", overrides:"Aeroway overrides", chunks:"Chunk state", objects:"False objects"};
 L.control.layers({"OpenStreetMap":osm, "PNOA orthophoto":pnoa, "IGN base":ignBase},
   Object.fromEntries(Object.entries(overlayNames).map(([k, n]) => [n, groups[k]])), {collapsed:true}).addTo(map);
 const legend = L.control({position:"bottomright"});
@@ -249,6 +249,7 @@ function renderAreas() {
         <button data-act="zoom">Zoom</button>
         <button aria-pressed="${!!(chunkFor === w.name)}" data-act="chunks">Chunks</button>
         <button data-act="rebuild" ${running.has(w.name) ? "disabled" : ""}>Update / rebuild…</button>
+        ${t?.objects ? `<button aria-pressed="${objectsFor === w.name}" data-act="objects" title="What floats, overlaps, stands in water or differs from the measured heights">False objects ${fmt(Object.values(t.objects).reduce((a, b) => a + b, 0))}</button>` : ""}
         ${t?.viewer ? `<a class="button" target="_blank" href="/tiles/${encodeURIComponent(w.name)}/viewer/index.html">3D viewer ↗</a>` : ""}
       </div>
       <div class="rebuild" style="display:none"></div>
@@ -259,6 +260,7 @@ function renderAreas() {
     const act = e.target.closest("[data-act]")?.dataset.act, name = c.dataset.ws;
     if (act === "zoom") select(name, true);
     else if (act === "chunks") toggleChunks(name);
+    else if (act === "objects") toggleObjects(name);
     else if (act === "rebuild") showRebuild(c, name);
   }));
 }
@@ -285,11 +287,13 @@ function stepChecks(steps, checked, name) {
 }
 
 // ---- simple or detailed (Blender) buildings ---------------------------------------------------------------------------
-// The detailed ones cover one round district and a ring around it without the closest level of detail; its spot is clicked on the
-// map, or left to the middle of the area. Blender builds blocks of 100 m, some minutes each, and goes on after a stop.
-function buildingsSwitch(el) {
+// The detailed ones are the default: the zones drawn under "Area types" get them unless they say simple, and an area without zones
+// gets them by itself. Or one round district and a ring around it without the closest level of detail; its spot is clicked on the
+// map. Blender builds blocks of 100 m, some minutes each, and goes on after a stop.
+// area(): the GeoJSON of the area, or null; was: what the tileset that is there has ("simple", or "" for a new one)
+function buildingsSwitch(el, area, was = "") {
   const d = {radius: Math.min(110, S.detail_radius), middle: 150, center: null, aircraft: 50}, layer = L.layerGroup();
-  const on = () => el.querySelector("select")?.value === "blender", airport = () => el.querySelector("select")?.value === "airport";
+  const on = () => el.querySelector("select")?.value === "spot", airport = () => el.querySelector("select")?.value === "airport";
   const show = () => {
     layer.clearLayers();
     el.querySelector("[data-d=opts]").style.display = on() ? "" : "none";
@@ -302,10 +306,25 @@ function buildingsSwitch(el) {
     if (on() && d.center) L.circle(d.center, {radius:d.radius, color:talos("amber"), weight:2, fillOpacity:0.15, interactive:false}).addTo(layer);
     if (on() && d.center && d.middle) L.circle(d.center, {radius:d.radius + d.middle, color:talos("amber"), weight:1, dashArray:"4 4", fill:false, interactive:false}).addTo(layer);
   };
+  let seq = 0;
+  async function zones() {        // what the drawn zones come to in this area
+    const n = el.querySelector("[data-d=zones]"), mine = ++seq, a = area();
+    if (!n) return;
+    n.style.display = el.querySelector("select").value === "detailed" ? "" : "none";
+    if (!a) { n.textContent = "Every zone drawn under Area types, unless it is marked as simple."; return; }
+    try {
+      const q = (await api("/api/estimate", {aoi: a, buffer: 1000, profile: "full"})).detailed;
+      if (mine !== seq) return;
+      n.textContent = (q.zones.length ? `The zones drawn here: ${q.zones.join(", ")} (${q.km2} km²).` : !q.blocks ? "None: everything here is marked as simple under Area types."
+        : q.whole ? `No zone is drawn here: the whole area (${q.km2} km²).` : "No zone is drawn here and the area is large: its densest spot. Draw zones under Area types to choose.") +
+        (q.blocks ? ` About ${q.blocks} blocks of 100 m, 1 to 5 minutes each. A stop loses nothing that is finished.` : "");
+    } catch (err) { n.textContent = err.message; }
+  }
   layer.addTo(map);
   if (S.detail_radius) {
     el.innerHTML = `<label>Buildings</label>
-      <select><option value="simple">simple: fast, made by the tiler</option><option value="blender">detailed: a district made in Blender, simple ones around it</option><option value="airport">detailed airport: terminals, hangars, stands and aprons made in Blender</option></select>
+      <select><option value="detailed">detailed: the zones drawn on the map, made in Blender</option><option value="spot">detailed: one round district around a spot</option><option value="simple">simple: fast, made by the tiler</option><option value="airport">detailed airport: terminals, hangars, stands and aprons made in Blender</option></select>
+      <div class="meta" data-d="zones"></div>
       <div data-d="air" style="display:none"><label>Stands with a parked aircraft: <span data-d="a"></span></label>
         <input type="range" data-d="aircraft" min="0" max="100" step="10" value="${d.aircraft}">
         <div class="meta">The whole airport of the area, from its aprons, taxiways and buildings on the map. Runways and taxiways stay free.</div></div>
@@ -315,13 +334,16 @@ function buildingsSwitch(el) {
         <input type="range" data-d="middle" min="0" max="500" step="25" value="${d.middle}">
         <div class="meta" data-d="n"></div>
         <div class="row"><button type="button" data-d="pick">Mark the spot on the map</button></div></div>`;
-    el.querySelector("select").onchange = show;
+    if (was) el.querySelector("select").value = was;
+    el.querySelector("select").onchange = () => { show(); zones(); };
     for (const k of ["radius", "middle", "aircraft"]) el.querySelector(`[data-d=${k}]`).oninput = e => { d[k] = Number(e.target.value); show(); };
     el.querySelector("[data-d=pick]").onclick = e => { e.stopPropagation(); startDraw("point", c => { if (c) d.center = c; show(); }); };
-    show();
+    show(); zones();
   }
   return {
-    value: () => airport() ? {buildings:"blender", district: {airport: true, aircraft: d.aircraft / 100}} : on() ? {buildings:"blender", district: {center: d.center && [d.center.lng, d.center.lat], radius:d.radius, middle:d.middle}} : {},
+    zones,
+    value: () => airport() ? {buildings:"detailed", district: {airport: true, aircraft: d.aircraft / 100}} : on() ? {buildings:"detailed", district: {center: d.center && [d.center.lng, d.center.lat], radius:d.radius, middle:d.middle}}
+      : {buildings: el.querySelector("select")?.value || "detailed"},
     remove: () => { map.removeLayer(layer); el.innerHTML = ""; },
   };
 }
@@ -339,7 +361,8 @@ function showRebuild(card, name) {
     <div class="steps">${stepChecks(steps, steps, "rb-" + name)}</div><div data-detail></div>
     <div class="row"><button data-q="tiles">Only tiles</button><button data-q="all">All</button><button data-q="none">None</button>
     <button class="primary" data-q="go">Run</button></div><div class="err"></div>`;
-  if (w.profile !== "lowres") rebuildSwitch = buildingsSwitch(box.querySelector("[data-detail]"));
+  if (w.profile !== "lowres") rebuildSwitch = buildingsSwitch(box.querySelector("[data-detail]"),
+    () => w.aoi.features?.find(f => f.properties?.role === "original") || w.aoi, w.detailed === false ? "simple" : "");
   const sw = rebuildSwitch, boxes = () => [...box.querySelectorAll(".steps input")];
   box.onclick = async e => {
     e.stopPropagation();
@@ -352,6 +375,23 @@ function showRebuild(card, name) {
       catch (err) { box.querySelector(".err").textContent = err.message; }
     }
   };
+}
+
+// ---- false objects of a tileset (tools/check_objects.py) ----
+const OBJECTS = {floats:["Hangs in the air", "red"], buried:["Under the ground", "red"], in_water:["Building in water", "blue"], ship_on_land:["Ship on dry land", "red"], overlaps:["Two buildings in one place", "amber"],
+  on_road:["Building on a street", "amber"], tree_in_building:["Tree in a building", "amber"], too_high:["Higher than measured", "cyan"], too_low:["Lower than measured", "cyan"], missing:["Measured, but not there", "ink"], not_measured:["Not there when it was measured", "ink"]};
+let objectsFor = null;
+async function toggleObjects(name) {
+  groups.objects.clearLayers();
+  objectsFor = objectsFor === name ? null : name;
+  renderAreas();
+  if (!objectsFor) return;
+  const r = await fetch(`/tiles/${encodeURIComponent(name)}/report/objects.geojson`);
+  if (!r.ok || objectsFor !== name) return;
+  const doc = await r.json();
+  L.geoJSON(doc, {pointToLayer: (f, ll) => L.circleMarker(ll, {radius:6, weight:2, color:talos((OBJECTS[f.properties.kind] || [])[1] || "ink"), fillOpacity:0.25}),
+    onEachFeature: (f, l) => { const {kind, text, weight, ...rest} = f.properties; l.bindPopup(`<b>${esc((OBJECTS[kind] || [kind])[0])}</b><div>${esc(text)}</div>${popupTable(rest)}`); }}).addTo(groups.objects);
+  groups.objects.addTo(map);
 }
 
 // ---- overlays -----------------------------------------------------------------------------------------------------
@@ -502,7 +542,7 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && drawMode) 
 let newSwitch = null;
 $("#toZones").onclick = e => { e.preventDefault(); setTab("zones"); };
 function renderNewForm() {
-  newSwitch ??= buildingsSwitch($("#newDetail"));
+  newSwitch ??= buildingsSwitch($("#newDetail"), () => aoi);
   const prof = $("#newProfile").value;
   $("#fullOpts").style.display = prof === "full" ? "" : "none";
   $("#lowOpts").style.display = prof === "lowres" ? "" : "none";
@@ -525,6 +565,7 @@ async function updateEstimate() {
     const e = await api("/api/estimate", {aoi, buffer: Number($("#newBuffer").value) || 1000, profile: $("#newProfile").value});
     if (seq !== estSeq) return;
     L.geoJSON(e.buffered, {buffered:true, style:{color:talos("amber"), weight:1, dashArray:"4 4", fill:false}}).eachLayer(l => { l.options.buffered = true; groups.draft.addLayer(l); });
+    newSwitch?.zones();
     const prof = $("#newProfile").value, big = prof === "full" ? e.chunks > 60 : e.chunks > 2500;
     box.style.display = "block";
     box.innerHTML = `<h3>Estimate</h3><div class="kv"><b>AOI</b><span>${e.aoi_km2} km²</span><b>buffered</b><span>${e.buffered_km2} km² → ${e.chunks} chunks of 2.5 km</span>

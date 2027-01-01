@@ -239,7 +239,7 @@ def block(job) -> tuple[list, list]:
         kinds = [photo.kind_of(q) for q in colours]
         if use in HALLS and p.area > 120:
             kinds = [photo.METAL if q != photo.CLAY else q for q in kinds]
-        slopes = use not in OPEN and p.area > 8 and (
+        slopes = use not in OPEN and p.area > 8 and fixed.get("form") != "tower" and (     # (the tiler draws the roofs of towers)
             bool(rise and rise > .3) if source == "points" else (tag in SLOPES or (tag != "flat" and kinds[0] in PITCH and not (kinds[0] == photo.SLATE and p.area > 900))))
         if fixed.get("roof_material") in ("roof_tiles", "tile", "tiles") and kinds[0] not in (photo.CLAY, photo.SLATE):
             kinds[0] = photo.CLAY
@@ -328,7 +328,7 @@ def run(ws, log) -> dict:
     c = np.column_stack([(b[:, 0] + b[:, 2]) / 2, (b[:, 1] + b[:, 3]) / 2])
     x0, y0 = math.floor(b[:, 0].min() / BLOCK) * BLOCK, math.floor(b[:, 1].min() / BLOCK) * BLOCK
     rows = [(i, wkb[i], float(ground[i] + h[i]), float(h[i]), text("building", i), text("roof_shape", i).lower(),
-             float(mapped_rise[i]) if np.isfinite(mapped_rise[i]) else 0.0, "points" if points[i] else str(source[i]), {"roof_material": text("roof_material", i).lower()}) for i in range(n)]
+             float(mapped_rise[i]) if np.isfinite(mapped_rise[i]) else 0.0, "points" if points[i] else str(source[i]), {"roof_material": text("roof_material", i).lower(), "form": text("form", i)}) for i in range(n)]
     jobs = []
     for j in range(int((b[:, 3].max() - y0) // BLOCK) + 1):
         for i in range(int((b[:, 2].max() - x0) // BLOCK) + 1):

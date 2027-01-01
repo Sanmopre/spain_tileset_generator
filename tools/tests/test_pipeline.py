@@ -55,7 +55,9 @@ class Town:
         return 0
 
     def run(self, *args):
+        """with the simple buildings, unless the test says something about them or has Blender"""
         self.calls = []
+        args = [*args, *(["--buildings", "simple"] if not {"--buildings", "--blender", "--low-res", "--only"} & set(args) else [])]
         code = pipeline.main(["--name", "town", *args])
         return code, [s for s, _ in self.calls]
 
@@ -145,8 +147,8 @@ def test_the_seasons_go_into_the_tileset(town):
 
 def test_two_layers_at_a_time(town):
     town.wait = 0.05
-    code, calls = town.run("--jobs", "2", "--only", ",".join(LAYERS[:6]) + ",query,assemble")
-    assert code == 0 and town.most == 2 and calls[-2:] == ["query", "assemble"]
+    code, calls = town.run("--jobs", "2", "--only", ",".join(LAYERS[:6]) + ",query,assemble,check")
+    assert code == 0 and town.most == 2 and calls[-3:] == ["query", "assemble", "check"]
 
 
 def test_a_failed_layer_stops_the_run(town):
@@ -191,9 +193,9 @@ def test_only_what_changed(town, capsys):
     town.manifest["build"]["roadnet"]["built_at"] = "tuesday"
     town.save()
     code, calls = town.run("--only", "changed", "--jobs", "1")
-    assert code == 0 and calls == [n for n in LAYERS if "roadnet" in STEPS[n]["reads"] and n != "district"] + ["query", "assemble"]
+    assert code == 0 and calls == [n for n in LAYERS if "roadnet" in STEPS[n]["reads"] and n != "district"] + ["query", "assemble", "check"]
     assert town.run("--only", "changed") == (0, [])
-    assert town.run("--only", "changed", "--sidewalks", "--jobs", "1")[1] == ["roads", "query", "assemble"]      # other options
+    assert town.run("--only", "changed", "--sidewalks", "--jobs", "1")[1] == ["roads", "query", "assemble", "check"]      # other options
 
 
 def test_a_stale_layer_is_told(town, capsys):
@@ -210,7 +212,7 @@ def test_a_stale_layer_is_told(town, capsys):
 def test_a_layer_that_is_gone(town):
     town.run()
     (town.out / "water" / "tileset.json").unlink()
-    assert town.run("--only", "changed", "--jobs", "1")[1] == ["water", "query", "assemble"]
+    assert town.run("--only", "changed", "--jobs", "1")[1] == ["water", "query", "assemble", "check"]
 
 
 # ---- detailed districts ----
@@ -226,6 +228,27 @@ def test_a_failed_blender_keeps_the_districts(town):
     assert not old.exists()      # this run made others
 
 
+def test_detailed_buildings_are_the_default(town, monkeypatch):
+    code, calls = town.run("--blender", "x", "--jobs", "1")
+    assert code == 0 and "district" in calls and calls.index("blender") < calls.index("terrain")
+    made = [c for s, c in town.calls if s == "blender"][-1]
+    assert "--district" not in made and all("--detail" in c for s, c in town.calls if s in LAYERS)
+    # single steps go on with what the tileset has
+    town.run("--only", "roads")
+    assert "--detail" in town.calls[0][1]
+    town.run("--jobs", "1")
+    town.run("--only", "roads")
+    assert "--detail" not in town.calls[0][1]
+
+
+def test_a_missing_blender_is_said_before_anything_is_fetched(town, monkeypatch, capsys):
+    monkeypatch.setattr(pipeline.shutil, "which", lambda n: None)
+    monkeypatch.setenv("ProgramFiles", str(town.root))
+    town.calls = []
+    assert pipeline.main(["--name", "town"]) == 1 and not town.calls
+    assert "--buildings simple" in capsys.readouterr().err
+
+
 def test_the_generator_is_the_recorded_one(town):
     take = lambda *a: [c[c.index("--take") + 1] for _, c in (town.run("--buildings", "blender", "--blender", "x", "--only", "blender", *a), town.calls)[1] if "--take" in c]
     assert take() == ["recorded"] and take("--generator", "newest") == ["newest"] and take("--generator", "as-is") == []
@@ -233,7 +256,7 @@ def test_the_generator_is_the_recorded_one(town):
 
 def test_simple_buildings_take_the_district_out(town):
     (town.out / "district").mkdir(parents=True)
-    town.run("--only", "assemble")
+    town.run("--buildings", "simple", "--only", "assemble")
     assert not (town.out / "district").exists()
 
 
