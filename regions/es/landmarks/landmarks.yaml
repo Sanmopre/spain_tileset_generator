@@ -148,6 +148,15 @@ landmarks:
     visible_from_m: 4500
     license: ODbL-1.0
     attribution: "Outline © OpenStreetMap contributors"
+  - id: puerta_toledo
+    name: Puerta de Toledo
+    model: models/puerta_toledo.py
+    anchor: {lon: -3.711623, lat: 40.406737}
+    origin: model
+    replace: {buffer_m: 0.5, drop: [buildings, trees, furniture, barriers, plots, pools]}
+    visible_from_m: 4000
+    license: ODbL-1.0
+    attribution: "Outline © OpenStreetMap contributors"
   - id: puerta_alcala
     name: Puerta de Alcalá
     model: models/puerta_alcala.py
