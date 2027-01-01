@@ -118,6 +118,13 @@ std::vector<Pt> tangents(const std::vector<Pt>& l, int k) {
 }  // namespace
 
 // --- plain geometry ---------------------------------------------------------------------------------------------------
+double springTide(double lon, double lat) {
+    if (lat < 30.5) return 1.5;                            // the Canary Islands
+    if (lat > 30.5 && lat < 34 && lon < -10) return 1.4;   // Madeira
+    if (lon < -5.6 || lat > 42.9) return lat > 41.8 ? 2.5 : 2.0;  // the Atlantic: Biscay and Galicia, Portugal and the gulf of Cadiz
+    return lon < -4.0 ? 0.6 : 0.3;                         // the Strait and the Mediterranean
+}
+
 std::vector<Pt> resample(const std::vector<Pt>& line, double step, bool closed) {
     std::vector<Pt> l = line, out;
     if (closed && !l.empty()) l.push_back(l.front());
@@ -1910,7 +1917,7 @@ bool solidOf(const Work& w, const Everything& all, DemCache& dem, double clearan
     return wetEdges >= 3;
 }
 
-bool pierOf(const Work& w, const Everything& all, DemCache& dem, double clearance, Pier& p) {
+bool pierOf(const Work& w, const Everything& all, DemCache& dem, const Projector& proj, double clearance, Pier& p) {
     static const std::set<std::string> wood = {"wood", "timber", "decking"}, metal = {"metal", "steel", "iron"};
     p.floating = w.floating;
     p.timber = wood.count(w.surface) || wood.count(w.material);
@@ -1953,6 +1960,8 @@ bool pierOf(const Work& w, const Everything& all, DemCache& dem, double clearanc
     }
     p.deck = p.floating ? p.water + 0.55
                         : p.water + std::clamp(std::isfinite(w.height) ? w.height : std::isfinite(p.land) ? p.land + 0.1 - p.water : 1.4, 0.9, 7.0);
+    double lon = l[0][0], lat = l[0][1];
+    if (!p.floating && std::abs(level) < 0.75 && proj.toGeo(lon, lat)) p.deck = std::max(p.deck, p.water + springTide(lon, lat) + 0.5);
     return true;
 }
 
@@ -2033,7 +2042,7 @@ int runWaterworks(const WaterworksOptions& o) {
         } else if (solid && !solidOf(w, all, dem, o.surfaceOffset, *s)) { ++left; continue; }
         if (!solid) {
             auto p = std::make_shared<Pier>();
-            if (!pierOf(w, all, dem, o.surfaceOffset, *p)) { ++left; continue; }
+            if (!pierOf(w, all, dem, proj, o.surfaceOffset, *p)) { ++left; continue; }
             const Pt a = p->l.empty() ? p->rings[0][0] : p->l[p->l.size() / 2];
             items.push_back({i, a, [p](obj::Mesh& m) { pierMesh(m, *p); }, [p](obj::Mesh& m) { pierDetail(m, *p); }});
             drawn(p->floating ? "floating" : p->timber ? "timber" : "piles", p->deck - p->water);

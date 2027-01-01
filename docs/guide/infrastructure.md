@@ -57,7 +57,7 @@ tile has a simple version for afar and a full one that replaces it within about 
   instance of 16 broken blocks.
 * Quays, moles and breakwaters carry their outline as the property `solid_outline` (longitude and latitude by turns, a ";" at its end): waves stop
   there. Piers on piles let them through.
-* Piers. `floating=yes`: pontoons with guide piles, cleats, posts and a gangway; otherwise a timber or concrete deck on piles down
+* Piers. `floating=yes`: pontoons with guide piles, cleats, posts and a gangway; otherwise a timber or concrete deck, above the spring tide of its coast, on piles down
   to the sea floor.
 * Tagged `height`, `width` and `material` win over the defaults. Workspaces built before this layer need `spain-fetch build` again.
 * Pictures: `assets/textures/waterworks`, written by `tools/import_waterworks_textures.py`.

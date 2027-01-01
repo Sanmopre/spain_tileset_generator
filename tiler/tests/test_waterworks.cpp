@@ -161,6 +161,15 @@ TEST(Waterworks, PlainGeometry) {
 
 using namespace st::invented;
 
+TEST(Waterworks, PiersStayDryAtHighTide) {
+    using waterworks::springTide;
+    EXPECT_GT(springTide(-5.66, 43.55), 2.2);  // Gijon
+    EXPECT_GT(springTide(-8.72, 42.24), 2.2);  // Vigo
+    EXPECT_NEAR(springTide(-6.29, 36.53), 2.0, 0.3);  // Cadiz
+    EXPECT_LT(springTide(-0.33, 39.45), 0.5);  // Valencia
+    EXPECT_LT(springTide(3.2, 42.3), 0.5);     // Cadaques
+}
+
 TEST(Waterworks, HarbourLayer) {
     GDALAllRegister();
     const fs::path ws = fs::temp_directory_path() / "tiler_test_harbour", out = fs::temp_directory_path() / "tiler_test_harbour_out";

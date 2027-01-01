@@ -64,4 +64,8 @@ std::vector<Dam> loadDams(const Workspace& ws, Sampler& sampler, DemCache& dem);
 // Armour stones, each a different broken block about 2 m across around the origin.
 obj::Part stone(unsigned seed, const obj::Rgb& tint);
 
+// --- piers ------------------------------------------------------------------------------------------------------------
+// How high the sea stands over its mean at a spring tide (m), coast by coast: the decks of piers lie higher.
+double springTide(double lon, double lat);
+
 }  // namespace st::waterworks
