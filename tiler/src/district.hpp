@@ -30,6 +30,13 @@ struct District {
 
 // The districts of the workspace that are in use, by name. Throws if one that was asked for is missing or does not fit.
 std::vector<District> loadDistricts(const Workspace& ws);
+// What their buildings reach inside an outline (workspace CRS): the height of most of the roof and of the highest thing on it, as the
+// district has them (metres above sea level, like its origin), and the share of the outline that is built.
+struct Built {
+    double roof = 0, top = -1e300, share = 0;
+    std::array<double, 2> origin{};  // of the district
+};
+Built builtUnder(const std::vector<District>& districts, const std::vector<std::array<double, 2>>& outline);
 // Their footprints in lon/lat.
 MultiPolygon districtAreas(const Workspace& ws);
 

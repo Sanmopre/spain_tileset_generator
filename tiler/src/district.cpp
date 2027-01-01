@@ -734,10 +734,10 @@ Soup rayVolumes(const json& building, const json& origin, double inset) {
 struct Openings {
     struct Place { std::vector<Ring2> rings; double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300; };
     std::vector<Place> places;
-    void add(const std::vector<Ring2>& polygon, double e0, double n0) {
+    void add(const std::vector<Ring2>& polygon, double e0, double n0, double wider = 0.15) {
         Place p;
         for (size_t k = 0; k < polygon.size(); ++k) {
-            Ring2 r = tunnels::movedOut(polygon[k], 0.15, k > 0);
+            Ring2 r = tunnels::movedOut(polygon[k], wider, k > 0);
             if (r.size() < 3) continue;
             for (auto& q : r) {
                 q = {q[0] - e0, n0 - q[1]};
@@ -751,6 +751,21 @@ struct Openings {
     bool has(double x, double z) const {
         for (const Place& p : places)
             if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && inRings(p.rings, x, z)) return true;
+        return false;
+    }
+    // Whether a thing may not stand where it is: its middle is over an opening, or, if it is low (a parked car, a bench, not a lamp with its
+    // arm), any part of it.
+    bool under(const Box& box, const Mat& m) const {
+        if (places.empty()) return false;
+        const Box out = box.moved(m);
+        if (has((out.lo[0] + out.hi[0]) / 2, (out.lo[2] + out.hi[2]) / 2)) return true;
+        if (out.hi[1] - out.lo[1] > 3 || std::max(out.hi[0] - out.lo[0], out.hi[2] - out.lo[2]) > 12) return false;
+        constexpr int n = 8;
+        for (int i = 0; i <= n; ++i)
+            for (int k = 0; k <= n; ++k) {
+                const Vec3 q = transformed(m, {box.lo[0] + (box.hi[0] - box.lo[0]) * i / n, box.lo[1], box.lo[2] + (box.hi[2] - box.lo[2]) * k / n});
+                if (has(q[0], q[2])) return true;
+            }
         return false;
     }
 };
@@ -837,7 +852,8 @@ void cutOut(std::map<int, Soup>& soups, const Openings& open) {
 }
 
 // Walls down the outer edge of the ground: its open edges that lie on the outline of the district (segments x0, z0, x1, z1).
-void groundSkirt(std::map<int, Soup>& soups, const std::vector<std::array<double, 4>>& outline, double depth) {
+// Over a road tunnel they are only a hand deep, or they would hang into it.
+void groundSkirt(std::map<int, Soup>& soups, const std::vector<std::array<double, 4>>& outline, const Openings& tunnels, double deep) {
     constexpr double tol = 0.02;
     auto on = [&](const std::array<double, 4>& l, double x, double z) {
         const double dx = l[2] - l[0], dz = l[3] - l[1], q = std::clamp(((x - l[0]) * dx + (z - l[1]) * dz) / (dx * dx + dz * dz), 0.0, 1.0);
@@ -864,6 +880,13 @@ void groundSkirt(std::map<int, Soup>& soups, const std::vector<std::array<double
         for (auto& [_, e] : edges) {
             if (e.first != 1) continue;
             const auto [a, c] = e.second;
+            double depth = deep;
+            if (!tunnels.places.empty()) {
+                const double x = s.pos[3 * a], z = s.pos[3 * a + 2], dx = s.pos[3 * c] - x, dz = s.pos[3 * c + 2] - z;
+                const int n = 1 + int(std::hypot(dx, dz) / 0.5);
+                for (int k = 0; k <= n && depth == deep; ++k)
+                    if (tunnels.has(x + dx * k / n, z + dz * k / n)) depth = std::min(deep, 0.15);
+            }
             const uint32_t v = uint32_t(s.pos.size() / 3);
             for (const auto& [src, down] : {std::pair{a, 0.0}, {c, 0.0}, {c, depth}, {a, depth}}) {
                 s.pos.insert(s.pos.end(), {s.pos[3 * src], float(s.pos[3 * src + 1] - down), s.pos[3 * src + 2]});
@@ -995,6 +1018,88 @@ json shadowMaterial(const json& m) {
             {"pbrMetallicRoughness", pbr}, {"extras", extras}};
 }
 
+Built builtUnder(const std::vector<District>& districts, const std::vector<std::array<double, 2>>& outline) {
+    constexpr double cell = 0.4;
+    Built out;
+    double x0 = 1e300, y0 = 1e300, x1 = -1e300, y1 = -1e300;
+    for (const auto& q : outline) { x0 = std::min(x0, q[0]); x1 = std::max(x1, q[0]); y0 = std::min(y0, q[1]); y1 = std::max(y1, q[1]); }
+    const int nx = std::max(1, int((x1 - x0) / cell)), ny = std::max(1, int((y1 - y0) / cell));
+    const std::vector<std::vector<std::array<double, 2>>> rings{outline};
+    std::vector<double> high(size_t(nx) * ny, -1e300);  // the highest surface in the middle of each cell
+    for (const District& d : districts) {
+        const double e0 = d.doc.at("origin")[0], n0 = d.doc.at("origin")[1], h0 = d.doc.at("origin")[2];
+        bool found = false;
+        for (const json& block : d.doc.at("blocks")) {
+            const json& b = block.at("box");  // (buildings stand out of it at its edges)
+            if (b[0].get<double>() > x1 + 60 || b[2].get<double>() < x0 - 60 || b[1].get<double>() > y1 + 60 || b[3].get<double>() < y0 - 60) continue;
+            const GlbFile f = GlbFile::read(d.dir / block.at("uri").get<std::string>());
+            std::function<void(int, const Mat&, int)> visit = [&](int i, const Mat& up, int lod) {
+                const json& n = f.doc["nodes"][i];
+                const Mat m = mul(up, nodeMatrix(n));
+                if (n.contains("extras")) lod = n["extras"].value("lod", lod);
+                if (n.contains("mesh") && lod == 0)
+                    for (const json& pr : f.doc["meshes"][n["mesh"].get<int>()].at("primitives")) {
+                        if (pr.value("mode", 4) != 4) continue;
+                        const json& a = f.doc["accessors"][pr["attributes"]["POSITION"].get<int>()];
+                        Box box;
+                        for (int k = 0; k < 3; ++k) { box.lo[k] = a.at("min")[k]; box.hi[k] = a.at("max")[k]; }
+                        box = box.moved(m);
+                        if (e0 + box.lo[0] > x1 || e0 + box.hi[0] < x0 || n0 - box.hi[2] > y1 || n0 - box.lo[2] < y0) continue;
+                        const std::vector<float> pos = f.floats(pr["attributes"]["POSITION"], 3);
+                        std::vector<Vec3> v;
+                        for (size_t k = 0; k + 2 < pos.size(); k += 3) {
+                            const Vec3 q = transformed(m, {pos[k], pos[k + 1], pos[k + 2]});
+                            v.push_back({e0 + q[0], n0 - q[2], h0 + q[1]});
+                            if (v.back()[2] > out.top && inRings(rings, v.back()[0], v.back()[1])) { out.top = v.back()[2]; found = true; }
+                        }
+                        std::vector<uint32_t> idx;
+                        if (pr.contains("indices")) idx = f.indices(pr["indices"]);
+                        else for (uint32_t k = 0; k < v.size(); ++k) idx.push_back(k);
+                        for (size_t k = 0; k + 2 < idx.size(); k += 3) {
+                            const Vec3 &A = v[idx[k]], &B = v[idx[k + 1]], &C = v[idx[k + 2]];
+                            const double det = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]);
+                            if (std::abs(det) < 1e-9) continue;
+                            auto span = [&](int axis, double from, int count) {
+                                const double lo = std::min({A[axis], B[axis], C[axis]}), hi = std::max({A[axis], B[axis], C[axis]});
+                                return std::pair{std::max(0, int(std::ceil((lo - from) / cell - 0.5))), std::min(count - 1, int(std::floor((hi - from) / cell - 0.5)))};
+                            };
+                            const auto [i0, i1] = span(0, x0, nx);
+                            const auto [j0, j1] = span(1, y0, ny);
+                            for (int j = j0; j <= j1; ++j)
+                                for (int c = i0; c <= i1; ++c) {
+                                    const double px = x0 + (c + 0.5) * cell - A[0], py = y0 + (j + 0.5) * cell - A[1];
+                                    const double u = (px * (C[1] - A[1]) - (C[0] - A[0]) * py) / det, w = ((B[0] - A[0]) * py - px * (B[1] - A[1])) / det;
+                                    if (u < 0 || w < 0 || u + w > 1) continue;
+                                    double& h = high[size_t(j) * nx + c];
+                                    h = std::max(h, A[2] + u * (B[2] - A[2]) + w * (C[2] - A[2]));
+                                }
+                        }
+                    }
+                for (const json& c : n.value("children", json::array())) visit(c.get<int>(), m, lod);
+            };
+            for (const json& r : f.doc["scenes"][f.doc.value("scene", 0)]["nodes"]) {
+                const json& n = f.doc["nodes"][r.get<int>()];
+                if (n.value("name", "").starts_with("B_") && (!n.contains("extras") || n["extras"].value("state", "").empty())) visit(r.get<int>(), kIdentity, 0);
+            }
+        }
+        if (found) out.origin = {e0, n0};
+    }
+    std::vector<double> roof;
+    size_t all = 0;
+    for (int j = 0; j < ny; ++j)
+        for (int c = 0; c < nx; ++c) {
+            if (!inRings(rings, x0 + (c + 0.5) * cell, y0 + (j + 0.5) * cell)) continue;
+            ++all;
+            if (const double h = high[size_t(j) * nx + c]; h > -1e299) roof.push_back(h);
+        }
+    if (roof.empty()) return {};
+    std::nth_element(roof.begin(), roof.begin() + roof.size() / 2, roof.end());
+    out.roof = roof[roof.size() / 2];
+    out.top = std::max(out.top, *std::max_element(roof.begin(), roof.end()));
+    out.share = double(roof.size()) / double(all);
+    return out;
+}
+
 MultiPolygon districtAreas(const Workspace& ws) {
     MultiPolygon out;
     const std::vector<District> ds = loadDistricts(ws);
@@ -1073,9 +1178,11 @@ int runDistrict(const DistrictOptions& o) {
                 if (p != q) outline.push_back({p[0] - e0, n0 - p[1], q[0] - e0, n0 - q[1]});
             }
 
-        Openings open;
+        Openings open, tunnels;  // tunnels: also where they are covered
         for (const auto* list : {&ramps.open, &ramps.lid})
             for (const auto& p : *list) open.add(p, e0, n0);
+        for (const auto* list : {&ramps.open, &ramps.lid, &ramps.covered})
+            for (const auto& p : *list) tunnels.add(p, e0, n0, 0.6);
 
         // distances at which the levels change, by family: the largest of the generator's groups in it
         double range[kFamilies][kLevels] = {};
@@ -1174,7 +1281,7 @@ int runDistrict(const DistrictOptions& o) {
                     if (!open.places.empty()) cutOut(w.soups, open);
                     std::erase_if(w.soups, [](const auto& s) { return s.second.idx.empty(); });
                     if (w.empty()) continue;
-                    groundSkirt(w.soups, outline, o.skirt);
+                    groundSkirt(w.soups, outline, tunnels, o.skirt);
                     w.box.lo[1] -= o.skirt;
                     const Region tr = region(w.box);
                     r.add(tr);
@@ -1195,7 +1302,7 @@ int runDistrict(const DistrictOptions& o) {
                     for (const Item& i : b.items[fam][lod]) {
                         const Box box = i.building >= 0 ? b.buildings[i.building] : b.meshes[i.mesh].box.moved(i.m);
                         const Vec3 mid = (box.lo + box.hi) * 0.5;
-                        if (fam != kBuildings && open.has(mid[0], mid[2])) continue;  // nothing stands over a ramp
+                        if (fam != kBuildings && open.under(b.meshes[i.mesh].box, i.m)) continue;  // nothing stands over a ramp
                         cells[lod][cellAt(mid, lod)].push_back(&i);
                         for (int l = lod; l <= last; ++l) used[l].insert(cellAt(mid, l));
                     }
