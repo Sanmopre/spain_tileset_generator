@@ -33,7 +33,8 @@ using Ring = std::vector<Pt>;
 using bdetail::minAreaRect;
 using bdetail::simplifyRing;
 
-enum class RoofShape { Flat, Gabled, Hipped, Skillion };
+// Drawn: the slopes of the workspace's table roof_faces (fetch_core/build/roofs.py), over any outline.
+enum class RoofShape { Flat, Gabled, Hipped, Skillion, Drawn };
 
 RoofShape parseShape(const std::string& s) {
     if (s == "gabled" || s == "saltbox" || s == "gambrel") return RoofShape::Gabled;
@@ -46,9 +47,19 @@ const char* shapeName(RoofShape s) {
         case RoofShape::Gabled: return "gabled";
         case RoofShape::Hipped: return "hipped";
         case RoofShape::Skillion: return "skillion";
+        case RoofShape::Drawn: return "complex";
         default: return "flat";
     }
 }
+
+// A piece of a roof as the workspace has it: corners with heights above the top of the walls.
+struct RoofFace {
+    enum Role { Slope, Gable, Under, Edge } role = Slope;  // Gable: upright, in the wall's colour; Under: what hangs out, from below; Edge: its rim
+    int part = 0;                                          // which polygon of the building
+    std::string kind;                                      // what it is covered with (textures.json, photo_roofs)
+    std::array<float, 3> rgb{};                            // in the photo, linear
+    std::vector<std::vector<Vec3>> rings;                  // workspace CRS
+};
 
 struct Building {
     std::string osmId, type, name;
@@ -76,6 +87,15 @@ struct Building {
     bool detailed = false;                 // gets the profile's details
     bdetail::Trim trim = bdetail::Trim::None;  // close-up parts of its kind
     double measuredRise = NAN;             // lidar: from the eaves to the ridge (height is that of the ridge)
+    std::string styleId;                   // parts of one building share it, and so the looks of their walls
+    double wholeArea = 0;                  // of all of them
+    std::string roofKind;                  // what the roof is covered with, seen in the aerial photo; empty: unknown
+    std::array<float, 3> roofRgb{};        // its colour there, linear
+    double roofEave = NAN, roofRise = 0;   // top of the walls above groundMean, and the highest line of the roof above that
+    std::vector<RoofFace> faces;           // shape Drawn, or the patches of a flat roof
+    bool facesOver(int part) const {
+        return std::any_of(faces.begin(), faces.end(), [&](const RoofFace& f) { return f.part == part && f.role == RoofFace::Slope; });
+    }
     double stretch = 1;                    // measured walls: their storeys are this much higher than those of the facade picture
     double parapet = 0;                    // top part of `height` that is a parapet round a flat roof
     double eave() const { return std::max(groundMean + height - parapet, groundMax + 1.0); }
@@ -129,6 +149,7 @@ struct Textures {
     fs::path dir;
     json source;
     std::vector<TexSet> facades, roofs;
+    std::map<std::string, int> photoRoofs;  // what the aerial photo shows -> pale set in `roofs`, to be coloured as in the photo
     std::string railing;       // picture of 1 m of balcony railing
     std::string shops, shopsLit;  // rooms and signs of shops: by day, and what shines at night
     std::map<int, int> plain;  // facade -> facade without windows
@@ -174,6 +195,8 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
     };
     load(j.at("facades"), t.facades, fIdx);
     load(j.at("roofs"), t.roofs, rIdx);
+    load(j.value("photo_roofs", json::object()), t.roofs, t.photoRoofs);
+    for (auto& [kind, k] : t.photoRoofs) t.roofs[k].name = "photo_" + kind;
     if (j.contains("railing")) t.railing = j.at("railing").at("file");
     if (j.contains("shopfronts")) {
         t.shops = j.at("shopfronts").at("file");
@@ -200,11 +223,31 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
     return t;
 }
 
+// The set for a roof seen in the photo, and the vertex colour that gives it the colour `rgb`.
+int photoSet(const Textures& t, const std::string& kind) {
+    auto it = t.photoRoofs.find(kind);
+    return it != t.photoRoofs.end() ? it->second : t.photoRoofs.at("concrete");  // white, green: painted concrete
+}
+std::array<float, 3> photoTint(const TexSet& set, const std::array<float, 3>& rgb) {
+    std::array<float, 3> c;
+    for (int k = 0; k < 3; ++k) c[k] = std::min(rgb[k] / std::max(set.avg[k], 0.01f), 1.0f);
+    return c;
+}
+std::array<float, 3> linearOf(const std::string& hex) {  // "#rrggbb"
+    std::array<float, 3> c{0.5f, 0.5f, 0.5f};
+    if (hex.size() != 7) return c;
+    for (int k = 0; k < 3; ++k) {
+        const double v = std::stoi(hex.substr(1 + 2 * size_t(k), 2), nullptr, 16) / 255.0;
+        c[k] = float(v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4));
+    }
+    return c;
+}
+
 // Picks a facade and a roof for a building (stable: hash of osm_id).
 void assignTextures(Building& b, const Textures& t, const std::string& profile) {
     for (auto& r : t.rules) {
-        if (!r.matches(b, profile) || b.area < r.minArea) continue;
-        b.facade = r.facades[hash64(b.osmId, 1) % r.facades.size()];
+        if (!r.matches(b, profile) || b.wholeArea < r.minArea) continue;
+        b.facade = r.facades[hash64(b.styleId, 1) % r.facades.size()];
         b.roof = r.roofs[hash64(b.osmId, 2) % r.roofs.size()];
         if (b.height < t.minWindowsHeight)
             if (auto it = t.plain.find(b.facade); it != t.plain.end()) b.facade = it->second;
@@ -212,7 +255,8 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
     }
     // A measured roof decides between tiles and a flat roof: another set for the same type of building, or the first in the file, when the chosen one is the other kind.
     // (Where only the height was measured, from a coarse grid, there is no rise and the map or the set decides.)
-    if (b.heightSource == "lidar" && std::isfinite(b.measuredRise)) {
+    const bool seen = !b.roofKind.empty() && !t.photoRoofs.empty();
+    if (!seen && b.heightSource == "lidar" && std::isfinite(b.measuredRise)) {
         const bool sloped = parseShape(b.roofShapeTag) != RoofShape::Flat && b.measuredRise > 0.3;
         auto fits = [&](int k) { return (t.roofs[k].pitch > 0) == sloped; };
         if (!fits(b.roof)) {
@@ -235,7 +279,7 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
     if (b.pitch <= 0) b.shape = RoofShape::Flat;
     // A measured roof: the walls end at its eaves, and it rises as far as was measured, whatever slope that takes.
     // An outline that no simple roof fits is closed level, halfway up.
-    if (b.measuredRise > 0.3 && b.shape != RoofShape::Flat) {
+    if (!seen && b.measuredRise > 0.3 && b.shape != RoofShape::Flat) {
         double area = 0, rect = 0;
         for (auto& p : b.polys) {
             area += std::abs(ringArea(p[0]));
@@ -251,12 +295,22 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
         }
     }
     // small per-building brightness variation, so a street of the same facade isn't uniform
-    const float v = 0.88f + 0.12f * float(hash64(b.osmId, 3) % 1000) / 999.f;
-    b.tint = {v, v * (0.99f + 0.01f * float(hash64(b.osmId, 4) % 100) / 99.f), v * 0.985f};
+    const float v = 0.88f + 0.12f * float(hash64(b.styleId, 3) % 1000) / 999.f;
+    b.tint = {v, v * (0.99f + 0.01f * float(hash64(b.styleId, 4) % 100) / 99.f), v * 0.985f};
     b.roofTint = b.tint;
     if (const auto& paint = t.facades[b.facade].paint; !paint.empty()) {
-        const auto& c = paint[hash64(b.osmId, 6) % paint.size()];
+        const auto& c = paint[hash64(b.styleId, 6) % paint.size()];
         for (int k = 0; k < 3; ++k) b.tint[k] *= c[k];
+    }
+    if (seen) {  // the roof as the aerial photo shows it, on walls up to its eaves
+        b.roof = photoSet(t, b.roofKind);
+        b.roofTint = photoTint(t.roofs[b.roof], b.roofRgb);
+        b.shape = b.roofRise > 0 ? RoofShape::Drawn : RoofShape::Flat;
+        b.pitch = b.roofRise > 0 ? 0.45 : 0.0;
+        b.maxRise = b.roofRise;
+        if (b.heightSource == "profile" || b.heightSource == "default") b.height = std::max(b.height - (b.roofRise > 0 ? 0.6 : 0.0), 2.0);
+        else b.height = b.roofEave;
+        return;
     }
     // tiles are bright orange when new; rain, soot and lichen make them brown and grey, more on some roofs than on others
     if (rs.pitch > 0) {
@@ -270,14 +324,14 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
 // alone came with the growth of the sixties and after, houses with gardens later still. Neighbours are of an age (200 m cells).
 double guessYear(const Building& b, const std::string& profile, double shared) {
     const double cell = unit(hash64(int64_t(std::floor(b.x / 200.0)), int64_t(std::floor(b.y / 200.0)), 11));
-    const double own = unit(hash64(b.osmId, 12));
+    const double own = unit(hash64(b.styleId, 12));
     const double t = 0.65 * cell + 0.35 * own;  // most of it is the neighbourhood's
     const double floors = b.height / 3.0;
     auto between = [&](double from, double to) { return std::round(from + (to - from) * t); };
     if (floors > 12) return between(1965, 2015);
     if (profile == "metropolis") {
         if (shared > 0.3) return floors > 7.5 ? between(1915, 1985) : between(1865, 1965);
-        return b.area > 1500 && floors < 5 ? between(1965, 2012) : between(1952, 2012);
+        return b.wholeArea > 1500 && floors < 5 ? between(1965, 2012) : between(1952, 2012);
     }
     if (shared > 0.25) return b.area < 250 && floors < 4.5 ? between(1880, 1985) : between(1930, 2005);
     if (b.area < 60) return between(1930, 2000);
@@ -319,7 +373,7 @@ double overhangOf(const TexSet* roof) { return roof && roof->pitch < std::tan(15
 
 RoofModel makeRoof(const Ring& exterior, const Pt& o, RoofShape shape, double pitch, double maxRise, double minRect) {
     RoofModel r;
-    if (shape == RoofShape::Flat || pitch <= 0 || exterior.size() < 3) return r;
+    if (shape == RoofShape::Flat || shape == RoofShape::Drawn || pitch <= 0 || exterior.size() < 3) return r;
     const Ring rect = minAreaRect(exterior);
     if (rect.size() != 4) return r;
     const double rectArea = std::abs(ringArea(rect));
@@ -391,7 +445,7 @@ std::vector<Ring> normalisedRings(const std::vector<Ring>& rings) {
 void extrude(const std::vector<Ring>& rings, double base, double eave, double ground, float featureId, const Surf& wall,
              const Surf& top, Pt roofDir, RoofShape shape, double pitch, double maxRise, double minRect,
              const Projector& proj, const Vec3& center, double parapet = 0, const Surf* par = nullptr, double overhang = 0,
-             MeshOut* trim = nullptr, const std::function<bool(Pt)>& open = {}) {
+             MeshOut* trim = nullptr, const std::function<bool(Pt)>& open = {}, bool wallsOnly = false) {
     if (rings.empty() || rings[0].size() < 3) return;
     auto ecef = [&](const Pt& p, double h) {
         double x = p[0], y = p[1];
@@ -519,6 +573,7 @@ void extrude(const std::vector<Ring>& rings, double base, double eave, double gr
         }
     }
 
+    if (wallsOnly) return;
     // Roof: earcut the footprint (local coordinates keep precision), then cut each triangle into the roof faces.
     MeshOut& rm = *top.mesh;
     std::vector<std::vector<Pt>> poly;
@@ -642,6 +697,101 @@ void extrude(const std::vector<Ring>& rings, double base, double eave, double gr
     }
 }
 
+// The roof of the workspace's table roof_faces over walls that end at `eave`. `wall` is the plain wall for the gables, `surface` the mesh and
+// the look of a slope, `trim` gets the rims and what is seen from below. Tiles run up every slope, flat pieces along `roofDir`.
+void drawRoof(const Building& b, double eave, float featureId, const Surf& wall, const std::function<Surf(const RoofFace&)>& surface, Pt roofDir, MeshOut& trim,
+              const Projector& proj, const Vec3& center) {
+    constexpr double thick = 0.09;
+    const std::array<float, 3> edge{0.24f, 0.17f, 0.12f}, below{0.30f, 0.24f, 0.18f};
+    const Pt o = b.polys[0][0][0];
+    auto at = [&](const Vec3& p, double lower = 0) {
+        double x = p[0], y = p[1];
+        proj.toGeo(x, y);
+        return toYUp(geodeticToEcef(x, y, eave + p[2] - lower) - center);
+    };
+    auto add = [&](MeshOut& m, const Vec3& p, const Vec3& n, const std::array<float, 3>& c, double u, double v) {
+        m.pos.insert(m.pos.end(), {float(p[0]), float(p[1]), float(p[2])});
+        m.nrm.insert(m.nrm.end(), {float(n[0]), float(n[1]), float(n[2])});
+        m.col.insert(m.col.end(), c.begin(), c.end());
+        m.uv.insert(m.uv.end(), {float(u), float(v)});
+        m.fid.push_back(featureId);
+        return uint32_t(m.pos.size() / 3 - 1);
+    };
+    for (const RoofFace& f : b.faces) {
+        const std::vector<Vec3>& r = f.rings[0];
+        if (f.role == RoofFace::Gable || f.role == RoofFace::Edge) {  // upright: a quad or a triangle, seen from outside counter-clockwise
+            const bool rim = f.role == RoofFace::Edge;
+            const Surf s = rim ? Surf{&trim, edge} : wall;
+            const double du = r[1][0] - r[0][0], dv = r[1][1] - r[0][1], len = std::max(std::hypot(du, dv), 1e-6);
+            std::vector<Vec3> P;
+            for (size_t k = 0; k < r.size(); ++k) P.push_back(at(r[k], rim && k < 2 ? thick : 0.0));
+            const Vec3 n = normalize(cross(P[1] - P[0], P.back() - P[0]));
+            if (!std::isfinite(n[0])) continue;
+            const double turn = (r[0][0] - o[0]) * du / len + (r[0][1] - o[1]) * dv / len;  // the picture goes on from piece to piece
+            std::vector<uint32_t> ids;
+            for (size_t k = 0; k < r.size(); ++k) {
+                const double along = turn + ((r[k][0] - r[0][0]) * du + (r[k][1] - r[0][1]) * dv) / len;
+                ids.push_back(add(*s.mesh, P[k], n, s.color, s.tex ? along / s.tex->sizeU : 0, s.tex ? -r[k][2] / s.tex->sizeV : 0));
+            }
+            for (size_t k = 1; k + 1 < ids.size(); ++k) s.mesh->idx.insert(s.mesh->idx.end(), {ids[0], ids[k], ids[k + 1]});
+            continue;
+        }
+        // the plane: Newell's normal of its outline
+        Vec3 w{0, 0, 0};
+        for (size_t k = 0; k < r.size(); ++k) {
+            const Vec3 p = r[k] - r[0], q = r[(k + 1) % r.size()] - r[0];
+            w = w + Vec3{(p[1] - q[1]) * (p[2] + q[2]), (p[2] - q[2]) * (p[0] + q[0]), (p[0] - q[0]) * (p[1] + q[1])};
+        }
+        if (std::abs(w[2]) < 1e-6) continue;
+        const Pt g{-w[0] / w[2], -w[1] / w[2]};  // metres up per metre
+        const double slope = std::hypot(g[0], g[1]);
+        const bool under = f.role == RoofFace::Under, level = slope < 0.01;
+        const Pt up = level ? Pt{-roofDir[1], roofDir[0]} : Pt{g[0] / slope, g[1] / slope};
+        const Surf s = under ? Surf{&trim, below} : surface(f);
+        std::vector<std::vector<Pt>> poly;
+        std::vector<Vec3> flat;
+        for (auto& ring : f.rings) {
+            std::vector<Pt> l;
+            for (auto& p : ring) { l.push_back({p[0] - o[0], p[1] - o[1]}); flat.push_back(p); }
+            poly.push_back(std::move(l));
+        }
+        const auto tri = mapbox::earcut<uint32_t>(poly);
+        if (tri.empty()) continue;
+        const Vec3 p0 = at(r[0]), ex = at(r[0] + Vec3{1, 0, g[0]}) - p0, ey = at(r[0] + Vec3{0, 1, g[1]}) - p0;
+        const Vec3 n = normalize(cross(ex, ey)) * (under ? -1.0 : 1.0);
+        std::vector<uint32_t> ids;
+        for (const Vec3& p : flat) {
+            const double x = p[0] - o[0], y = p[1] - o[1];
+            ids.push_back(add(*s.mesh, at(p, under ? thick : 0.0), n, s.color, s.tex ? (x * up[1] - y * up[0]) / s.tex->sizeU : 0,
+                              s.tex ? -(x * up[0] + y * up[1]) * std::sqrt(1 + slope * slope) / s.tex->sizeV : 0));
+        }
+        for (size_t k = 0; k + 2 < tri.size(); k += 3) {
+            const Vec3 &a = flat[tri[k]], &q = flat[tri[k + 1]], &c = flat[tri[k + 2]];
+            const double twice = (q[0] - a[0]) * (c[1] - a[1]) - (q[1] - a[1]) * (c[0] - a[0]);
+            if (std::abs(twice) < 1e-6) continue;
+            if ((twice > 0) != under) s.mesh->idx.insert(s.mesh->idx.end(), {ids[tri[k]], ids[tri[k + 1]], ids[tri[k + 2]]});
+            else s.mesh->idx.insert(s.mesh->idx.end(), {ids[tri[k]], ids[tri[k + 2]], ids[tri[k + 1]]});
+        }
+    }
+}
+
+// Height of a drawn roof over a point (workspace CRS), and how steep it is on the whole.
+double drawnHeight(const Building& b, const Pt& p) {
+    for (const RoofFace& f : b.faces) {
+        if (f.role != RoofFace::Slope) continue;
+        bool in = false;
+        const auto& r = f.rings[0];
+        for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
+            if ((r[i][1] > p[1]) != (r[j][1] > p[1]) && p[0] < (r[j][0] - r[i][0]) * (p[1] - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) in = !in;
+        if (!in) continue;
+        for (size_t k = 1; k + 1 < r.size(); ++k) {
+            const Vec3 u = r[k] - r[0], v = r[k + 1] - r[0], n = cross(u, v);
+            if (std::abs(n[2]) > 0.05) return std::max(0.0, r[0][2] - (n[0] * (p[0] - r[0][0]) + n[1] * (p[1] - r[0][1])) / n[2]);
+        }
+    }
+    return 0;
+}
+
 // Direction of the longest side of the building's minimum-area rectangle (roof tile rows run along it).
 Pt longAxis(const Building& b) {
     Ring all;
@@ -738,13 +888,17 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
         req.shopPictures = tex && !tex->shops.empty();
         req.open = [&, o](Pt p) { return env.index->at({p[0] + o[0], p[1] + o[1]}) < 0; };
         if (env.dem) req.terrain = [&, o](Pt p) { return env.dem->ell(p[0] + o[0], p[1] + o[1]); };
-        if (roof.n) {
+        if (b.shape == RoofShape::Drawn) {
+            req.roof = [&b, o](Pt p) { return drawnHeight(b, {p[0] + o[0], p[1] + o[1]}); };
+            req.overhang = 0.4;
+            req.drop = 0.16;
+        } else if (roof.n) {
             req.roof = [&](Pt p) { return roof.h(p); };
             req.overhang = overhangOf(roofSet);
             req.drop = req.overhang * roof.slope;
         }
         bdetail::Parts parts;
-        if (!b.detailed) bdetail::trimParts(req, roof.n || b.trim == bdetail::Trim::Hall ? b.trim : bdetail::Trim::Shed, parts);
+        if (!b.detailed) bdetail::trimParts(req, roof.n || b.shape == RoofShape::Drawn || b.trim == bdetail::Trim::Hall ? b.trim : bdetail::Trim::Shed, parts);
         else if (level == Level::Fine) bdetail::roofParts(req, dp, parts);
         else bdetail::closeParts(req, dp, parts);
         appendLocal(meshes[-2], parts.solid, o, proj, center, {1, 1, 1}, featureId);
@@ -758,7 +912,7 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
 
 // How dirty the walls of a building are: a little after ten years, a lot after eighty, unless they were painted since.
 float weathering(const Building& b) {
-    return float(std::clamp((2020.0 - b.year) / 80.0, 0.12, 1.0) * (0.35 + 0.65 * unit(hash64(b.osmId, 13))));
+    return float(std::clamp((2020.0 - b.year) / 80.0, 0.12, 1.0) * (0.35 + 0.65 * unit(hash64(b.styleId, 13))));
 }
 
 std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level level, const Projector& proj,
@@ -808,18 +962,24 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
             // for pieces that fill their rectangle well: a box over a courtyard block or an L is a slab that is not
             // there. Those pieces get their footprint simplified by a few metres instead, courtyards kept.
             for (size_t k = 0; k < b.polys.size(); ++k) {
+                const bool drawn = b.shape == RoofShape::Drawn;
                 if (b.boxPart[k] == 1)
                     extrude({minAreaRect(b.polys[k][0])}, base, eave + b.parapet, b.groundMean, float(i), wall, top, dir,
-                            b.shape, b.pitch, b.maxRise, minRect, proj, center);
+                            drawn ? RoofShape::Hipped : b.shape, b.pitch, b.maxRise, minRect, proj, center);
                 else if (b.boxPart[k] == 2)
-                    extrude(b.farPolys[k], base, eave + b.parapet, b.groundMean, float(i), wall, top, dir, b.shape,
+                    extrude(b.farPolys[k], base, eave + b.parapet + (drawn ? b.maxRise / 2 : 0.0), b.groundMean, float(i), wall, top, dir, b.shape,
                             b.pitch, b.maxRise, minRect, proj, center);
             }
         } else {
-            for (auto& p : b.polys)
-                extrude(p, base, eave, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch, b.maxRise, minRect, proj,
+            for (size_t k = 0; k < b.polys.size(); ++k)
+                extrude(b.polys[k], base, eave, b.groundMean, float(i), wall, top, dir, b.shape, b.pitch, b.maxRise, minRect, proj,
                         center, b.parapet, &par, textured ? overhangOf(top.tex) : 0, textured ? &meshes[-2] : nullptr,
-                        [&](Pt q) { return !env.index || env.index->at(q) < 0; });
+                        [&](Pt q) { return !env.index || env.index->at(q) < 0; }, textured && b.facesOver(int(k)));
+            if (textured && !b.faces.empty())
+                drawRoof(b, eave, float(i), par, [&](const RoofFace& f) {
+                    const int set = photoSet(*tex, f.kind);
+                    return Surf{&meshes[1000 + set], photoTint(tex->roofs[set], f.rgb), &tex->roofs[set]};
+                }, dir, meshes[-2], proj, center);
             if (b.detailed) addDetails(b, level, tex, env, proj, center, float(i), meshes);
         }
     }
@@ -861,7 +1021,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
                        {"levels", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}, {"noData", -1.0}}},
                        {"ground_height", {{"type", "SCALAR"}, {"componentType", "FLOAT32"}}},
                        {"profile", {{"type", "STRING"}, {"description", "area profile (zones/profiles.json): rural, town, metropolis..."}}},
-                       {"height_source", {{"type", "STRING"}, {"description", "height (OSM height), levels (OSM building:levels), " + cadId + " (" + cadName + " floors), profile (floors from the area profile) or default (6 m)"}}},
+                       {"height_source", {{"type", "STRING"}, {"description", "height (OSM height), lidar or city (measured), levels (OSM building:levels), " + cadId + " (" + cadName + " floors), profile (floors from the area profile) or default (6 m)"}}},
                        {"source", {{"type", "STRING"}, {"description", "osm, " + cadId + " (not in OSM) or " + cadId + "+osm (" + cadName + " geometry and floors, OSM name and type)"}}},
                        {"osm_ref", {{"type", "STRING"}, {"description", "the OSM building merged into this " + cadName + " volume"}}},
                        {"cadastre_ref", {{"type", "STRING"}, {"description", cadName + " cadastral reference of the building"}}},
@@ -874,7 +1034,7 @@ std::vector<uint8_t> buildGlb(const std::vector<const Building*>& bs, Level leve
     if (tex) {
         classProps["facade"] = {{"type", "STRING"}, {"description", "texture set of the walls (textures.json)"}};
         classProps["roof"] = {{"type", "STRING"}, {"description", "texture set of the roof (textures.json)"}};
-        classProps["roof_shape"] = {{"type", "STRING"}, {"description", "flat, gabled, hipped or skillion (flat when the footprint is not rectangular enough)"}};
+        classProps["roof_shape"] = {{"type", "STRING"}, {"description", "flat, gabled, hipped, skillion (flat when the footprint is not rectangular enough) or complex: slopes along every side of the outline"}};
     }
     if (coarse) {
         // distant boxes: just enough to pick a building (the full table is in the content tiles)
@@ -1159,6 +1319,65 @@ std::vector<uint8_t> buildMassGlb(const std::vector<const Building*>& bs, double
     return g.toGlb();
 }
 
+// The roofs that the workspace drew (table roof_faces), given to their buildings; a rim is added where a roof hangs over.
+void readRoofFaces(const VectorFile& db, std::vector<Building>& bs) {
+    std::map<std::string, Building*> byId;
+    for (Building& b : bs)
+        if (!b.roofKind.empty()) byId[b.osmId] = &b;
+    db.each("roof_faces", [&](const OGRFeature* f, const OGRGeometry* geom) {
+        auto it = byId.find(text(f, "osm_id"));
+        if (it == byId.end()) return;
+        const std::string role = text(f, "role");
+        RoofFace face;
+        face.role = role == "gable" ? RoofFace::Gable : role == "under" ? RoofFace::Under : RoofFace::Slope;
+        face.part = int(number(f, "part", 0));
+        face.kind = text(f, "kind");
+        face.rgb = linearOf(text(f, "rgb"));
+        eachPolygon(geom, [&](const OGRPolygon* p) {
+            face.rings.clear();
+            for (const OGRLinearRing* r : *p) {
+                std::vector<Vec3> q;
+                for (int i = 0; i + 1 < r->getNumPoints(); ++i) q.push_back({r->getX(i), r->getY(i), r->getZ(i)});
+                double twice = 0;
+                for (size_t i = 0, j = q.size() - 1; i < q.size(); j = i++) twice += (q[j][0] - q[0][0]) * (q[i][1] - q[0][1]) - (q[i][0] - q[0][0]) * (q[j][1] - q[0][1]);
+                if (face.role != RoofFace::Gable && (twice > 0) != face.rings.empty()) std::reverse(q.begin(), q.end());
+                if (q.size() >= 3) face.rings.push_back(std::move(q));
+                else if (face.rings.empty()) return;
+            }
+            if (!face.rings.empty()) it->second->faces.push_back(face);
+        });
+    });
+    for (Building& b : bs) {
+        auto covered = [&](double x, double y) {
+            for (const RoofFace& f : b.faces) {
+                if (f.role != RoofFace::Slope) continue;
+                bool in = false;
+                const auto& r = f.rings[0];
+                for (size_t i = 0, j = r.size() - 1; i < r.size(); j = i++)
+                    if ((r[i][1] > y) != (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) in = !in;
+                if (in) return true;
+            }
+            return false;
+        };
+        std::vector<RoofFace> rims;
+        for (const RoofFace& f : b.faces) {
+            if (f.role != RoofFace::Under) continue;
+            const auto& r = f.rings[0];
+            for (size_t i = 0; i < r.size(); ++i) {
+                const Vec3 &p = r[i], &q = r[(i + 1) % r.size()];
+                const double dx = q[0] - p[0], dy = q[1] - p[1], len = std::hypot(dx, dy);
+                if (len < 0.03 || covered((p[0] + q[0]) / 2 + dy / len * 0.03, (p[1] + q[1]) / 2 - dx / len * 0.03)) continue;
+                RoofFace rim;
+                rim.role = RoofFace::Edge;
+                rim.part = f.part;
+                rim.rings = {{p, q, q, p}};
+                rims.push_back(std::move(rim));
+            }
+        }
+        b.faces.insert(b.faces.end(), rims.begin(), rims.end());
+    }
+}
+
 // The footprints, with their height, their profile and what is known about them; without those that a landmark model or a
 // detailed district replaces.
 std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions& o, const BuildingProfiles& profiles) {
@@ -1198,6 +1417,7 @@ std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions&
         b.height = number(f, "height");
         if (std::isfinite(b.height) && b.height > 0) {
             b.heightSource = "height";
+            if (text(f, "height_source") == "city") b.heightSource = "city";
             if (text(f, "height_source") == "lidar") {
                 b.heightSource = "lidar";
                 b.measuredRise = number(f, "roof_height");
@@ -1210,6 +1430,14 @@ std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions&
         }
         else b.height = NAN;  // filled in from the profile below
         b.area = number(f, "area_m2", 0);
+        b.styleId = text(f, "whole_id");
+        if (b.styleId.empty()) b.styleId = b.catRef.empty() ? b.osmId : b.catRef;
+        if (const double eave = number(f, "roof_eave"); std::isfinite(eave)) {
+            b.roofEave = eave;
+            b.roofRise = number(f, "roof_rise", 0);
+            b.roofKind = text(f, "roof_kind");
+            b.roofRgb = linearOf(text(f, "roof_rgb"));
+        }
         eachPolygon(geom, [&](const OGRPolygon* p) {
             std::vector<Ring> rings;  // closed: the last point is the first one
             for (const OGRLinearRing* r : *p) rings.push_back(pointsOf(r));
@@ -1230,6 +1458,10 @@ std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions&
         b.profile = zones.profileOf(b.osmId, b.lon, b.lat, profiles.fallback);
         bs.push_back(std::move(b));
     });
+    std::map<std::string, double> whole;
+    for (const Building& b : bs) whole[b.styleId] += b.area;
+    for (Building& b : bs) b.wholeArea = b.styleId.empty() ? b.area : whole[b.styleId];
+    readRoofFaces(db, bs);
     std::printf("buildings: %zu footprints (%zu without ground height skipped, %zu replaced by landmarks)\n", bs.size(),
                 skipped, replacedCount);
     return bs;
@@ -1269,7 +1501,7 @@ void dress(std::vector<Building>& bs, const Textures& tex, const BuildingProfile
     for (Building& b : bs) {
         assignTextures(b, tex, profiles[b.profile].name);
         // metadata reports the roof actually built: the largest part decides
-        if (b.shape != RoofShape::Flat) {
+        if (b.shape != RoofShape::Flat && b.shape != RoofShape::Drawn) {
             const Ring* ext = nullptr;
             for (auto& p : b.polys)
                 if (!ext || std::abs(ringArea(p[0])) > std::abs(ringArea(*ext))) ext = &p[0];
@@ -1294,25 +1526,25 @@ void dress(std::vector<Building>& bs, const Textures& tex, const BuildingProfile
 // A measured wall is no whole number of storeys: the storeys are stretched to fill it, or the roof cuts the top windows.
 void stretchStoreys(std::vector<Building>& bs, const Textures& tex) {
     for (auto& b : bs) {
-        if (b.heightSource != "lidar") continue;
+        if (b.heightSource != "lidar" && b.heightSource != "city") continue;
         const double floorM = tex.facades[b.facade].floor, walls = b.height - (b.shape == RoofShape::Flat ? 1.0 : 0.0);
         const double n = std::round(walls / floorM);
         if (n >= 1) b.stretch = std::clamp(walls / (n * floorM), 0.8, 1.25);
     }
 }
 
-// Details: flat-roofed buildings of the profile's types, tall and large enough. The top of the walls becomes a
-// parapet (the 1 m that `levels * 3 + 1` adds above the top floor).
+// Details: buildings of the profile's types, tall and large enough, with a flat roof or a drawn one. Round a flat roof the top of
+// the walls becomes a parapet (the 1 m that `levels * 3 + 1` adds above the top floor).
 size_t chooseDetails(std::vector<Building>& bs, const BuildingProfiles& profiles, const Textures* tex) {
     size_t detailed = 0;
     for (auto& b : bs) {
         const DetailParams& dp = profiles[b.profile].details;
-        if (!dp.enabled || b.shape != RoofShape::Flat || b.area < dp.minArea) continue;
+        if (!dp.enabled || (b.shape != RoofShape::Flat && b.shape != RoofShape::Drawn) || b.area < dp.minArea) continue;
         if (!(dp.types.count("*") || dp.types.count(b.type))) continue;
-        const double floorM = tex ? tex->facades[b.facade].floor : 3.0;
-        if (std::floor((b.height - dp.parapetM) / floorM + 1e-6) < dp.minLevels) continue;
+        const double floorM = tex ? tex->facades[b.facade].floor : 3.0, parapet = b.shape == RoofShape::Flat ? dp.parapetM : 0.0;
+        if (std::floor((b.height - parapet) / floorM + 1e-6) < dp.minLevels) continue;
         b.detailed = true;
-        b.parapet = dp.parapetM;
+        b.parapet = parapet;
         ++detailed;
     }
     return detailed;
@@ -1327,7 +1559,7 @@ size_t chooseTrim(std::vector<Building>& bs, const Textures& tex) {
         const TexSet& f = tex.facades[b.facade];
         const bool pitched = b.shape != RoofShape::Flat;
         if (churches.count(b.type)) b.trim = pitched ? bdetail::Trim::Church : bdetail::Trim::Shed;
-        else if (tex.roofs[b.roof].name == "metal_sheet" && b.area > 120) b.trim = bdetail::Trim::Hall;
+        else if (tex.roofs[b.roof].name.ends_with("metal_sheet") && b.area > 120) b.trim = bdetail::Trim::Hall;
         else b.trim = f.bay > 0 && b.area >= 40 ? bdetail::Trim::House : bdetail::Trim::Shed;
         ++trimmed;
     }
@@ -1402,7 +1634,7 @@ void BuildingTiles::share(std::vector<Building>& bs) {
         fine[t].push_back(&b);
         if (useMass) mass[t.ancestor(o.massLevel)].push_back(&b);
         if (b.detailed || b.trim != bdetail::Trim::None) detail[tileAt(o.contentLevel + 1, b.lon, b.lat)].push_back(&b);  // smaller: loaded closer in
-        if (b.area < o.coarseMinArea) continue;
+        if (b.wholeArea < o.coarseMinArea) continue;
         b.boxPart.assign(b.polys.size(), 0);
         b.farPolys.assign(b.polys.size(), {});
         for (size_t k = 0; k < b.polys.size(); ++k) {

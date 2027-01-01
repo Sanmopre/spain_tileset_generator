@@ -2,7 +2,7 @@
 
 Reads classified point clouds (LAS / LAZ, ASPRS classes 2 ground, 3-5 vegetation, 6 building, 17 bridge deck) in the CRS of the
 workspace, with heights above sea level, from <ws>/raw/lidar, from the folder FETCH_LIDAR_DIR, or from the provider's own folder
-(lidar_dir). Where there are no clouds it reads grids that were made from one: raw/lidar_grids/ground_*.tif (metres above sea level),
+(lidar_dir). The fine grids that the IGN makes of the third survey (MDT50cm and MDS50cm, 0.5 m) may lie there instead. Where there are no clouds it reads grids that were made from one: raw/lidar_grids/ground_*.tif (metres above sea level),
 buildings_*.tif and plants_*.tif (metres above that ground). They are too coarse for the shape of a roof: that stays as the map has it.
 Without either the steps do nothing.
 
@@ -33,12 +33,14 @@ from rasterio.features import rasterize
 from rasterio.fill import fillnodata
 from rasterio.transform import Affine
 from rasterio.warp import Resampling, reproject
+from rasterio.windows import from_bounds
 
 from ..provider import current
 from .osm import write_layer
 from .rasters import workspace_grid, write_array_cog
 
 NODATA = -9999.0
+HEIGHT_FILES = (".tif", ".tiff", ".asc")
 GROUND, VEGETATION, BUILDING, BRIDGE = (2, 8), (3, 4, 5), (6,), (17,)
 NOISE = (7, 18)
 MAX_DENSITY = 24           # points per m2 that are used of a denser cloud
@@ -71,21 +73,68 @@ def sources(ws) -> list[tuple[Path, tuple]]:
     _, _, _, (x0, y0, x1, y1) = workspace_grid(ws, 5.0)
     out, seen = [], set()
     for d in folders(ws):
-        for f in sorted(p for p in d.rglob("*") if p.suffix.lower() in (".laz", ".las")) if d.is_dir() else ():
-            import laspy
-            with laspy.open(f) as r:
-                a, b = r.header.mins, r.header.maxs
+        for f in sorted(p for p in d.rglob("*") if p.suffix.lower() in (".laz", ".las", *HEIGHT_FILES)) if d.is_dir() else ():
+            if f.suffix.lower() in HEIGHT_FILES:
+                if not grid_kind(f):
+                    continue
+                with rasterio.open(f) as ds:
+                    if ds.crs and ds.crs.is_projected and ws.crs != f"EPSG:{ds.crs.to_epsg()}" and ds.crs != rasterio.crs.CRS.from_user_input(ws.crs):
+                        raise SystemExit(f"{f}: in {ds.crs}, the workspace is in {ws.crs}: take the file of the other zone")
+                    a, b = ds.bounds[:2], ds.bounds[2:]
+            else:
+                import laspy
+                with laspy.open(f) as r:
+                    a, b = r.header.mins, r.header.maxs
             if f.name.lower() not in seen and a[0] < x1 and b[0] > x0 and a[1] < y1 and b[1] > y0:
                 seen.add(f.name.lower())
                 out.append((f, (a[0], a[1], b[0], b[1])))
     return out
 
 
-class Cloud:
-    """the points of some files, by box. The last few files stay in memory; very dense ones are thinned to MAX_DENSITY"""
+def grid_kind(f) -> str:
+    """what a grid of heights shows, from its name as the IGN gives them (MDT50cm..., MDS50cm...): ground, surface, or nothing known"""
+    name = f.name.lower()
+    return "ground" if "mdt" in name or "dtm" in name else "surface" if "mds" in name or "dsm" in name else ""
 
-    def __init__(self, files):
-        self.files, self.kept = files, {}
+
+class Cloud:
+    """the points of some files, by box. The last few files stay in memory; very dense ones are thinned to MAX_DENSITY. Fine grids of the ground and of
+    the surface (0.5 m) count as points too: what of the surface lies inside one of the `outlines` is a roof, what else stands above the ground is a plant"""
+
+    def __init__(self, files, outlines=()):
+        self.files = [q for q in files if q[0].suffix.lower() not in HEIGHT_FILES]
+        self.grids = {k: [q for q in files if q[0].suffix.lower() in HEIGHT_FILES and grid_kind(q[0]) == k] for k in ("ground", "surface")}
+        self.outlines, self.kept = shapely.STRtree(outlines), {}
+
+    def _grid(self, kind, box, cell):
+        w, h = int(round((box[2] - box[0]) / cell)), int(round((box[3] - box[1]) / cell))
+        out = np.full((h, w), np.nan, "float32")
+        for f, b in self.grids[kind]:
+            if b[0] < box[2] and b[2] > box[0] and b[1] < box[3] and b[3] > box[1]:
+                with rasterio.open(f) as ds:
+                    a = ds.read(1, window=from_bounds(*box, ds.transform), out_shape=(h, w), boundless=True, masked=True, resampling=Resampling.bilinear if ds.res[0] > cell else Resampling.nearest)
+                a = np.where(np.ma.getmaskarray(a) | (a.data < -500) | (a.data > 9000), np.nan, a.data).astype("float32")
+                out = np.where(np.isfinite(a), a, out)
+        return out
+
+    def _from_grids(self, box):
+        x0, y0, x1, y1 = box
+        parts = []
+        ground = self._grid("ground", box, CELL) if self.grids["ground"] else None
+        if ground is None or not np.isfinite(ground).any():
+            return parts
+        h, w = ground.shape
+        x, y = np.meshgrid(x0 + (np.arange(w) + .5) * CELL, y1 - (np.arange(h) + .5) * CELL)
+        k = np.isfinite(ground)
+        k[1::2], k[:, 1::2] = False, False
+        parts.append((x[k], y[k], ground[k], np.full(int(k.sum()), 2, np.uint8)))
+        if self.grids["surface"]:
+            top = self._grid("surface", box, CELL)
+            near = self.outlines.geometries[self.outlines.query(shapely.box(*box))]
+            roofs = rasterize([(g, 1) for g in near], out_shape=top.shape, transform=Affine(CELL, 0, x0, 0, -CELL, y1), dtype="uint8").astype(bool) if len(near) else np.zeros(top.shape, bool)
+            k = top - ground > 2.0                         # (false where one of them has no value)
+            parts.append((x[k], y[k], top[k], np.where(roofs[k], 6, 5).astype(np.uint8)))
+        return parts
 
     def _load(self, f, b):
         import laspy
@@ -106,12 +155,12 @@ class Cloud:
         return self.kept[f]
 
     def touches(self, box):
-        return any(b[0] < box[2] and b[2] > box[0] and b[1] < box[3] and b[3] > box[1] for _, b in self.files)
+        return any(b[0] < box[2] and b[2] > box[0] and b[1] < box[3] and b[3] > box[1] for _, b in self.files + self.grids["ground"])
 
     def read(self, box):
         """x, y, z, class"""
         x0, y0, x1, y1 = box
-        parts = [(np.empty(0),) * 3 + (np.empty(0, np.uint8),)]
+        parts = [(np.empty(0),) * 3 + (np.empty(0, np.uint8),), *(self._from_grids(box) if self.grids["ground"] else ())]
         for f, b in self.files:
             if b[0] < x1 and b[2] > x0 and b[1] < y1 and b[3] > y0:
                 p = self._load(f, b)
@@ -445,7 +494,7 @@ def run(ws, log) -> dict:
             crossings += [q for q, v in zip(rg, rc["bridge"]) if v and v == v and str(v).lower() not in ("no", "0", "false")]
     ctree = shapely.STRtree(crossings) if crossings else None
 
-    cloud = Cloud(files)
+    cloud = Cloud(files, bg)
     blocks = [(X + i * BLOCK, Y + j * BLOCK) for X, Y, X2, Y2 in (c.bounds() for c in ws.chunks) for j in range(round((Y2 - Y) / BLOCK)) for i in range(round((X2 - X) / BLOCK))]
     for x0, y0 in blocks:
         x1, y1 = x0 + BLOCK, y0 + BLOCK
