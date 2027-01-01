@@ -30,6 +30,8 @@ flowchart LR
 - What the map says about a building goes along: height, roof height, shape, material and colour, courtyards, its name, and what
   it is (church, market, town hall, palace, theatre...), from its type or its name. The generator gives those a fitting design on
   their real outline, not a copy of the real building. Stairs, bridges and roof shapes come from the same map data.
+- Roofs have the cover, the colour and the heights that the aerial photo and the city's map show ([Roofs as they are](buildings.md#roofs-as-they-are)),
+  the same as the simple buildings around the district.
 - The geometry of a district is always packed (`EXT_meshopt_compression`, rounded to half a millimetre), and larger pieces that
   repeat (plants, air conditioners, cars) lie once in `district/assets/`, for all tiles that show them.
 - **Every building keeps its identity.** The tiles carry a feature id per building (`EXT_mesh_features`, `EXT_instance_features`) with its

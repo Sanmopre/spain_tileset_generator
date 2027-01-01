@@ -76,6 +76,25 @@ around the Bernabéu, about 1 M loaded at a time.
 
 ![Madrid, Chamberí, with the metropolis profile: a render of the generated building tiles](../images/madrid_metropolis.jpg)
 
+### Roofs as they are
+
+The build step `roofs` looks at every roof in the aerial photo and writes what it sees into the workspace; the simple buildings and the Blender
+districts both use it.
+
+* **Where the roof is in the picture.** In a photo that is not a true orthophoto, roofs stand beside their outline on the map, farther the higher they are. The
+  step measures that slant for each place, by moving the outlines until they fit edges in the photo, and reads every roof at its own spot.
+* **Colour and cover** (`roof_kind`, `roof_rgb`). Shadows are left out. A roof with several colours is divided, so a tiled roof keeps its grey terrace. The kinds are clay
+  tiles, slate, metal sheet, concrete, gravel, red terrace, white and green; each is drawn with the picture of that material in the colour of the photo.
+* **Shape** (`roof_eave`, `roof_rise`, table `roof_faces`). Tiles and slates slope, and so do steel roofs over halls, unless lidar or the map says otherwise. The slopes follow the real
+  outline, with courtyards, wings and party walls, and metadata calls them `complex`. Ridges are worked out from the outline, not seen: with lidar points the
+  pitch is measured, without them it is usual for the cover.
+* **Levels in Madrid.** The city's 1:1000 map has an outline and a height for every level of every roof. The source `city_roofs` gets the districts that the area
+  touches, and the build step of the same name makes one piece per level: setbacks, lift houses and courtyards are where they are. The map is from
+  2013; buildings that are newer, or that changed since, keep the cadastre's. Another city gets the same with a file `raw/city_roofs/<city>.gpkg`, layer `pieces`, with `z` in metres above the sea.
+
+A roof that lies in the shade altogether, or that the photo does not have, gets the roof that its use and age suggest, as before. For an existing
+workspace: `spain-fetch fetch --ws <ws> --only city_roofs`, `spain-fetch build --ws <ws> --steps osm`, and the tiler's layer `buildings`.
+
 ## Swimming pools, walls and fences
 
 The build step `plots` places swimming pools and closes plots; `tiler pools` and `tiler plots` draw them.
