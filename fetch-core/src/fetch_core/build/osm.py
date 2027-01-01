@@ -272,12 +272,19 @@ def ground_kind(tags: dict):
 RURAL = {("landuse", "farmyard"): "farmyard", ("landuse", "quarry"): "quarry", ("man_made", "cutline"): "cutline", ("cutline", "firebreak"): "cutline",
          ("landuse", "meadow"): "pasture", ("natural", "grassland"): "pasture", ("landuse", "animal_keeping"): "pasture",
          ("man_made", "water_well"): "well", ("amenity", "watering_place"): "trough", ("man_made", "beehive"): "beehives", ("landuse", "apiary"): "beehives",
-         ("place", "square"): "square"}
+         ("place", "square"): "square",
+         # places with things of their own (build/places.py)
+         ("landuse", "cemetery"): "cemetery", ("amenity", "grave_yard"): "cemetery", ("natural", "beach"): "beach", ("landuse", "salt_pond"): "salt_pond",
+         ("industrial", "salt_ponds"): "salt_works", ("landuse", "landfill"): "landfill", ("man_made", "windmill"): "windmill", ("historic", "windmill"): "windmill",
+         ("aerialway", "pylon"): "lift_pylon", ("aerialway", "station"): "lift_station"}
+LIFTS = {"cable_car", "gondola", "mixed_lift", "chair_lift", "drag_lift", "t-bar", "j-bar", "platter", "rope_tow"}   # aerialway=
 
 
 def rural_kind(tags: dict):
     if any(tags.get(k) == "yes" for k in (*ABANDONED, "disused")) or tags.get("location") in ("underground", "indoor"):
         return None
+    if tags.get("aerialway") in LIFTS:
+        return "lift"
     return next((w for (k, v), w in RURAL.items() if tags.get(k) == v), None)
 
 
@@ -554,7 +561,7 @@ def run(ws, log) -> dict:
             add_transport("MultiPolygon", g, oid, tkind, tags)
         if gkind := ground_kind(tags):
             add_ground("MultiPolygon", g, oid, gkind, tags)
-        if (kind := rural_kind(tags)) and not tags.get("building"):
+        if (kind := rural_kind(tags)) and (not tags.get("building") or kind in ("windmill", "lift_station")):
             add_rural("MultiPolygon", g, oid, kind, tags)
         brow = barrier_row(tags)
         if brow:  # a closed wall / hedge mapped as an area: its outline
@@ -661,8 +668,8 @@ def run(ws, log) -> dict:
             else:
                 add_industry("LineString", g, oid, ikind, tags)
             continue
-        if g.geom_type == "LineString" and rural_kind(tags) == "cutline":
-            add_rural("LineString", g, oid, "cutline", tags)
+        if g.geom_type == "LineString" and (kind := rural_kind(tags)) in ("cutline", "lift"):
+            add_rural("LineString", g, oid, kind, tags)
         tkind = transport_kind(tags) if g.geom_type == "LineString" and not tags.get("highway") else None
         if tkind:
             poly = shapely.make_valid(shapely.Polygon(g.coords)) if g.is_closed and len(g.coords) >= 4 and tkind != "noise_barrier" else None

@@ -373,7 +373,8 @@ void Trees::readMapped() {
     std::uniform_real_distribution<float> U(0, 1);
     Sampler smp(ws);
     Sampler::Window here;
-    VectorFile(ws.db()).each("osm_trees", [&](const OGRFeature* f, const OGRGeometry* g) {
+    const VectorFile db(ws.db());
+    for (const char* table : {"osm_trees", "place_trees"}) db.each(table, [&](const OGRFeature* f, const OGRGeometry* g) {
         if (wkbFlatten(g->getGeometryType()) != wkbPoint) return;
         const double east = g->toPoint()->getX(), north = g->toPoint()->getY();
         if (!free(east, north)) return;

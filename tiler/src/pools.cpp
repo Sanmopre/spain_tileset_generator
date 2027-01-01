@@ -135,13 +135,16 @@ KeepOut KeepOut::load(const Workspace& ws, double margin) {
     };
     along("rural_lines", [&](const OGRFeature*) { return margin + 0.2; });
     along("firebreaks", [&](const OGRFeature* f) { return number(f, "width", 12) / 2; });
-    db.each("rural_things", [&](const OGRFeature* f, const OGRGeometry* g) {
-        const double l = number(f, "length", 0), w = number(f, "width", 0), a = number(f, "heading", 0) * 3.14159265358979 / 180, k = std::max(0.0, l - w) / 2;
-        if (l <= 0 || wkbFlatten(g->getGeometryType()) != wkbPoint) return;
-        const Pt p{g->toPoint()->getX(), g->toPoint()->getY()};
-        out.add({p[0] - std::cos(a) * k, p[1] - std::sin(a) * k}, {p[0] + std::cos(a) * k, p[1] + std::sin(a) * k}, std::min(l, w) / 2 + margin);
-        if (w > l) out.add({p[0] + std::sin(a) * (w - l) / 2, p[1] - std::cos(a) * (w - l) / 2}, {p[0] - std::sin(a) * (w - l) / 2, p[1] + std::cos(a) * (w - l) / 2}, l / 2 + margin);
-    });
+    // cemeteries, beaches and the like (build step places): walls, and the aisle of a lift through the woods
+    along("place_lines", [&](const OGRFeature* f) { return number(f, "spacing", 0) > 0 ? 7.0 : margin + 0.3; });
+    for (const char* table : {"rural_things", "place_things"})
+        db.each(table, [&](const OGRFeature* f, const OGRGeometry* g) {
+            const double l = number(f, "length", 0), w = number(f, "width", 0), a = number(f, "heading", 0) * 3.14159265358979 / 180, k = std::max(0.0, l - w) / 2;
+            if (l <= 0 || wkbFlatten(g->getGeometryType()) != wkbPoint) return;
+            const Pt p{g->toPoint()->getX(), g->toPoint()->getY()};
+            out.add({p[0] - std::cos(a) * k, p[1] - std::sin(a) * k}, {p[0] + std::cos(a) * k, p[1] + std::sin(a) * k}, std::min(l, w) / 2 + margin);
+            if (w > l) out.add({p[0] + std::sin(a) * (w - l) / 2, p[1] - std::cos(a) * (w - l) / 2}, {p[0] - std::sin(a) * (w - l) / 2, p[1] + std::cos(a) * (w - l) / 2}, l / 2 + margin);
+        });
     return out;
 }
 
