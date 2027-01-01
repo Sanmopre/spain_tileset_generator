@@ -457,8 +457,36 @@ class Builder:
         s = np.clip(shapely.line_locate_point(line, shapely.points(q)), k.s[p.a], k.s[p.a + 1])
         return np.interp(s, k.s, k.z), np.interp(s, k.s, k.top) if p.state == "covered" else np.full(len(q), np.nan), s
 
+    def _lanes(self):
+        """every street of the tunnels, a little narrower than its asphalt and a metre longer: no wall may stand there"""
+        g = self.net.graph
+        self.lane, self.lane_of = [], sorted(self.tun.roads)
+        for i in self.lane_of:
+            r, p = g.roads[i], np.asarray(self.net.line[i], float)
+            a, b = p[0] - p[1], p[-1] - p[-2]
+            p = np.vstack([p[0] + a / max(np.hypot(*a), 1e-9), p, p[-1] + b / max(np.hypot(*b), 1e-9)])
+            self.lane.append(shapely.make_valid(geom.ribbon(p, max(r.side(True) - 0.4, 0.3), max(r.side(False) - 0.4, 0.3))))
+        self.lanes = shapely.STRtree(self.lane)
+
+    def _clear_of_lanes(self, p: Piece, w):
+        """what is left of a wall where a street runs through it at its height: pieces that do not quite meet in a bend, tunnels that join"""
+        for m in self.lanes.query(w, predicate="intersects"):
+            i, part = self.lane_of[m], w.intersection(self.lane[m])
+            if part.length < 0.05:
+                continue
+            c = part.interpolate(0.5, normalized=True) if part.geom_type == "LineString" else part.centroid
+            q = np.array([[c.x, c.y]])
+            low, top, _ = self.heights(p, q)
+            k = self.tun.roads[i]
+            z = float(np.interp(shapely.LineString(self.net.line[i]).project(c), k.s, k.z))
+            high = top[0] if p.state == "covered" else self.ground(q)[0]
+            if high > z + 0.3 and low[0] < z + kind_of(self.net.graph.roads[i]).least:
+                w = w.difference(self.lane[m])
+        return w
+
     def _walls(self):
         self.wall = []
+        self._lanes()
         for n, p in enumerate(self.pieces):
             if p.state == "ground":
                 continue
@@ -467,6 +495,7 @@ class Builder:
             rest = shapely.union_all(rings)
             if others:
                 rest = rest.difference(shapely.union_all(others).buffer(0.01))
+            rest = self._clear_of_lanes(p, rest)
             if rest.is_empty:
                 continue
             lines = [rest] if rest.geom_type == "LineString" else list(getattr(shapely.line_merge(rest), "geoms", [shapely.line_merge(rest)]))

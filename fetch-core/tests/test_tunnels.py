@@ -101,3 +101,19 @@ def test_two_carriageways_side_by_side_share_their_hall():
     parts = tunnels.tables(net, z.tunnels, flat)["tunnel_parts"]
     mid = shapely.LineString(np.array([(-140, 4), (140, 4)]) + HOME)
     assert not any(g.distance(mid) < 0.5 and k == "wall" for g, k in zip(parts[1], parts[2]["kind"]))
+
+
+@pytest.mark.parametrize("turn", [3, 10, 45])
+def test_no_wall_stands_across_the_road_in_a_bend(turn):
+    t, a = {"highway": "secondary"}, np.radians(turn)
+    bend = (-60 + 30 * np.cos(a), 30 * np.sin(a))
+    end = (bend[0] + 150, bend[1])
+    net, z = solved([way(1, [(-300, 0), (-60, 0)], **t), way(2, [(-60, 0), bend, end], tunnel="yes", layer="-1", **t),
+                     way(3, [end, (end[0] + 300, end[1])], **t), way(4, [(0, -90), (0, 120)], highway="primary")])
+    b = tunnels.Builder(net, z.tunnels, flat)
+    walls = [shapely.LineString(p[:, :2]) for kind, _, p, _ in b.parts if kind in ("wall", "cutting", "outside")]
+    assert sum(w.length for w in walls) > 300
+    for i in z.tunnels.roads:
+        r = net.graph.roads[i]
+        lane = geom.ribbon(net.line[i], r.side(True) - 0.5, r.side(False) - 0.5)
+        assert sum(w.intersection(lane).length for w in walls) < 0.1
