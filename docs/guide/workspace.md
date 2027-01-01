@@ -9,7 +9,7 @@ country from anywhere else.
 | `aoi.geojson` | the area, `original` and `buffered`, in WGS84 |
 | `classes.json` | the land-cover classes and how the codes of the sources map to them |
 | `raw/<source>/` | downloads, one file per chunk or source; only the fetcher reads them |
-| `norm/*.tif` | rasters in the CRS of the workspace: `dem_orthometric`, `dem_ellipsoidal`, `geoid`, `ortho`, `landcover`, and optional ones (`water`: beds of rivers and lakes, `forest`, `lidar_cover`) |
+| `norm/*.tif` | rasters in the CRS of the workspace: `dem_orthometric`, `dem_ellipsoidal`, `geoid`, `ortho`, `landcover`, and optional ones (`ortho_clean`: the [photo without shadows and cars](aerial-photo.md), `water`: beds of rivers and lakes, `forest`, `lidar_cover`) |
 | `norm/horizon/<n>_{height,photo,classes,water}.tif` | the land around the area in WGS84, grid 0 the finest and nearest: heights above the ellipsoid, photo in the area's colours, land-cover classes, water (1 sea, 2 lake, 3 river) |
 | `db/ws_<name>.gpkg` | the vector data, one table per kind (`osm_buildings`, `osm_trees`, `water_bodies`, `road_segments`, `pools`...). A table that a build step did not write is simply missing, and its layer is not drawn |
 | `roads/` | the street network as `roads.xml` ([contract/roads.xsd](../../contract/roads.xsd)) and for SUMO |

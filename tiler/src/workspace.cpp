@@ -212,9 +212,9 @@ static std::runtime_error unreadable(GDALDataset* d) {
     return std::runtime_error(std::string("cannot read ") + d->GetDescription() + ": " + CPLGetLastErrorMsg());
 }
 
-Sampler::Sampler(const Workspace& ws) : ws_(ws) {
+Sampler::Sampler(const Workspace& ws, bool rawPhoto) : ws_(ws) {
     dem_ = openRaster(ws.dem());
-    ortho_ = openRaster(ws.ortho());
+    ortho_ = openRaster(!rawPhoto && fs::exists(ws.orthoClean()) ? ws.orthoClean() : ws.ortho());
     lc_ = openRaster(ws.landcover());
     demOrtho_ = openRaster(ws.demOrthometric());
     forest_ = openRaster(ws.forest());

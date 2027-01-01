@@ -204,6 +204,8 @@ class Run:
         leaf = a.leaf_level or (14 if a.low_res else 18 if self.photo_res() < 0.4 else 17)
         terrain = ["--leaf-level", str(leaf), "--geom-level", "12" if a.low_res else "14",
                    "--mesh-error", "2" if a.low_res else "0.5", "--tex", "256", *mask]
+        if a.raw_photo:
+            terrain += ["--raw-photo"]
         if a.low_res:
             terrain += ["--road-clearance", "0"]    # no roads layer: no extra detail kept under roads
         zones, profiles = self.region / "zones" / "zones.geojson", self.region / "zones" / "profiles.json"
@@ -447,6 +449,7 @@ def arguments(argv=None) -> argparse.Namespace:
     p.add_argument("--photo-res", type=float, default=0.0, metavar="M",
                    help="metres of a pixel of the aerial photo: 0.25 (default) is what PNOA has, 0.5 takes a quarter of the space; "
                         "a workspace that is there keeps its own")
+    p.add_argument("--raw-photo", action="store_true", help="the aerial photo as it was taken, with its own shadows and cars")
     p.add_argument("--building-profile", default="", help="profile outside the zones (regions/<country>/zones/profiles.json)")
     p.add_argument("--compress", action="store_true", help="pictures as KTX2: much less memory on the graphics card")
     p.add_argument("--no-pack", action="store_true", help="geometry as plain numbers, twice the size: for clients without EXT_meshopt_compression")
