@@ -33,7 +33,7 @@ The first 25 km of that land have buildings and trees, so a town on the next hil
 * **Trees** (layer `horizon_trees`): in the first 1.2 km each tree stands for itself, by the canopy height map, as in the area.
 * **Woods** (layer `horizon_woods`): beyond that a wood is made of pieces 24 m wide, each a card with pictures of some 15 trees from 64
   directions ([trees at a distance](vegetation.md#trees-at-a-distance)). Where the canopy map has less, a piece has three or four trees, or there
-  is none. Further out fewer and larger pieces stand for the same wood. The species are those that are native there.
+  is none. Further out fewer and larger pieces stand for the same wood, and towards the outer edge woods get thinner, so that they don't end in a line. The species are those that are native there.
 
 `--around 40` (`-Around 40`) sets another distance in km, and `--around 0` leaves all of it out. The step `around` of `fetch` takes some 50 to
 300 MB (`raw/around`), and that of `build` writes a small workspace of its own, `norm/around`, which the three layers read. An existing

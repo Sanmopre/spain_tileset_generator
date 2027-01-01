@@ -35,6 +35,7 @@ constexpr double kCell = 24.0;      // m, one piece of wood (PATCH of tools/make
 constexpr double kStand = 260.0;    // m, woods of one kind
 constexpr float kTree = 3.0f;       // m, what counts as one
 constexpr double kBuilt = 0.10;     // of a cell: no woods between houses
+constexpr double kStray = 0.6;      // of a cell: how far a piece stands off its middle, all in all. Less shows as rows from the air
 constexpr double kRise = 0.30;      // of the trees' height is in the measured ground already: the satellite saw their tops
 struct LevelOf { int zoom; int cells; double seen; };            // tile level, cells along a piece, drawn within (m)
 constexpr LevelOf kLevels[] = {{11, 4, 90000}, {12, 2, 13000}, {13, 1, 5500}};
@@ -55,6 +56,9 @@ public:
         for (size_t i = 0; i < lib.models.size(); ++i)
             if (lib.models[i].group == "grove") (lib.models[i].name.ends_with("_thin") ? thin : dense).push_back(int(i));
         if (dense.empty() || thin.empty()) throw std::runtime_error((o.assets / "trees.json").string() + " has no pieces of wood");
+        const GeoRect all = ws.aoiBuffered.bounds(), near = ws.aoiNear.bounds();
+        outer = all;
+        fade = std::clamp(0.25 * (near.west - all.west) * metresPerDegree(), 1.0, 6000.0);
         kinds.resize(ws.species.size());
         for (size_t c = 0; c < ws.species.size(); ++c)
             for (const auto& [name, share] : ws.species[c].species) {
@@ -98,11 +102,12 @@ public:
                 p.height = float(sum / trees);
                 if (const auto it = built.find({p.i, p.j}); it != built.end() && it->second > kBuilt) continue;
                 const uint64_t h = hash64(p.i, p.j, 8100);
-                p.x = cx + (double(h & 0xff) / 255 - 0.5) * 7;
-                p.y = cy + (double(h >> 8 & 0xff) / 255 - 0.5) * 7;
+                p.x = cx + (double(h & 0xff) / 255 - 0.5) * kStray * kCell;
+                p.y = cy + (double(h >> 8 & 0xff) / 255 - 0.5) * kStray * kCell;
                 double lon = p.x, lat = p.y;
                 proj.toGeo(lon, lat);
                 if (!ws.aoiBuffered.contains(lon, lat) || ws.aoiNear.contains(lon, lat) || (others.active() && !others.kept(lon, lat))) continue;
+                if (double(h >> 16 & 0xffff) / 65536 > fromEdge(lon, lat) / fade) continue;
                 p.model = choose(size_t(std::max(0.f, spc.at(cx, cy, 0))), p);
                 out.push_back(p);
             }
@@ -121,16 +126,22 @@ public:
         c.model = p.model;
         Vec3 up{0, 1, 0};
         if (std::isfinite(e) && std::isfinite(n)) up = normalize({-0.8 * e / (2 * d), 1.0, 0.8 * n / (2 * d)});  // (east, up, south)
-        const double yaw = double(hash64(p.i, p.j, 8200) & 3) * std::numbers::pi / 2 + (double(hash64(p.i, p.j, 8201) & 0xff) / 255 - 0.5) * 0.5;
+        const double yaw = double(hash64(p.i, p.j, 8200) & 0xffff) / 65536 * 2 * std::numbers::pi;
         const Vec3 z = normalize(cross(Vec3{std::cos(yaw), 0, -std::sin(yaw)}, up)), x = cross(up, z);
         c.q = models::basis(x, up, z);
         const double tall = std::clamp(p.height / m.height, 0.4, 2.2);
-        const float s = float(wide * 1.06 * std::clamp(std::sqrt(tall), 0.8, 1.25));
+        const float s = float(wide * 1.12 * std::clamp(std::sqrt(tall), 0.8, 1.25));
         c.s = {s, float(tall), s};
         return c;
     }
 
 private:
+    // Woods get thinner towards the outer edge, so that they don't end in a line.
+    double metresPerDegree() const { return 111320 * std::cos((outer.south + outer.north) / 2 * std::numbers::pi / 180); }
+    double fromEdge(double lon, double lat) const {
+        return std::min(std::min(lon - outer.west, outer.east - lon) * metresPerDegree(), std::min(lat - outer.south, outer.north - lat) * 111320);
+    }
+
     struct Kind { double share; std::vector<int> dense, thin; };
     std::vector<int> matching(const std::vector<int>& list, const std::string& name) const {  // by the species, else by the genus
         std::vector<int> exact, genus;
@@ -165,6 +176,8 @@ private:
     const models::Library& lib;
     const AroundOptions& o;
     AreaMask others;
+    GeoRect outer;
+    double fade = 1;  // m
     std::vector<int> dense, thin;
     std::vector<std::vector<Kind>> kinds;  // by the number in the forest raster
     std::map<std::pair<int64_t, int64_t>, float> built;
@@ -181,7 +194,10 @@ std::vector<Piece> merged(const std::vector<Piece>& fine, int n, std::vector<flo
         Piece q{key.second, key.first};
         for (const Piece* p : list) { q.x += p->x; q.y += p->y; q.height += p->height; q.cover += p->cover; ++votes[p->model]; }
         const float k = float(list.size());
-        q.x /= k; q.y /= k; q.height /= k; q.cover /= k;
+        const uint64_t h = hash64(q.i, q.j, 8600 + uint64_t(n));
+        q.x = q.x / k + (double(h & 0xff) / 255 - 0.5) * kStray * n * kCell;
+        q.y = q.y / k + (double(h >> 8 & 0xff) / 255 - 0.5) * kStray * n * kCell;
+        q.height /= k; q.cover /= k;
         q.model = std::max_element(votes.begin(), votes.end(), [](auto& a, auto& b) { return a.second < b.second; })->first;
         out.push_back(q);
         wide.push_back(float(n) * std::sqrt(k / float(n * n)));
