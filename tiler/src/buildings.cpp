@@ -20,6 +20,7 @@
 #include "district.hpp"
 #include "gltf.hpp"
 #include "landmarks.hpp"
+#include "mask.hpp"
 #include "lights.hpp"
 #include "vectors.hpp"
 #include "workspace.hpp"
@@ -1174,6 +1175,8 @@ std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions&
     ZoneMap zones;
     for (auto& z : o.zones) zones.load(z, profiles);
 
+    AreaMask others;
+    for (const auto& e : o.exclude) others.drop.push_back(readMaskPolygons(e));
     std::vector<Building> bs;
     size_t skipped = 0, replacedCount = 0;
     VectorFile::each(layer, [&](const OGRFeature* f, const OGRGeometry* geom) {
@@ -1227,7 +1230,9 @@ std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions&
         b.lon = cx;
         b.lat = cy;
         proj.toGeo(b.lon, b.lat);
+        if (others.active() && !others.kept(b.lon, b.lat)) { ++replacedCount; return; }
         b.profile = zones.profileOf(b.osmId, b.lon, b.lat, profiles.fallback);
+        if (o.plain && profiles.size() > 1) b.profile = profiles.index(b.levels >= 3 || b.height > 9.5 ? "town" : "rural");
         bs.push_back(std::move(b));
     });
     std::printf("buildings: %zu footprints (%zu without ground height skipped, %zu replaced by landmarks)\n", bs.size(),
@@ -1611,11 +1616,11 @@ void BuildingTiles::writeTree(json extras, const Timer& timer) {
 int runBuildings(const BuildingsOptions& o) {
     Timer timer;
     const Workspace ws = Workspace::load(o.ws);
-    const fs::path out = fs::absolute(o.out) / "buildings";
+    const fs::path out = fs::absolute(o.out) / o.folder;
     fs::remove_all(out);  // a layer is always rebuilt whole: no stale tiles
     fs::create_directories(out);
     // the sources and their attribution (a cadastre) may have changed since the terrain was built
-    writeJson(fs::absolute(o.out) / "source_manifest.json", ws.manifestSummary(), 1);
+    if (!o.plain) writeJson(fs::absolute(o.out) / "source_manifest.json", ws.manifestSummary(), 1);
 
     // Area profiles and the zones that set them; without a profiles file one built-in "town" (the old behaviour).
     BuildingProfiles profiles = o.profiles.empty() ? BuildingProfiles() : BuildingProfiles::load(o.profiles);
@@ -1644,8 +1649,8 @@ int runBuildings(const BuildingsOptions& o) {
         dress(bs, *tex, profiles, out);
         stretchStoreys(bs, *tex);
     }
-    const size_t detailed = chooseDetails(bs, profiles, tex ? &*tex : nullptr);
-    const size_t trimmed = tex ? chooseTrim(bs, *tex) : 0;
+    const size_t detailed = o.plain ? 0 : chooseDetails(bs, profiles, tex ? &*tex : nullptr);
+    const size_t trimmed = tex && !o.plain ? chooseTrim(bs, *tex) : 0;
     for (size_t p = 0; p < profiles.size(); ++p)
         if (perProfile[p])
             std::printf("buildings: profile %s: %zu buildings, %zu heights from the profile\n", profiles[int(p)].name.c_str(),
@@ -1657,7 +1662,7 @@ int runBuildings(const BuildingsOptions& o) {
     tiles.write(detailed || trimmed);
     tiles.writeMass();
 
-    json extras = {{"layer", "buildings"}, {"buildings", bs.size()}, {"content_level", o.contentLevel},
+    json extras = {{"layer", o.folder}, {"buildings", bs.size()}, {"content_level", o.contentLevel},
                    {"coarse_level", o.coarseLevel}, {"textured", tex.has_value()}};
     json profs = json::object();
     for (size_t p = 0; p < profiles.size(); ++p)

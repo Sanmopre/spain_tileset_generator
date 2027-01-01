@@ -144,6 +144,24 @@ int main(int argc, char** argv) {
         ring[i]->add_option("--exclude", hoo[i].exclude, "cut out these polygons too (GeoJSON or workspaces; repeatable)");
         ring[i]->add_option("--threads", hoo[i].threads);
     }
+    AroundOptions aro[3];
+    CLI::App* around[3] = {app.add_subcommand("horizon_towns", "the buildings around the area, from the build step around"),
+                           app.add_subcommand("horizon_trees", "single trees just outside of the area"),
+                           app.add_subcommand("horizon_woods", "pieces of wood beyond them")};
+    for (int i = 0; i < 3; ++i) {
+        around[i]->add_option("--ws", aro[i].ws, "workspace directory")->required();
+        around[i]->add_option("--out", aro[i].out, "output tileset directory")->required();
+        if (i == 0) {
+            around[i]->add_option("--textures", aro[i].textures, "facade/roof texture folder with textures.json (\"\" for untextured)")->capture_default_str();
+            around[i]->add_option("--profiles", aro[i].profiles, "building profiles (zones/profiles.json): floors of buildings that nobody knows them of");
+        } else {
+            around[i]->add_option("--assets", aro[i].assets, "tree asset folder with trees.json")->capture_default_str();
+            around[i]->add_option("--seed", aro[i].seed)->capture_default_str();
+        }
+        around[i]->add_option("--clip", aro[i].clip, "the polygon that terrain and water were clipped to (default: the buffered AOI)");
+        around[i]->add_option("--exclude", aro[i].exclude, "nothing in these polygons (GeoJSON or workspaces; repeatable)");
+        around[i]->add_option("--threads", aro[i].threads);
+    }
 
     RoadsOptions ro;
     auto* roads = app.add_subcommand("roads", "OSM roads as textured ribbons draped on the DEM, with painted lines and bridges");
@@ -366,6 +384,9 @@ int main(int argc, char** argv) {
         if (*water) return layer(wo, runWater);
         if (*ring[0]) return layer(hoo[0], runHorizon);
         if (*ring[1]) return layer(hoo[1], runHorizonWater);
+        if (*around[0]) return layer(aro[0], runHorizonTowns);
+        if (*around[1]) return layer(aro[1], runHorizonTrees);
+        if (*around[2]) return layer(aro[2], runHorizonWoods);
         if (*roads) return layer(ro, runRoads);
         if (*furniture) return layer(fo, runFurniture);
         if (*airport) return layer(apo, runAirport);

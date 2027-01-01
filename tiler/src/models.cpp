@@ -67,6 +67,7 @@ int Library::at(const std::string& name) const {
 void Library::copyTo(const fs::path& assets, const std::set<int>& used) const {
     struct Picture { double cutoff = 0; bool normal = false; };
     std::map<std::string, Picture> pictures;
+    std::set<std::string> views;  // pictures of a tree from all sides
     for (int i : used)
         for (const Level& l : models[size_t(i)].levels) {
             const fs::path to = assets / l.file;
@@ -74,7 +75,9 @@ void Library::copyTo(const fs::path& assets, const std::set<int>& used) const {
             fs::copy_file(dir / l.file, to, fs::copy_options::overwrite_existing);
             for (const Prim& p : l.prims) {
                 const json& m = materials.at(p.material);
-                if (m.contains("texture")) pictures[m["texture"]] = {m.value("cutoff", 0.0), false};
+                std::string own;
+                if (m.contains("views")) views.insert(own = m["views"]["name"].get<std::string>());
+                if (m.contains("texture") && (own.empty() || m["texture"] != own + "_colour.png")) pictures[m["texture"]] = {m.value("cutoff", 0.0), false};
                 if (m.contains("normal")) pictures[m["normal"]] = {0, true};
             }
         }
@@ -90,6 +93,21 @@ void Library::copyTo(const fs::path& assets, const std::set<int>& used) const {
             if (!Compression::ktx2) { fs::copy_file(from, to, fs::copy_options::overwrite_existing); return; }
             if (from.extension() == ".jpg") { writeFile(fs::path(to).replace_extension(".ktx2"), jpegToKtx2(from, how.normal)); return; }
             writeFile(fs::path(to).replace_extension(".ktx2"), rgbaToKtx2(from, float(how.cutoff)));
+        } catch (const std::exception& e) {
+            std::lock_guard lk(mtx);
+            error = e.what();
+        }
+    });
+    // two atlases, each out of two files: red, green, blue and what goes into alpha
+    const std::vector<std::string> sets(views.begin(), views.end());
+    parallelFor(sets.size() * 2, defaultThreads(), [&](size_t i, unsigned) {
+        const bool normal = i % 2;
+        const std::string name = sets[i / 2] + (normal ? "_normal" : "_colour");
+        const fs::path rgb = dir / "textures" / (name + ".jpg"), alpha = dir / "textures" / (sets[i / 2] + (normal ? "_height.jpg" : "_cover.jpg"));
+        try {
+            const fs::path to = assets / "textures" / name;
+            if (Compression::ktx2) writeFile(fs::path(to).concat(".ktx2"), jointToKtx2(rgb, alpha, !normal, normal ? 0.f : 0.4f));
+            else jointToPng(rgb, alpha, fs::path(to).concat(".png"));
         } catch (const std::exception& e) {
             std::lock_guard lk(mtx);
             error = e.what();
@@ -118,7 +136,8 @@ void setMotion(json& material, const json& motion) {
     if (motion.size() > 1) material["extras"]["motion_values"] = json(motion.begin() + 1, motion.end());
 }
 
-std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int level, const std::string& prefix, Shadows shadows, const Features* features) {
+std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int level, const std::string& prefix, Shadows shadows, const Features* features,
+                         bool distant) {
     double lon = 0, lat = 0, h = 0;
     for (const Copy& c : list) { lon += c.lon; lat += c.lat; h += c.h; }
     const double n = double(list.size());
@@ -149,6 +168,12 @@ std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int 
         if (m.contains("emissive")) {  // screens, signals, bulbs
             o["emissiveFactor"] = m["emissive"];
             if (m.contains("texture")) o["emissiveTexture"] = {{"index", texture(m["texture"])}};
+        }
+        if (m.contains("views") && !shadowOnly) {  // the same tree from all sides, for programs that turn a card to the camera (loader: TileMaterialData)
+            const json& v = m["views"];
+            const std::string file = v["name"];
+            o["extras"]["tree_views"] = {{"grid", v["grid"]}, {"centre", v["centre"]}, {"radius", v["radius"]}, {"colour", texture(file + "_colour.png")}, {"normal", texture(file + "_normal.png")}};
+            if (distant) o["name"] = name + "_distant";  // (Iris then leaves out the exact depth of every leaf, which costs much in a wood)
         }
         if (const json& how = moves.is_null() && m.contains("motion") ? m["motion"] : moves; !how.is_null()) setMotion(o, how);
         if (m.value("double_sided", false)) o["doubleSided"] = true;
@@ -197,6 +222,7 @@ std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int 
                       {"NORMAL", read(p, "NORMAL", 12, gl::FLOAT, v, "VEC3")}};
             const json& mat = lib.materials.at(p.material);
             if (mat.contains("texture")) a["TEXCOORD_0"] = read(p, "TEXCOORD_0", 8, gl::FLOAT, v, "VEC2");
+            if (p.at.contains("TEXCOORD_1") && !shadowOnly) a["TEXCOORD_1"] = read(p, "TEXCOORD_1", 8, gl::FLOAT, v, "VEC2");
             if (p.at.contains("TANGENT") && mat.contains("normal") && lv == 0 && !shadowOnly) a["TANGENT"] = read(p, "TANGENT", 16, gl::FLOAT, v, "VEC4");
             if (p.at.contains("COLOR_0") && !shadowOnly) a["COLOR_0"] = read(p, "COLOR_0", 4, gl::UNSIGNED_BYTE, v, "VEC4");
             const int idx = read(p, "indices", 0, p.indexType, p.indices, "SCALAR");

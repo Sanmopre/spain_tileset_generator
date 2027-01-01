@@ -106,6 +106,7 @@ Workspace Workspace::load(const fs::path& root) {
     for (auto& f : aoi["features"]) {
         const std::string role = f["properties"].value("role", "");
         if (role == "buffered") ws.aoiBuffered = parseGeom(f["geometry"]);
+        else if (role == "near") ws.aoiNear = parseGeom(f["geometry"]);
         else if (role == "original") ws.aoi = parseGeom(f["geometry"]);
     }
     if (ws.aoiBuffered.polys.empty()) throw std::runtime_error("aoi.geojson has no buffered polygon");

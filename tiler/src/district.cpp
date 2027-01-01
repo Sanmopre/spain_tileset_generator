@@ -24,6 +24,8 @@
 //   - damaged and collapsed versions of the buildings (packages made with "states") are small tilesets of their own in
 //     district/states/, which a client loads when it leaves the building out. district/buildings.json lists all buildings
 //     with what is known about them and where their versions are.
+//   - trees far away are cards, and carry the pictures from all sides that the package has of them (tree_views/): one that turns
+//     to the camera in Iris (material extras.tree_views, as the trees of models.cpp);
 //   - the closest trees are too detailed for the shadow maps, which draw them up to four times more: next to them lie the
 //     same trees of the next level (material extras.shadow_only, fully transparent), and only those cast shadows in the
 //     Godot client (the detailed ones have extras.shadow_stand_in).
@@ -108,6 +110,49 @@ struct Mesh {
     Box box;
     size_t tris = 0;
     std::string key;  // the same for equal meshes, whatever tile or district they are in
+    int views = -1;   // of a tree far away: its entry in Views::trees
+};
+
+// Pictures of the trees from all sides (package: tree_views/views.json, from scripts/tree_views.py of the generator).
+struct Views {
+    fs::path dir;
+    int grid = 0;
+    json trees = json::array();
+
+    explicit Views(const fs::path& package) : dir(package / "tree_views") {
+        if (!fs::exists(dir / "views.json")) return;  // (made before there were any)
+        const json doc = json::parse(std::ifstream(dir / "views.json"));
+        grid = doc.at("grid");
+        trees = doc.at("trees");
+    }
+    // The tree on a card: all of them share one picture, and the first card shows the part with its middle at `at` (v upwards).
+    int of(const Mesh& m, const json& materials) const {
+        if (trees.empty() || m.prims.size() != 1 || m.tris > 24 || m.prims[0].material < 0) return -1;
+        const Prim& p = m.prims[0];
+        if (!materials[p.material].value("name", "").starts_with("Foliage_Far") || p.idx.size() < 6) return -1;
+        float lo[2] = {9, 9}, hi[2] = {-9, -9};
+        for (int i = 0; i < 6; ++i)
+            for (int k = 0; k < 2; ++k) lo[k] = std::min(lo[k], p.uv[2 * p.idx[i] + k]), hi[k] = std::max(hi[k], p.uv[2 * p.idx[i] + k]);
+        for (size_t i = 0; i < trees.size(); ++i)
+            if (std::abs(trees[i]["at"][0].get<double>() - (lo[0] + hi[0]) / 2) < 0.003 && std::abs(1 - trees[i]["at"][1].get<double>() - (lo[1] + hi[1]) / 2) < 0.003) return int(i);
+        return -1;
+    }
+    // TEXCOORD_1: the corners of the first card, which turns to the camera; the others fold up.
+    static std::vector<float> corners(const Prim& p) {
+        std::vector<float> out(p.pos.size() / 3 * 2, 9.f);
+        Box b;
+        for (int i = 0; i < 6; ++i) b.add(Vec3{p.pos[3 * p.idx[i]], p.pos[3 * p.idx[i] + 1], p.pos[3 * p.idx[i] + 2]});
+        const int wide = b.hi[0] - b.lo[0] > b.hi[2] - b.lo[2] ? 0 : 2;
+        const auto at = [&](int i, int k) { return double(p.pos[3 * p.idx[i] + k]); };
+        // (counter-clockwise, as the file has it, whichever way the card faces)
+        const double turn = (at(1, wide) - at(0, wide)) * (at(2, 1) - at(0, 1)) - (at(2, wide) - at(0, wide)) * (at(1, 1) - at(0, 1));
+        for (int i = 0; i < 6; ++i) {
+            const double side = at(i, wide) > (b.lo[wide] + b.hi[wide]) / 2 ? 1 : -1;
+            out[2 * p.idx[i]] = float(turn > 0 ? side : -side);
+            out[2 * p.idx[i] + 1] = at(i, 1) > (b.lo[1] + b.hi[1]) / 2 ? 1.f : -1.f;
+        }
+        return out;
+    }
 };
 
 // A mesh placed in the district (glTF frame of the package: x east, y up, z south).
@@ -164,9 +209,17 @@ public:
         files_.try_emplace(name, src, srgb);
         return name;
     }
+    // A picture out of two files, the second one its alpha (src_colour.jpg and _cover.jpg, or src_normal.jpg and _height.jpg).
+    std::string addJoint(const fs::path& src, bool colour) {
+        const std::string name = "tree_" + src.filename().string() + (colour ? "_colour" : "_normal") + (Compression::ktx2 ? ".ktx2" : ".png");
+        joint_.try_emplace(name, src, colour);
+        return name;
+    }
     size_t write(unsigned threads) {
         fs::create_directories(dir_);
         std::vector<std::pair<std::string, std::pair<fs::path, bool>>> all(files_.begin(), files_.end());
+        const size_t whole = all.size();
+        all.insert(all.end(), joint_.begin(), joint_.end());
         std::atomic<size_t> bytes{0};
         std::mutex m;
         std::string error;
@@ -174,7 +227,11 @@ public:
         parallelFor(all.size(), threads, [&](size_t i, unsigned) {
             try {
                 const auto& [src, srgb] = all[i].second;
-                if (Compression::ktx2) {
+                if (i >= whole) {
+                    const fs::path rgb = fs::path(src).concat(srgb ? "_colour.jpg" : "_normal.jpg"), alpha = fs::path(src).concat(srgb ? "_cover.jpg" : "_height.jpg");
+                    if (Compression::ktx2) writeFile(dir_ / all[i].first, jointToKtx2(rgb, alpha, srgb, srgb ? 0.4f : 0.f));
+                    else jointToPng(rgb, alpha, dir_ / all[i].first);
+                } else if (Compression::ktx2) {
                     // encoding takes minutes, and a picture's name is the hash of its content: kept next to the package
                     const fs::path kept = src.parent_path() / "ktx2" / all[i].first;
                     if (!fs::exists(kept)) writeFile(kept, toKtx2(src, srgb));
@@ -192,7 +249,7 @@ public:
         if (!error.empty()) throw std::runtime_error(error);
         return bytes;
     }
-    size_t size() const { return files_.size(); }
+    size_t size() const { return files_.size() + joint_.size(); }
     // Geometry that many tiles show, written at once.
     void share(const std::string& name, const std::vector<const PackedView*>& views) {
         if (!shared_.insert(name).second) return;
@@ -206,7 +263,7 @@ public:
 
 private:
     fs::path dir_;
-    std::map<std::string, std::pair<fs::path, bool>> files_;
+    std::map<std::string, std::pair<fs::path, bool>> files_, joint_;
     std::set<std::string> shared_;
     size_t sharedBytes_ = 0;
 };
@@ -241,7 +298,7 @@ struct Block {
 
 int familyOf(const std::string& group) { return group == "Buildings" ? kBuildings : group == "Trees" ? kTrees : kStreet; }
 
-Block readBlock(const fs::path& p, const json& surfaces) {
+Block readBlock(const fs::path& p, const json& surfaces, const Views& views) {
     GlbFile f = GlbFile::read(p);
     materials::nameSurfaces(f.doc, surfaces);
     Block b;
@@ -281,6 +338,7 @@ Block readBlock(const fs::path& p, const json& surfaces) {
         char key[32];
         std::snprintf(key, sizeof key, "district:%016llx", (unsigned long long)h);
         out.key = key;
+        out.views = views.of(out, f.doc.value("materials", json::array()));
         b.meshes.push_back(std::move(out));
     }
     b.doc = f.doc;
@@ -338,6 +396,7 @@ std::vector<const Item*> standInsOf(const std::vector<const Item*>& items, const
 struct TileWriter {
     const Block& b;
     Assets& assets;
+    const Views& views;
     std::map<int, Soup> soups;
     std::map<int, std::vector<const Item*>> repeated;
     std::vector<Soup> rays;
@@ -398,7 +457,8 @@ struct TileWriter {
             std::array<float, 3> t, s;
             std::array<float, 4> r;
             const bool plain = std::all_of(list.begin(), list.end(), [&](const Item* i) { return decomposeTrs(i->m, t, r, s); });
-            if (plain && (list.size() - 1) * b.meshes[mesh].tris >= kInstanceSaves) {
+            // (a card that turns to the camera needs to know where its tree stands: always an instance)
+            if (plain && ((list.size() - 1) * b.meshes[mesh].tris >= kInstanceSaves || b.meshes[mesh].views >= 0)) {
                 for (const Item* i : list) box.add(b.meshes[mesh].box.moved(i->m));
                 repeated[mesh] = list;
                 if (shadow) shadowMeshes.insert(mesh);
@@ -409,6 +469,21 @@ struct TileWriter {
     }
 
     bool empty() const { return soups.empty() && repeated.empty(); }
+
+    // The cards of a tree far away, with a material of its own: that of all trees and the pictures of this one from all sides.
+    json turning(GltfBuilder& g, const Prim& p, const json& tree, int like) const {
+        const std::string name = tree["name"];
+        const int s = g.addSampler(gl::LINEAR, gl::LINEAR_MIPMAP_LINEAR);
+        auto picture = [&](bool colour) {
+            const int image = g.addImageUri("../assets/" + assets.addJoint(views.dir / name, colour));
+            return Compression::ktx2 ? g.addTextureBasisu(image, s) : g.addTexture(image, s);
+        };
+        json m = g.doc()["materials"][size_t(like)];
+        m["name"] = "Foliage_Far_" + name;
+        m["extras"]["tree_views"] = {{"grid", views.grid}, {"centre", tree["centre"]}, {"radius", tree["radius"]}, {"colour", picture(true)}, {"normal", picture(false)}};
+        return {{"attributes", {{"POSITION", g.addVec3(p.pos, true)}, {"NORMAL", g.addVec3(p.nrm, false)}, {"TEXCOORD_0", g.addVec2(p.uv)}, {"TEXCOORD_1", g.addVec2(Views::corners(p))}}},
+                {"indices", g.addIndices(p.idx, uint32_t(p.pos.size() / 3))}, {"material", g.addMaterial(m)}, {"mode", 4}};
+    }
 
     json featureIds() const {
         return json::array({{{"featureCount", features.size()}, {"attribute", 0}, {"propertyTable", 0}, {"label", "building"}}});
@@ -506,7 +581,10 @@ struct TileWriter {
             const Mesh& mesh = b.meshes[mi];
             const bool shadow = shadowMeshes.count(mi);
             json mp = json::array();
-            const std::vector<PackedMesh>& packed = b.pack(mi);
+            const bool turns = mesh.views >= 0 && !shadow;
+            if (turns) mp.push_back(turning(g, mesh.prims[0], views.trees[size_t(mesh.views)], material(mesh.prims[0].material)));
+            static const std::vector<PackedMesh> none;
+            const std::vector<PackedMesh>& packed = turns ? none : b.pack(mi);
             size_t size = 0;
             for (const PackedMesh& m : packed) size += m.bytes();
             int buffer = -1;
@@ -898,6 +976,7 @@ int runDistrict(const DistrictOptions& o) {
             }
         std::map<std::string, const json*> plain;
         for (const json& b : d.doc.at("buildings")) plain[b.at("ref")] = &b;
+        const Views views(d.dir);
 
         // damaged and collapsed versions: a tileset for each, its levels one in the other
         std::map<std::string, json> versions;  // by ref: state -> uri
@@ -911,7 +990,7 @@ int runDistrict(const DistrictOptions& o) {
                 json tile;
                 Region of;
                 for (int lod = 0; lod <= last; ++lod) {
-                    TileWriter w{b, assets, {}, {}, {}, {}, &plain, {}};
+                    TileWriter w{b, assets, views, {}, {}, {}, {}, &plain, {}};
                     std::vector<const Item*> mine;
                     for (const Item& it : b.items[kBuildings][lod]) if (it.building == i) mine.push_back(&it);
                     if (mine.empty()) continue;
@@ -939,7 +1018,7 @@ int runDistrict(const DistrictOptions& o) {
         Region whole;
         Progress prog("district " + d.name, d.doc.at("blocks").size());
         for (const json& bl : d.doc.at("blocks")) {
-            const Block b = readBlock(d.dir / bl.at("uri").get<std::string>(), d.doc.value("materials", json::object()));
+            const Block b = readBlock(d.dir / bl.at("uri").get<std::string>(), d.doc.value("materials", json::object()), views);
             const std::string stem = d.name + "/" + bl.at("id").get<std::string>() + "_";
             json families = json::array();
             Region of;
@@ -978,7 +1057,7 @@ int runDistrict(const DistrictOptions& o) {
                 json kids = json::array();
                 Region r;
                 for (const Cell& c : cells) {
-                    TileWriter w{b, assets, {}, {}, {}, {}, nullptr, {}};
+                    TileWriter w{b, assets, views, {}, {}, {}, {}, nullptr, {}};
                     for (const Item& i : b.ground) w.bake(i, [&](const Vec3& p) { return cellAt(p, 1) == c; });
                     std::erase_if(w.soups, [](const auto& s) { return s.second.idx.empty(); });
                     if (w.empty()) continue;
@@ -1016,7 +1095,7 @@ int runDistrict(const DistrictOptions& o) {
                             if (!used[lod - 1].count(cc)) continue;
                             if (auto n = node(cc, lod - 1)) { r.add(n->region); kids.push_back(std::move(n->tile)); }
                         }
-                    TileWriter w{b, assets, {}, {}, {}, {}, fam == kBuildings ? &plain : nullptr, {}};
+                    TileWriter w{b, assets, views, {}, {}, {}, {}, fam == kBuildings ? &plain : nullptr, {}};
                     if (auto it = cells[lod].find(c); it != cells[lod].end()) {
                         w.add(it->second);
                         if (fam == kTrees && lod == 0) w.add(standInsOf(it->second, b.items[fam][1]), true);
@@ -1050,7 +1129,7 @@ int runDistrict(const DistrictOptions& o) {
                 families.push_back({{"boundingVolume", r.toJson()}, {"geometricError", err}, {"refine", "REPLACE"}, {"children", spatialTree(kids, err)}});
                 of.add(r);
             }
-            if (bl.contains("states")) writeStates(readBlock(d.dir / bl.at("states").get<std::string>(), d.doc.value("materials", json::object())));
+            if (bl.contains("states")) writeStates(readBlock(d.dir / bl.at("states").get<std::string>(), d.doc.value("materials", json::object()), views));
             prog.tick();
             if (families.empty()) continue;
             blocks.push_back({{"boundingVolume", of.toJson()}, {"geometricError", top}, {"refine", "REPLACE"}, {"children", families}});

@@ -10,6 +10,7 @@
 #                                        (-PinnedGenerator: the one that is checked out, whatever it is)
 #                    [-Only terrain,buildings] [-Only changed]              just these layers, or those that are out of date
 #                    [-Horizon 200]                                         km of land around the area, 0: none
+#                    [-Around 25]                                           km of towns and woods on that land, 0: none
 #                    [-Resume]                                              go on with a run that was stopped
 #                    [-Jobs 2]                                              layers made at the same time
 param(
@@ -19,6 +20,7 @@ param(
     [int]$LeafLevel = 0,
     [double]$PhotoRes = 0,
     [double]$Horizon = -1,
+    [double]$Around = -1,
     [switch]$LowRes,
     [string[]]$Exclude = @(),
     [string]$BuildingProfile = "",
@@ -49,6 +51,7 @@ if ($Exclude) { $list += @("--exclude", ($Exclude -join ",")) }
 if ($Only) { $list += @("--only", ($Only -join ",")) }
 if ($District) { $list += @("--district", ($District -join ",")) }
 if ($Horizon -ge 0) { $list += @("--horizon", $Horizon.ToString([cultureinfo]::InvariantCulture)) }
+if ($Around -ge 0) { $list += @("--around", $Around.ToString([cultureinfo]::InvariantCulture)) }
 if ($LowRes) { $list += "--low-res" }
 if ($Compress) { $list += "--compress" }
 if ($NoPack) { $list += "--no-pack" }

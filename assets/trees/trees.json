@@ -545,17 +545,869 @@
    "roughness": 0.88,
    "double_sided": true
   },
-  "foliage_far": {
+  "foliage_far_pine_stone_pine_a": {
    "texture": "far.png",
    "cutoff": 0.4,
    "surface": "vegetation",
-   "roughness": 0.92
+   "roughness": 0.92,
+   "views": {
+    "name": "views_stone_pine_a",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.8871,
+     0.0
+    ],
+    "radius": 6.2197
+   }
   },
-  "foliage_far_deciduous": {
+  "foliage_far_pine_stone_pine_b": {
    "texture": "far.png",
    "cutoff": 0.4,
    "surface": "vegetation",
-   "roughness": 0.92
+   "roughness": 0.92,
+   "views": {
+    "name": "views_stone_pine_b",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.6216,
+     0.0
+    ],
+    "radius": 4.9698
+   }
+  },
+  "foliage_far_pine_aleppo_pine_a": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_aleppo_pine_a",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.1523,
+     0.0
+    ],
+    "radius": 6.5646
+   }
+  },
+  "foliage_far_pine_aleppo_pine_b": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_aleppo_pine_b",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.1792,
+     0.0
+    ],
+    "radius": 5.4507
+   }
+  },
+  "foliage_far_pine_black_pine_a": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_black_pine_a",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.9904,
+     0.0
+    ],
+    "radius": 7.351
+   }
+  },
+  "foliage_far_pine_black_pine_b": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_black_pine_b",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.6473,
+     0.0
+    ],
+    "radius": 5.9398
+   }
+  },
+  "foliage_far_fir_fir": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_fir",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.3245,
+     0.0
+    ],
+    "radius": 7.2909
+   }
+  },
+  "foliage_far_cypress_cypress": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_cypress",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.8941,
+     0.0
+    ],
+    "radius": 5.1478
+   }
+  },
+  "foliage_far_holm_holm_oak_a": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_holm_oak_a",
+    "grid": 8,
+    "centre": [
+     0.0,
+     3.8217,
+     0.0
+    ],
+    "radius": 4.4592
+   }
+  },
+  "foliage_far_holm_holm_oak_b": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_holm_oak_b",
+    "grid": 8,
+    "centre": [
+     0.0,
+     3.3132,
+     0.0
+    ],
+    "radius": 3.7228
+   }
+  },
+  "foliage_far_deciduous_oak_oak_a": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_oak_a",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.897,
+     0.0
+    ],
+    "radius": 6.2918
+   }
+  },
+  "foliage_far_deciduous_oak_oak_b": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_oak_b",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.9934,
+     0.0
+    ],
+    "radius": 5.2647
+   }
+  },
+  "foliage_far_deciduous_birch_poplar_a": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_poplar_a",
+    "grid": 8,
+    "centre": [
+     0.0,
+     7.4473,
+     0.0
+    ],
+    "radius": 7.8301
+   }
+  },
+  "foliage_far_deciduous_lime_poplar_b": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_poplar_b",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.6985,
+     0.0
+    ],
+    "radius": 7.0438
+   }
+  },
+  "foliage_far_deciduous_hackberry_ash": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_ash",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.696,
+     0.0
+    ],
+    "radius": 6.079
+   }
+  },
+  "foliage_far_deciduous_lime_elm": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_elm",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.3484,
+     0.0
+    ],
+    "radius": 5.8291
+   }
+  },
+  "foliage_far_olive_wild_olive": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_wild_olive",
+    "grid": 8,
+    "centre": [
+     0.0,
+     2.6314,
+     0.0
+    ],
+    "radius": 2.8323
+   }
+  },
+  "foliage_far_pine_stone_pine_c": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_stone_pine_c",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.7071,
+     0.0
+    ],
+    "radius": 7.2094
+   }
+  },
+  "foliage_far_pine_aleppo_pine_c": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_aleppo_pine_c",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.2595,
+     0.0
+    ],
+    "radius": 4.5984
+   }
+  },
+  "foliage_far_pine_black_pine_c": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_black_pine_c",
+    "grid": 8,
+    "centre": [
+     0.0,
+     8.0624,
+     0.0
+    ],
+    "radius": 8.4765
+   }
+  },
+  "foliage_far_holm_holm_oak_c": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_holm_oak_c",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.2537,
+     0.0
+    ],
+    "radius": 4.4985
+   }
+  },
+  "foliage_far_deciduous_oak_oak_c": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_oak_c",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.2986,
+     0.0
+    ],
+    "radius": 4.897
+   }
+  },
+  "foliage_far_cork_cork_oak": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_cork_oak",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.4796,
+     0.0
+    ],
+    "radius": 4.859
+   }
+  },
+  "foliage_far_deciduous_fruit_almond": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_almond",
+    "grid": 8,
+    "centre": [
+     0.0,
+     2.5291,
+     0.0
+    ],
+    "radius": 2.8635
+   }
+  },
+  "foliage_far_eucalyptus_eucalyptus_a": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_eucalyptus_a",
+    "grid": 8,
+    "centre": [
+     0.0,
+     9.5026,
+     0.0
+    ],
+    "radius": 9.9946
+   }
+  },
+  "foliage_far_eucalyptus_eucalyptus_b": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_eucalyptus_b",
+    "grid": 8,
+    "centre": [
+     0.0,
+     8.2036,
+     0.0
+    ],
+    "radius": 8.6534
+   }
+  },
+  "foliage_far_deciduous_plane_plane_a": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_plane_a",
+    "grid": 8,
+    "centre": [
+     0.0,
+     7.1878,
+     0.0
+    ],
+    "radius": 7.701
+   }
+  },
+  "foliage_far_deciduous_plane_plane_b": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_plane_b",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.6749,
+     0.0
+    ],
+    "radius": 5.9954
+   }
+  },
+  "foliage_far_deciduous_lime_lime_tree": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_lime_tree",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.2539,
+     0.0
+    ],
+    "radius": 5.5744
+   }
+  },
+  "foliage_far_deciduous_sophora_sophora": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_sophora",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.7539,
+     0.0
+    ],
+    "radius": 5.0961
+   }
+  },
+  "foliage_far_deciduous_jacaranda_jacaranda": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_jacaranda",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.8843,
+     0.0
+    ],
+    "radius": 5.3815
+   }
+  },
+  "foliage_far_orange_orange_tree": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_orange_tree",
+    "grid": 8,
+    "centre": [
+     0.0,
+     2.2401,
+     0.0
+    ],
+    "radius": 2.4467
+   }
+  },
+  "foliage_far_fir_cedar": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_cedar",
+    "grid": 8,
+    "centre": [
+     0.0,
+     7.2877,
+     0.0
+    ],
+    "radius": 9.8955
+   }
+  },
+  "foliage_far_palm_date_palm": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_date_palm",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.6999,
+     0.0
+    ],
+    "radius": 6.338
+   }
+  },
+  "foliage_far_palm_fan_palm": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_fan_palm",
+    "grid": 8,
+    "centre": [
+     0.0,
+     5.5607,
+     0.0
+    ],
+    "radius": 5.894
+   }
+  },
+  "foliage_far_holm_kermes_a": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_kermes_a",
+    "grid": 8,
+    "centre": [
+     0.0,
+     0.8271,
+     0.0
+    ],
+    "radius": 1.4993
+   }
+  },
+  "foliage_far_privet_kermes_b": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_kermes_b",
+    "grid": 8,
+    "centre": [
+     0.0,
+     0.7843,
+     0.0
+    ],
+    "radius": 1.3562
+   }
+  },
+  "foliage_far_olive_rockrose": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_rockrose",
+    "grid": 8,
+    "centre": [
+     0.0,
+     1.0026,
+     0.0
+    ],
+    "radius": 1.2539
+   }
+  },
+  "foliage_far_cypress_juniper": {
+   "texture": "far.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_juniper",
+    "grid": 8,
+    "centre": [
+     0.0,
+     0.8551,
+     0.0
+    ],
+    "radius": 1.1961
+   }
+  },
+  "foliage_far_pine_grove_pine_a": {
+   "texture": "views_pine_a_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_pine_a_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.7081,
+     0.0
+    ],
+    "radius": 18.4424
+   }
+  },
+  "foliage_far_pine_grove_pine_b": {
+   "texture": "views_pine_b_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_pine_b_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.9321,
+     0.0
+    ],
+    "radius": 19.0561
+   }
+  },
+  "foliage_far_pine_grove_mountain_a": {
+   "texture": "views_mountain_a_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_mountain_a_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     8.2814,
+     0.0
+    ],
+    "radius": 19.4146
+   }
+  },
+  "foliage_far_pine_grove_mountain_b": {
+   "texture": "views_mountain_b_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_mountain_b_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     9.3864,
+     0.0
+    ],
+    "radius": 22.5102
+   }
+  },
+  "foliage_far_holm_grove_holm_a": {
+   "texture": "views_holm_a_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_holm_a_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.8328,
+     0.0
+    ],
+    "radius": 21.2211
+   }
+  },
+  "foliage_far_holm_grove_holm_b": {
+   "texture": "views_holm_b_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_holm_b_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     4.8785,
+     0.0
+    ],
+    "radius": 19.3287
+   }
+  },
+  "foliage_far_deciduous_oak_grove_oak_a": {
+   "texture": "views_oak_a_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_oak_a_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.5387,
+     0.0
+    ],
+    "radius": 21.3313
+   }
+  },
+  "foliage_far_deciduous_oak_grove_oak_b": {
+   "texture": "views_oak_b_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_oak_b_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.2608,
+     0.0
+    ],
+    "radius": 21.6166
+   }
+  },
+  "foliage_far_deciduous_birch_grove_riverside_a": {
+   "texture": "views_riverside_a_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_riverside_a_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     8.2395,
+     0.0
+    ],
+    "radius": 20.0508
+   }
+  },
+  "foliage_far_deciduous_lime_grove_riverside_b": {
+   "texture": "views_riverside_b_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_riverside_b_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     7.8827,
+     0.0
+    ],
+    "radius": 19.2207
+   }
+  },
+  "foliage_far_eucalyptus_grove_gum_a": {
+   "texture": "views_gum_a_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_gum_a_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     10.7293,
+     0.0
+    ],
+    "radius": 21.4536
+   }
+  },
+  "foliage_far_eucalyptus_grove_gum_b": {
+   "texture": "views_gum_b_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_gum_b_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     11.0194,
+     0.0
+    ],
+    "radius": 20.7897
+   }
+  },
+  "foliage_far_pine_grove_pine_thin": {
+   "texture": "views_pine_thin_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_pine_thin_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.707,
+     0.0
+    ],
+    "radius": 18.3019
+   }
+  },
+  "foliage_far_holm_grove_holm_thin": {
+   "texture": "views_holm_thin_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_holm_thin_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     3.5993,
+     0.0
+    ],
+    "radius": 15.2748
+   }
+  },
+  "foliage_far_deciduous_oak_grove_oak_thin": {
+   "texture": "views_oak_thin_wood_colour.png",
+   "cutoff": 0.4,
+   "surface": "vegetation",
+   "roughness": 0.92,
+   "views": {
+    "name": "views_oak_thin_wood",
+    "grid": 8,
+    "centre": [
+     0.0,
+     6.9619,
+     0.0
+    ],
+    "radius": 21.6164
+   }
   }
  },
  "models": {
@@ -721,10 +1573,10 @@
     },
     {
      "file": "models/stone_pine_a_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_pine_stone_pine_a",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -742,7 +1594,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -911,10 +1764,10 @@
     },
     {
      "file": "models/stone_pine_b_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_pine_stone_pine_b",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -932,7 +1785,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -1106,10 +1960,10 @@
     },
     {
      "file": "models/aleppo_pine_a_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_pine_aleppo_pine_a",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -1127,7 +1981,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -1301,10 +2156,10 @@
     },
     {
      "file": "models/aleppo_pine_b_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_pine_aleppo_pine_b",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -1322,7 +2177,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -1496,10 +2352,10 @@
     },
     {
      "file": "models/black_pine_a_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_pine_black_pine_a",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -1517,7 +2373,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -1691,10 +2548,10 @@
     },
     {
      "file": "models/black_pine_b_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_pine_black_pine_b",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -1712,7 +2569,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -1888,10 +2746,10 @@
     },
     {
      "file": "models/fir_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_fir_fir",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -1909,7 +2767,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -2086,10 +2945,10 @@
     },
     {
      "file": "models/cypress_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_cypress_cypress",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -2107,7 +2966,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -2288,10 +3148,10 @@
     },
     {
      "file": "models/holm_oak_a_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_holm_holm_oak_a",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -2309,7 +3169,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -2490,10 +3351,10 @@
     },
     {
      "file": "models/holm_oak_b_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_holm_holm_oak_b",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -2511,7 +3372,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -2687,10 +3549,10 @@
     },
     {
      "file": "models/oak_a_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_oak_oak_a",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -2708,7 +3570,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -2884,10 +3747,10 @@
     },
     {
      "file": "models/oak_b_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_oak_oak_b",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -2905,7 +3768,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -3076,10 +3940,10 @@
     },
     {
      "file": "models/poplar_a_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_birch_poplar_a",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -3097,7 +3961,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -3269,10 +4134,10 @@
     },
     {
      "file": "models/poplar_b_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_lime_poplar_b",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -3290,7 +4155,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -3465,10 +4331,10 @@
     },
     {
      "file": "models/ash_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_hackberry_ash",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -3486,7 +4352,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -3660,10 +4527,10 @@
     },
     {
      "file": "models/elm_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_lime_elm",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -3681,7 +4548,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -3850,10 +4718,10 @@
     },
     {
      "file": "models/wild_olive_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_olive_wild_olive",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -3871,7 +4739,992 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "stone_pine_c": {
+   "group": "conifer",
+   "share": 0.8,
+   "species": [
+    "pinus pinea"
+   ],
+   "height_m": 13.414,
+   "radius_m": 4.331,
+   "crown_m": 8.773,
+   "triangles": [
+    29132,
+    3098,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/stone_pine_c_0.bin",
+     "byte_length": 1068552,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 10820,
+       "index_count": 56196,
+       "index_type": 5123,
+       "min": [
+        -3.938918113708496,
+        -0.15000000596046448,
+        -3.5646872520446777
+       ],
+       "max": [
+        3.9910922050476074,
+        12.36184310913086,
+        4.279440402984619
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 129840,
+        "TEXCOORD_0": 259680,
+        "TANGENT": 346240,
+        "indices": 519360
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 6795,
+       "index_count": 18120,
+       "index_type": 5123,
+       "min": [
+        -4.7734055519104,
+        8.182051658630371,
+        -4.645190715789795
+       ],
+       "max": [
+        4.970253944396973,
+        13.414298057556152,
+        4.887457370758057
+       ],
+       "offsets": {
+        "POSITION": 631752,
+        "NORMAL": 713292,
+        "TEXCOORD_0": 794832,
+        "indices": 849192
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 4905,
+       "index_count": 13080,
+       "index_type": 5123,
+       "min": [
+        -4.2481584548950195,
+        7.7848711013793945,
+        -4.009312629699707
+       ],
+       "max": [
+        4.482071876525879,
+        11.671891212463379,
+        4.548676013946533
+       ],
+       "offsets": {
+        "POSITION": 885432,
+        "NORMAL": 944292,
+        "TEXCOORD_0": 1003152,
+        "indices": 1042392
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/stone_pine_c_1.bin",
+     "byte_length": 120604,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 1420,
+       "index_count": 6642,
+       "index_type": 5123,
+       "min": [
+        -3.359438896179199,
+        -0.15000000596046448,
+        -2.936257839202881
+       ],
+       "max": [
+        3.585902690887451,
+        12.35888385772705,
+        4.054969787597656
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 17040,
+        "TEXCOORD_0": 34080,
+        "indices": 45440
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 1576,
+       "index_count": 2364,
+       "index_type": 5123,
+       "min": [
+        -5.072266101837158,
+        8.265639305114746,
+        -4.746533393859863
+       ],
+       "max": [
+        5.1202850341796875,
+        13.557345390319824,
+        4.964605808258057
+       ],
+       "offsets": {
+        "POSITION": 58724,
+        "NORMAL": 77636,
+        "TEXCOORD_0": 96548,
+        "indices": 109156
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 192,
+       "index_count": 288,
+       "index_type": 5123,
+       "min": [
+        -4.258365631103516,
+        7.576243877410889,
+        -3.717945098876953
+       ],
+       "max": [
+        4.461801528930664,
+        11.902469635009766,
+        4.30977201461792
+       ],
+       "offsets": {
+        "POSITION": 113884,
+        "NORMAL": 116188,
+        "TEXCOORD_0": 118492,
+        "indices": 120028
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/stone_pine_c_2.bin",
+     "byte_length": 872,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_stone_pine_c",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -4.7734055519104,
+        0.0,
+        -4.645190715789795
+       ],
+       "max": [
+        4.970253944396973,
+        13.414298057556152,
+        4.887457370758057
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "TEXCOORD_1": 640,
+        "indices": 800
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "aleppo_pine_c": {
+   "group": "conifer",
+   "share": 1.4,
+   "species": [
+    "pinus",
+    "pinus halepensis",
+    "pinus brutia",
+    "pinus canariensis",
+    "casuarina",
+    "tamarix"
+   ],
+   "height_m": 8.519,
+   "radius_m": 2.744,
+   "crown_m": 2.522,
+   "triangles": [
+    18180,
+    2164,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/aleppo_pine_c_0.bin",
+     "byte_length": 686856,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 6043,
+       "index_count": 30564,
+       "index_type": 5123,
+       "min": [
+        -2.0978896617889404,
+        -0.15000000596046448,
+        -2.125077724456787
+       ],
+       "max": [
+        2.350287675857544,
+        7.699562072753906,
+        1.985701084136963
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 72516,
+        "TEXCOORD_0": 145032,
+        "TANGENT": 193376,
+        "indices": 290064
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 5220,
+       "index_count": 13920,
+       "index_type": 5123,
+       "min": [
+        -3.179335832595825,
+        1.5421667098999023,
+        -2.9235682487487793
+       ],
+       "max": [
+        3.3465969562530518,
+        8.519097328186035,
+        3.2880680561065674
+       ],
+       "offsets": {
+        "POSITION": 351192,
+        "NORMAL": 413832,
+        "TEXCOORD_0": 476472,
+        "indices": 518232
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 3771,
+       "index_count": 10056,
+       "index_type": 5123,
+       "min": [
+        -2.4668517112731934,
+        1.8965485095977783,
+        -2.414987564086914
+       ],
+       "max": [
+        2.927882671356201,
+        7.40703010559082,
+        2.684717893600464
+       ],
+       "offsets": {
+        "POSITION": 546072,
+        "NORMAL": 591324,
+        "TEXCOORD_0": 636576,
+        "indices": 666744
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/aleppo_pine_c_1.bin",
+     "byte_length": 88120,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 992,
+       "index_count": 4458,
+       "index_type": 5123,
+       "min": [
+        -1.956737756729126,
+        -0.15000000596046448,
+        -1.7348297834396362
+       ],
+       "max": [
+        2.229705810546875,
+        7.6364898681640625,
+        1.9341721534729004
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 11904,
+        "TEXCOORD_0": 23808,
+        "indices": 31744
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 1188,
+       "index_count": 1782,
+       "index_type": 5123,
+       "min": [
+        -3.4268596172332764,
+        1.24599289894104,
+        -3.2433507442474365
+       ],
+       "max": [
+        3.4987757205963135,
+        8.800792694091797,
+        3.530225992202759
+       ],
+       "offsets": {
+        "POSITION": 40660,
+        "NORMAL": 54916,
+        "TEXCOORD_0": 69172,
+        "indices": 78676
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 168,
+       "index_count": 252,
+       "index_type": 5123,
+       "min": [
+        -2.110883951187134,
+        2.1108038425445557,
+        -2.546274423599243
+       ],
+       "max": [
+        2.924647569656372,
+        6.981135368347168,
+        2.6294827461242676
+       ],
+       "offsets": {
+        "POSITION": 82240,
+        "NORMAL": 84256,
+        "TEXCOORD_0": 86272,
+        "indices": 87616
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/aleppo_pine_c_2.bin",
+     "byte_length": 872,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_aleppo_pine_c",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.179335832595825,
+        0.0,
+        -2.9235682487487793
+       ],
+       "max": [
+        3.3465969562530518,
+        8.519097328186035,
+        3.2880680561065674
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "TEXCOORD_1": 640,
+        "indices": 800
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "black_pine_c": {
+   "group": "conifer",
+   "share": 1.2,
+   "species": [
+    "pinus nigra",
+    "pinus sylvestris",
+    "pinus pinaster",
+    "pinus radiata",
+    "pinus uncinata",
+    "pinus strobus"
+   ],
+   "height_m": 16.125,
+   "radius_m": 2.261,
+   "crown_m": 8.199,
+   "triangles": [
+    18428,
+    1978,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/black_pine_c_0.bin",
+     "byte_length": 687816,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 6326,
+       "index_count": 32484,
+       "index_type": 5123,
+       "min": [
+        -1.8134726285934448,
+        -0.15000000596046448,
+        -1.887920618057251
+       ],
+       "max": [
+        1.8922306299209595,
+        15.526275634765625,
+        1.5942250490188599
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 75912,
+        "TEXCOORD_0": 151824,
+        "TANGENT": 202432,
+        "indices": 303648
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 4968,
+       "index_count": 13248,
+       "index_type": 5123,
+       "min": [
+        -2.6093273162841797,
+        7.493720531463623,
+        -2.8755149841308594
+       ],
+       "max": [
+        2.5663094520568848,
+        16.124794006347656,
+        2.513233184814453
+       ],
+       "offsets": {
+        "POSITION": 368616,
+        "NORMAL": 428232,
+        "TEXCOORD_0": 487848,
+        "indices": 527592
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 3582,
+       "index_count": 9552,
+       "index_type": 5123,
+       "min": [
+        -2.340906858444214,
+        7.170274257659912,
+        -2.670341968536377
+       ],
+       "max": [
+        2.249476194381714,
+        14.8004732131958,
+        2.241105318069458
+       ],
+       "offsets": {
+        "POSITION": 554088,
+        "NORMAL": 597072,
+        "TEXCOORD_0": 640056,
+        "indices": 668712
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/black_pine_c_1.bin",
+     "byte_length": 81052,
+     "primitives": [
+      {
+       "material": "bark_pine",
+       "vertex_count": 870,
+       "index_count": 3996,
+       "index_type": 5123,
+       "min": [
+        -1.6259702444076538,
+        -0.15000000596046448,
+        -1.5523681640625
+       ],
+       "max": [
+        1.4969242811203003,
+        15.269132614135742,
+        1.4602959156036377
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 10440,
+        "TEXCOORD_0": 20880,
+        "indices": 27840
+       }
+      },
+      {
+       "material": "foliage_pine",
+       "vertex_count": 1108,
+       "index_count": 1662,
+       "index_type": 5123,
+       "min": [
+        -2.885845184326172,
+        7.233399391174316,
+        -3.0587034225463867
+       ],
+       "max": [
+        2.8682029247283936,
+        16.32840347290039,
+        2.5859875679016113
+       ],
+       "offsets": {
+        "POSITION": 35832,
+        "NORMAL": 49128,
+        "TEXCOORD_0": 62424,
+        "indices": 71288
+       }
+      },
+      {
+       "material": "foliage_pine_inner",
+       "vertex_count": 184,
+       "index_count": 276,
+       "index_type": 5123,
+       "min": [
+        -2.2484683990478516,
+        7.2361555099487305,
+        -2.665775775909424
+       ],
+       "max": [
+        2.4168128967285156,
+        15.063322067260742,
+        2.2412936687469482
+       ],
+       "offsets": {
+        "POSITION": 74612,
+        "NORMAL": 76820,
+        "TEXCOORD_0": 79028,
+        "indices": 80500
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/black_pine_c_2.bin",
+     "byte_length": 872,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_black_pine_c",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -2.6093273162841797,
+        0.0,
+        -2.8755149841308594
+       ],
+       "max": [
+        2.5663094520568848,
+        16.124794006347656,
+        2.513233184814453
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "TEXCOORD_1": 640,
+        "indices": 800
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "holm_oak_c": {
+   "group": "broadleaf",
+   "share": 1.4,
+   "species": [
+    "quercus ilex",
+    "quercus rotundifolia",
+    "quercus coccifera",
+    "ceratonia",
+    "arbutus",
+    "laurus",
+    "magnolia grandiflora",
+    "ficus",
+    "phillyrea",
+    "eriobotrya",
+    "schinus",
+    "pittosporum",
+    "pistacia"
+   ],
+   "height_m": 8.507,
+   "radius_m": 2.974,
+   "crown_m": 1.495,
+   "triangles": [
+    26516,
+    2756,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/holm_oak_c_0.bin",
+     "byte_length": 1000920,
+     "primitives": [
+      {
+       "material": "bark_holm",
+       "vertex_count": 8538,
+       "index_count": 43548,
+       "index_type": 5123,
+       "min": [
+        -2.5472264289855957,
+        -0.15000000596046448,
+        -2.459001064300537
+       ],
+       "max": [
+        2.3725924491882324,
+        7.806973457336426,
+        2.86204195022583
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 102456,
+        "TEXCOORD_0": 204912,
+        "TANGENT": 273216,
+        "indices": 409824
+       }
+      },
+      {
+       "material": "foliage_holm",
+       "vertex_count": 7839,
+       "index_count": 20904,
+       "index_type": 5123,
+       "min": [
+        -3.4508843421936035,
+        0.47048240900039673,
+        -3.351379871368408
+       ],
+       "max": [
+        3.178636074066162,
+        8.5073823928833,
+        3.659982204437256
+       ],
+       "offsets": {
+        "POSITION": 496920,
+        "NORMAL": 590988,
+        "TEXCOORD_0": 685056,
+        "indices": 747768
+       }
+      },
+      {
+       "material": "foliage_holm_inner",
+       "vertex_count": 5661,
+       "index_count": 15096,
+       "index_type": 5123,
+       "min": [
+        -3.0976176261901855,
+        0.5285343527793884,
+        -3.174154043197632
+       ],
+       "max": [
+        2.6890017986297607,
+        7.1492791175842285,
+        3.109121799468994
+       ],
+       "offsets": {
+        "POSITION": 789576,
+        "NORMAL": 857508,
+        "TEXCOORD_0": 925440,
+        "indices": 970728
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_oak_c_1.bin",
+     "byte_length": 117656,
+     "primitives": [
+      {
+       "material": "bark_holm",
+       "vertex_count": 1120,
+       "index_count": 5208,
+       "index_type": 5123,
+       "min": [
+        -2.3276147842407227,
+        -0.15000000596046448,
+        -2.032458782196045
+       ],
+       "max": [
+        1.9516525268554688,
+        7.385313034057617,
+        2.476747751235962
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 13440,
+        "TEXCOORD_0": 26880,
+        "indices": 35840
+       }
+      },
+      {
+       "material": "foliage_holm",
+       "vertex_count": 1848,
+       "index_count": 2772,
+       "index_type": 5123,
+       "min": [
+        -3.7697112560272217,
+        0.3203503489494324,
+        -3.631517171859741
+       ],
+       "max": [
+        3.434905529022217,
+        8.696961402893066,
+        3.999964714050293
+       ],
+       "offsets": {
+        "POSITION": 46256,
+        "NORMAL": 68432,
+        "TEXCOORD_0": 90608,
+        "indices": 105392
+       }
+      },
+      {
+       "material": "foliage_holm_inner",
+       "vertex_count": 192,
+       "index_count": 288,
+       "index_type": 5123,
+       "min": [
+        -3.284573793411255,
+        0.1782582402229309,
+        -3.371642589569092
+       ],
+       "max": [
+        2.794520378112793,
+        7.319263935089111,
+        3.557159900665283
+       ],
+       "offsets": {
+        "POSITION": 110936,
+        "NORMAL": 113240,
+        "TEXCOORD_0": 115544,
+        "indices": 117080
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_oak_c_2.bin",
+     "byte_length": 872,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_holm_oak_c",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -3.4508843421936035,
+        0.0,
+        -3.351379871368408
+       ],
+       "max": [
+        3.178636074066162,
+        8.5073823928833,
+        3.659982204437256
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "TEXCOORD_1": 640,
+        "indices": 800
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "oak_c": {
+   "group": "broadleaf",
+   "share": 1.1,
+   "species": [
+    "quercus",
+    "castanea",
+    "fagus",
+    "juglans",
+    "carya",
+    "aesculus",
+    "carpinus",
+    "corylus"
+   ],
+   "height_m": 8.597,
+   "radius_m": 3.585,
+   "crown_m": 2.01,
+   "triangles": [
+    27056,
+    3238,
+    12
+   ],
+   "levels": [
+    {
+     "file": "models/oak_c_0.bin",
+     "byte_length": 1000320,
+     "primitives": [
+      {
+       "material": "bark_oak",
+       "vertex_count": 9958,
+       "index_count": 51168,
+       "index_type": 5123,
+       "min": [
+        -3.1704201698303223,
+        -0.15000000596046448,
+        -2.8767926692962646
+       ],
+       "max": [
+        3.0786733627319336,
+        7.612152099609375,
+        3.0462772846221924
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 119496,
+        "TEXCOORD_0": 238992,
+        "TANGENT": 318656,
+        "indices": 477984
+       }
+      },
+      {
+       "material": "foliage_oak",
+       "vertex_count": 6534,
+       "index_count": 17424,
+       "index_type": 5123,
+       "min": [
+        -4.2259016036987305,
+        0.6720539927482605,
+        -4.024077415466309
+       ],
+       "max": [
+        4.134763717651367,
+        8.597149848937988,
+        4.163156986236572
+       ],
+       "offsets": {
+        "POSITION": 580320,
+        "NORMAL": 658728,
+        "TEXCOORD_0": 737136,
+        "indices": 789408
+       }
+      },
+      {
+       "material": "foliage_oak_inner",
+       "vertex_count": 4716,
+       "index_count": 12576,
+       "index_type": 5123,
+       "min": [
+        -3.9920706748962402,
+        0.985340416431427,
+        -3.109314203262329
+       ],
+       "max": [
+        3.506288766860962,
+        6.917476177215576,
+        3.87679123878479
+       ],
+       "offsets": {
+        "POSITION": 824256,
+        "NORMAL": 880848,
+        "TEXCOORD_0": 937440,
+        "indices": 975168
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_c_1.bin",
+     "byte_length": 122660,
+     "primitives": [
+      {
+       "material": "bark_oak",
+       "vertex_count": 1526,
+       "index_count": 7164,
+       "index_type": 5123,
+       "min": [
+        -3.117981433868408,
+        -0.15000000596046448,
+        -2.484598398208618
+       ],
+       "max": [
+        3.0760087966918945,
+        7.492130279541016,
+        2.761429786682129
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 18312,
+        "TEXCOORD_0": 36624,
+        "indices": 48832
+       }
+      },
+      {
+       "material": "foliage_oak",
+       "vertex_count": 1508,
+       "index_count": 2262,
+       "index_type": 5123,
+       "min": [
+        -4.483971118927002,
+        0.31233811378479004,
+        -4.455974102020264
+       ],
+       "max": [
+        4.412120342254639,
+        8.797968864440918,
+        4.440706729888916
+       ],
+       "offsets": {
+        "POSITION": 63160,
+        "NORMAL": 81256,
+        "TEXCOORD_0": 99352,
+        "indices": 111416
+       }
+      },
+      {
+       "material": "foliage_oak_inner",
+       "vertex_count": 192,
+       "index_count": 288,
+       "index_type": 5123,
+       "min": [
+        -3.699777603149414,
+        0.7079620957374573,
+        -3.2344329357147217
+       ],
+       "max": [
+        3.7601284980773926,
+        6.598603248596191,
+        4.091328144073486
+       ],
+       "offsets": {
+        "POSITION": 115940,
+        "NORMAL": 118244,
+        "TEXCOORD_0": 120548,
+        "indices": 122084
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_c_2.bin",
+     "byte_length": 872,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_oak_c",
+       "vertex_count": 20,
+       "index_count": 36,
+       "index_type": 5123,
+       "min": [
+        -4.2259016036987305,
+        0.0,
+        -4.024077415466309
+       ],
+       "max": [
+        4.134763717651367,
+        8.597149848937988,
+        4.163156986236572
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 240,
+        "TEXCOORD_0": 480,
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -4040,10 +5893,10 @@
     },
     {
      "file": "models/cork_oak_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_cork_cork_oak",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -4061,7 +5914,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -4235,10 +6089,10 @@
     },
     {
      "file": "models/almond_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_fruit_almond",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -4256,7 +6110,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -4430,10 +6285,10 @@
     },
     {
      "file": "models/eucalyptus_a_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_eucalyptus_eucalyptus_a",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -4451,7 +6306,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -4625,10 +6481,10 @@
     },
     {
      "file": "models/eucalyptus_b_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_eucalyptus_eucalyptus_b",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -4646,7 +6502,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -4817,10 +6674,10 @@
     },
     {
      "file": "models/plane_a_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_plane_plane_a",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -4838,7 +6695,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -5009,10 +6867,10 @@
     },
     {
      "file": "models/plane_b_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_plane_plane_b",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -5030,7 +6888,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -5204,10 +7063,10 @@
     },
     {
      "file": "models/lime_tree_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_lime_lime_tree",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -5225,7 +7084,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -5401,10 +7261,10 @@
     },
     {
      "file": "models/sophora_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_sophora_sophora",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -5422,7 +7282,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -5593,10 +7454,10 @@
     },
     {
      "file": "models/jacaranda_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far_deciduous",
+       "material": "foliage_far_deciduous_jacaranda_jacaranda",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -5614,7 +7475,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -5788,10 +7650,10 @@
     },
     {
      "file": "models/orange_tree_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_orange_orange_tree",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -5809,7 +7671,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -5978,10 +7841,10 @@
     },
     {
      "file": "models/cedar_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_fir_cedar",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -5999,7 +7862,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -6172,10 +8036,10 @@
     },
     {
      "file": "models/date_palm_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_palm_date_palm",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -6193,7 +8057,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -6366,10 +8231,10 @@
     },
     {
      "file": "models/fan_palm_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_palm_fan_palm",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -6387,7 +8252,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -6558,10 +8424,10 @@
     },
     {
      "file": "models/kermes_a_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_holm_kermes_a",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -6579,7 +8445,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -6750,10 +8617,10 @@
     },
     {
      "file": "models/kermes_b_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_privet_kermes_b",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -6771,7 +8638,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -6942,10 +8810,10 @@
     },
     {
      "file": "models/rockrose_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_olive_rockrose",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -6963,7 +8831,8 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
-        "indices": 640
+        "TEXCOORD_1": 640,
+        "indices": 800
        }
       }
      ]
@@ -7130,10 +8999,10 @@
     },
     {
      "file": "models/juniper_2.bin",
-     "byte_length": 712,
+     "byte_length": 872,
      "primitives": [
       {
-       "material": "foliage_far",
+       "material": "foliage_far_cypress_juniper",
        "vertex_count": 20,
        "index_count": 36,
        "index_type": 5123,
@@ -7151,6 +9020,1705 @@
         "POSITION": 0,
         "NORMAL": 240,
         "TEXCOORD_0": 480,
+        "TEXCOORD_1": 640,
+        "indices": 800
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_pine_a": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "pinus",
+    "pinus halepensis",
+    "pinus brutia",
+    "pinus canariensis",
+    "casuarina",
+    "tamarix",
+    "pinus pinea"
+   ],
+   "height_m": 11.174,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/pine_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_pine_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -18.442413330078125,
+        -11.734322547912598,
+        -18.442413330078125
+       ],
+       "max": [
+        18.442413330078125,
+        25.15050506591797,
+        18.442413330078125
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/pine_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_pine_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -18.442413330078125,
+        -11.734322547912598,
+        -18.442413330078125
+       ],
+       "max": [
+        18.442413330078125,
+        25.15050506591797,
+        18.442413330078125
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/pine_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_pine_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -18.442413330078125,
+        -11.734322547912598,
+        -18.442413330078125
+       ],
+       "max": [
+        18.442413330078125,
+        25.15050506591797,
+        18.442413330078125
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_pine_b": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "pinus pinea",
+    "pinus",
+    "pinus halepensis",
+    "pinus brutia",
+    "pinus canariensis",
+    "casuarina",
+    "tamarix"
+   ],
+   "height_m": 11.4,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/pine_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_pine_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.056076049804688,
+        -12.123942375183105,
+        -19.056076049804688
+       ],
+       "max": [
+        19.056076049804688,
+        25.988210678100586,
+        19.056076049804688
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/pine_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_pine_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.056076049804688,
+        -12.123942375183105,
+        -19.056076049804688
+       ],
+       "max": [
+        19.056076049804688,
+        25.988210678100586,
+        19.056076049804688
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/pine_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_pine_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.056076049804688,
+        -12.123942375183105,
+        -19.056076049804688
+       ],
+       "max": [
+        19.056076049804688,
+        25.988210678100586,
+        19.056076049804688
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_mountain_a": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "pinus nigra",
+    "pinus sylvestris",
+    "pinus pinaster",
+    "pinus radiata",
+    "pinus uncinata",
+    "pinus strobus"
+   ],
+   "height_m": 13.079,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/mountain_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_mountain_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.414621353149414,
+        -11.133231163024902,
+        -19.414621353149414
+       ],
+       "max": [
+        19.414621353149414,
+        27.69601058959961,
+        19.414621353149414
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/mountain_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_mountain_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.414621353149414,
+        -11.133231163024902,
+        -19.414621353149414
+       ],
+       "max": [
+        19.414621353149414,
+        27.69601058959961,
+        19.414621353149414
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/mountain_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_mountain_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.414621353149414,
+        -11.133231163024902,
+        -19.414621353149414
+       ],
+       "max": [
+        19.414621353149414,
+        27.69601058959961,
+        19.414621353149414
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_mountain_b": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "pinus nigra",
+    "pinus sylvestris",
+    "pinus pinaster",
+    "pinus radiata",
+    "pinus uncinata",
+    "pinus strobus",
+    "abies",
+    "picea",
+    "pseudotsuga",
+    "larix",
+    "sequoia",
+    "sequoiadendron",
+    "araucaria",
+    "metasequoia"
+   ],
+   "height_m": 14.269,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/mountain_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_mountain_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -22.510208129882812,
+        -13.123795509338379,
+        -22.510208129882812
+       ],
+       "max": [
+        22.510208129882812,
+        31.896621704101562,
+        22.510208129882812
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/mountain_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_mountain_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -22.510208129882812,
+        -13.123795509338379,
+        -22.510208129882812
+       ],
+       "max": [
+        22.510208129882812,
+        31.896621704101562,
+        22.510208129882812
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/mountain_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_mountain_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -22.510208129882812,
+        -13.123795509338379,
+        -22.510208129882812
+       ],
+       "max": [
+        22.510208129882812,
+        31.896621704101562,
+        22.510208129882812
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_holm_a": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "quercus ilex",
+    "quercus rotundifolia",
+    "quercus coccifera",
+    "ceratonia",
+    "arbutus",
+    "laurus",
+    "magnolia grandiflora",
+    "ficus",
+    "phillyrea",
+    "eriobotrya",
+    "schinus",
+    "pittosporum",
+    "pistacia"
+   ],
+   "height_m": 7.374,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/holm_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_grove_holm_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.221097946166992,
+        -16.38833999633789,
+        -21.221097946166992
+       ],
+       "max": [
+        21.221097946166992,
+        26.053855895996094,
+        21.221097946166992
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_grove_holm_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.221097946166992,
+        -16.38833999633789,
+        -21.221097946166992
+       ],
+       "max": [
+        21.221097946166992,
+        26.053855895996094,
+        21.221097946166992
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_grove_holm_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.221097946166992,
+        -16.38833999633789,
+        -21.221097946166992
+       ],
+       "max": [
+        21.221097946166992,
+        26.053855895996094,
+        21.221097946166992
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_holm_b": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "quercus ilex",
+    "quercus rotundifolia",
+    "quercus coccifera",
+    "ceratonia",
+    "arbutus",
+    "laurus",
+    "magnolia grandiflora",
+    "ficus",
+    "phillyrea",
+    "eriobotrya",
+    "schinus",
+    "pittosporum",
+    "pistacia",
+    "olea"
+   ],
+   "height_m": 7.305,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/holm_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_grove_holm_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.32870101928711,
+        -14.450190544128418,
+        -19.32870101928711
+       ],
+       "max": [
+        19.32870101928711,
+        24.207212448120117,
+        19.32870101928711
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_grove_holm_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.32870101928711,
+        -14.450190544128418,
+        -19.32870101928711
+       ],
+       "max": [
+        19.32870101928711,
+        24.207212448120117,
+        19.32870101928711
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_grove_holm_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.32870101928711,
+        -14.450190544128418,
+        -19.32870101928711
+       ],
+       "max": [
+        19.32870101928711,
+        24.207212448120117,
+        19.32870101928711
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_oak_a": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "quercus",
+    "castanea",
+    "fagus",
+    "juglans",
+    "carya",
+    "aesculus",
+    "carpinus",
+    "corylus"
+   ],
+   "height_m": 9.954,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/oak_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_grove_oak_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.33127212524414,
+        -14.792527198791504,
+        -21.33127212524414
+       ],
+       "max": [
+        21.33127212524414,
+        27.870019912719727,
+        21.33127212524414
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_grove_oak_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.33127212524414,
+        -14.792527198791504,
+        -21.33127212524414
+       ],
+       "max": [
+        21.33127212524414,
+        27.870019912719727,
+        21.33127212524414
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_grove_oak_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.33127212524414,
+        -14.792527198791504,
+        -21.33127212524414
+       ],
+       "max": [
+        21.33127212524414,
+        27.870019912719727,
+        21.33127212524414
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_oak_b": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "quercus",
+    "castanea",
+    "fagus",
+    "juglans",
+    "carya",
+    "aesculus",
+    "carpinus",
+    "corylus",
+    "fraxinus",
+    "celtis",
+    "alnus",
+    "zelkova",
+    "melia",
+    "ailanthus",
+    "prunus avium"
+   ],
+   "height_m": 9.669,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/oak_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_grove_oak_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.616554260253906,
+        -15.355801582336426,
+        -21.616554260253906
+       ],
+       "max": [
+        21.616554260253906,
+        27.87730598449707,
+        21.616554260253906
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_grove_oak_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.616554260253906,
+        -15.355801582336426,
+        -21.616554260253906
+       ],
+       "max": [
+        21.616554260253906,
+        27.87730598449707,
+        21.616554260253906
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_grove_oak_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.616554260253906,
+        -15.355801582336426,
+        -21.616554260253906
+       ],
+       "max": [
+        21.616554260253906,
+        27.87730598449707,
+        21.616554260253906
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_riverside_a": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "populus",
+    "betula",
+    "ginkgo",
+    "carpinus betulus",
+    "liquidambar",
+    "liriodendron",
+    "fraxinus",
+    "celtis",
+    "alnus",
+    "zelkova",
+    "melia",
+    "ailanthus",
+    "prunus avium"
+   ],
+   "height_m": 13.428,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/riverside_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_birch_grove_riverside_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -20.050792694091797,
+        -11.811327934265137,
+        -20.050792694091797
+       ],
+       "max": [
+        20.050792694091797,
+        28.29025650024414,
+        20.050792694091797
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/riverside_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_birch_grove_riverside_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -20.050792694091797,
+        -11.811327934265137,
+        -20.050792694091797
+       ],
+       "max": [
+        20.050792694091797,
+        28.29025650024414,
+        20.050792694091797
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/riverside_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_birch_grove_riverside_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -20.050792694091797,
+        -11.811327934265137,
+        -20.050792694091797
+       ],
+       "max": [
+        20.050792694091797,
+        28.29025650024414,
+        20.050792694091797
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_riverside_b": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "populus",
+    "carpinus betulus",
+    "liquidambar",
+    "liriodendron",
+    "fraxinus",
+    "celtis",
+    "alnus",
+    "zelkova",
+    "melia",
+    "ailanthus",
+    "prunus avium",
+    "ulmus",
+    "morus",
+    "tipuana",
+    "paulownia",
+    "catalpa"
+   ],
+   "height_m": 11.849,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/riverside_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_lime_grove_riverside_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.22068214416504,
+        -11.337993621826172,
+        -19.22068214416504
+       ],
+       "max": [
+        19.22068214416504,
+        27.103370666503906,
+        19.22068214416504
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/riverside_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_lime_grove_riverside_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.22068214416504,
+        -11.337993621826172,
+        -19.22068214416504
+       ],
+       "max": [
+        19.22068214416504,
+        27.103370666503906,
+        19.22068214416504
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/riverside_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_lime_grove_riverside_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -19.22068214416504,
+        -11.337993621826172,
+        -19.22068214416504
+       ],
+       "max": [
+        19.22068214416504,
+        27.103370666503906,
+        19.22068214416504
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_gum_a": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "eucalyptus",
+    "salix",
+    "corymbia",
+    "elaeagnus",
+    "grevillea",
+    "brachychiton"
+   ],
+   "height_m": 17.102,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/gum_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_eucalyptus_grove_gum_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.45363426208496,
+        -10.724327087402344,
+        -21.45363426208496
+       ],
+       "max": [
+        21.45363426208496,
+        32.18294143676758,
+        21.45363426208496
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/gum_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_eucalyptus_grove_gum_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.45363426208496,
+        -10.724327087402344,
+        -21.45363426208496
+       ],
+       "max": [
+        21.45363426208496,
+        32.18294143676758,
+        21.45363426208496
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/gum_a_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_eucalyptus_grove_gum_a",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.45363426208496,
+        -10.724327087402344,
+        -21.45363426208496
+       ],
+       "max": [
+        21.45363426208496,
+        32.18294143676758,
+        21.45363426208496
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_gum_b": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "eucalyptus",
+    "salix",
+    "corymbia",
+    "elaeagnus",
+    "grevillea",
+    "brachychiton"
+   ],
+   "height_m": 16.561,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/gum_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_eucalyptus_grove_gum_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -20.78971290588379,
+        -9.770347595214844,
+        -20.78971290588379
+       ],
+       "max": [
+        20.78971290588379,
+        31.809080123901367,
+        20.78971290588379
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/gum_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_eucalyptus_grove_gum_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -20.78971290588379,
+        -9.770347595214844,
+        -20.78971290588379
+       ],
+       "max": [
+        20.78971290588379,
+        31.809080123901367,
+        20.78971290588379
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/gum_b_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_eucalyptus_grove_gum_b",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -20.78971290588379,
+        -9.770347595214844,
+        -20.78971290588379
+       ],
+       "max": [
+        20.78971290588379,
+        31.809080123901367,
+        20.78971290588379
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_pine_thin": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "pinus pinea",
+    "pinus",
+    "pinus halepensis",
+    "pinus brutia",
+    "pinus canariensis",
+    "casuarina",
+    "tamarix"
+   ],
+   "height_m": 11.634,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/pine_thin_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_pine_thin",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -18.301851272583008,
+        -11.594832420349121,
+        -18.301851272583008
+       ],
+       "max": [
+        18.301851272583008,
+        25.008869171142578,
+        18.301851272583008
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/pine_thin_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_pine_thin",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -18.301851272583008,
+        -11.594832420349121,
+        -18.301851272583008
+       ],
+       "max": [
+        18.301851272583008,
+        25.008869171142578,
+        18.301851272583008
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/pine_thin_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_pine_grove_pine_thin",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -18.301851272583008,
+        -11.594832420349121,
+        -18.301851272583008
+       ],
+       "max": [
+        18.301851272583008,
+        25.008869171142578,
+        18.301851272583008
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_holm_thin": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "quercus ilex",
+    "quercus rotundifolia",
+    "quercus coccifera",
+    "ceratonia",
+    "arbutus",
+    "laurus",
+    "magnolia grandiflora",
+    "ficus",
+    "phillyrea",
+    "eriobotrya",
+    "schinus",
+    "pittosporum",
+    "pistacia"
+   ],
+   "height_m": 6.166,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/holm_thin_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_grove_holm_thin",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -15.274848937988281,
+        -11.675597190856934,
+        -15.274848937988281
+       ],
+       "max": [
+        15.274848937988281,
+        18.874099731445312,
+        15.274848937988281
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_thin_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_grove_holm_thin",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -15.274848937988281,
+        -11.675597190856934,
+        -15.274848937988281
+       ],
+       "max": [
+        15.274848937988281,
+        18.874099731445312,
+        15.274848937988281
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/holm_thin_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_holm_grove_holm_thin",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -15.274848937988281,
+        -11.675597190856934,
+        -15.274848937988281
+       ],
+       "max": [
+        15.274848937988281,
+        18.874099731445312,
+        15.274848937988281
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "grove_oak_thin": {
+   "group": "grove",
+   "share": 1.0,
+   "species": [
+    "quercus",
+    "castanea",
+    "fagus",
+    "juglans",
+    "carya",
+    "aesculus",
+    "carpinus",
+    "corylus"
+   ],
+   "height_m": 11.369,
+   "radius_m": 12.0,
+   "crown_m": 0.5,
+   "triangles": [
+    8,
+    8,
+    8
+   ],
+   "levels": [
+    {
+     "file": "models/oak_thin_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_grove_oak_thin",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.616443634033203,
+        -14.654529571533203,
+        -21.616443634033203
+       ],
+       "max": [
+        21.616443634033203,
+        28.578357696533203,
+        21.616443634033203
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_thin_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_grove_oak_thin",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.616443634033203,
+        -14.654529571533203,
+        -21.616443634033203
+       ],
+       "max": [
+        21.616443634033203,
+        28.578357696533203,
+        21.616443634033203
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
+        "indices": 640
+       }
+      }
+     ]
+    },
+    {
+     "file": "models/oak_thin_wood.bin",
+     "byte_length": 688,
+     "primitives": [
+      {
+       "material": "foliage_far_deciduous_oak_grove_oak_thin",
+       "vertex_count": 16,
+       "index_count": 24,
+       "index_type": 5123,
+       "min": [
+        -21.616443634033203,
+        -14.654529571533203,
+        -21.616443634033203
+       ],
+       "max": [
+        21.616443634033203,
+        28.578357696533203,
+        21.616443634033203
+       ],
+       "offsets": {
+        "POSITION": 0,
+        "NORMAL": 192,
+        "TEXCOORD_0": 384,
+        "TEXCOORD_1": 512,
         "indices": 640
        }
       }

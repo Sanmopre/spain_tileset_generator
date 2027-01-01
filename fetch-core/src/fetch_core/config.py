@@ -73,6 +73,11 @@ COP_WBM_URL = ("https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_1
 S2_COMPOSITE_URL = ("https://esa-worldcover-s2.s3.eu-central-1.amazonaws.com/rgbnir/2021/{ns}/"
                     "ESA_WorldCover_10m_2021_v200_{ns}{ew}_S2RGBNIR.tif")
 EGM2008_URL = "https://cdn.proj.org/us_nga_egm08_25.tif"
+# Towns and woods around the area, standing on the horizon (fetcher and build step around)
+AROUND_M = 25_000.0         # how far past the area they go; 0: none (init --around)
+AROUND_TREES_M = 1200.0    # single trees up to here, pieces of wood beyond
+AROUND_CANOPY_M = 6.0       # cell of the canopy heights
+AROUND_DEM_M = 30.0
 HORIZON_ATTRIBUTION = [
     "Horizon heights: Copernicus DEM GLO-30, © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under "
     "COPERNICUS by the European Union and ESA; all rights reserved",
