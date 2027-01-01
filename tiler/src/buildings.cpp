@@ -77,7 +77,7 @@ struct Building {
     double x = 0, y = 0;                   // centroid, workspace CRS
     double lon = 0, lat = 0;               // centroid
     std::string roofShapeTag;              // OSM roof:shape
-    double roofRise = NAN;                 // OSM roof:height
+    double mappedRise = NAN;                 // OSM roof:height
     std::string form;                      // "tower" or "plain": no house, so without storeys and windows (build step forms)
     int facade = 0, roof = 0;              // texture sets (with textures)
     RoofShape shape = RoofShape::Flat;
@@ -304,7 +304,7 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
             if (const Ring q = minAreaRect(p[0]); q.size() == 4)
                 wide = std::max(wide, std::min(std::hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), std::hypot(q[2][0] - q[1][0], q[2][1] - q[1][1])));
         if (b.shape != RoofShape::Flat) {
-            b.maxRise = std::min(b.roofRise > 0.5 ? b.roofRise : 0.45 * wide, 0.5 * b.height);
+            b.maxRise = std::min(b.mappedRise > 0.5 ? b.mappedRise : 0.45 * wide, 0.5 * b.height);
             b.height -= b.maxRise;
             b.pitch = 20;  // (as steep as maxRise makes it)
         }
@@ -1425,7 +1425,7 @@ std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions&
         b.catDwellings = number(f, "cadastre_dwellings");
         b.floorsBelow = number(f, "floors_below");
         b.roofShapeTag = text(f, "roof_shape");
-        b.roofRise = number(f, "roof_height");
+        b.mappedRise = number(f, "roof_height");
         b.form = text(f, "form");
         b.groundMin = number(f, "ground_min");
         b.groundMax = number(f, "ground_max", b.groundMin);

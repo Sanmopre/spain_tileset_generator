@@ -25,11 +25,11 @@ REGION = {
 # A rebuilt step makes these stale (they run again after it if the workspace had them), in this order.
 FOLLOWUPS = [
     (("dem", "osm", "catastro"), ("lidar",), "what the points correct is rebuilt"),
+    (("osm", "catastro", "lidar", "dem"), ("forms",), "the buildings are new: what is no house has to leave them again"),
+    (("forms",), ("city_roofs", "heights"), "towers are buildings of their own"),
     (("osm", "catastro", "lidar", "dem"), ("city_roofs",), "the measured roofs divide the buildings again"),
     (("city_roofs",), ("landmarks", "grounds", "heights", "plots"), "the buildings are divided at the levels of their roofs"),
     (("lidar",), ("airport", "landmarks", "grounds", "roadnet", "landcover", "heights", "forest", "crops"), "the points changed the ground, buildings and trees"),
-    (("osm", "catastro", "lidar"), ("forms",), "the buildings are new: what is no house has to leave them again"),
-    (("forms",), ("city_roofs", "heights"), "towers are buildings of their own"),
     (("dem",), ("airport", "landmarks", "grounds"), "dem is rebuilt"),
     (("osm",), ("catastro", "landmarks", "grounds", "roadnet", "hydro", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "osm rebuilds the database"),
     (("catastro",), ("grounds", "roadnet", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "catastro changed the buildings"),
