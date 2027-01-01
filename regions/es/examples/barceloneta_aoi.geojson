@@ -1,0 +1,1 @@
+{"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "barceloneta"}, "geometry": {"type": "Polygon", "coordinates": [[[2.171438, 41.362322], [2.202562, 41.362322], [2.202562, 41.385678], [2.171438, 41.385678], [2.171438, 41.362322]]]}}]}

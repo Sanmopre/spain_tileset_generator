@@ -165,6 +165,42 @@ def sprig(px=512, seed=5):
     return np.dstack([to_srgb255(out.clip(0, 1)), a * 255]).clip(0, 255).astype(np.uint8)
 
 
+def litter(px=1024, size_m=8.0, seed=8):
+    """8 m of tipped household waste: bags, sheets, boards and scraps on top of each other -> colour (linear), normal map"""
+    from PIL import Image, ImageDraw, ImageFilter
+    rng = np.random.default_rng(seed)
+    tones = np.array([(214, 212, 205), (188, 186, 178), (150, 140, 122), (122, 98, 70), (160, 128, 88), (38, 38, 40), (62, 66, 70), (70, 96, 138), (96, 128, 150), (78, 110, 82),
+                      (150, 62, 50), (190, 160, 78), (110, 104, 94), (92, 82, 68)])
+    often = np.array([16, 14, 12, 10, 7, 9, 7, 4, 4, 3, 2, 2, 12, 12.0])
+    colour, height = Image.new("RGB", (px, px), (88, 78, 64)), Image.new("F", (px, px), 0.0)
+    for i in range(5200):
+        big = 1 - i / 5200
+        l = px / size_m * rng.uniform(0.08, 0.26 + 0.54 * big)
+        w, x, y, a = l * rng.uniform(0.15, 0.95), rng.uniform(0, px), rng.uniform(0, px), rng.uniform(0, np.pi)
+        n = int(rng.integers(4, 9))
+        t = np.sort(rng.uniform(0, 2 * np.pi, n))
+        ring = np.column_stack([np.cos(t) * l / 2, np.sin(t) * w / 2]) if n > 4 else np.array([(-l, -w), (l, -w), (l, w), (-l, w)]) / 2 * rng.uniform(0.75, 1.0, (4, 1))
+        ring = ring @ np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+        c = tones[rng.choice(len(tones), p=often / often.sum())] * rng.uniform(0.6, 1.05)
+        z, off = float(rng.uniform(0, 1)), max(1.5, l * 0.05)
+        for dx in (-px, 0, px):
+            for dy in (-px, 0, px):
+                if not (-l < x + dx < px + l and -l < y + dy < px + l):
+                    continue
+                q = ring + (x + dx, y + dy)
+                ImageDraw.Draw(colour, "RGBA").polygon([tuple(v) for v in q + off], fill=(18, 16, 14, 120))                  # (its shade)
+                ImageDraw.Draw(colour).polygon([tuple(v) for v in q], fill=tuple(int(v) for v in c))
+                ImageDraw.Draw(height).polygon([tuple(v) for v in q], fill=z)
+                if n > 4:                                       # a bag: a lighter back and folds
+                    ImageDraw.Draw(colour).polygon([tuple(v) for v in (ring * 0.55 - off * 0.6) + (x + dx, y + dy)], fill=tuple(int(min(255, v * 1.18 + 6)) for v in c))
+                    ImageDraw.Draw(height).polygon([tuple(v) for v in (ring * 0.55) + (x + dx, y + dy)], fill=z + 0.35)
+    lin = bands(srgb_to_linear(np.asarray(colour, float)))
+    h = np.asarray(height)
+    h = np.fft.ifft2(np.fft.fft2(h) * np.exp(-((np.fft.fftfreq(px)[:, None] ** 2 + np.fft.fftfreq(px)[None] ** 2) * 2 * (np.pi * 1.6) ** 2))).real
+    dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2
+    return lin, unit_normals(-dx * 2.6, dy * 2.6)
+
+
 def unit_normals(nx, ny):
     n = np.dstack([nx, ny, np.ones_like(nx)])
     n /= np.linalg.norm(n, axis=2, keepdims=True)
@@ -178,7 +214,7 @@ def main():
     args = ap.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
     args.out.mkdir(parents=True, exist_ok=True)
-    doc = {"source": "Poly Haven (polyhaven.com), CC0 1.0; nets, sprig, sheet, film, mosaic, foliage and ripples computed by tools/import_plot_textures.py", "materials": {}}
+    doc = {"source": "Poly Haven (polyhaven.com), CC0 1.0; nets, sprig, sheet, film, mosaic, foliage, litter and ripples computed by tools/import_plot_textures.py", "materials": {}}
     for name, s in SETS.items():
         lin = srgb_to_linear(fetch(s["asset"], "diff", args.cache)).astype(np.float64)
         grey = lin.mean()
@@ -209,13 +245,17 @@ def main():
     write_jpg(np.clip(to_srgb255(colour), 0, 255), args.out / "foliage.jpg", quality=88)
     write_jpg(normal, args.out / "foliage_n.jpg", quality=88)
     doc["materials"]["vegetation"] = {"file": "foliage.jpg", "normal_file": "foliage_n.jpg", "size_m": 1.2, "roughness": 0.75}
+    colour, normal = litter()
+    write_jpg(np.clip(to_srgb255(colour), 0, 255), args.out / "litter.jpg", quality=86)
+    write_jpg(normal, args.out / "litter_n.jpg", quality=88)
+    doc["materials"]["gravel#litter"] = {"file": "litter.jpg", "normal_file": "litter_n.jpg", "size_m": 8.0, "roughness": 0.85}
     write_jpg(ripples(), args.out / "ripples_n.jpg", quality=94)
     doc["materials"]["water"] = {"file": "", "normal_file": "ripples_n.jpg", "size_m": 4.0, "roughness": 0.03}
     (args.out / "plots.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     (args.out / "LICENSE.txt").write_text(
         "Made by tools/import_plot_textures.py from Poly Haven textures (https://polyhaven.com), CC0 1.0 Universal\n"
         "(public domain dedication).\n\n" + "\n".join(f"  {m['asset']}: {m['url']}" for m in doc["materials"].values() if "asset" in m)
-        + "\n\nThe nets, the sprig, the sheet, the film, the mosaic, the foliage and the ripples are computed by the script.\n", encoding="utf-8")
+        + "\n\nThe nets, the sprig, the sheet, the film, the mosaic, the foliage, the litter and the ripples are computed by the script.\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

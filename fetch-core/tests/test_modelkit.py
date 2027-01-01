@@ -52,6 +52,17 @@ def turned():
     return q
 
 
+def test_a_porch_is_open_and_buttresses_stand_outside_the_wall():
+    p = Part()
+    p.porch("stone", 0, 0, 0, 6, 2, 8, [(0, 0, Window(2, 4, depth=.4, bars=None, trim=None, sill=False))], top=None)
+    assert area(triangles(p, "stone")) == pytest.approx(2 * 6 * 8 + 2 * 2 * 8 - 8 + 12 * .4)     # (and the sides of the opening)
+    b = Part()
+    b.buttresses("stone", [(-10, -5), (10, -5), (10, 5), (-10, 5)], 0, 9, 5, out=1.5)
+    x, y = triangles(b, "stone").reshape(-1, 3)[:, :2].T
+    assert x.max() == pytest.approx(11.5) and y.max() == pytest.approx(6.5)
+    assert not ((abs(x) < 9.3) & (abs(y) < 4.9)).any()
+
+
 def test_a_hipped_roof_covers_its_outline_and_rises_to_the_ridge():
     p = Part()
     top = p.pitched("tile", rectangle(0, 0, 10, 6), 5, 45, step=0.5)

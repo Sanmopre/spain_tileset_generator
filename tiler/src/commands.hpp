@@ -290,6 +290,7 @@ int runGreenhouses(const ObjectLayerOptions& o);
 int runEnergy(const ObjectLayerOptions& o);
 int runMasts(const ObjectLayerOptions& o);       // communication masts, chimneys, water towers; lights of tall buildings
 int runCountryside(const ObjectLayerOptions& o); // farm machines, bales, irrigation booms, quarries, pasture fences; birds.json
+int runPlaces(const ObjectLayerOptions& o);      // cemeteries, beaches, salt pans, landfills, windmills, lifts
 int runStructures(const ObjectLayerOptions& o);  // road bridge piers and parapets, road tunnel portals
 
 // Reeds along rivers and lakes, rocks in river beds (waterside.cpp).
