@@ -119,3 +119,65 @@ def test_the_database_is_the_first_by_name(tmp_path):
     assert district.database_of(tmp_path).name == "a.gpkg"
     with pytest.raises(SystemExit):
         district.database_of(tmp_path / "db")
+
+
+# ---- which ground gets the detail ----
+@pytest.fixture
+def town(tmp_path):
+    """a workspace 1.2 km wide with houses every 40 m, close together in its north-east corner; (workspace, metres -> lon/lat)"""
+    import pyproj
+    to = pyproj.Transformer.from_crs(25830, 4326, always_xy=True).transform
+    lonlat = lambda g: shapely.geometry.mapping(shapely.transform(g, to, interleaved=False))
+    x0, y0 = 440000, 4470000
+    (tmp_path / "db").mkdir()
+    homes = [shapely.box(x, y, x + 10, y + 10) for x in range(x0, x0 + 1200, 40) for y in range(y0, y0 + 1200, 40)]
+    homes += [shapely.box(x, y, x + 10, y + 10) for x in range(x0 + 800, x0 + 1000, 20) for y in range(y0 + 810, y0 + 1000, 20)]
+    write(tmp_path / "db" / "a.gpkg", "osm_buildings", homes, osm_id=[f"w{i}" for i in range(len(homes))], building=["yes"] * len(homes))
+    (tmp_path / "manifest.json").write_text(json.dumps({"workspace": {"crs": "EPSG:25830"}}))
+
+    def area(w):
+        (tmp_path / "aoi.geojson").write_text(json.dumps({"features": [{"type": "Feature", "properties": {"role": "original"}, "geometry": lonlat(shapely.box(x0, y0, x0 + w, y0 + w))}]}))
+
+    def zones(*zs, **defaults):
+        p = tmp_path / "zones.geojson"
+        p.write_text(json.dumps({"style_defaults": defaults, "features": [{"type": "Feature", "properties": q, "geometry": lonlat(shapely.box(x0 + a, y0 + b, x0 + c, y0 + d))} for (a, b, c, d), q in zs]}))
+        found = district.districts_of(tmp_path, p)
+        for f in found:
+            if "area" in f:
+                f["m2"] = metres(f["area"]).area
+        return found
+    metres = lambda g: shapely.transform(shapely.geometry.shape(g), pyproj.Transformer.from_crs(4326, 25830, always_xy=True).transform, interleaved=False)
+    area(1200)
+    return tmp_path, area, zones
+
+
+def test_drawn_zones_are_detailed_unless_they_say_simple(town):
+    _, _, zones = town
+    a, b = zones(((0, 0, 200, 200), {"name": "Casco antiguo (centro)", "style": "urban"}), ((700, 700, 900, 900), {"style": "village"}))
+    assert a["name"] == "casco_antiguo_centro" and a["m2"] == pytest.approx(40000, rel=0.01) and b["m2"] == pytest.approx(40000, rel=0.01)
+    one, = zones(((0, 0, 200, 200), {"name": "x", "style": "urban"}), ((210, 0, 400, 200), {"name": "y", "style": "village"}))
+    assert one["name"] == "x" and one["m2"] == pytest.approx(78000, rel=0.01)       # neighbours are built together
+    one, = zones(((0, 0, 400, 400), {"name": "x", "style": "urban"}), ((0, 0, 400, 200), {"name": "y", "style": "village", "buildings": "simple"}))
+    assert one["m2"] == pytest.approx(80000, rel=0.01)
+    one, = zones(((1100, 1100, 1500, 1500), {"name": "x", "style": "urban"}))
+    assert one["m2"] == pytest.approx(10000, rel=0.01)                              # only inside the area
+
+
+def test_an_area_without_detailed_zones(town):
+    ws, area, zones = town
+    profile = ((0, 0, 1200, 1200), {"name": "m", "profile": "metropolis"})          # (says how the simple buildings look, no more)
+    spot, = zones(profile)
+    assert 880 < spot["center"][0] - 440000 < 920 and 880 < spot["center"][1] - 4470000 < 930 and spot["radius"] == district.MIDDLE_RADIUS
+    assert zones(profile, buildings="simple") == []
+    area(600)
+    whole, = zones(profile)
+    assert whole["m2"] == pytest.approx(360000, rel=0.01)
+    assert [d["name"] for d in district.districts_of(ws)] == [whole["name"]]
+
+
+def test_the_request_has_the_area(town):
+    ws, _, zones = town
+    spec = zones(((0, 0, 200, 100), {"name": "x", "style": "urban"}))[0]
+    q = district.make_request(ws, spec, ws, ws, ws / "zones.geojson")
+    assert q["center"] == [440100, 4470050] and q["radius"] == 112 and q["middle"] == 0 and q["zones"]
+    assert shapely.Polygon(q["area"][0]["exterior"]).area == pytest.approx(20000, rel=0.01)
