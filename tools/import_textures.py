@@ -56,6 +56,7 @@ MATERIALS = {
     "corrugated_iron_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.42, "colour": 0.3, "contrast": 0.8, "roughness": 0.5, "use": "industrial cladding"},
     "clay_roof_tiles_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.17, "colour": 0.62, "contrast": 0.8, "use": "curved clay tiles (teja)"},
     "concrete_floor_02": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.42, "colour": 0.5, "contrast": 0.7, "flatten": True, "use": "flat roofs, precast panels"},
+    "terracotta_floor_tiles": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.25, "colour": 0.6, "contrast": 0.8, "flatten": True, "roughness": 0.85, "use": "paved roof terraces (azoteas)"},
     "withered_grass": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.15, "colour": 0.9, "contrast": 1.5, "use": "the dry grass of farm tracks"},
     "dirt_floor": {"size_m": [2.0, 2.0], "polyhaven": True, "mean": 0.235, "colour": 0.6, "contrast": 0.8, "flatten": True, "use": "the wheel ruts of farm tracks"},
     # ambientCG
@@ -206,6 +207,16 @@ ROOFS = {
                       "shapes": ["flat"], "pitch_deg": 0, "max_rise_m": 0.0},
     "metal_sheet": {"material": "corrugated_iron_02", "size_m": [4.0, 4.0], "tint": [0.85, 0.87, 0.9],
                     "shapes": ["gabled"], "pitch_deg": 10, "max_rise_m": 3.0},
+}
+# Roofs whose colour was read off the aerial photo (fetch_core/build/roof_photo.py names the kinds): the same materials with their own colour
+# taken out, as pale as the vertex colour (at most 1) needs to get to the photo's. "like": the roof above with its maps, shape and surface.
+PHOTO_ROOFS = {
+    "clay_tile": {"like": "clay_tile", "mean": 0.50, "contrast": 1.5},
+    "slate": {"like": "slate", "mean": 0.50, "contrast": 1.3},
+    "metal_sheet": {"like": "metal_sheet", "mean": 0.72},
+    "gravel": {"like": "gravel_flat", "mean": 0.55, "contrast": 1.2},
+    "concrete": {"like": "concrete_flat", "mean": 0.78},
+    "red_terrace": {"material": "terracotta_floor_tiles", "size_m": [4.0, 4.0], "mean": 0.66},
 }
 # Road surfaces: textures repeat in metres (u across the road, v along it). Markings are geometry, not texture.
 # Each surface is a colour map (AO baked in, ROAD_PPM px/m) plus a tangent-space normal map at half that resolution
@@ -566,6 +577,37 @@ def average_linear(img):
     return [round(float(v), 4) for v in srgb_to_linear(img[:3].reshape(3, -1).mean(axis=1))]
 
 
+def write_licence(out):
+    (out / "LICENSE.txt").write_text(
+        "Building and road textures composed by tools/import_textures.py from materials of Poly Haven (https://polyhaven.com) and\n"
+        "ambientCG (https://ambientcg.com), "
+        "licensed CC0 1.0 Universal (public domain dedication). Windows, shutters and blinds are drawn by the script.\n\n"
+        + "\n".join(f"  {a}: {page(a)}" for a in MATERIALS) + "\n",
+        encoding="utf-8",
+    )
+
+
+def write_photo_roofs(out, cache, manifest):
+    sets = manifest["photo_roofs"] = {}
+    for kind, spec in PHOTO_ROOFS.items():
+        like = manifest["roofs"].get(spec.get("like"), {})
+        material, size = spec.get("material", like.get("material")), spec.get("size_m", like.get("size_m"))
+        lin = srgb_to_linear(tiled(load_material(material, cache), MATERIALS[material]["size_m"], size, 128, [1, 1, 1]))
+        lin = (lin / lin.mean(axis=(1, 2), keepdims=True)) ** spec.get("contrast", 1.0)
+        lin = np.clip(lin / lin.mean(axis=(1, 2), keepdims=True) * spec["mean"], 0, 1)
+        img, f = to_srgb255(lin), out / "roofs" / f"photo_{kind}.jpg"
+        write_jpg(img, f)
+        entry = {**like, "file": f"roofs/{f.name}", "size_m": size, "material": material, "avg_color_linear": average_linear(img)}
+        if not like:
+            n = tiled(load_maps(material, cache)[1], MATERIALS[material]["size_m"], size, 128, [1, 1, 1])
+            h, w = img.shape[1] // 2, img.shape[2] // 2
+            write_jpg(normal_to_rgb(n, h, w), out / "roofs" / f"photo_{kind}_n.jpg", quality=90)
+            write_jpg(np.stack([np.full((h, w), 255.0), np.full((h, w), 255 * MATERIALS[material].get("roughness", 0.9)), np.zeros((h, w))]), out / "roofs" / f"photo_{kind}_r.jpg")
+            entry.update(normal_file=f"roofs/photo_{kind}_n.jpg", roughness_file=f"roofs/photo_{kind}_r.jpg", surface="brick", shapes=["flat"], pitch_deg=0, max_rise_m=0.0)
+        sets[kind] = entry
+        print(f"photo roof {kind:12s} {f.stat().st_size // 1024} KB, average {entry['avg_color_linear']}")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cache", default=Path(".cache/ambientcg"), type=Path, help="download cache for the ambientCG zips")
@@ -573,6 +615,7 @@ def main():
     ap.add_argument("--seed", default=7, type=int)
     ap.add_argument("--buildings-only", action="store_true", help="facades and roofs; the road pictures stay as they are")
     ap.add_argument("--track-only", action="store_true", help="only the picture of the farm tracks")
+    ap.add_argument("--photo-roofs-only", action="store_true", help="only the pale pictures of the roofs that take their colour from the aerial photo")
     args = ap.parse_args()
     out = args.out
     (out / "facades").mkdir(parents=True, exist_ok=True)
@@ -582,6 +625,13 @@ def main():
         write_track(out, args.cache, args.seed, manifest)
         manifest["road_surfaces"] = dict(sorted(manifest["road_surfaces"].items(), key=lambda kv: kv[0] == "track"))   # last: the numbers of the others stay
         (out / "textures.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+        return
+    if args.photo_roofs_only:
+        manifest = json.loads((out / "textures.json").read_text(encoding="utf-8"))
+        manifest["source"]["materials"] = {a: {"url": page(a), **v} for a, v in MATERIALS.items()}
+        write_photo_roofs(out, args.cache, manifest)
+        (out / "textures.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+        write_licence(out)
         return
     rng = np.random.default_rng(args.seed)
 
@@ -649,6 +699,7 @@ def main():
                                    "shapes": spec["shapes"], "pitch_deg": spec["pitch_deg"], "max_rise_m": spec["max_rise_m"],
                                    "avg_color_linear": average_linear(img)}
         print(f"roof   {name:17s} {img.shape[2]}x{img.shape[1]} px  {spec['size_m'][0]:.1f} x {spec['size_m'][1]:.1f} m  {f.stat().st_size // 1024} KB")
+    write_photo_roofs(out, args.cache, manifest)
     (out / "roads").mkdir(parents=True, exist_ok=True)
     if args.buildings_only:
         manifest["road_surfaces"] = json.loads((out / "textures.json").read_text(encoding="utf-8"))["road_surfaces"]
@@ -689,13 +740,7 @@ def main():
         for k in rule["roofs"]:
             assert k in ROOFS, k
     (out / "textures.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
-    (out / "LICENSE.txt").write_text(
-        "Building and road textures composed by tools/import_textures.py from materials of Poly Haven (https://polyhaven.com) and\n"
-        "ambientCG (https://ambientcg.com), "
-        "licensed CC0 1.0 Universal (public domain dedication). Windows, shutters and blinds are drawn by the script.\n\n"
-        + "\n".join(f"  {a}: {page(a)}" for a in MATERIALS) + "\n",
-        encoding="utf-8",
-    )
+    write_licence(out)
 
 
 if __name__ == "__main__":

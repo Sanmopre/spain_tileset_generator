@@ -112,6 +112,15 @@ def test_a_building_is_known_by_its_cadastral_reference(tmp_path):
     assert bs["1234567VK4713S"]["osm_ids"] == ["w1"]
 
 
+def test_roofs_seen_in_the_photo_go_along():
+    row = {"height": 14.0, "roof_shape": "", "roof_material": "", "roof_kind": "clay_tile", "roof_rgb": "#906b4d", "roof_eave": 12.0, "roof_rise": 2.5}
+    look = district.looks_of(row)
+    assert look == {"height": 14.5, "roof_height": 2.5, "roof_cover": "clay_tile", "roof_rgb": "#906b4d", "roof_shape": "any"}
+    assert district.looks_of({**row, "roof_shape": "gabled"})["roof_shape"] == "gabled"
+    assert district.looks_of({**row, "roof_shape": "gabled", "roof_rise": 0.0})["roof_shape"] == "flat"     # a terrace, whatever the map says
+    assert district.looks_of({**row, "roof_z": 660.0, "street_z": 645.0})["height"] == 15.5                 # measured: from the street
+
+
 def test_the_database_is_the_first_by_name(tmp_path):
     (tmp_path / "db").mkdir()
     for name in ("b.gpkg", "a.gpkg", "c.gpkg"):

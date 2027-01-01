@@ -33,7 +33,7 @@ st::Workspace workspaceWith(const json& district) {
     return ws;
 }
 
-const json kLatina = {{"contract", 2}, {"name", "latina"}, {"crs", "EPSG:25830"}, {"replaces", {"w1", "w2"}},
+const json kLatina = {{"contract", 3}, {"name", "latina"}, {"crs", "EPSG:25830"}, {"replaces", {"w1", "w2"}},
                       {"footprints", {{{439758, 4473700}, {439950, 4473700}, {439950, 4473898}, {439758, 4473898}}}}};
 
 }  // namespace
@@ -62,7 +62,7 @@ TEST(District, RefusesWhatItCannotRead) {
     }
     const Names all({"all"});
     json newer = kLatina;
-    newer["contract"] = 3;
+    newer["contract"] = 4;
     EXPECT_THROW(st::loadDistricts(workspaceWith(newer)), std::runtime_error);
     json elsewhere = kLatina;
     elsewhere["crs"] = "EPSG:25829";
@@ -203,7 +203,7 @@ TEST(District, FarTreesCarryTheirPicturesFromAllSides) {
     }
     const double x = X0 + 400, y = Y0 + 400;
     const json ring = {{x, y}, {x + 100, y}, {x + 100, y + 100}, {x, y + 100}};
-    std::ofstream(dir / "district.json") << json{{"contract", 2}, {"name", "wood"}, {"crs", "EPSG:25832"}, {"replaces", json::array()}, {"footprints", {ring}}, {"origin", {x, y, 0}},
+    std::ofstream(dir / "district.json") << json{{"contract", 3}, {"name", "wood"}, {"crs", "EPSG:25832"}, {"replaces", json::array()}, {"footprints", {ring}}, {"origin", {x, y, 0}},
         {"buildings", json::array()}, {"lod_ranges", {{"Trees", {{0, 1000}}}}}, {"blocks", {{{"id", "b"}, {"uri", "blocks/b.glb"}, {"box", {x, y, x + 100, y + 100}}}}}};
     const Names all({"all"});
     st::DistrictOptions o;

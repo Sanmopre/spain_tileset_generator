@@ -16,6 +16,9 @@ ambientCG (https://ambientcg.com), licensed CC0 1.0 Universal (public domain ded
   corrugated_iron_02: https://polyhaven.com/a/corrugated_iron_02
   clay_roof_tiles_02: https://polyhaven.com/a/clay_roof_tiles_02
   concrete_floor_02: https://polyhaven.com/a/concrete_floor_02
+  terracotta_floor_tiles: https://polyhaven.com/a/terracotta_floor_tiles
+  withered_grass: https://polyhaven.com/a/withered_grass
+  dirt_floor: https://polyhaven.com/a/dirt_floor
   Concrete034: https://ambientcg.com/a/Concrete034
   Asphalt015: https://ambientcg.com/a/Asphalt015
   PavingStones070: https://ambientcg.com/a/PavingStones070

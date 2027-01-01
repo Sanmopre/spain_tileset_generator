@@ -81,8 +81,8 @@ The pipeline calls these; the [list of steps](../../tiler/layers.json) has the o
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,mfe,city_trees,worldcover,geoid,coastline,catastro,parcels,hydro,transport,gsw,bathymetry,lidar_grids,sentinel2,horizon,around]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,airport,landmarks,grounds,roadnet,lidar_streets,hydro,landcover,heights,clean_photo,forest,crops,industry,stations,motorway,plots,countryside,seasons,horizon,around] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,mfe,city_trees,city_roofs,worldcover,geoid,coastline,catastro,parcels,hydro,transport,gsw,bathymetry,lidar_grids,sentinel2,horizon,around]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,city_roofs,airport,landmarks,grounds,roadnet,lidar_streets,hydro,landcover,heights,roofs,clean_photo,forest,crops,industry,stations,motorway,plots,countryside,seasons,horizon,around] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
