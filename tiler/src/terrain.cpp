@@ -18,6 +18,7 @@
 #include "plots.hpp"
 #include "rtin.hpp"
 #include "tile_journal.hpp"
+#include "tunnels.hpp"
 #include "grounds.hpp"
 #include "industry.hpp"
 #include "waterside.hpp"
@@ -197,6 +198,7 @@ std::vector<Sunk> sunkGround(const Workspace& ws) {
 struct Pit {
     MultiPolygon hole;
     GeoRect box;
+    double reach = 1;  // cut out in coarser tiles too: times poolMaxError
 };
 std::vector<Pit> poolPits(const Workspace& ws) {
     std::vector<Pit> out;
@@ -219,6 +221,62 @@ std::vector<Pit> poolPits(const Workspace& ws) {
         pit.hole.polys.push_back({rings});
         out.push_back(std::move(pit));
     }
+    return out;
+}
+
+// Road tunnels: the ground is cut open over their ramps, a hand's width behind the faces of their walls. Over a whole tunnel the skirts
+// of the tiles must not hang down into it.
+struct Underground {
+    std::vector<Sunk> places;
+    std::vector<Pit> holes;  // all of them, also those under the ground
+    bool under(double lon, double lat) const {
+        for (const Sunk& s : places)
+            if (lon > s.west && lon < s.east && lat > s.south && lat < s.north && inRings(s.rings, lon, lat)) return true;
+        return false;
+    }
+    Underground near(const GeoRect& r) const {
+        Underground out;
+        for (const Sunk& s : places)
+            if (!s.misses(r)) out.places.push_back(s);
+        return out;
+    }
+    // Whether an edge of the ground runs over a tunnel somewhere.
+    bool crossed(const MaskVertex& a, const MaskVertex& b) const {
+        if (places.empty()) return false;
+        const int k = 1 + int(std::hypot((a.lon - b.lon) * std::cos(a.lat * kDeg), a.lat - b.lat) * 111320.0 / 1.5);
+        for (int i = 0; i <= k; ++i)
+            if (under(a.lon + (b.lon - a.lon) * i / k, a.lat + (b.lat - a.lat) * i / k)) return true;
+        return false;
+    }
+};
+Underground undergroundOf(const Workspace& ws, std::vector<Pit>& pits) {
+    Underground out;
+    Projector proj(ws);
+    const tunnels::Places all = tunnels::Places::load(ws);
+    for (const auto* list : {&all.open, &all.lid, &all.covered})
+        for (const auto& polygon : *list) {
+            Sunk s;
+            Pit pit{{}, {1e300, 1e300, -1e300, -1e300}, 4};
+            std::vector<std::vector<std::array<double, 2>>> rings;
+            for (size_t k = 0; k < polygon.size(); ++k) {
+                Ring2 cut = tunnels::movedOut(polygon[k], 0.15, k > 0), wide = tunnels::movedOut(polygon[k], 0.6, k > 0);
+                if (cut.size() < 3 || wide.size() < 3) continue;
+                for (auto& q : cut) {
+                    proj.toGeo(q[0], q[1]);
+                    pit.box.west = std::min(pit.box.west, q[0]); pit.box.east = std::max(pit.box.east, q[0]);
+                    pit.box.south = std::min(pit.box.south, q[1]); pit.box.north = std::max(pit.box.north, q[1]);
+                }
+                for (auto& q : wide) proj.toGeo(q[0], q[1]);
+                cut.push_back(cut.front());
+                rings.push_back(std::move(cut));
+                s.add(std::move(wide));
+            }
+            if (rings.empty()) continue;
+            out.places.push_back(std::move(s));
+            pit.hole.polys.push_back({rings});
+            if (list != &all.covered) pits.push_back(pit);  // (a slab that stands out of the ground: the ground would hang into the tunnel)
+            out.holes.push_back(std::move(pit));
+        }
     return out;
 }
 
@@ -254,7 +312,7 @@ std::vector<uint8_t> inYard(const std::vector<Sunk>& yards, const GeoRect& r, in
 }
 
 TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& ws, Sampler& sampler, const Projector& proj,
-                     std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const std::vector<Sunk>& sunk, const std::vector<Sunk>& yards, const std::vector<Pit>& pits,
+                     std::map<int, Rtin>& rtins, const AreaMask& mask, const MultiPolygon& districts, const std::vector<Sunk>& sunk, const std::vector<Sunk>& yards, const std::vector<Pit>& pits, const Underground& under,
                      const fs::path& outDir, int roadClass, const std::vector<int>& fieldClasses) {
     TileResult res;
     const GeoRect r = tileRect(t);
@@ -306,9 +364,11 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
         fields = classScale(sampler, r, n, fieldClasses, float(maxErr / o.fieldClearance));
     // Pools: only in the tiles that are shown near enough for the layer pools to be there. The ground beside one stays low.
     AreaMask pitMask;
-    if (!pits.empty() && (t.z == o.leafLevel || geometricError(t.z - 1, o.geomLevel, o.meshError, o.tex, (r.south + r.north) / 2, o.texelError) <= o.poolMaxError)) {
+    const double shownFor = t.z == o.leafLevel ? 0 : geometricError(t.z - 1, o.geomLevel, o.meshError, o.tex, (r.south + r.north) / 2, o.texelError);
+    if (!pits.empty() && shownFor <= 4 * o.poolMaxError) {
         const double cellX = r.width() / (n - 1), cellY = r.height() / (n - 1);
         for (const Pit& p : pits) {
+            if (shownFor > p.reach * o.poolMaxError) continue;
             if (p.box.west > r.east + cellX || p.box.east < r.west - cellX || p.box.south > r.north + cellY || p.box.north < r.south - cellY) continue;
             pitMask.drop.push_back(p.hole);
             if (upScale.empty()) upScale.assign(size_t(n) * n, 1.f);
@@ -367,6 +427,11 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
         std::vector<uint32_t> innerTris = tris;
         clipMesh(out, seam, vs, tris);
         clipMesh(in, seam, inner, innerTris);
+        if (AreaMask tubes; shownFor <= 4 * o.poolMaxError) {  // that deep it would lie in the tunnels
+            for (const Pit& p : under.holes)
+                if (p.box.west < r.east && p.box.east > r.west && p.box.south < r.north && p.box.north > r.south) tubes.drop.push_back(p.hole);
+            if (!tubes.drop.empty()) clipMesh(tubes, tubes.edgesNear(r), inner, innerTris);
+        }
         const uint32_t base = uint32_t(vs.size());
         for (MaskVertex v : inner) {
             v.h -= maxErr + 2.5;  // (the skirts reach 2 maxErr + 5)
@@ -376,7 +441,9 @@ TileResult buildTile(const TileId& t, const TerrainOptions& o, const Workspace& 
         segs.insert(segs.end(), seam.begin(), seam.end());
     }
 
-    GroundTile g{t, std::move(vs), std::move(tris), std::move(segs), skirtDepth(t.z, o.geomLevel, o.meshError)};
+    GroundTile g{t, std::move(vs), std::move(tris), std::move(segs), skirtDepth(t.z, o.geomLevel, o.meshError), {}, {}, {}, {}};
+    const Underground beneath = under.near(r);
+    if (!beneath.places.empty()) g.shallow = [&beneath](const MaskVertex& a, const MaskVertex& b) { return beneath.crossed(a, b); };
     g.tex = o.tex; g.classTex = o.classTex; g.jpegQuality = o.jpegQuality;
     g.unlit = o.unlit; g.metadata = o.metadata; g.ktx2 = o.ktx2;
     sampler.ortho(r, o.tex, g.rgb);
@@ -448,13 +515,14 @@ TileResult writeGroundTile(GroundTile& o, const Workspace& ws, const fs::path& o
         return (std::abs(v.lat - r.north) < tol ? 1 : 0) | (std::abs(v.lat - r.south) < tol ? 2 : 0) |
                (std::abs(v.lon - r.west) < tol ? 4 : 0) | (std::abs(v.lon - r.east) < tol ? 8 : 0);
     };
-    std::vector<int64_t> lowered(baseCount, -1);
-    auto low = [&](uint32_t v) {
-        if (lowered[v] < 0) {
-            lowered[v] = int64_t(pos.size() / 3);
-            pushVertex(vs[v].lon, vs[v].lat, vs[v].h - depth);
+    std::vector<int64_t> lowered(size_t(baseCount) * 2, -1);
+    auto low = [&](uint32_t v, bool shallow) {  // shallow: over a tunnel
+        int64_t& at = lowered[size_t(v) * 2 + (shallow ? 1 : 0)];
+        if (at < 0) {
+            at = int64_t(pos.size() / 3);
+            pushVertex(vs[v].lon, vs[v].lat, vs[v].h - (shallow ? 0.3 : depth));
         }
-        return uint32_t(lowered[v]);
+        return uint32_t(at);
     };
     const size_t surfaceTris = tris.size();
     for (auto& [key, e] : edges) {
@@ -464,7 +532,8 @@ TileResult writeGroundTile(GroundTile& o, const Workspace& ws, const fs::path& o
         const bool seam = !segs.empty() &&
                           onSegments(segs, (vs[a].lon + vs[b].lon) / 2, (vs[a].lat + vs[b].lat) / 2);
         if (!border && !seam) continue;
-        const uint32_t al = low(a), bl = low(b);
+        const bool over = o.shallow && o.shallow(vs[a], vs[b]);
+        const uint32_t al = low(a, over), bl = low(b, over);
         std::array<uint32_t, 6> q{a, b, bl, a, bl, al};
         const Vec3 outward = cross(P(b) - P(a), up);
         const Vec3 nn = cross(P(b) - P(a), P(bl) - P(a));
@@ -580,8 +649,11 @@ int runTerrain(const TerrainOptions& o) {
     const std::vector<Sunk> sunk = sunkGround(ws);
     if (!sunk.empty()) std::printf("terrain: lowered under the water in front of %zu dam%s\n", sunk.size(), sunk.size() == 1 ? "" : "s");
 
-    const std::vector<Pit> pits = poolPits(ws);
+    std::vector<Pit> pits = poolPits(ws);
     if (!pits.empty()) std::printf("terrain: cut out over %zu swimming pools\n", pits.size());
+    const size_t pools = pits.size();
+    const Underground under = undergroundOf(ws, pits);
+    if (pits.size() > pools) std::printf("terrain: cut open over %zu ramps of road tunnels\n", pits.size() - pools);
     const std::vector<Sunk> yards = yardGround(ws);
 
     // Root level: the deepest level at which the AOI is covered by at most 4 tiles.
@@ -644,7 +716,7 @@ int runTerrain(const TerrainOptions& o) {
             if (const auto* e = journal.find(path, tdir / (path + ".glb"))) {
                 results[i] = {e->bytes > 0, e->region, e->vertices, e->triangles, e->bytes};
             } else {
-                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], *projectors[t], rtins[t], mask, districts, sunk, yards, pits, tdir, roadClass, fieldClasses);
+                const TileResult& r = results[i] = buildTile(all[i], o, ws, *samplers[t], *projectors[t], rtins[t], mask, districts, sunk, yards, pits, under, tdir, roadClass, fieldClasses);
                 journal.add(path, {r.region, r.vertices, r.triangles, r.bytes});
             }
         } catch (const std::exception& e) {

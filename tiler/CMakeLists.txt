@@ -29,7 +29,7 @@ add_library(tiler_core STATIC
   src/geo.cpp src/rtin.cpp src/gltf.cpp src/workspace.cpp
   src/terrain.cpp src/horizon.cpp src/around.cpp src/buildings.cpp src/building_profiles.cpp src/building_details.cpp src/trees.cpp src/crops.cpp src/water.cpp
     src/roads.cpp src/models.cpp src/furniture.cpp src/street_lighting.cpp src/power.cpp src/power_layout.cpp src/airport.cpp src/landmarks.cpp src/district.cpp src/query.cpp src/assemble.cpp src/mask.cpp src/world.cpp
-    src/materials.cpp src/objmesh.cpp src/lights.cpp src/masts.cpp src/structures.cpp src/waterworks.cpp src/waterside.cpp src/industry.cpp src/industry_models.cpp src/grounds.cpp src/sports_models.cpp src/site_models.cpp src/plant_models.cpp src/countryside.cpp src/places.cpp src/ships.cpp src/ship_models.cpp src/rail.cpp src/barriers.cpp src/fences.cpp src/plots.cpp src/pools.cpp src/greenhouses.cpp src/energy.cpp src/ktx2.cpp src/tracks.cpp src/lettering.cpp src/stations.cpp src/motorway.cpp)
+    src/materials.cpp src/objmesh.cpp src/lights.cpp src/masts.cpp src/structures.cpp src/tunnels.cpp src/helipads.cpp src/waterworks.cpp src/waterside.cpp src/industry.cpp src/industry_models.cpp src/grounds.cpp src/sports_models.cpp src/site_models.cpp src/plant_models.cpp src/countryside.cpp src/places.cpp src/ships.cpp src/ship_models.cpp src/rail.cpp src/barriers.cpp src/fences.cpp src/plots.cpp src/pools.cpp src/greenhouses.cpp src/energy.cpp src/ktx2.cpp src/tracks.cpp src/lettering.cpp src/stations.cpp src/motorway.cpp)
 
 # The version of the Blender generator's packages that district.cpp reads.
 set(_contract "${CMAKE_CURRENT_SOURCE_DIR}/../contract/generator.json")
@@ -59,7 +59,7 @@ option(TILER_TESTS "Build unit tests" ON)
 if(TILER_TESTS)
   enable_testing()
   find_package(GTest CONFIG REQUIRED)
-  add_executable(tiler-tests tests/test_files.cpp tests/test_stage.cpp tests/test_geo.cpp tests/test_rtin.cpp tests/test_gltf.cpp tests/test_mask.cpp tests/test_airport.cpp tests/test_lights.cpp tests/test_landmarks.cpp tests/test_buildings.cpp tests/test_power.cpp tests/test_objects.cpp tests/test_waterworks.cpp tests/test_countryside.cpp tests/test_places.cpp tests/test_industry.cpp tests/test_ships.cpp tests/test_plots.cpp tests/test_workspace.cpp tests/test_district.cpp tests/test_query.cpp tests/test_crops.cpp tests/test_transport.cpp tests/test_grounds.cpp
+  add_executable(tiler-tests tests/test_files.cpp tests/test_stage.cpp tests/test_geo.cpp tests/test_rtin.cpp tests/test_gltf.cpp tests/test_mask.cpp tests/test_airport.cpp tests/test_lights.cpp tests/test_landmarks.cpp tests/test_buildings.cpp tests/test_power.cpp tests/test_objects.cpp tests/test_waterworks.cpp tests/test_countryside.cpp tests/test_places.cpp tests/test_industry.cpp tests/test_ships.cpp tests/test_plots.cpp tests/test_workspace.cpp tests/test_district.cpp tests/test_query.cpp tests/test_crops.cpp tests/test_transport.cpp tests/test_landing_tunnels.cpp tests/test_grounds.cpp
     tests/test_vectors.cpp tests/test_waterside.cpp)
   target_link_libraries(tiler-tests PRIVATE tiler_core GTest::gtest GTest::gtest_main)
   target_compile_definitions(tiler-tests PRIVATE ATLAS_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tools/atlas/tests" ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../assets" CONTRACT_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../contract" TILER_EXE="$<TARGET_FILE:tiler>")

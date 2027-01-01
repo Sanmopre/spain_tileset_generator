@@ -292,6 +292,8 @@ int runMasts(const ObjectLayerOptions& o);       // communication masts, chimney
 int runCountryside(const ObjectLayerOptions& o); // farm machines, bales, irrigation booms, quarries, pasture fences; birds.json
 int runPlaces(const ObjectLayerOptions& o);      // cemeteries, beaches, salt pans, landfills, windmills, lifts
 int runStructures(const ObjectLayerOptions& o);  // road bridge piers and parapets, road tunnel portals
+int runHelipads(const ObjectLayerOptions& o);    // helipads on roofs, on the ground and at sea (helipads.cpp)
+int runTunnels(const ObjectLayerOptions& o);     // road tunnels, their ramps and fittings (tunnels.cpp)
 
 // Reeds along rivers and lakes, rocks in river beds (waterside.cpp).
 struct WatersideOptions {

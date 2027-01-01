@@ -17,7 +17,7 @@ CLAY, GREY, RED, STREET = (170, 125, 98), (165, 165, 163), (165, 92, 86), (128, 
 L = shapely.Polygon([(60, 10), (90, 10), (90, 20), (72, 20), (72, 40), (60, 40)])
 HOUSES = {"tiles": (shapely.box(10, 10, 30, 22), CLAY, {}), "ell": (L, CLAY, {}), "flat": (shapely.box(10, 50, 34, 70), GREY, {}),
           "terrace": (shapely.box(50, 50, 74, 70), RED, {}), "row_a": (shapely.box(100, 50, 110, 62), CLAY, {}), "row_b": (shapely.box(110, 50, 120, 62), CLAY, {}),
-          "mapped_flat": (shapely.box(100, 90, 120, 110), CLAY, {"roof_shape": "flat"}), "yard": (shapely.box(20, 90, 60, 120) - shapely.box(32, 100, 48, 110), CLAY, {})}
+          "under_a_pad": (shapely.box(70, 90, 90, 110), CLAY, {}), "mapped_flat": (shapely.box(100, 90, 120, 110), CLAY, {"roof_shape": "flat"}), "yard": (shapely.box(20, 90, 60, 120) - shapely.box(32, 100, 48, 110), CLAY, {})}
 
 
 @pytest.fixture(scope="module")
@@ -44,6 +44,7 @@ def town(tmp_path_factory):
                 {"osm_id": np.array(list(HOUSES), object), "building": np.array(["yes"] * k, object), "height": np.full(k, 9.0), "levels": np.full(k, np.nan),
                  "roof_shape": np.array([q.get("roof_shape", "") for *_, q in HOUSES.values()], object), "roof_height": np.full(k, np.nan), "ground_mean": np.full(k, 650.0)},
                 "MultiPolygon", CRS)
+    write_layer(ws.db_path, "osm_helipads", [shapely.to_wkb(shapely.Point(X + 80, Y + 100)), shapely.to_wkb(shapely.Point(X + 20, Y + 16))], {"roof": np.array([1, 0])}, "Unknown", CRS)
     report = roofs.run(ws, lambda *_: None)
     read = lambda layer: (lambda m, _, w, d: (shapely.from_wkb(w), {f: d[i] for i, f in enumerate(m["fields"])}))(*R.read(ws.db_path, layer=layer))
     return ws, report, read("osm_buildings"), read("roof_faces")
@@ -65,7 +66,7 @@ def test_covers(town):
 
 def test_slopes_only_where_there_are_tiles(town):
     rise = {n: float(of(town, n)[0]["roof_rise"]) for n in HOUSES}
-    assert all(rise[n] > 1 for n in ("tiles", "ell", "row_a", "row_b", "yard")) and rise["flat"] == rise["terrace"] == rise["mapped_flat"] == 0
+    assert all(rise[n] > 1 for n in ("tiles", "ell", "row_a", "row_b", "yard")) and rise["flat"] == rise["terrace"] == rise["mapped_flat"] == rise["under_a_pad"] == 0
     for n in HOUSES:
         b = of(town, n)[0]
         assert float(b["roof_eave"]) == pytest.approx(9.0 - rise[n], abs=.02)     # the height of the map is that of the ridge

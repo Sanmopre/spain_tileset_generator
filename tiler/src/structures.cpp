@@ -564,6 +564,7 @@ int runStructures(const ObjectLayerOptions& o) {
         if (!db) throw std::runtime_error("cannot open " + ws.db().string());
         // bridges of the curated streets (build step roadnet) when the workspace has them: that is what the roads layer draws
         OGRLayer* curated = db.table("road_segments");
+        const bool built = db.table("tunnel_parts") != nullptr;  // the layer tunnels draws them whole, with their mouths
         for (OGRLayer* l : {db.table("osm_roads"), curated}) {
             if (!l || l->GetLayerDefn()->GetFieldIndex("bridge") < 0) continue;
             for (auto& f : *l) {
@@ -583,6 +584,7 @@ int runStructures(const ObjectLayerOptions& o) {
                     continue;
                 }
                 if (curated && (l == curated) != !br.empty()) continue;
+                if (built && !tu.empty()) continue;
                 // building passages and culverts are not tunnels through the ground
                 if (!tu.empty() && (tu == "building_passage" || tu == "culvert" || tu == "avalanche_protector")) continue;
                 RoadPiece r;

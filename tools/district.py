@@ -211,6 +211,8 @@ def read_streets(gpkg, box):
         for p in polygons(g):
             way("a", r, points(p.exterior), t)
     for r, g in rows(gpkg, "osm_street_furniture", box):
+        if r.get("listed") == "twice":          # the city has listed it too
+            continue
         t = tags_of(r)
         k, _, v = (r.get("kind") or "").partition("=")
         t.setdefault(k, v)
@@ -233,12 +235,16 @@ def read_network(gpkg, box):
         return None
     yes = lambda v: bool(v) and v == v
     rings = lambda p: [points(r) for r in (p.exterior, *p.interiors)]
+    below = {r["road"] for r, _ in rows(gpkg, "road_segments", box) if yes(r["tunnel"])}
+    have = set(pyogrio.list_layers(gpkg)[:, 0])
+    ramps = shapely.union_all([g for r, g in rows(gpkg, "tunnel_areas", box) if r["kind"] == "open"]) if "tunnel_areas" in have else shapely.Point()
+    parks = lambda r, g: [r["park_left"], r["park_right"]] if g.intersection(ramps).length < 3 else [0.0, 0.0]      # nobody parks on the ramp of a tunnel
     return {"streets": [{"id": r["road"], "pts": points(g), "highway": r["highway"], "oneway": yes(r["oneway"]), "lanes": int(r["lanes"]), "lane_width": round(r["lane_width"], 2),
-                         "width": round(r["width"], 2), "park": [r["park_left"], r["park_right"]], "bridge": yes(r["bridge"]), "tunnel": yes(r["tunnel"])}
+                         "width": round(r["width"], 2), "park": parks(r, g), "bridge": yes(r["bridge"]), "tunnel": yes(r["tunnel"])}
                         for r, g in rows(gpkg, "road_segments", box)],
             "junctions": [{"id": r["junction"], "kind": r["kind"], "highway": r["highway"], "xy": [round(r["x"], 3), round(r["y"], 3)], "rings": rings(p), "bridge": yes(r["bridge"])}
                           for r, g in rows(gpkg, "road_junctions", box) if not yes(r["tunnel"]) for p in polygons(g)],
-            "marks": [{"kind": r["kind"], "pts": points(g), "width": round(r["width"], 2), "dash": round(r["dash"], 2)} for r, g in rows(gpkg, "road_marks", box) if r["kind"] != "arrow"],
+            "marks": [{"kind": r["kind"], "pts": points(g), "width": round(r["width"], 2), "dash": round(r["dash"], 2)} for r, g in rows(gpkg, "road_marks", box) if r["kind"] != "arrow" and r["road"] not in below],
             "islands": [{"id": r["roundabout"], "kind": r["kind"], "rings": rings(g)} for r, g in rows(gpkg, "road_islands", box)]}
 
 

@@ -3,7 +3,8 @@
 Reads osm_roads, osm_street_furniture, osm_buildings and osm_turn_restrictions, writes
   roads/roads.xml            streets, lanes, junctions, turns, roundabouts (contract/roads.md)
   roads/sumo/                the same for SUMO: network.nod/.edg/.con.xml, and network.net.xml when netconvert is there
-  road_segments, road_junctions, road_marks, road_islands, road_fixes    layers of the database: what is drawn"""
+  road_segments, road_junctions, road_marks, road_islands, road_fixes    layers of the database: what is drawn
+  tunnel_parts, tunnel_areas, tunnel_objects    walls, ceilings, mouths, cuttings and fittings of road tunnels (roads/tunnels.py)"""
 from __future__ import annotations
 
 import json
@@ -15,12 +16,13 @@ import pyogrio.raw as R
 import rasterio
 import shapely
 
-from ..roads import export, graph, layout, rings
+from ..roads import export, graph, layout, rings, tunnels
 from ..workspace import now_iso
+from . import ramps
 from .heights import NODATA, bilinear
 from .osm import write_layer
 
-LAYERS = ("road_segments", "road_junctions", "road_marks", "road_islands", "road_fixes")
+LAYERS = ("road_segments", "road_junctions", "road_marks", "road_islands", "road_fixes", *tunnels.LAYERS)
 SIGNS = {"highway=traffic_signals": "traffic_signals", "highway=give_way": "give_way", "highway=stop": "stop"}
 
 
@@ -112,7 +114,9 @@ def run(ws, log) -> dict:
     lanes_from_photo(ws, ways, log)
     buildings = [p for g, _ in _rows(db, "osm_buildings", ["osm_id"]) for p in ([shapely.make_valid(g)] if not g.is_valid else [g])]
     points, crossings = [], []
-    for g, r in _rows(db, "osm_street_furniture", ["kind", "tags"]):
+    for g, r in _rows(db, "osm_street_furniture"):
+        if r.get("listed") == "city":                # (each mast of a crossing; the map has one point for the whole of it)
+            continue
         t = json.loads(r["tags"] or "{}")
         if r["kind"] in SIGNS:
             points.append((SIGNS[r["kind"]], g.x, g.y, t))
@@ -120,6 +124,7 @@ def run(ws, log) -> dict:
             crossings.append((g.x, g.y, t.get("crossing") == "traffic_signals"))
     turns = [(*map(tuple, shapely.get_coordinates(g)), r["kind"]) for g, r in _rows(db, "osm_turn_restrictions", ["kind"])]
     drop(db, LAYERS)
+    ramps.undo(ws)
     folder = ws.p("roads")
     folder.mkdir(exist_ok=True)
     if not ways:
@@ -127,7 +132,17 @@ def run(ws, log) -> dict:
     net = curate(ways, buildings, points, crossings, turns, log)
     if not net.line:
         return {"roads": 0}
-    z = export.Heights(net, ground_of(ws))
+    measured = ground_of(ws)
+    z = export.Heights(net, measured, buildings)
+    if z.tunnels.roads:
+        places = tunnels.Builder(net, z.tunnels, measured).areas
+        open_, covered = ([a for kind, a, _ in places if kind == k] for k in ("open", "covered"))
+        n = ramps.fill(ws, open_ + tunnels.dents(net, measured, buildings), covered)
+        if n:
+            log(f"  the ground beside the ramps of tunnels: {n} cells of the elevation model raised")
+            z = export.Heights(net, ground_of(ws), buildings, measured)
+    if z.tunnels.report:
+        log(f"  tunnels: {z.tunnels.report}")
     aoi = json.loads(ws.p("aoi.geojson").read_text(encoding="utf-8"))
     bounds = next(shapely.geometry.shape(f["geometry"]).bounds for f in aoi["features"] if f["properties"].get("role") == "buffered")
     about = {"name": ws.root.name, "crs": ws.crs, "vertical": region.get("vertical_datum", ""), "created": now_iso(), "bounds": bounds,

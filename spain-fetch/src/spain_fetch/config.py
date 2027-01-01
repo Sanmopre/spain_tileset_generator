@@ -32,7 +32,7 @@ PNOA_DEFAULT_RES_M = 0.25               # what the flights have since 2017; coar
 # "full": everything (terrain at 0.25 m imagery, buildings, trees, roads, furniture).
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
-ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "mfe", "city_trees", "city_roofs", "worldcover", "geoid", "coastline", "catastro", "parcels",
+ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "mfe", "city_trees", "city_objects", "city_roofs", "worldcover", "geoid", "coastline", "catastro", "parcels",
                "hydro", "transport", "gsw", "bathymetry", "lidar_grids", "sentinel2", "names", "horizon", "around"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
@@ -43,6 +43,7 @@ EXTRA_SOURCES = ["overture"]
 # roadnet makes the curated streets (needs the final ground and buildings), which landcover paints;
 # hydro fuses the water sources into water_bodies / water_courses, which landcover paints;
 # roofs reads the colour and the material of every roof off the photo and gives it its slopes (needs the final heights);
+# helipads finds the places where helicopters land: on roofs (needs their heights), on the ground, at sea
 # crops reads the farmland off the orthophoto (after the streets, the water and the canopy heights);
 # industry places tanks, cranes and container stacks between all of that, so it comes after them;
 # clean_photo takes the shadows and cars out of the photo (it computes the shadows from buildings and trees; landcover says what is paved);
@@ -52,7 +53,7 @@ EXTRA_SOURCES = ["overture"]
 # names gathers what places and streets are called, and the house numbers;
 # seasons makes the monthly greenness that clients tint the ground with
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "forms", "city_roofs", "airport", "landmarks", "grounds", "roadnet", "lidar_streets",
-                   "hydro", "landcover", "heights", "roofs", "clean_photo", "forest", "crops", "industry", "stations",
+                   "hydro", "landcover", "heights", "roofs", "helipads", "clean_photo", "forest", "crops", "industry", "stations",
                    "motorway", "plots", "countryside", "places", "names", "seasons", "horizon", "around"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.25, "dem_res_m": 5.0, "landcover_res_m": 1.0,
@@ -134,6 +135,9 @@ MFE_PAGE = 1000
 MADRID_TREES_URL = "https://datos.madrid.es/dataset/300761-0-arbolado-especies/resource/300761-8-arbolado-especies/download/300761-6-arbolado-especies.csv"
 MADRID_BOUNDS = (-3.89, 40.31, -3.51, 40.65)
 MADRID_TREES_ATTRIBUTION = "Trees of Madrid: © Ayuntamiento de Madrid (datos.madrid.es), CC BY 4.0"
+# --- Lamps, signs, benches... listed by the city (fetcher city_objects, build step osm) ---------------------------
+MADRID_CATALOGUE_URL = "https://datos.madrid.es/api/3/action/package_show"
+MADRID_OBJECTS_ATTRIBUTION = "Street lamps, signs and furniture of Madrid: © Ayuntamiento de Madrid (datos.madrid.es), CC BY 4.0"
 
 # --- Roof pieces measured by a city (fetcher city_roofs, build step city_roofs) -------------------------------------
 # https://datos.madrid.es/dataset/213565-0-cartografia-distritos-1-1000: one zip per district, from the flight of 2013. Number in the address ->
