@@ -123,7 +123,7 @@ def _floor(ws, sea, log) -> tuple[dict, np.ndarray]:
     for a, path in ((made, orth_path), (ell, ell_path)):
         write_array_cog(np.where(known, a, NODATA).astype("float32"), path, transform, crs, nodata=NODATA, compress="DEFLATE", predictor=3,
                         overview_resampling="average")
-    bared = near & (made > LOW_TIDE_M) & (made < 0.5)
+    bared = near & (made > LOW_TIDE_M)
     log(f"  sea floor up to the coast: {float(bared.sum()) * px * px / 1e4:.1f} ha between high and low water, {float((bared & (sand > 0.5)).sum()) * px * px / 1e4:.1f} of sand")
     # what of the photo may be painted: also the beach beside that water, where its surf lay that day
     beside, (sy, sx) = ndimage.distance_transform_edt(~wet, sampling=px, return_indices=True)
