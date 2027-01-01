@@ -48,7 +48,7 @@ SURE = 0.25                # share of a roof in the sun from which on its colour
 def to_hex(rgb) -> str:
     """the colour that a surface has which looks like `rgb` in the photo: that one shows it in the sun and through haze, paler and greyer than it is
     (the two numbers by eye, in Iris, next to the ground that the photo lies on)"""
-    light, colour = .56, 1.55
+    light, colour = .56, 1.35
     c = photo.linear(rgb)
     grey = float(c @ (.2126, .7152, .0722))
     c = np.clip((grey + (c - grey) * colour) * light, 0, 1)
