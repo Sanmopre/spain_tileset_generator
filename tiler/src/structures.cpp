@@ -215,9 +215,11 @@ bool Under::clear(const Pt& p, double margin) const {
 
 // ---- tiler structures: road bridge piers and parapets, road tunnel portals -----------------------------------
 #include <cstdio>
+#include <sstream>
 
 #include "commands.hpp"
 #include "landmarks.hpp"
+#include "plots.hpp"
 #include "vectors.hpp"
 #include "waterside.hpp"
 
@@ -229,6 +231,8 @@ using structures::Portal;
 
 struct RoadPiece {
     std::string osmId, highway, name, kind;  // kind: bridge or tunnel
+    std::string material;  // bridges that the map lists with the buildings (table bridges): what they are made of, or "other"
+    std::vector<double> deck;  // and the heights of their deck, evenly along the line (none: straight between the ends)
     double width = 6;
     std::vector<obj::Pt> line;
     structures::Span span;  // bridges: the way it is a piece of
@@ -356,6 +360,165 @@ void bridge(obj::Mesh& m, DemCache& dem, const RoadPiece& r, const structures::U
         }
 }
 
+// A bridge that the map lists with the buildings and no street layer draws: one of stone or brick has round arches between piers
+// with half-round buttresses, any other is a plain slab; both bring their own deck.
+bool arched(const std::string& material) {
+    static const std::set<std::string> masonry = {"stone", "granite", "limestone", "sandstone", "masonry", "brick"};
+    return masonry.count(material) > 0;
+}
+struct DeckLine {
+    fences::Path mid;
+    double len = 0;
+};
+DeckLine deckOf(DemCache& dem, const RoadPiece& r, double lift) {
+    DeckLine out;
+    std::vector<obj::Pt> pts;
+    for (size_t i = 0; i < r.line.size(); ++i) {
+        if (!pts.empty()) {
+            const obj::Pt q = pts.back();
+            const int k = int(std::ceil(std::hypot(r.line[i][0] - q[0], r.line[i][1] - q[1]) / 2.0));
+            for (int j = 1; j < k; ++j) pts.push_back({q[0] + (r.line[i][0] - q[0]) * j / k, q[1] + (r.line[i][1] - q[1]) * j / k});
+        }
+        pts.push_back(r.line[i]);
+    }
+    if (pts.size() < 2) return out;
+    const double h0 = dem.ell(pts.front()[0], pts.front()[1]), h1 = dem.ell(pts.back()[0], pts.back()[1]);
+    if (!std::isfinite(h0) || !std::isfinite(h1)) return out;
+    std::vector<double> s(pts.size(), 0.0), z(pts.size());
+    for (size_t i = 1; i < pts.size(); ++i) s[i] = s[i - 1] + std::hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    for (size_t i = 0; i < pts.size(); ++i) {
+        const double g = dem.ell(pts[i][0], pts[i][1]);
+        z[i] = h0 + (h1 - h0) * s[i] / s.back();
+        if (r.deck.size() > 1) {
+            const double at = s[i] / s.back() * double(r.deck.size() - 1);
+            const size_t k = std::min(size_t(at), r.deck.size() - 2);
+            z[i] = r.deck[k] + (r.deck[k + 1] - r.deck[k]) * (at - double(k));
+        }
+        if (std::isfinite(g)) z[i] = std::max(z[i], g);
+        z[i] += lift;
+    }
+    out.len = s.back();
+    out.mid = fences::path(pts, z);
+    return out;
+}
+void stoneBridge(obj::Mesh& m, DemCache& dem, const RoadPiece& r, bool close) {
+    using obj::Rgb;
+    using obj::V3;
+    const auto [mid, len] = deckOf(dem, r, 0.15);
+    if (len < 4) return;
+    const double half = r.width / 2;
+    const std::string mat = r.material == "brick" ? "brick" : "stone";
+    const Rgb wall = mat == "brick" ? Rgb{0.60f, 0.50f, 0.45f} : Rgb{0.64f, 0.60f, 0.53f}, pale{0.72f, 0.69f, 0.62f}, deck{0.50f, 0.48f, 0.45f};
+    struct At { obj::Pt c, n; double z, g; };
+    auto at = [&](double s) {
+        const fences::Path q = fences::cut(mid, std::clamp(s, 0.0, len - 0.05), len);
+        const double g = dem.bed(q.c[0][0], q.c[0][1]);
+        return At{q.c[0], q.n[0], q.z[0], std::isfinite(g) ? g : q.z[0]};
+    };
+    auto point = [&](const At& p, double across, double z) { return V3{p.c[0] + p.n[0] * across, p.c[1] + p.n[1] * across, z}; };
+    // the two faces between two places along the bridge: from a lower edge up to the deck
+    auto faces = [&](const At& a, double a0, const At& b, double b0) {
+        m.quad(mat, point(a, -half, a0), point(b, -half, b0), point(b, -half, b.z), point(a, -half, a.z), wall);
+        m.quad(mat, point(b, half, b0), point(a, half, a0), point(a, half, a.z), point(b, half, b.z), wall);
+    };
+    constexpr double kFoot = 1.5, kCrown = 1.1, kLeast = 3.0;  // m below the ground; over the crown of an arch; least room for one
+    auto solid = [&](double s0, double s1) {
+        const int n = std::max(1, int(std::ceil((s1 - s0) / 4.0)));
+        for (int k = 0; k < n && s1 - s0 > 0.01; ++k) {
+            const At a = at(s0 + (s1 - s0) * k / n), b = at(s0 + (s1 - s0) * (k + 1) / n);
+            faces(a, std::min(a.g, a.z) - kFoot, b, std::min(b.g, b.z) - kFoot);
+        }
+    };
+    // where there is room for arches, and how many
+    double from = -1, to = -1, room = 0;
+    for (double s = 0; s <= len; s += 2) {
+        const At p = at(s);
+        if (p.z - p.g < kLeast) continue;
+        if (from < 0) from = s;
+        to = s;
+        room = std::max(room, p.z - p.g);
+    }
+    const double pitch = std::clamp(room * 1.45, 7.0, 18.0);
+    const int bays = from < 0 ? 0 : int(std::floor((to - from) / pitch + 0.35));
+    if (bays < 1) from = to = len;
+    solid(0, from);
+    const double bay = bays ? (to - from) / bays : 0, pier = std::clamp(bay * 0.24, 1.4, 4.0), w = bay - pier;
+    const int arc = close ? 18 : 8;
+    for (int b = 0; b < bays; ++b) {
+        const double s0 = from + b * bay, mids = s0 + bay / 2, a0 = mids - w / 2, a1 = mids + w / 2;
+        solid(s0, a0);
+        solid(a1, s0 + bay);
+        const At top = at(mids);
+        const double low = std::min({at(a0).g, at(a1).g, top.g}) - kFoot, rise = std::min(w / 2, top.z - kCrown - top.g - 0.4), spring = top.z - kCrown - rise;
+        struct Rim { At p; double z; V3 in; };
+        std::vector<Rim> rim;
+        const obj::Pt dir{top.n[1], -top.n[0]};
+        for (int k = 0; k <= arc; ++k) {
+            const double t = 3.14159265358979 * (1 - double(k) / arc), x = std::cos(t), y = std::sin(t);
+            rim.push_back({at(mids + x * w / 2), spring + rise * y, obj::unit({-dir[0] * x / (w / 2), -dir[1] * x / (w / 2), -y / rise})});
+        }
+        for (int k = 0; k < arc; ++k) {
+            const Rim &p = rim[size_t(k)], &q = rim[size_t(k) + 1];
+            faces(p.p, p.z, q.p, q.z);
+            obj::Part& part = m.part(mat);  // the vault
+            const uint32_t i = uint32_t(part.pos.size());
+            const double u0 = w * k / arc, u1 = w * (k + 1) / arc;
+            const Rgb dim{wall[0] * 0.85f, wall[1] * 0.85f, wall[2] * 0.85f};
+            m.vert(part, point(p.p, -half, p.z), p.in, dim, {0, u0}); m.vert(part, point(p.p, half, p.z), p.in, dim, {2 * half, u0});
+            m.vert(part, point(q.p, half, q.z), q.in, dim, {2 * half, u1}); m.vert(part, point(q.p, -half, q.z), q.in, dim, {0, u1});
+            part.idx.insert(part.idx.end(), {i, i + 1, i + 2, i, i + 2, i + 3});
+            if (close) for (const double side : {1.0, -1.0}) {  // voussoirs: a raised ring round the opening
+                const double y = half * side, o = y + 0.1 * side, t = 0.55;
+                const V3 a{point(p.p, o, p.z)}, d{point(q.p, o, q.z)}, e = obj::add(d, obj::mul(q.in, -t)), f = obj::add(a, obj::mul(p.in, -t));
+                if (side < 0) m.quad(mat, a, d, e, f, pale);
+                else m.quad(mat, d, a, f, e, pale);
+                const V3 g = point(p.p, y, p.z), h = point(q.p, y, q.z);
+                if (side < 0) m.quad(mat, g, h, d, a, pale);
+                else m.quad(mat, h, g, a, d, pale);
+                const V3 k0 = obj::add(g, obj::mul(p.in, -t)), k1 = obj::add(h, obj::mul(q.in, -t));
+                if (side < 0) m.quad(mat, f, e, k1, k0, pale);
+                else m.quad(mat, e, f, k0, k1, pale);
+            }
+        }
+        for (const bool end : {false, true}) {  // the sides of the piers under the vault
+            const Rim& e = end ? rim.back() : rim.front();
+            if (e.z <= low) continue;
+            if (end) m.quad(mat, point(e.p, half, low), point(e.p, -half, low), point(e.p, -half, e.z), point(e.p, half, e.z), wall);
+            else m.quad(mat, point(e.p, -half, low), point(e.p, half, low), point(e.p, half, e.z), point(e.p, -half, e.z), wall);
+        }
+        if (b > 0) {  // buttresses, round as a tower, up to a balcony at the deck
+            const At p = at(s0);
+            const double rad = pier * 0.46;
+            for (const double side : {1.0, -1.0}) {
+                const V3 foot = point(p, side * half, p.g - kFoot), head = point(p, side * half, p.z + 0.05);
+                m.column(mat, foot, head, rad * 1.06, rad, wall, close ? 18 : 8, true);
+                if (m.columns) m.columns->push_back({foot[0], foot[1], rad});
+                if (close) m.column(mat, point(p, side * half, p.z - 0.25), point(p, side * half, p.z + 0.06), rad + 0.18, rad + 0.18, pale, 18, true);
+            }
+        }
+    }
+    solid(to, len);
+    // the deck, a string course under it and the parapets
+    fences::sweep(m, "stone_paving", mid, {{half, 0}, {-half, 0}}, deck, false);
+    for (const double side : {1.0, -1.0}) {
+        std::vector<obj::Pt> sec = {{half - 0.34, 0}, {half - 0.34, 1.0}, {half - 0.40, 1.0}, {half - 0.40, 1.12}, {half + 0.06, 1.12}, {half + 0.06, 1.0}, {half, 1.0}, {half, 0.0}, {half + 0.14, 0.0}, {half + 0.14, -0.24}, {half, -0.3}};
+        if (!close) sec = {{half - 0.34, 0}, {half - 0.34, 1.12}, {half, 1.12}, {half, 0}};
+        for (auto& q : sec) q[0] *= side;
+        if (side > 0) std::reverse(sec.begin(), sec.end());
+        fences::sweep(m, mat, mid, sec, pale);
+    }
+}
+void plainDeck(obj::Mesh& m, DemCache& dem, const RoadPiece& r) {
+    const auto [mid, len] = deckOf(dem, r, 0.3);
+    const double half = r.width / 2;
+    if (len >= 1) fences::sweep(m, "concrete", mid, {{half, -1.2}, {half, 0}, {-half, 0}, {-half, -1.2}, {half, -1.2}}, {0.62f, 0.61f, 0.58f});
+}
+void span(obj::Mesh& m, DemCache& dem, const RoadPiece& r, const structures::Under& under, bool close) {
+    if (arched(r.material)) return stoneBridge(m, dem, r, close);
+    if (!r.material.empty()) plainDeck(m, dem, r);
+    bridge(m, dem, r, under, close);
+}
+
 }  // namespace
 
 structures::Under structures::Under::load(const Workspace& ws) {
@@ -452,6 +615,25 @@ int runStructures(const ObjectLayerOptions& o) {
                 }
             }
         }
+        if (OGRLayer* others = db.table("bridges"))  // build step forms: no street layer draws these
+            for (auto& f : *others) {
+                OGRGeometry* g = f->GetGeometryRef();
+                if (!g || wkbFlatten(g->getGeometryType()) != wkbLineString) continue;
+                RoadPiece r;
+                r.osmId = text(f.get(), "osm_id");
+                r.highway = "footway";
+                r.name = text(f.get(), "name");
+                r.kind = "bridge";
+                r.material = text(f.get(), "material");
+                if (r.material.empty()) r.material = "other";
+                r.width = std::clamp(number(f.get(), "width", 4), 2.0, 40.0);
+                std::istringstream heights(text(f.get(), "deck"));
+                for (double z; heights >> z;) r.deck.push_back(z);
+                r.line = pointsOf(g->toLineString());
+                if (r.line.size() < 2 || replaced.covers(r.line[r.line.size() / 2])) continue;
+                r.span = structures::Span::of(r.line, r.line);
+                roads.push_back(std::move(r));
+            }
         if (OGRLayer* rails = db.table("osm_railways"))
             for (auto& f : *rails) {
                 OGRGeometry* g = f->GetGeometryRef();
@@ -491,7 +673,7 @@ int runStructures(const ObjectLayerOptions& o) {
             obj::Mesh m;
             std::vector<std::array<double, 3>> columns;
             m.columns = &columns;
-            bridge(m, dem, roads[size_t(i)], under, false);
+            span(m, dem, roads[size_t(i)], under, false);
             inWater[size_t(i)] = structures::pillarsInWater(columns, dem, proj);
         }
     }
@@ -510,17 +692,19 @@ int runStructures(const ObjectLayerOptions& o) {
     };
     spec.featureOf = [&](size_t i) { return i < nB ? bridgeIdx[i] : portalRoad[i - nB]; };
     spec.emit = [&](size_t i, obj::Mesh& m) {
-        if (i < nB) bridge(m, dem, roads[bridgeIdx[i]], under, false);
+        if (i < nB) span(m, dem, roads[bridgeIdx[i]], under, false);
         else structures::portal(m, portals[i - nB]);
     };
     spec.emitDetail = [&](size_t i, obj::Mesh& m) {
-        if (i < nB) bridge(m, dem, roads[bridgeIdx[i]], under, true);
+        if (i < nB) span(m, dem, roads[bridgeIdx[i]], under, true);
         else structures::portal(m, portals[i - nB], true);
     };
     spec.detailError = o.detailError;
     spec.detailReplaces = true;
     spec.textureDir = o.textures;
     if (!o.textures.empty() && fs::exists(o.textures / "roads/concrete.jpg")) spec.textures["concrete"] = {"roads/concrete.jpg", "roads/concrete_n.jpg", 3.0, 0.9};
+    if (!o.textures.empty())
+        for (const auto& [name, t] : plots::textures(o.textures, {"stone", "brick", "stone_paving"})) spec.textures[name] = t;
     spec.classProps = {{"osm_id", {{"type", "STRING"}}},
                        {"structure", {{"type", "STRING"}, {"description", "bridge (piers and parapets) or tunnel (portal)"}}},
                        {"highway", {{"type", "STRING"}}},

@@ -35,11 +35,11 @@ crossing, a bus shelter and traffic signs placed from OSM.*
 Install as in [Getting started](docs/guide/getting-started.md), then:
 
 ```powershell
-.\run_pipeline.ps1                                     # Windows; on Linux: .venv/bin/python tools/pipeline.py
+.\run_pipeline.ps1 -Buildings simple                   # Windows; on Linux: .venv/bin/python tools/pipeline.py --buildings simple
 python -m http.server 8000 --directory tiles\manzanares # then http://localhost:8000/viewer/
 ```
 
-This makes the test area, Manzanares el Real. For your own, give a GeoJSON polygon (`-Aoi my_area.geojson -Name my_area`), or draw
+This makes the test area, Manzanares el Real, with the simple buildings. The [detailed ones](docs/guide/detailed-buildings.md) are the default and need Blender. For your own, give a GeoJSON polygon (`-Aoi my_area.geojson -Name my_area`), or draw
 it on the map of [atlas](docs/guide/atlas.md).
 
 ## Guide
@@ -65,6 +65,8 @@ it on the map of [atlas](docs/guide/atlas.md).
 | [Measured with lidar](docs/guide/lidar.md) | ground, heights, trees and bridges from lidar |
 | [Compression, materials and queries](docs/guide/tiles.md) | what the tiles carry for clients and sensors |
 | [Things that move](docs/guide/moving.md) | flags, turbines, wires, water, traffic lights and smoke: what the tiles say about them |
+| [False objects](docs/guide/false-objects.md) | what is no house, and the report of what floats, overlaps or has a wrong height |
+| [Names](contract/names.md) | towns, streets and house numbers for clients |
 | **Build on it** | |
 | [The workspace](docs/guide/workspace.md) | the interface between fetcher and tiler |
 | [Adding a country](docs/guide/adding-a-country.md) | what a new fetcher needs |

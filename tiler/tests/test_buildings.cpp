@@ -286,6 +286,29 @@ TEST(BuildingDetails, TrimOfEveryKind) {
         }
 }
 
+TEST(BuildingDetails, ABellTowerOpensOnlyUnderItsRoof) {
+    bdetail::Request r;
+    r.rings = {rect(0, 0, 6, 6)};
+    r.ground = 100;
+    r.eave = 130;
+    r.roof = [](Pt p) { return std::max(0.0, std::min({p[0], 6 - p[0], p[1], 6 - p[1]})); };
+    r.open = [](Pt) { return true; };
+    bdetail::Parts parts;
+    bdetail::trimParts(r, bdetail::Trim::Tower, parts);
+    EXPECT_GT(parts.solid.triangles(), 200u);
+    size_t dark = 0;
+    const bdetail::Mesh& m = parts.solid;
+    for (size_t i = 0; i < m.pos.size(); i += 3) {
+        EXPECT_GE(m.pos[i + 2], 103);
+        EXPECT_LE(m.pos[i + 2], 130);
+        if (m.col[i] < 0.03f) {  // the openings
+            ++dark;
+            EXPECT_GT(m.pos[i + 2], 124);
+        }
+    }
+    EXPECT_GE(dark, 4 * 2 * 4u);  // two on each side
+}
+
 // A building whose roof the workspace drew: two slopes and two gables, 8 m walls and 3 m of roof.
 TEST(Buildings, RoofsAreDrawnAsTheWorkspaceHasThem) {
     using namespace st::invented;
@@ -348,4 +371,50 @@ TEST(Buildings, RoofsAreDrawnAsTheWorkspaceHasThem) {
     EXPECT_NE(glbText(out).find("complex"), std::string::npos);
     fs::remove_all(ws);
     fs::remove_all(out);
+}
+
+// A stone bridge that the map lists with the buildings: a deck at 12 m over ground at 0 m, on arches that one can look through.
+TEST(Structures, AStoneBridgeHasArches) {
+    using namespace st::invented;
+    GDALAllRegister();
+    const fs::path ws = fs::temp_directory_path() / "tiler_test_arches", out = fs::temp_directory_path() / "tiler_test_arches_out";
+    makeWorkspace(ws, out);
+    GDALDataset* db = GetGDALDriverManager()->GetDriverByName("GPKG")->Create(st::Workspace::load(ws).db().string().c_str(), 0, 0, 0, GDT_Unknown, nullptr);
+    addLayer(db, "bridges", {{{{"osm_id", "way/7"}, {"name", "Puente"}, {"width", "9"}, {"material", "stone"}, {"deck", "12.0 12.0 12.0"}}, line(450, 200, 570, 200)}});
+    GDALClose(db);
+    st::ObjectLayerOptions o;
+    o.ws = ws;
+    o.out = out;
+    o.textures = fs::path(ASSETS_DIR) / "textures";
+    o.threads = 1;
+    ASSERT_EQ(st::runStructures(o), 0);
+
+    double top = -1e9;
+    size_t downwards = 0, wrong = 0, all = 0;
+    const auto up = st::toYUp(st::normalize(st::geodeticToEcef(9.007, 50.0015, 0)));
+    for (auto& e : fs::recursive_directory_iterator(out)) {
+        if (e.path().extension() != ".glb") continue;
+        const st::GlbFile g = st::GlbFile::read(e.path());
+        for (const json& node : g.doc["nodes"]) {
+            if (!node.contains("mesh")) continue;
+            const auto t = node["translation"].get<std::array<double, 3>>();
+            for (const json& p : g.doc["meshes"][node["mesh"].get<int>()]["primitives"]) {
+                const auto pos = g.floats(p["attributes"]["POSITION"], 3), nrm = g.floats(p["attributes"]["NORMAL"], 3);
+                const auto idx = g.indices(p["indices"]);
+                for (size_t i = 0; i + 2 < idx.size(); i += 3, ++all) {
+                    st::Vec3 q[3], n{};
+                    for (int k = 0; k < 3; ++k)
+                        for (int c = 0; c < 3; ++c) q[k][c] = pos[3 * idx[i + k] + c] + t[c], n[c] += nrm[3 * idx[i + k] + c];
+                    top = std::max(top, st::ecefToGeodetic({q[0][0], -q[0][2], q[0][1]})[2]);
+                    const st::Vec3 f = st::cross(q[1] - q[0], q[2] - q[0]);
+                    if (st::dot(f, n) <= 0) ++wrong;
+                    if (st::dot(st::normalize(f), up) < -0.5) ++downwards;
+                }
+            }
+        }
+    }
+    EXPECT_GT(all, 500u);
+    EXPECT_EQ(wrong, 0u);         // every face looks the way its normals say
+    EXPECT_GT(downwards, 30u);    // the vaults
+    EXPECT_NEAR(top, 13.27, 0.1);  // the parapet
 }

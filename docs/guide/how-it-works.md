@@ -91,6 +91,10 @@ files, heights above sea level; the road surface is drawn about 0.35 m above the
 `spain-fetch build --ws <ws> --steps osm,roadnet,landcover`, then the tiler's layers again. Workspaces without the step are drawn
 from the lines of the map, as before.
 
+The source and build step `names` gather what places are called: streets with their house numbers, towns, districts, squares. The pipeline puts them
+into the tileset as `names/` ([contract/names.md](../../contract/names.md)); Iris answers questions and writes labels from them. For an existing
+workspace: `spain-fetch fetch --ws <ws> --only names`, `spain-fetch build --ws <ws> --steps names`, then `tools/pipeline.py --name <name> --only assemble`.
+
 ## tiler: one command per layer
 
 ```mermaid

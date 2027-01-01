@@ -7,8 +7,12 @@ usage (the Python of the fetcher): python tools/district.py --ws ws/madrid --dis
            [--zones regions/es/zones/zones.geojson] [--jobs 2] [--request-only]
        python tools/district.py --take recorded|newest     (the version of the generator)
 
+Without --district the districts are the zones drawn in --zones: every zone with a style gets the detailed buildings, unless it says
+"buildings": "simple"; zones close to each other are one district. An area without such a zone gets them everywhere when it is
+small (WHOLE_KM2), or around its densest spot.
+
 A district file: name; center [E, N] in the CRS of the workspace, or [lon, lat]; radius in metres (the buildings whose centre is
-this near get the detail, and the ones around their streets), as large as you have time for; middle: so many metres around that
+this near get the detail, and the ones around their streets), as large as you have time for, or instead of both an area, a GeoJSON polygon; middle: so many metres around that
 are built the same way without the closest level of detail (default 150, 0 for none); style (a style name of the generator, or a file, relative to the
 district file; without it the styles drawn in --zones apply, regions/<country>/zones/zones.geojson); years [[from, to, weight], ...] for buildings without a year (optional);
 states: false leaves out the damaged and collapsed versions of the buildings (optional).
@@ -19,14 +23,17 @@ This file knows the workspace, and nothing of the inside of the generator: the t
 district.json, described in the generator's scripts/district.py, with one number (contract/generator.json) that both must know. So a newer
 generator can be used as it comes, until that number changes.
 """
-import argparse, json, math, os, pathlib, re, subprocess, sys
+import argparse, json, math, os, pathlib, re, subprocess, sys, unicodedata
 
+import numpy as np
 import pyogrio, pyproj, shapely, shapely.geometry
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import submodule
 
-MIDDLE_RADIUS = 110              # metres, of the district in the middle of an area that names none: one to two hours of Blender on four cores
+MIDDLE_RADIUS = 110              # metres, of the district in the middle of a large area without zones: one to two hours of Blender on four cores
+WHOLE_KM2 = 0.5                  # an area without zones is detailed everywhere up to this size: about two hours
+TOGETHER = 300                   # metres between two zones that are still one district: its blocks reach over the edge of a zone
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONTRACT = json.loads((ROOT / "contract" / "generator.json").read_text(encoding="utf-8"))["district"]
 GENERATOR = ROOT / "external" / "blender_procedural_generation"
@@ -42,6 +49,7 @@ NAMED = [(r"(real |antigu[oa] |santa )*(iglesia|parroquia|bas[ií]lica|catedral|
          (r"(convento|monasterio|mosteiro)\b", "monastery"), (r"(mercado|mercat|merkatua)\b", "market"), (r"(ayuntamiento|casa consistorial|casa de la villa|ajuntament|c[âa]mara municipal)\b", "townhall"),
          (r"(gran )?(teatro|teatre|cine|auditorio)\b", "theatre"), (r"museo?\b|museu\b", "museum"), (r"(palacio|palau|pal[áa]cio)\b", "palace"), (r"estaci[óo]n de\b", "station"), (r"biblioteca\b", "library")]
 NO_BUILDING = {"roof", "ruins", "construction", "carport"}
+COVERED = 0.6            # share of a building that a landmark's model has to cover to stand in for it
 POINTS = {"amenity", "highway", "barrier", "natural", "emergency", "man_made"}
 
 
@@ -125,13 +133,16 @@ def building_ref(row):
     return str(row.get("cadastre_ref") or row.get("osm_id"))
 
 
-def read_buildings(gpkg, box):
+def read_buildings(gpkg, box, landmarks=()):
     """buildings without overlaps: where the parts of the map lie on each other, the ground belongs to the tallest. "ref" is
     building_ref() of the first (tallest) part: the generator picks the looks by it, the previews in atlas use the same, and Iris
-    knows the building by it"""
+    knows the building by it. What stands for the most part on the ground of a landmark's model is left out"""
+    models = shapely.union_all(list(landmarks)) if len(landmarks) else None
     found = []
     for r, g in rows(gpkg, "osm_buildings", box):
         if (r.get("building") or "yes") in NO_BUILDING:
+            continue
+        if models is not None and g.intersects(models) and shapely.make_valid(g).intersection(models).area > COVERED * g.area:
             continue
         found.append((floors_of(r), str(r.get("cadastre_ref") or r.get("part_of") or r["osm_id"]), r, shapely.make_valid(g)))
     found.sort(key=lambda f: (-f[0], f[1], str(f[2]["osm_id"])))
@@ -161,6 +172,14 @@ def read_buildings(gpkg, box):
         b["parts"].append({"floors_above": min(floors, 7) if kind in CIVIC and not r.get("levels") else floors, **looks_of(r),
                            "polys": [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for p in polys]})
     return list(groups.values())
+
+
+def read_landmarks(gpkg, box):
+    """the ground of what the tileset puts inside a district itself: the models of landmarks that stand in for a building, and chimneys and
+    water towers (the layer masts)"""
+    models = [shapely.make_valid(g) for r, g in rows(gpkg, "landmarks", box) if "buildings" in (r.get("drop") or "").split(",")]
+    wide = lambda r: (r.get("diameter") or max(4.0, 0.12 * (r.get("height") or 40))) / 2 + 0.6
+    return models + [g.buffer(wide(r), quad_segs=4) for r, g in rows(gpkg, "osm_masts", box) if r.get("kind") in ("chimney", "water_tower")]
 
 
 def read_streets(gpkg, box):
@@ -265,26 +284,42 @@ def style_zones(zones):
         return str(pathlib.Path(zones).resolve())
 
 
-def make_request(ws, spec, folder, out, zones=None):
+def crs_of(ws):
     with open(ws / "manifest.json", encoding="utf-8") as f:
-        crs = json.load(f)["workspace"]["crs"]
-    x, y = spec["center"]
-    if abs(x) <= 180 and abs(y) <= 90:
-        x, y = pyproj.Transformer.from_crs(4326, crs, always_xy=True).transform(x, y)
-    x, y = round(x), round(y)
+        return json.load(f)["workspace"]["crs"]
+
+
+def make_request(ws, spec, folder, out, zones=None):
+    crs = crs_of(ws)
+    to = pyproj.Transformer.from_crs(4326, crs, always_xy=True).transform
+    area = None
+    if spec.get("area"):
+        area = shapely.make_valid(shapely.transform(shapely.geometry.shape(spec["area"]), to, interleaved=False))
+        x, y = (round(v) for v in area.envelope.centroid.coords[0])
+        radius = math.ceil(max(math.dist(p, (x, y)) for p in shapely.get_coordinates(area).tolist()))
+    else:
+        x, y = spec["center"]
+        if abs(x) <= 180 and abs(y) <= 90:
+            x, y = to(x, y)
+        x, y, radius = round(x), round(y), spec["radius"]
     gpkg = database_of(ws)
     middle = spec.get("middle", 150)
-    reach = spec["radius"] + 150 + (middle + spec.get("block", 100) if middle else 0)
-    box = (x - reach, y - reach, x + reach, y + reach)
+    reach = 150 + (middle + spec.get("block", 100) if middle else 0)
+    box = shapely.buffer(area if area is not None else shapely.Point(x, y).buffer(radius), reach).bounds
     ways, nodes, names = read_streets(gpkg, box)
-    buildings = read_buildings(gpkg, box)
+    landmarks = read_landmarks(gpkg, box)
+    buildings = read_buildings(gpkg, box, landmarks)
     if not buildings:
-        sys.exit(f"no buildings within {reach} m of {x}, {y} in {ws}")
-    near = [n for n in names if any(w["tags"].get("name") == n and any(math.dist(p, (x, y)) < spec["radius"] + 30 for p in w["pts"]) for w in ways)]
-    r = {"contract": CONTRACT, "name": spec["name"], "crs": crs, "center": [x, y], "radius": spec["radius"], "ring": spec.get("ring", 25),
-         "middle": spec.get("middle", 150), "block": spec.get("block", 100), "states": spec.get("states", True),
-         "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style"), folder, near, out),
+        sys.exit(f"no buildings within {radius + reach} m of {x}, {y} in {ws}")
+    near = [n for n in names if any(w["tags"].get("name") == n and any(math.dist(p, (x, y)) < radius + 30 for p in w["pts"]) for w in ways)]
+    r = {"contract": CONTRACT, "name": spec["name"], "crs": crs, "center": [x, y], "radius": radius, "ring": spec.get("ring", 25),
+         "middle": middle, "block": spec.get("block", 100), "states": spec.get("states", True),
+         "dem": os.path.relpath(ws / "norm" / "dem_orthometric.tif", out), "style": read_style(spec.get("style") or spec.get("around"), folder, near, out),
          "zones": None if spec.get("style") else style_zones(zones), "buildings": buildings, "ways": ways, "nodes": nodes}
+    if area is not None:
+        r["area"] = [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for p in polygons(area)]
+    if landmarks:       # (a generator from before 2027 leaves it aside, and may plant a tree there)
+        r["landmarks"] = [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for g in landmarks for p in polygons(g)]
     if any("diameter_crown" in n["tags"] for n in nodes):
         r["trees"] = "surveyed"       # none is made up in streets, squares and yards
     network = read_network(gpkg, box)
@@ -298,16 +333,87 @@ def make_request(ws, spec, folder, out, zones=None):
     return r
 
 
-def middle_of(ws):
-    """a district for a workspace that has none: the middle of its area, as large as fits, up to MIDDLE_RADIUS"""
+def area_of(ws):
+    """the area of a workspace as it was asked for, without the margin around it, in lon/lat"""
     with open(ws / "aoi.geojson", encoding="utf-8") as f:
         doc = json.load(f)
     shapes = {(x.get("properties") or {}).get("role"): shapely.geometry.shape(x["geometry"]) for x in doc.get("features", [])}
-    aoi = shapes.get("original") or next(iter(shapes.values()))
-    c = aoi.representative_point() if not aoi.contains(aoi.centroid) else aoi.centroid
-    x0, y0, x1, y1 = aoi.bounds
-    half = min((x1 - x0) * 111320 * math.cos(math.radians(c.y)), (y1 - y0) * 111320) / 2
-    return {"name": re.sub(r"\W+", "_", ws.name), "center": [c.x, c.y], "radius": round(max(40, min(MIDDLE_RADIUS, half - 30)))}
+    return shapes.get("original") or next(iter(shapes.values()))
+
+
+def slug(text):
+    """a name that every program takes: letters without accents, digits and _"""
+    plain_ = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode()
+    return re.sub(r"\W+", "_", plain_).strip("_").lower()[:40].strip("_")
+
+
+# (the streets reach over the edge of the zones: "around" is the style out there, the one of the largest zone, unless the map has a default)
+def zones_of(area, crs, zones):
+    """the zones in an area (lon/lat) -> ([(zone, its style, its detailed ground in metres)], whether the ground outside the zones may be detailed). The last zone drawn lies on top,
+    as for the styles: a simple one takes its ground out of the detailed ones below it"""
+    if not zones:
+        return [], True
+    with open(zones, encoding="utf-8") as f:
+        doc = json.load(f)
+    to = pyproj.Transformer.from_crs(4326, crs, always_xy=True).transform
+    metres = lambda g: shapely.make_valid(shapely.transform(g, to, interleaved=False))
+    aoi, out = metres(area), []
+    for i, z in enumerate(doc.get("features", [])):
+        p = z.get("properties") or {}
+        kind = p.get("buildings") or ("detailed" if p.get("style") else None)     # (a zone with only a profile says how simple buildings look)
+        if not kind or not z.get("geometry"):
+            continue
+        g = metres(shapely.geometry.shape(z["geometry"]))
+        out = [(q, h.difference(g)) for q, h in out]
+        if kind == "detailed":
+            out.append(((p.get("name") or f"zone {i + 1}", p.get("style")), g.intersection(aoi)))
+    return [(*q, g) for q, g in out if g.area > 100], (doc.get("style_defaults") or {}).get("buildings") != "simple"
+
+
+def districts_of(ws, zones=None):
+    """the districts of a workspace for which none is named: the zones drawn as detailed, else the whole area or its densest spot"""
+    gpkg, crs = database_of(ws), crs_of(ws)
+    drawn, outside = zones_of(area_of(ws), crs, zones)
+    back = pyproj.Transformer.from_crs(crs, 4326, always_xy=True).transform
+    lonlat = lambda g: shapely.geometry.mapping(shapely.transform(g, back, interleaved=False))
+
+    def centres(g):
+        """the middles of the buildings in it, and their ground"""
+        found = [b for r, b in rows(gpkg, "osm_buildings", g.bounds) if (r.get("building") or "yes") not in NO_BUILDING]
+        c = shapely.centroid(found) if found else np.array([], dtype=object)
+        inside = shapely.intersects(g, c) if found else np.array([], dtype=bool)
+        return shapely.get_coordinates(c[inside]) if found else np.empty((0, 2)), shapely.area(found)[inside] if found else np.empty(0)
+
+    if drawn:
+        whole = shapely.union_all([g.buffer(TOGETHER / 2) for *_, g in drawn])
+        out = []
+        for part in polygons(whole):
+            mine = [(n, s, g.intersection(part)) for n, s, g in drawn if part.intersects(g)]
+            g = shapely.union_all([g for *_, g in mine])
+            if not len(centres(g)[0]):
+                print(f"{', '.join(n for n, *_ in mine)}: no buildings there, left out")
+                continue
+            name = base = slug(mine[0][0]) or "zone"
+            while name in {d["name"] for d in out}:
+                name = f"{base}_{sum(d['name'].startswith(base) for d in out) + 1}"
+            out.append({"name": name, "area": lonlat(g), "middle": 0, "around": max(mine, key=lambda m: m[2].area if m[1] else 0)[1]})
+        return out
+    if not outside:
+        return []
+    aoi = shapely.make_valid(shapely.transform(area_of(ws), pyproj.Transformer.from_crs(4326, crs, always_xy=True).transform, interleaved=False))
+    at, size = centres(aoi)
+    if not len(at):
+        return []
+    name = re.sub(r"\W+", "_", ws.name)
+    if aoi.area <= WHOLE_KM2 * 1e6:
+        return [{"name": name, "area": lonlat(aoi), "middle": 0}]
+    # the spot with the most built ground around it, so far from the edge that the whole district lies in the area, if there is one
+    well = aoi.buffer(-MIDDLE_RADIUS)
+    spots = at[shapely.contains_xy(well, at)] if not well.is_empty else at[:0]
+    spots = (spots if len(spots) else at)[:: max(1, len(at) // 2000)]
+    built = [size[((at - s) ** 2).sum(axis=1) < MIDDLE_RADIUS ** 2].sum() for s in spots]
+    x, y = spots[int(np.argmax(built))]
+    return [{"name": name, "center": [round(x), round(y)], "radius": MIDDLE_RADIUS}]
 
 
 def replaced(request, package):
@@ -355,7 +461,7 @@ def made(a, name):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--ws", type=pathlib.Path)
-    p.add_argument("--district", type=pathlib.Path, help="default: the middle of the AOI of the workspace")
+    p.add_argument("--district", type=pathlib.Path, help="default: the zones of --zones that are detailed, or the area itself (see above)")
     p.add_argument("--generator", default=GENERATOR, type=pathlib.Path)
     p.add_argument("--python", default=sys.executable, help="Python that runs the generator (numpy, shapely, Pillow..., and bpy unless --blender is given)")
     p.add_argument("--blender")
@@ -372,9 +478,16 @@ def main():
     ws = a.ws.resolve()
     if a.district:
         with open(a.district, encoding="utf-8") as f:
-            spec = json.load(f)
+            specs = [json.load(f)]
     else:
-        spec = middle_of(ws)
+        specs = districts_of(ws, a.zones)
+        print(f"detailed districts: {', '.join(d['name'] for d in specs) or 'none, every building is a simple one'}")
+    for spec in specs:
+        build(a, ws, spec)
+
+
+def build(a, ws, spec):
+    """one district, from the workspace to its package"""
     if spec.get("kind") == "airport":       # a whole airport has its own way in, with the same arguments
         import airport
         airport.main(["--ws", str(a.ws), "--airport", str(a.district), "--generator", str(a.generator), "--python", a.python]
