@@ -22,6 +22,7 @@ import pyogrio
 import rasterio
 import rasterio.features
 import shapely
+from pyproj import Transformer
 
 from .countryside import Ground, footprint, seeded, steepness
 from .grounds import _photo
@@ -222,10 +223,21 @@ def cemetery(g, ref, houses: Near, ways: Near, walls: Near, put: Places, canopy=
 UMBRELLAS = [("beach_umbrella_blue", 0, 4), ("beach_umbrella_red", 0, 3), ("beach_umbrella_green", 0, 2), ("beach_umbrella_orange", 0, 3)]
 
 
-DRY = 0.7        # m over the sea
+DRY = 0.7        # m over the sea, where it has no tides
 
 
-def beach(g, ref, sea: Near, houses: Near, put: Places, height_at=None) -> dict:
+def dry_above(lon: float, lat: float) -> float:
+    """From what height (m over the mean sea) a beach stays dry at the highest spring tide: nothing stands below that."""
+    if lon < -12 and lat < 31:
+        return 1.7                                                    # the Canary Islands
+    if lat > 42.8 and lon < -1:
+        return 2.6                                                    # the Bay of Biscay
+    if lon < -5.6:
+        return 2.3 if lat > 38 else 2.1                               # Galicia and Portugal; the Gulf of Cadiz
+    return DRY                                                        # the Mediterranean
+
+
+def beach(g, ref, sea: Near, houses: Near, put: Places, height_at=None, dry: float = DRY) -> dict:
     """Along the water: blocks of straw parasols with their beds, umbrellas that people brought, at the back of it bars, showers and wooden walks.
     A beach with no town behind it gets a few umbrellas only."""
     done = {"parasols": 0, "umbrellas": 0, "bars": 0}
@@ -249,11 +261,11 @@ def beach(g, ref, sea: Near, houses: Near, put: Places, height_at=None) -> dict:
                     n = -n
                 if height_at is not None:                             # (from where the sand is dry)
                     out = np.array([q.x, q.y]) + n * np.arange(0, 48, 3.0)[:, None]
-                    d += 3.0 * int(np.argmax(np.append(height_at(out) >= DRY, True)))
+                    d += 3.0 * int(np.argmax(np.append(height_at(out) >= dry, True)))
                 return np.array([q.x, q.y]) + n * d, math.degrees(math.atan2(-n[1], -n[0]))          # (the front looks at the sea)
 
             def far(x, y):                                            # (the coast of the map lies a few metres off here and there: not where the ground is as low as the water)
-                if height_at is not None and height_at(np.array([[x, y]]))[0] < DRY:
+                if height_at is not None and height_at(np.array([[x, y]]))[0] < dry:
                     return 0.0
                 return shore.distance(shapely.Point(x, y))
 
@@ -279,7 +291,7 @@ def beach(g, ref, sea: Near, houses: Near, put: Places, height_at=None) -> dict:
                     if back > 24:
                         for _ in range(4):
                             q, h = at(s, back)
-                            if put.add("chiringuito", *q, h, "beach", ref=ref, grow=1.0, inside=inner):
+                            if far(*q) > 4 and put.add("chiringuito", *q, h, "beach", ref=ref, grow=1.0, inside=inner):
                                 done["bars"] += 1
                                 break
                             back -= 3
@@ -645,8 +657,10 @@ def run(ws, log) -> dict:
         for k, n in cemetery(g, ref, everywhere, ways, walls, put, _canopy(ws)).items():
             count[k] += n
     sea = Near([*load_sea(ws), *(g for g, _ in _rows(db, "water_bodies", []) if g.area > 30000)])
+    to_lonlat = Transformer.from_crs(ws.crs, 4326, always_xy=True).transform
     for g, ref in beaches:
-        for k, n in beach(g, ref, sea, everywhere, put, height_at).items():
+        dry = dry_above(*to_lonlat(*g.representative_point().coords[0]))
+        for k, n in beach(g, ref, sea, everywhere, put, height_at, dry).items():
             count[k] += n
     n_pond = salt_pans(ponds, ways, put, _photo(ws), _patchy(ws))
     n_dump = sum(landfill(g, ref, put, steepness(ws), _photo(ws), _litter(ws)) for g, ref in dumps)

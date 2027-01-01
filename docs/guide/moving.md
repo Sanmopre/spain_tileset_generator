@@ -25,6 +25,7 @@ in tiles, and in a model as it stands before it is turned.
 | `jet` | height of the jet (m) | falling and rising water | |
 | `ripples` | | water in a basin | |
 | `signal` | 0 red, 1 amber, 2 green, 3 do not walk, 4 walk | a lamp of a traffic light | |
+| `afloat` | 1: a gangway | a moored ship, a floating jetty: it rises and falls with the tide | a gangway: `TEXCOORD_0` x is how much of it each point follows, 0 on the quay to 1 on the jetty |
 | `smoke`, `steam` | radius of the mouth (m, 0: see right), 1 for the chimney of a home | a disc in the mouth of a chimney or cooling tower | without a radius: `TEXCOORD_0` with the radius and how many metres above the disc the smoke begins, or, without it, the width of the disc |
 
 Where they come from:
@@ -32,7 +33,7 @@ Where they come from:
 - **Shared models**: `assets/models` (made by `tools/make_model_assets.py`): fountains, flags, traffic lights, tall chimneys, and
   the turbine, wire balls and spacers, whose words are in `MOTION` of that script.
 - **Meshes of the tiler**: a part whose name has `#wire`, `#smoke` or `#steam` gets the motion and keeps its texture coordinates as they
-  are (`objmesh.hpp`): power lines, industrial chimneys, fan and natural-draught cooling towers. The windsocks are in `airport.cpp` and `helipads.cpp`.
+  are (`objmesh.hpp`), one with `#afloat` or `#gangway` the motion `afloat` (jetties; ships, when most in the layer lie at sea): power lines, industrial chimneys, fan and natural-draught cooling towers. The windsocks are in `airport.cpp` and `helipads.cpp`.
 - **Detailed districts**: the generator marks its Blender materials (`blender/materials.py`): washing, garlands, wires over the
   street, balcony flags, fountains, traffic lights, chimneys of homes.
 

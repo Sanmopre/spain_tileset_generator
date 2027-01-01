@@ -54,6 +54,8 @@ FOLLOWUPS = [
     (("osm", "forms", "landmarks"), ("names",), "the names come from the map"),
     (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "stations", "motorway", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
     (("sea", "dem", "osm", "landmarks", "grounds", "countryside"), ("places",), "what tombs, parasols and lifts keep off or stand on has changed"),
+    (("sea", "dem", "lidar", "airport", "landmarks", "landcover", "ortho", "horizon"), ("shore",), "the sea floor and the wet sand lie in the ground and the photo"),
+    (("dem", "lidar"), ("floods",), "a flood is as deep over the ground as the maps say"),
 ]
 
 

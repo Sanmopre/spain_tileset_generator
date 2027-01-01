@@ -17,7 +17,8 @@ the places replace).
 
 Outlines, pylons, stations, mills and the colour of the ponds are data. **What fills a cemetery, a beach or a landfill is estimated**, always
 the same way for the same place, and nothing overlaps (`Ground` in `fetch_core/build/countryside.py`). On a beach things start where the
-ground is 0.7 m over the sea, because the coast of the map can lie some metres off the one in the photo.
+ground is 0.7 m over the sea, because the coast of the map can lie some metres off the one in the photo. Where the sea has tides they start above
+the highest one: 2.1 to 2.6 m on the Atlantic coast, 1.7 m in the Canary Islands (`dry_above` in `fetch_core/build/places.py`).
 
 Where no pylons are mapped, a lift gets one at every bend and every 90 m. The rope is as high as it must be for a chair or cabin to clear the
 ground. A cable car can hang on a landmark: give that entry of `landmarks.yaml` the height of the rope, `rope_m: 69`, as the two

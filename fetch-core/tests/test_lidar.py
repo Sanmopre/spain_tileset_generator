@@ -253,6 +253,11 @@ def test_no_trunk_on_the_road():
     assert new[3] is at[3] and new[4] is at[4]
 
 
+def test_no_trees_in_the_sea():
+    trees = [(5.0, 5.0, None, 7.0, 3.0, "lidar"), (15.0, 5.0, None, 7.0, 3.0, "lidar"), (15.0, 6.0, 0, 7.0, 3.0, "map")]
+    assert lidar.ashore(trees, [shapely.box(10, 0, 20, 20)]) == [trees[0], trees[2]] and lidar.ashore(trees, []) == trees
+
+
 def test_half_metre_grids_do_as_well_as_points(tmp_path):
     """the ground and the surface as the IGN gives them (MDT50cm, MDS50cm), instead of points"""
     ws = make(tmp_path)

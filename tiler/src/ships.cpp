@@ -75,6 +75,8 @@ int runShips(const IndustryOptions& o) {
     }
     if (list.empty()) return nothing();
 
+    const bool tidal = 2 * size_t(std::count(sea.begin(), sea.end(), true)) > sea.size();  // not the boats of a lake
+
     std::map<std::string, size_t> count;
     size_t boxes = 0;
     for (const Ship& s : list) {
@@ -104,6 +106,7 @@ int runShips(const IndustryOptions& o) {
     spec.emitDetail = [&](size_t i, obj::Mesh& m) { obj::Mesh rest; rest.feature = m.feature; emit(rest, m, list[i]); };
     spec.models = ships::models();
     spec.materials[kShipLamp] = lampOfShips();
+    if (tidal) spec.motion = "afloat";
     if (!o.textures.empty() && fs::exists(o.textures / "industry" / "industry.json")) {
         spec.textureDir = o.textures;
         industry::setPictures(spec, o.textures);

@@ -161,6 +161,15 @@ TEST(Waterworks, PlainGeometry) {
 
 using namespace st::invented;
 
+TEST(Waterworks, PiersStayDryAtHighTide) {
+    using waterworks::springTide;
+    EXPECT_GT(springTide(-5.66, 43.55), 2.2);  // Gijon
+    EXPECT_GT(springTide(-8.72, 42.24), 2.2);  // Vigo
+    EXPECT_NEAR(springTide(-6.29, 36.53), 2.0, 0.3);  // Cadiz
+    EXPECT_LT(springTide(-0.33, 39.45), 0.5);  // Valencia
+    EXPECT_LT(springTide(3.2, 42.3), 0.5);     // Cadaques
+}
+
 TEST(Waterworks, HarbourLayer) {
     GDALAllRegister();
     const fs::path ws = fs::temp_directory_path() / "tiler_test_harbour", out = fs::temp_directory_path() / "tiler_test_harbour_out";
@@ -188,6 +197,10 @@ TEST(Waterworks, HarbourLayer) {
     for (const char* id : {"way_1", "way_2", "way_3", "way_4"}) EXPECT_NE(all.find(id), std::string::npos) << id;
     EXPECT_EQ(all.find("way_5"), std::string::npos);
     for (const char* how : {"rubble", "floating", "timber"}) EXPECT_NE(all.find(how), std::string::npos) << how;
+    // the pontoon goes with the tide, its piles and the pier stay
+    EXPECT_NE(all.find("wood#afloat"), std::string::npos);
+    EXPECT_NE(all.find("\"motion\":\"afloat\""), std::string::npos);
+    EXPECT_EQ(all.find("rock#afloat"), std::string::npos);
     EXPECT_NE(all.find("EXT_mesh_gpu_instancing"), std::string::npos);  // the stones
     EXPECT_NE(all.find("solid_outline"), std::string::npos);  // what the waves of the sea stop at
     fs::remove_all(ws);
