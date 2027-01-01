@@ -37,7 +37,7 @@ enum class RoofShape { Flat, Gabled, Hipped, Skillion };
 
 RoofShape parseShape(const std::string& s) {
     if (s == "gabled" || s == "saltbox" || s == "gambrel") return RoofShape::Gabled;
-    if (s == "hipped" || s == "half-hipped" || s == "pyramidal" || s == "side_hipped") return RoofShape::Hipped;
+    if (s == "hipped" || s == "half-hipped" || s == "pyramidal" || s == "side_hipped" || s == "dome" || s == "onion" || s == "cone") return RoofShape::Hipped;
     if (s == "skillion" || s == "lean_to") return RoofShape::Skillion;
     return RoofShape::Flat;
 }
@@ -66,6 +66,8 @@ struct Building {
     double x = 0, y = 0;                   // centroid, workspace CRS
     double lon = 0, lat = 0;               // centroid
     std::string roofShapeTag;              // OSM roof:shape
+    double roofRise = NAN;                 // OSM roof:height
+    std::string form;                      // "tower" or "plain": no house, so without storeys and windows (build step forms)
     int facade = 0, roof = 0;              // texture sets (with textures)
     RoofShape shape = RoofShape::Flat;
     double pitch = 0, maxRise = 0;         // slope (rise / run) and ridge-height cap of a pitched roof
@@ -203,10 +205,10 @@ std::optional<Textures> loadTextures(const fs::path& dir) {
 // Picks a facade and a roof for a building (stable: hash of osm_id).
 void assignTextures(Building& b, const Textures& t, const std::string& profile) {
     for (auto& r : t.rules) {
-        if (!r.matches(b, profile) || b.area < r.minArea) continue;
+        if (b.form.empty() ? !r.matches(b, profile) || b.area < r.minArea : !r.types.count("church")) continue;
         b.facade = r.facades[hash64(b.osmId, 1) % r.facades.size()];
         b.roof = r.roofs[hash64(b.osmId, 2) % r.roofs.size()];
-        if (b.height < t.minWindowsHeight)
+        if (b.height < t.minWindowsHeight || !b.form.empty())
             if (auto it = t.plain.find(b.facade); it != t.plain.end()) b.facade = it->second;
         break;
     }
@@ -248,6 +250,19 @@ void assignTextures(Building& b, const Textures& t, const std::string& profile) 
             b.height = std::max(b.height - b.measuredRise, 2.0);
             b.maxRise = b.measuredRise;
             b.pitch = 2.0;
+        }
+    }
+    // The roof of a tower is steeper than that of a house. Its height counts up to the tip.
+    if (b.form == "tower" && !(b.measuredRise > 0.3) && b.pitch > 0) {
+        b.shape = b.roofShapeTag == "flat" ? RoofShape::Flat : RoofShape::Hipped;
+        double wide = 0;
+        for (auto& p : b.polys)
+            if (const Ring q = minAreaRect(p[0]); q.size() == 4)
+                wide = std::max(wide, std::min(std::hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]), std::hypot(q[2][0] - q[1][0], q[2][1] - q[1][1])));
+        if (b.shape != RoofShape::Flat) {
+            b.maxRise = std::min(b.roofRise > 0.5 ? b.roofRise : 0.45 * wide, 0.5 * b.height);
+            b.height -= b.maxRise;
+            b.pitch = 20;  // (as steep as maxRise makes it)
         }
     }
     // small per-building brightness variation, so a street of the same facade isn't uniform
@@ -744,7 +759,7 @@ void addDetails(const Building& b, Level level, const Textures* tex, const Detai
             req.drop = req.overhang * roof.slope;
         }
         bdetail::Parts parts;
-        if (!b.detailed) bdetail::trimParts(req, roof.n || b.trim == bdetail::Trim::Hall ? b.trim : bdetail::Trim::Shed, parts);
+        if (!b.detailed) bdetail::trimParts(req, roof.n || b.trim == bdetail::Trim::Hall || b.trim == bdetail::Trim::Tower ? b.trim : bdetail::Trim::Shed, parts);
         else if (level == Level::Fine) bdetail::roofParts(req, dp, parts);
         else bdetail::closeParts(req, dp, parts);
         appendLocal(meshes[-2], parts.solid, o, proj, center, {1, 1, 1}, featureId);
@@ -1190,6 +1205,8 @@ std::vector<Building> readBuildings(const Workspace& ws, const BuildingsOptions&
         b.catDwellings = number(f, "cadastre_dwellings");
         b.floorsBelow = number(f, "floors_below");
         b.roofShapeTag = text(f, "roof_shape");
+        b.roofRise = number(f, "roof_height");
+        b.form = text(f, "form");
         b.groundMin = number(f, "ground_min");
         b.groundMax = number(f, "ground_max", b.groundMin);
         b.groundMean = number(f, "ground_mean", b.groundMin);
@@ -1307,7 +1324,7 @@ size_t chooseDetails(std::vector<Building>& bs, const BuildingProfiles& profiles
     size_t detailed = 0;
     for (auto& b : bs) {
         const DetailParams& dp = profiles[b.profile].details;
-        if (!dp.enabled || b.shape != RoofShape::Flat || b.area < dp.minArea) continue;
+        if (!dp.enabled || !b.form.empty() || b.shape != RoofShape::Flat || b.area < dp.minArea) continue;
         if (!(dp.types.count("*") || dp.types.count(b.type))) continue;
         const double floorM = tex ? tex->facades[b.facade].floor : 3.0;
         if (std::floor((b.height - dp.parapetM) / floorM + 1e-6) < dp.minLevels) continue;
@@ -1324,6 +1341,10 @@ size_t chooseTrim(std::vector<Building>& bs, const Textures& tex) {
     static const std::set<std::string> churches{"church", "chapel", "cathedral", "monastery", "religious"}, open{"roof", "carport", "greenhouse", "ruins", "wall", "construction", "stadium", "grandstand"};
     for (auto& b : bs) {
         if (b.detailed || open.count(b.type) || b.area < 12 || b.height < 2.6) continue;
+        if (!b.form.empty()) {
+            if (b.form == "tower") { b.trim = bdetail::Trim::Tower; ++trimmed; }
+            continue;
+        }
         const TexSet& f = tex.facades[b.facade];
         const bool pitched = b.shape != RoofShape::Flat;
         if (churches.count(b.type)) b.trim = pitched ? bdetail::Trim::Church : bdetail::Trim::Shed;

@@ -28,7 +28,7 @@
    "reads": ["horizon"],
    "args": ["{MASK}"]},
   {"name": "buildings", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Buildings", "material": "building",
-   "reads": ["dem", "osm", "catastro", "lidar", "airport", "landmarks", "grounds", "heights", "stations", "motorway"],
+   "reads": ["dem", "osm", "catastro", "lidar", "forms", "airport", "landmarks", "grounds", "heights", "stations", "motorway"],
    "args": ["--textures", "{assets}/textures", "{PROFILES}"], "query": {"kind": "building", "error": 0.05}},
   {"name": "trees", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Trees", "material": "tree",
    "reads": ["dem", "osm", "lidar", "airport", "landmarks", "grounds", "landcover", "forest", "crops", "industry", "plots", "stations", "motorway"],
@@ -97,7 +97,7 @@
    "reads": ["dem", "osm", "catastro", "lidar", "airport", "grounds", "heights"],
    "args": ["--assets", "{assets}/models", "--textures", "{assets}/textures"], "query": {"kind": "object", "error": 0.03}},
   {"name": "masts", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Masts and chimneys", "material": "mast",
-   "reads": ["dem", "osm", "catastro", "lidar", "airport", "grounds", "heights"],
+   "reads": ["dem", "osm", "catastro", "lidar", "forms", "airport", "grounds", "heights"],
    "args": ["--assets", "{assets}/models", "--textures", "{assets}/textures"], "query": {"kind": "object", "error": 0.03}},
   {"name": "district", "kind": "layer", "after": ["build", "blender"], "profiles": ["full"], "title": "Detailed districts", "material": "district",
    "reads": [],
@@ -107,6 +107,7 @@
    "args": ["{LOWRES_MASK}"], "query": {"kind": "building", "error": 0.05}},
 
   {"name": "query", "kind": "finish", "after": ["layers"], "profiles": ["full", "lowres"]},
-  {"name": "assemble", "kind": "finish", "after": ["query"], "profiles": ["full", "lowres"]}
+  {"name": "assemble", "kind": "finish", "after": ["query"], "profiles": ["full", "lowres"]},
+  {"name": "check", "kind": "finish", "after": ["assemble"], "profiles": ["full"]}
  ]
 }

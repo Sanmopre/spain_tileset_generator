@@ -3,7 +3,8 @@
     .venv/bin/python tools/pipeline.py --aoi regions/es/examples/test_aoi.geojson --name manzanares
 
 It runs the steps of tiler/layers.json, each after the ones it needs: fetcher (init ... build), Blender (not with
---buildings simple), the layers of the tiler, the query layer, and assemble with the validation. A step that fails stops the
+--buildings simple), the layers of the tiler, the query layer, assemble with the validation, and a report of false
+objects (<out>/report/objects.md). A step that fails stops the
 run. Every layer is made beside the last good one and replaces it only when it is complete, so a failure costs no layer.
 
 --buildings simple       without the detailed districts. They are the default: every zone drawn on the map gets them unless it says simple
@@ -286,6 +287,8 @@ class Run:
             self.call([self.tiler, "query", "--out", str(self.out)], name)
         elif name == "assemble":
             self.assemble()
+        elif name == "check":     # a list of places to look at, never a reason to stop
+            self.call([self.python, str(ROOT / "tools" / "check_objects.py"), "--ws", str(self.ws), "--out", str(self.out)], name, check=False)
         else:
             self.call(self.layer_command(name) + (again if name == "terrain" else []), name, together)
 
@@ -328,7 +331,7 @@ class Run:
         if not self.blender and (self.out / "district").exists():     # of an earlier run with detailed buildings
             shutil.rmtree(self.out / "district")
             (self.out / ".built" / "district.json").unlink(missing_ok=True)
-        self.take_seasons()
+        self.take_along()
         # the look of the viewer: github.com/Sanmopre/talos-style. Not worth stopping for: without it the viewer only looks bare
         style = ROOT / "external" / "talos-style" / "web"
         self.say(f"style: {submodule.take(style.parent)[1]}")
@@ -337,13 +340,14 @@ class Run:
         self.call([self.tiler, *self.common(), "assemble", "--out", str(self.out), "--validator", validator,
                    *(["--style", str(style)] if (style / "talos.css").exists() else [])], "assemble")
 
-    def take_seasons(self):
-        """The greenness of every month beside the tiles (contract/seasons.md)."""
-        made, there = self.ws / "norm" / "seasons", self.out / "seasons"
-        if there.exists():
-            shutil.rmtree(there)
-        if (made / "seasons.json").exists():
-            shutil.copytree(made, there)
+    def take_along(self):
+        """What a client reads beside the tiles: the greenness of every month (norm/seasons), and what places and streets are called (contract/names.md)."""
+        for name, index in (("seasons", "seasons.json"), ("names", "index.json")):
+            made, there = self.ws / "norm" / name, self.out / name
+            if there.exists():
+                shutil.rmtree(there)
+            if (made / index).exists():
+                shutil.copytree(made, there)
 
     # -- what to run --
     def workspace(self) -> dict:
@@ -375,7 +379,7 @@ class Run:
                 self.say(f"out of date: {n} ({why})")
             if not old and (self.out / "tileset.json").exists():
                 return []
-            return [n for n in every if n in old or n in ("query", "assemble")]
+            return [n for n in every if n in old or n in ("query", "assemble", "check")]
         unknown = [s for s in only if s not in self.steps]
         if unknown:
             raise Failed(f"unknown steps: {', '.join(unknown)} (known: {', '.join(self.steps)})")

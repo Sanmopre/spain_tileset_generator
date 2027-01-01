@@ -138,8 +138,8 @@ def test_the_seasons_go_into_the_tileset(town):
 
 def test_two_layers_at_a_time(town):
     town.wait = 0.05
-    code, calls = town.run("--jobs", "2", "--only", ",".join(LAYERS[:6]) + ",query,assemble")
-    assert code == 0 and town.most == 2 and calls[-2:] == ["query", "assemble"]
+    code, calls = town.run("--jobs", "2", "--only", ",".join(LAYERS[:6]) + ",query,assemble,check")
+    assert code == 0 and town.most == 2 and calls[-3:] == ["query", "assemble", "check"]
 
 
 def test_a_failed_layer_stops_the_run(town):
@@ -184,9 +184,9 @@ def test_only_what_changed(town, capsys):
     town.manifest["build"]["roadnet"]["built_at"] = "tuesday"
     town.save()
     code, calls = town.run("--only", "changed", "--jobs", "1")
-    assert code == 0 and calls == [n for n in LAYERS if "roadnet" in STEPS[n]["reads"] and n != "district"] + ["query", "assemble"]
+    assert code == 0 and calls == [n for n in LAYERS if "roadnet" in STEPS[n]["reads"] and n != "district"] + ["query", "assemble", "check"]
     assert town.run("--only", "changed") == (0, [])
-    assert town.run("--only", "changed", "--sidewalks", "--jobs", "1")[1] == ["roads", "query", "assemble"]      # other options
+    assert town.run("--only", "changed", "--sidewalks", "--jobs", "1")[1] == ["roads", "query", "assemble", "check"]      # other options
 
 
 def test_a_stale_layer_is_told(town, capsys):
@@ -203,7 +203,7 @@ def test_a_stale_layer_is_told(town, capsys):
 def test_a_layer_that_is_gone(town):
     town.run()
     (town.out / "water" / "tileset.json").unlink()
-    assert town.run("--only", "changed", "--jobs", "1")[1] == ["water", "query", "assemble"]
+    assert town.run("--only", "changed", "--jobs", "1")[1] == ["water", "query", "assemble", "check"]
 
 
 # ---- detailed districts ----

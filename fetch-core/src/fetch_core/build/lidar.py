@@ -52,6 +52,7 @@ EDGE = 12.0                # width of the soft edge between the measured ground 
 MAX_OFFSET = 1.5           # metres between the two grounds (median of all blocks) that are still the same height system
 MAX_DUG = 20.0             # the same in one block: a quarry or a gravel pit goes on digging between two flights
 FLOOR, GROUND_FLOOR = 3.0, 3.7
+TRUSTED_AREA = 200.0       # m2 of a roof that a grid of 2 to 3 m sees better than a mapped height that says much less
 MIN_ROOF_CELLS, MIN_ROOF_SHARE = 12, 0.35
 END, BRIDGE_REACH = 3.0, 14.0  # metres: how far from the ends of a mapped bridge, and to its sides, the ground under it is taken from the old model
 TREE_MIN, TREE_MAX = 3.0, 45.0
@@ -435,7 +436,7 @@ def run(ws, log) -> dict:
     wooded = np.zeros((chh, cw), "uint8")
     found, offsets, moved = [], [], []
     stats = {"points": 0, "buildings_measured": 0, "buildings_without_roof_points": 0, "roof_points_taken_from_other_classes": 0,
-             "blocks_from_points": 0, "blocks_from_grids": 0, "buildings_newer_than_the_grids": 0, "mapped_heights_kept": 0}
+             "blocks_from_points": 0, "blocks_from_grids": 0, "buildings_newer_than_the_grids": 0, "mapped_heights_kept": 0, "mapped_heights_far_too_low": 0}
     since = getattr(current(), "lidar_grid_year", 0) or 0
     year = np.array([float(v) if v not in (None, "") else np.nan for v in bc["cadastre_year"]], float) if "cadastre_year" in bc else np.full(n, np.nan)
     crossings = []
@@ -559,10 +560,13 @@ def run(ws, log) -> dict:
                 if since and year[b] >= since:
                     stats["buildings_newer_than_the_grids"] += 1
                     continue
-                if np.isfinite(new["height"][b]) and new["height"][b] > 0:   # somebody measured it, and drew its parts finer than the grid
-                    stats["mapped_heights_kept"] += 1
-                    continue
                 r = height_of(np.nan_to_num(tall[sub]), inside, hit(gb.buffer(-1.3)))
+                said = new["height"][b]
+                if np.isfinite(said) and said > 0:          # somebody measured it, and drew its parts finer than the grid
+                    if not (r and gb.area >= TRUSTED_AREA and r[1] >= 0.6 and r[0] - said > max(5.0, 0.35 * r[0])):
+                        stats["mapped_heights_kept"] += 1
+                        continue
+                    stats["mapped_heights_far_too_low"] += 1
                 if not r:
                     stats["buildings_without_roof_points"] += 1
                     continue

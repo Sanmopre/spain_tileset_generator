@@ -91,7 +91,7 @@ struct Parts {
 };
 
 // What the close-up parts of a building outside the city blocks are: see trimParts.
-enum class Trim { None, House, Shed, Hall, Church };
+enum class Trim { None, House, Shed, Hall, Church, Tower };
 
 struct Request {
     std::vector<Ring> rings;  // local metres; exterior counter-clockwise first, holes clockwise; no closing duplicate
@@ -116,7 +116,7 @@ void roofParts(const Request& r, const DetailParams& p, Parts& out);
 // Seen close up, in the detail tiles: balconies, entrance, shopfronts and awnings, AC units, water tanks, antennas.
 void closeParts(const Request& r, const DetailParams& p, Parts& out);
 // Seen close up, for buildings with a pitched roof and halls: doors, gutters, downpipes, chimneys; roller doors, plinths and
-// rooflights; portals, windows, buttresses and bell gables.
+// rooflights; portals, windows, buttresses and bell gables; the belfry of a tower.
 void trimParts(const Request& r, Trim kind, Parts& out);
 // Height of the tallest part above the eaves (for bounding volumes).
 constexpr double kMaxRise = 7.0;

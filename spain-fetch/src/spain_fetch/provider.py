@@ -26,6 +26,8 @@ REGION = {
 FOLLOWUPS = [
     (("dem", "osm", "catastro"), ("lidar",), "what the points correct is rebuilt"),
     (("lidar",), ("airport", "landmarks", "grounds", "roadnet", "landcover", "heights", "forest", "crops"), "the points changed the ground, buildings and trees"),
+    (("osm", "catastro", "lidar"), ("forms",), "the buildings are new: what is no house has to leave them again"),
+    (("forms",), ("heights",), "towers are buildings of their own"),
     (("dem",), ("airport", "landmarks", "grounds"), "dem is rebuilt"),
     (("osm",), ("catastro", "landmarks", "grounds", "roadnet", "hydro", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "osm rebuilds the database"),
     (("catastro",), ("grounds", "roadnet", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "catastro changed the buildings"),
@@ -43,6 +45,7 @@ FOLLOWUPS = [
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
     (("ortho",), ("crops",), "the orthophoto changed"),
     (("dem", "lidar", "airport", "landmarks", "ortho"), ("horizon",), "the horizon joins the area's ground and photo"),
+    (("osm", "forms", "landmarks"), ("names",), "the names come from the map"),
     (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "stations", "motorway", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
 ]
 

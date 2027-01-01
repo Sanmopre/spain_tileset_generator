@@ -281,3 +281,26 @@ TEST(BuildingDetails, TrimOfEveryKind) {
             }
         }
 }
+
+TEST(BuildingDetails, ABellTowerOpensOnlyUnderItsRoof) {
+    bdetail::Request r;
+    r.rings = {rect(0, 0, 6, 6)};
+    r.ground = 100;
+    r.eave = 130;
+    r.roof = [](Pt p) { return std::max(0.0, std::min({p[0], 6 - p[0], p[1], 6 - p[1]})); };
+    r.open = [](Pt) { return true; };
+    bdetail::Parts parts;
+    bdetail::trimParts(r, bdetail::Trim::Tower, parts);
+    EXPECT_GT(parts.solid.triangles(), 200u);
+    size_t dark = 0;
+    const bdetail::Mesh& m = parts.solid;
+    for (size_t i = 0; i < m.pos.size(); i += 3) {
+        EXPECT_GE(m.pos[i + 2], 103);
+        EXPECT_LE(m.pos[i + 2], 130);
+        if (m.col[i] < 0.03f) {  // the openings
+            ++dark;
+            EXPECT_GT(m.pos[i + 2], 124);
+        }
+    }
+    EXPECT_GE(dark, 4 * 2 * 4u);  // two on each side
+}

@@ -49,6 +49,7 @@ NAMED = [(r"(real |antigu[oa] |santa )*(iglesia|parroquia|bas[ií]lica|catedral|
          (r"(convento|monasterio|mosteiro)\b", "monastery"), (r"(mercado|mercat|merkatua)\b", "market"), (r"(ayuntamiento|casa consistorial|casa de la villa|ajuntament|c[âa]mara municipal)\b", "townhall"),
          (r"(gran )?(teatro|teatre|cine|auditorio)\b", "theatre"), (r"museo?\b|museu\b", "museum"), (r"(palacio|palau|pal[áa]cio)\b", "palace"), (r"estaci[óo]n de\b", "station"), (r"biblioteca\b", "library")]
 NO_BUILDING = {"roof", "ruins", "construction", "carport"}
+COVERED = 0.6            # share of a building that a landmark's model has to cover to stand in for it
 POINTS = {"amenity", "highway", "barrier", "natural", "emergency", "man_made"}
 
 
@@ -123,13 +124,16 @@ def building_ref(row):
     return str(row.get("cadastre_ref") or row.get("osm_id"))
 
 
-def read_buildings(gpkg, box):
+def read_buildings(gpkg, box, landmarks=()):
     """buildings without overlaps: where the parts of the map lie on each other, the ground belongs to the tallest. "ref" is
     building_ref() of the first (tallest) part: the generator picks the looks by it, the previews in atlas use the same, and Iris
-    knows the building by it"""
+    knows the building by it. What stands for the most part on the ground of a landmark's model is left out"""
+    models = shapely.union_all(list(landmarks)) if len(landmarks) else None
     found = []
     for r, g in rows(gpkg, "osm_buildings", box):
         if (r.get("building") or "yes") in NO_BUILDING:
+            continue
+        if models is not None and g.intersects(models) and shapely.make_valid(g).intersection(models).area > COVERED * g.area:
             continue
         found.append((floors_of(r), str(r.get("cadastre_ref") or r.get("part_of") or r["osm_id"]), r, shapely.make_valid(g)))
     found.sort(key=lambda f: (-f[0], f[1], str(f[2]["osm_id"])))
@@ -159,6 +163,14 @@ def read_buildings(gpkg, box):
         b["parts"].append({"floors_above": min(floors, 7) if kind in CIVIC and not r.get("levels") else floors, **looks_of(r),
                            "polys": [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for p in polys]})
     return list(groups.values())
+
+
+def read_landmarks(gpkg, box):
+    """the ground of what the tileset puts inside a district itself: the models of landmarks that stand in for a building, and chimneys and
+    water towers (the layer masts)"""
+    models = [shapely.make_valid(g) for r, g in rows(gpkg, "landmarks", box) if "buildings" in (r.get("drop") or "").split(",")]
+    wide = lambda r: (r.get("diameter") or max(4.0, 0.12 * (r.get("height") or 40))) / 2 + 0.6
+    return models + [g.buffer(wide(r), quad_segs=4) for r, g in rows(gpkg, "osm_masts", box) if r.get("kind") in ("chimney", "water_tower")]
 
 
 def read_streets(gpkg, box):
@@ -280,7 +292,8 @@ def make_request(ws, spec, folder, out, zones=None):
     reach = 150 + (middle + spec.get("block", 100) if middle else 0)
     box = shapely.buffer(area if area is not None else shapely.Point(x, y).buffer(radius), reach).bounds
     ways, nodes, names = read_streets(gpkg, box)
-    buildings = read_buildings(gpkg, box)
+    landmarks = read_landmarks(gpkg, box)
+    buildings = read_buildings(gpkg, box, landmarks)
     if not buildings:
         sys.exit(f"no buildings within {radius + reach} m of {x}, {y} in {ws}")
     near = [n for n in names if any(w["tags"].get("name") == n and any(math.dist(p, (x, y)) < radius + 30 for p in w["pts"]) for w in ways)]
@@ -290,6 +303,8 @@ def make_request(ws, spec, folder, out, zones=None):
          "zones": None if spec.get("style") else style_zones(zones), "buildings": buildings, "ways": ways, "nodes": nodes}
     if area is not None:
         r["area"] = [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for p in polygons(area)]
+    if landmarks:       # (a generator from before 2027 leaves it aside, and may plant a tree there)
+        r["landmarks"] = [{"exterior": points(p.exterior), "holes": [points(h) for h in p.interiors]} for g in landmarks for p in polygons(g)]
     if any("diameter_crown" in n["tags"] for n in nodes):
         r["trees"] = "surveyed"       # none is made up in streets, squares and yards
     network = read_network(gpkg, box)
