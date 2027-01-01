@@ -123,15 +123,19 @@
         <div class="hint" data-note style="margin:8px 0"></div>
         ${list.map(([f, i]) => { const p = f.properties; return `<div class="card ${i === sel ? "sel" : ""}" data-i="${i}">
           <h3 data-a="select"><i style="width:12px;height:12px;border-radius:3px;background:${zoneColor(p)}"></i><span style="flex:1">${esc(p.name || "Zone")}</span>
-            <span class="pill">${esc(names[p.style] || p.style || p.profile)}</span></h3>
+            <span class="pill">${esc(names[p.style] || p.style || p.profile)}${p.style && p.buildings === "simple" ? ", simple" : ""}</span></h3>
           ${i !== sel ? "" : `<label>Name</label><input type="text" data-k="name" value="${esc(p.name)}">
-          <label>Type</label><select data-k="style">${options(p.style, p.profile ? `only the simple buildings (${esc(p.profile)})` : "")}</select>
+          <label>Type</label><select data-k="style">${options(p.style, p.profile ? `no type, only the look of the simple buildings (${esc(p.profile)})` : "")}</select>
+          ${p.style ? `<label>Buildings</label><select data-k="buildings"><option value="">detailed, made in Blender (takes hours for a large zone)</option>
+            <option value="simple" ${p.buildings === "simple" ? "selected" : ""}>simple and fast, without paved streets</option></select>` : ""}
           ${p.style ? sliders(k => value(p, k)) : ""}
           <div class="row"><button data-a="zoom">Zoom</button><button data-a="up" ${i === doc.features.length - 1 ? "disabled" : ""}>Bring forward</button>
             <button data-a="down" ${i === 0 ? "disabled" : ""}>Send back</button><button data-a="del">Delete</button></div>`}
         </div>`; }).join("")}
         <div class="card" data-i="defaults"><h3 data-a="wide"><span>Outside the areas, and new areas</span></h3>
           ${wide ? `<label>Type outside every area</label><select data-k="style">${options(d.style, "none: the usual buildings of the place")}</select>
+          <label>An area in which no zone is drawn</label><select data-k="buildings"><option value="">gets detailed buildings: all of it, or its densest spot when it is large</option>
+            <option value="simple" ${d.buildings === "simple" ? "selected" : ""}>only simple ones</option></select>
           ${sliders(k => d[k])}
           <label>Language of shop signs and street names</label><select data-k="lang">${[["", "the one of each type"], ["es", "Spanish"], ["en", "English"], ["de", "German"]].map(([v, t]) => `<option value="${v}" ${v === d.lang ? "selected" : ""}>${t}</option>`).join("")}</select>` : ""}</div>`;
     }
@@ -150,7 +154,7 @@
     el.addEventListener("change", e => {
       const k = e.target.dataset.k, card = e.target.closest("[data-i]"); if (!k || !card) return;
       const p = target(card), v = read(e.target);
-      if (k === "style" && !v) { if (card.dataset.i === "defaults" || p.profile) delete p.style; } else p[k] = v;
+      if (k === "style" && !v) { if (card.dataset.i === "defaults" || p.profile) delete p.style; } else if (k === "buildings" && !v) delete p[k]; else p[k] = v;
       changed();
     });
     el.addEventListener("click", async e => {

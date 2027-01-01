@@ -44,6 +44,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "fetch-core" / "src"))
 sys.path.insert(0, str(ROOT / "spain-fetch" / "src"))
 sys.path.insert(0, str(ROOT / "tools"))
+import district  # noqa: E402
 import pipeline  # noqa: E402
 import submodule  # noqa: E402
 from fetch_core.grid import Chunk, buffer_aoi, chunks_for, read_aoi  # noqa: E402
@@ -210,6 +211,7 @@ def ws_info(ws: Path) -> dict:
         "build_steps": (config.PROFILES.get(w.get("profile", "full")) or {}).get("build_steps", []),
         "db": db_layers(ws),
         "tiles": tileset_info(ws.name),
+        "detailed": "--detail" in made_options(ws.name) if (TILES_DIR / ws.name / ".built").exists() else None,
     }
 
 
@@ -223,8 +225,8 @@ def state() -> dict:
             "profiles": list(config.PROFILES), "building_profiles": building_profiles(), "detail_radius": MAX_DETAIL_M, "estimate_rates": rates()}
 
 
-def made_with(name: str) -> list[str]:
-    """The options that the layers of a tileset were made with and the page does not ask for: a rebuilt layer has to match the others."""
+def made_options(name: str) -> set[str]:
+    """Every option that a layer of a tileset was made with, but for the district's own."""
     seen = set()
     for p in (TILES_DIR / name / ".built").glob("*.json"):
         if p.stem == "district":    # always packed, and its pictures always compressed
@@ -233,6 +235,12 @@ def made_with(name: str) -> list[str]:
             seen.update(json.loads(p.read_text(encoding="utf-8"))["options"])
         except (OSError, ValueError, KeyError):
             pass
+    return seen
+
+
+def made_with(name: str) -> list[str]:
+    """The options that the layers of a tileset were made with and the page does not ask for: a rebuilt layer has to match the others."""
+    seen = made_options(name)
     plain = ["--no-pack"] if seen and "--meshopt" not in seen else []
     return plain + [ours for theirs, ours in (("--ktx2", "--compress"), ("--sidewalks", "--sidewalks")) if theirs in seen]
 
@@ -262,6 +270,24 @@ def district_file(name: str, d: dict, aoi: dict) -> str:
         raise ValueError("the spot of the detailed buildings is outside the area")
     p.write_text(json.dumps({"name": name, "center": [round(lon, 7), round(lat, 7)], "radius": radius, "middle": middle}, indent=1) + "\n", encoding="utf-8")
     return str(p.relative_to(ROOT))
+
+
+def detailed_ground(shape) -> dict:
+    """What tools/district.py will make of an area (lon/lat) without a marked spot: {"zones": names, "km2", "blocks" of 100 m}."""
+    z = REGION / "zones" / "zones.geojson"
+    whole = False
+    drawn, outside = district.zones_of(shape, config.WORK_CRS, z if z.exists() else None)
+    if drawn:
+        ground = shapely.union_all([g for _, g in drawn])
+    elif outside:
+        ground = buffer_aoi(shape, 0, config.WORK_CRS)[0]
+        whole = ground.area <= district.WHOLE_KM2 * 1e6
+        if not whole:      # its densest spot, with the ring around it
+            ground = shapely.Point(0, 0).buffer(district.MIDDLE_RADIUS + 150)
+    else:
+        ground = shapely.Polygon()
+    blocks = ground.buffer(50).area / 1e4 if not ground.is_empty else 0      # (they reach over the edge)
+    return {"zones": [n for n, _ in drawn], "km2": round(ground.area / 1e6, 2), "blocks": int(np.ceil(blocks)), "whole": whole}
 
 
 def building_profiles() -> list[str]:
@@ -410,6 +436,8 @@ def save_zones(doc: dict) -> dict:
         name = p.get("name") or f"zone {i + 1}"
         if not p.get("style") and not p.get("profile"):
             raise ValueError(f"{name}: choose a type")
+        if p.get("buildings") not in (None, "detailed", "simple"):
+            raise ValueError(f"{name}: buildings must be detailed or simple")
         if p.get("style") and p["style"] not in known:
             raise ValueError(f"{name}: unknown type {p['style']}")
         for k, hi in (("transition_m", 5000), ("mix", 1)):
@@ -472,7 +500,7 @@ def estimate(body: dict) -> dict:
             pass
     return {"aoi_km2": round(aoi_w.area / 1e6, 2), "buffered_km2": round(buf_w.area / 1e6, 2), "chunks": len(chunks),
             "download_mb": round(rate * len(chunks)) if rate else None, "buffered": shapely.geometry.mapping(buf_geo),
-            "overlaps": hits}
+            "overlaps": hits, "detailed": detailed_ground(geom)}
 
 
 # ---- jobs -----------------------------------------------------------------------------------------------------------
@@ -587,7 +615,12 @@ class Jobs:
         if profile not in config.PROFILES:
             raise ValueError(f"profile: {list(config.PROFILES)}")
         all_steps = STEPS_LOWRES if profile == "lowres" else STEPS_FULL
-        if body.get("buildings") != "blender":
+        made = made_options(name)       # of the layers that are there; without a word about them they keep their kind
+        kind = body.get("buildings") or ("simple" if made and "--detail" not in made else "detailed")
+        if kind not in ("detailed", "blender", "simple"):
+            raise ValueError("buildings: detailed or simple")
+        detailed = kind != "simple" and profile != "lowres"
+        if not detailed:
             all_steps = [s for s in all_steps if s not in STEPS_BLENDER]
         wanted = body.get("steps")
         steps = [s for s in all_steps if s in set(all_steps if wanted is None else wanted)]
@@ -615,8 +648,9 @@ class Jobs:
         bp = body.get("building_profile") or ""
         if bp and bp in building_profiles():
             cmd += ["--building-profile", bp]
-        if body.get("buildings") == "blender" and profile != "lowres":
-            cmd += ["--buildings", "blender"]
+        if profile != "lowres":
+            cmd += ["--buildings", "detailed" if detailed else "simple"]
+        if detailed:
             if body.get("district"):
                 cmd += ["--district", district_file(name, body["district"], body.get("aoi") or read_json(ws / "aoi.geojson"))]
         if steps != all_steps:

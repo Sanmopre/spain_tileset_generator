@@ -317,16 +317,16 @@ def slug(text):
     return re.sub(r"\W+", "_", plain_).strip("_").lower()[:40].strip("_")
 
 
-def zones_of(ws, zones):
-    """-> ([(zone, its detailed ground in metres)], whether the ground outside the zones may be detailed). The last zone drawn lies on top,
+def zones_of(area, crs, zones):
+    """the zones in an area (lon/lat) -> ([(zone, its detailed ground in metres)], whether the ground outside the zones may be detailed). The last zone drawn lies on top,
     as for the styles: a simple one takes its ground out of the detailed ones below it"""
     if not zones:
         return [], True
     with open(zones, encoding="utf-8") as f:
         doc = json.load(f)
-    to = pyproj.Transformer.from_crs(4326, crs_of(ws), always_xy=True).transform
+    to = pyproj.Transformer.from_crs(4326, crs, always_xy=True).transform
     metres = lambda g: shapely.make_valid(shapely.transform(g, to, interleaved=False))
-    aoi, out = metres(area_of(ws)), []
+    aoi, out = metres(area), []
     for i, z in enumerate(doc.get("features", [])):
         p = z.get("properties") or {}
         kind = p.get("buildings") or ("detailed" if p.get("style") else None)     # (a zone with only a profile says how simple buildings look)
@@ -341,8 +341,8 @@ def zones_of(ws, zones):
 
 def districts_of(ws, zones=None):
     """the districts of a workspace for which none is named: the zones drawn as detailed, else the whole area or its densest spot"""
-    drawn, outside = zones_of(ws, zones)
     gpkg, crs = database_of(ws), crs_of(ws)
+    drawn, outside = zones_of(area_of(ws), crs, zones)
     back = pyproj.Transformer.from_crs(crs, 4326, always_xy=True).transform
     lonlat = lambda g: shapely.geometry.mapping(shapely.transform(g, back, interleaved=False))
 
