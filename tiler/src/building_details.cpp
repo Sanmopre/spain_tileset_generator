@@ -699,6 +699,24 @@ struct Yard {  // the walls of a building and how to put things on them
         }
         slab(w, s - h - 0.2, s + h + 0.2, z - 0.4, z + 0.03, 0.35, kStone);
     }
+    // the stones of an arch round the point s, z of a wall, from angle a0 to a1, standing `deep` out
+    void arch(const Wall& w, double s, double z, double r0, double r1, double a0, double a1, int n, double deep, const Rgb& c) {
+        for (int k = 0; k < n; ++k) {
+            const double p = a0 + (a1 - a0) * k / n, q = a0 + (a1 - a0) * (k + 1) / n;
+            auto e = [&](double rr, double a, double o) { return at(on(w, s - rr * std::cos(a), o), z + rr * std::sin(a)); };
+            out.solid.quad(e(r0, p, deep), e(r0, q, deep), e(r1, q, deep), e(r1, p, deep), c);
+            out.thin.quad(e(r1, p, 0), e(r1, q, 0), e(r1, q, deep), e(r1, p, deep), c);
+            out.thin.quad(e(r0, p, 0), e(r0, q, 0), e(r0, q, deep), e(r0, p, deep), scale(c, 0.8f));
+        }
+    }
+    // the same filled: the glass or the leaf under an arch
+    void fan(const Wall& w, double s, double z, double rr, double a0, double a1, int n, double o, const Rgb& c) {
+        for (int k = 0; k < n; ++k) {
+            const double p = a0 + (a1 - a0) * k / n, q = a0 + (a1 - a0) * (k + 1) / n, m = (p + q) / 2;
+            auto e = [&](double a, double f) { return at(on(w, s - rr * f * std::cos(a), o), z + rr * f * std::sin(a)); };
+            out.solid.quad(at(on(w, s, o), z), e(q, 1), e(m, 1), e(p, 1), c);
+        }
+    }
     // gutters under level eaves, with a downpipe at one end
     void gutters(const Rgb& c) {
         for (size_t i = 0; i < walls.size(); ++i) {
@@ -864,22 +882,8 @@ void church(Yard& y) {
         if (y.open[i] && w.len > 3 && std::abs(w.d[0] * plan.axis[0] + w.d[1] * plan.axis[1]) < 0.5 && (front < 0 || w.len > y.walls[size_t(front)].len)) front = int(i);
     }
     if (front < 0) front = y.longest;
-    auto ring = [&](const Wall& w, double s, double z, double r0, double r1, double a0, double a1, int n, double deep, const Rgb& c) {
-        for (int k = 0; k < n; ++k) {  // stones of an arch
-            const double p = a0 + (a1 - a0) * k / n, q = a0 + (a1 - a0) * (k + 1) / n;
-            auto e = [&](double rr, double a, double o) { return at(y.on(w, s - rr * std::cos(a), o), z + rr * std::sin(a)); };
-            y.out.solid.quad(e(r0, p, deep), e(r0, q, deep), e(r1, q, deep), e(r1, p, deep), c);
-            y.out.thin.quad(e(r1, p, 0), e(r1, q, 0), e(r1, q, deep), e(r1, p, deep), c);
-            y.out.thin.quad(e(r0, p, 0), e(r0, q, 0), e(r0, q, deep), e(r0, p, deep), scale(c, 0.8f));
-        }
-    };
-    auto fan = [&](const Wall& w, double s, double z, double rr, double a0, double a1, int n, double o, const Rgb& c) {
-        for (int k = 0; k < n; ++k) {
-            const double p = a0 + (a1 - a0) * k / n, q = a0 + (a1 - a0) * (k + 1) / n, m = (p + q) / 2;
-            auto e = [&](double a, double f) { return at(y.on(w, s - rr * f * std::cos(a), o), z + rr * f * std::sin(a)); };
-            y.out.solid.quad(at(y.on(w, s, o), z), e(q, 1), e(m, 1), e(p, 1), c);
-        }
-    };
+    auto ring = [&](auto&&... a) { y.arch(a...); };
+    auto fan = [&](auto&&... a) { y.fan(a...); };
     const double pi = 3.14159265358979;
     if (front >= 0) {
         const Wall& w = y.walls[size_t(front)];
@@ -952,6 +956,44 @@ void church(Yard& y) {
         }
     }
 }
+// A bell tower: courses of stone round it, and arched openings with their bells under the roof. Nothing below that, for a neighbour
+// may stand against it there.
+void tower(Yard& y) {
+    const Request& r = y.r;
+    const double pi = 3.14159265358979, tall = r.eave - r.ground;
+    const Rgb dark{0.025f, 0.027f, 0.032f}, stone{0.50f, 0.46f, 0.38f}, bronze{0.13f, 0.11f, 0.06f};
+    double widest = 0;
+    for (const Wall& w : y.walls) widest = std::max(widest, w.len);
+    const double bell = std::clamp(widest * 0.85, 2.0, 4.6);
+    auto course = [&](const Wall& w, double z0, double z1, double deep) { y.slab(w, -deep, w.len + deep, z0, z1, deep, stone, Mesh::All); };
+    for (const Wall& w : y.walls) {
+        course(w, r.eave - 0.45, r.eave - 0.02, 0.26);
+        course(w, r.eave - 0.75, r.eave - 0.45, 0.13);
+        if (tall < bell + 3.5) continue;
+        course(w, r.eave - bell - 1.0, r.eave - bell - 0.7, 0.14);
+        for (double z = r.eave - bell - 6.5; z > r.ground + 4; z -= 5.5) course(w, z, z + 0.22, 0.08);
+        if (w.len < 1.5) continue;
+        const int n = w.len > 5.2 ? 2 : 1;
+        const double half = std::min(0.72, ((w.len - 1.0) / n - 0.5) / 2);
+        if (half < 0.24) continue;
+        const double z = r.eave - bell - 0.45, h = bell - 0.95 - half;  // sill, and height up to where the arch begins
+        for (int k = 0; k < n; ++k) {
+            const double s = w.len / 2 + (k - (n - 1) / 2.0) * (2 * half + 0.8);
+            y.sheet(w, s - half, s + half, z, z + h, 0.02, dark);
+            y.fan(w, s, z + h, half, 0, pi, 8, 0.02, dark);
+            for (const double e : {-1.0, 1.0}) y.slab(w, s + e * (half + 0.11) - 0.11, s + e * (half + 0.11) + 0.11, z, z + h, 0.12, stone);
+            y.arch(w, s, z + h, half, half + 0.22, 0, pi, 9, 0.12, stone);
+            y.slab(w, s - half - 0.3, s + half + 0.3, z - 0.2, z, 0.2, stone);
+            // the bell, seen in front of the dark, and the beam that it hangs from
+            const double b = half * 0.72, top = z + h + 0.05;
+            const double prof[][2] = {{1.0, -1.35}, {0.72, -1.0}, {0.56, -0.35}, {0.3, -0.05}};
+            for (int q = 0; q < 3; ++q)
+                y.out.solid.quad(at(y.on(w, s - b * prof[q][0], 0.05), top + b * prof[q][1]), at(y.on(w, s + b * prof[q][0], 0.05), top + b * prof[q][1]),
+                                 at(y.on(w, s + b * prof[q + 1][0], 0.05), top + b * prof[q + 1][1]), at(y.on(w, s - b * prof[q + 1][0], 0.05), top + b * prof[q + 1][1]), bronze);
+            y.slab(w, s - half, s + half, top, top + 0.12, 0.06, {0.17f, 0.09f, 0.045f});
+        }
+    }
+}
 }  // namespace
 
 namespace {
@@ -977,6 +1019,7 @@ void trimParts(const Request& r, Trim kind, Parts& out) {
     Yard y(r, none, out);
     if (kind == Trim::Hall) hall(y);
     else if (kind == Trim::Church) church(y);
+    else if (kind == Trim::Tower) tower(y);
     else house(y, kind == Trim::Shed);
 }
 

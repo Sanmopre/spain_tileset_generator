@@ -33,7 +33,7 @@ def test_masts():
     assert (m["kind"], m["height"], m["construction"]) == ("tower", 85.0, "lattice")
     assert mast_row({"man_made": "chimney"})["kind"] == "chimney"
     assert mast_row({"man_made": "tower", "tower:type": "bell_tower"}) is None
-    assert mast_row({"man_made": "chimney", "building": "yes"}) is None
+    assert mast_row({"man_made": "chimney", "building": "yes"})["kind"] == "chimney"  # not drawn as a house (forms)
     assert mast_row({"man_made": "crane"}) is None
 
 

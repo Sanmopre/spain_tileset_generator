@@ -193,7 +193,34 @@ def test_a_rebuilt_layer_matches_the_others(jobs):
     built.mkdir(parents=True)
     (built / "water.json").write_text(json.dumps({"options": ["--meshopt", "--ktx2", "water"]}))
     (built / "roads.json").write_text(json.dumps({"options": ["--meshopt", "--ktx2", "roads", "--sidewalks"]}))
-    assert jobs.submit({"name": "town", "steps": ["terrain"]})["cmd"][-4:] == ["--compress", "--sidewalks", "--only", "upgrade,terrain"]
+    assert jobs.submit({"name": "town", "steps": ["terrain"]})["cmd"][-6:] == ["--compress", "--sidewalks", "--buildings", "simple", "--only", "upgrade,terrain"]
+
+
+def test_detailed_buildings_unless_simple_ones_are_chosen(jobs):
+    kind = lambda **b: (lambda j: (jobs.cancel(j["id"]), j["cmd"][j["cmd"].index("--buildings") + 1], "blender" in j["steps"])[1:])(jobs.submit({"name": "town", **b}))
+    assert kind() == ("detailed", True) and kind(buildings="simple") == ("simple", False)
+    with pytest.raises(ValueError):
+        kind(buildings="wooden")
+
+
+def test_what_will_be_detailed(tmp_path, monkeypatch):
+    import shapely
+    monkeypatch.setattr(atlas, "REGION", tmp_path)
+    (tmp_path / "zones").mkdir()
+    area, half = shapely.box(-3.70, 40.40, -3.69, 40.41), shapely.box(-3.70, 40.40, -3.695, 40.41)
+    assert atlas.detailed_ground(area)["blocks"] and not atlas.detailed_ground(area)["whole"]
+    assert atlas.detailed_ground(shapely.box(-3.70, 40.40, -3.695, 40.404))["whole"]
+
+    def save(**p):
+        return atlas.save_zones({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "old town", "style": "urban", **p}, "geometry": shapely.geometry.mapping(half)}]})
+    monkeypatch.setattr(atlas, "ROOT", tmp_path)
+    save()
+    d = atlas.detailed_ground(area)
+    assert d["zones"] == ["old town"] and d["km2"] == pytest.approx(0.47, abs=0.02)
+    save(buildings="simple")
+    assert atlas.detailed_ground(area)["zones"] == []
+    with pytest.raises(ValueError):
+        save(buildings="wooden")
 
 
 def test_closing_starts_nothing_more(jobs):

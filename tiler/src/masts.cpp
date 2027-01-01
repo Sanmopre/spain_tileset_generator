@@ -6,7 +6,8 @@
 // towers (the default of a communication tower), guyed masts (tower:construction=guyed_lattice / guyed_tube), tubes
 // (freestanding, or a low man_made=mast), a concrete television tower, chimneys and water towers. What the rules want lit
 // (lights.hpp) is painted in red and white bands, as they also ask. Masts on a mapped building are left out: how they stand on
-// the roof is not known.
+// the roof is not known. Chimneys and water towers that the map has as buildings come from the build step forms, with their measured
+// height and their width.
 #include <cmath>
 #include <cstdio>
 #include <numbers>
@@ -28,6 +29,7 @@ struct Mast {
     std::string osmId, kind, construction, name, op;
     Pt p{};
     double height = 40, ground = 0;
+    double diameter = NAN;  // of its outline on the map, at the foot
     bool lit = false;
     uint32_t seed = 0;
 
@@ -62,11 +64,14 @@ double halfWidth(const Mast& m, Shape s, double z) {
                                return t < 0.8 ? base + (top - base) * t / 0.8 : top; }
         case Shape::Guyed: return 0.32;
         case Shape::Pole: return std::max(0.28, 0.013 * m.height) * (1.0 - 0.55 * t);
-        case Shape::Chimney: return std::max(1.0, 0.045 * m.height) * (1.0 - 0.35 * t);
+        case Shape::Chimney: return (m.diameter > 0 ? m.diameter / 2 : std::max(1.0, 0.045 * m.height)) * (1.0 - 0.35 * t);
         case Shape::WaterTower: return std::max(1.3, 0.07 * m.height);
     }
     return 0.5;
 }
+
+// Half-width of the outline that the map has of a model: a chimney's foot, a water tower's bowl.
+double footOf(Shape s, double height) { return s == Shape::WaterTower ? 4.42 : std::max(1.0, 0.045 * height); }
 
 void emit(obj::Mesh& out, const Mast& m) {
     struct Kind { const char* name; double height; bool painted; };  // painted: there is a red and white one
@@ -89,7 +94,7 @@ void emit(obj::Mesh& out, const Mast& m) {
     }
     const double a = m.part(1) * 2 * kPi;
     // a very different height stretches the model, but not as much sideways
-    const double k = m.height / best->height, wide = std::pow(k, 0.8);
+    const double k = m.height / best->height, wide = m.diameter > 0 && (s == Shape::Chimney || s == Shape::WaterTower) ? std::clamp(m.diameter / 2 / footOf(s, best->height), 0.25, 4.0) : std::pow(k, 0.8);
     out.model(std::string(best->name) + (m.lit && best->painted ? "_red" : ""), m.at(0, 0, 0), {std::sin(a), std::cos(a)}, {float(wide), float(k), float(wide)});
 }
 
@@ -180,11 +185,13 @@ int runMasts(const ObjectLayerOptions& o) {
             m.p = {g->toPoint()->getX(), g->toPoint()->getY()};
             const double h = number(f.get(), "height");
             for (unsigned char ch : m.osmId) m.seed = (m.seed ^ ch) * 16777619u + 2166136261u;
+            m.diameter = number(f.get(), "diameter");
             m.height = h >= 6 && h <= 400 ? h : defaultHeight(m.kind) * (0.85 + 0.3 * m.part(0));
             m.ground = dem.ell(m.p[0], m.p[1]);
             if (!std::isfinite(m.ground)) continue;
             bool roof = false;
-            for (OGRLayer* b : footprints) {
+            // (a chimney of known height stands on the ground, also where it comes out of a hall)
+            if (!(m.kind == "chimney" && h >= 6)) for (OGRLayer* b : footprints) {
                 b->SetSpatialFilterRect(m.p[0] - 2, m.p[1] - 2, m.p[0] + 2, m.p[1] + 2);
                 for (auto& bf : *b) roof |= bf->GetGeometryRef() != nullptr;  // (its box touches: near enough to collide)
                 b->SetSpatialFilter(nullptr);

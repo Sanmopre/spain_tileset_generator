@@ -26,7 +26,7 @@ tile has a simple version for afar and a full one that replaces it within about 
 | command | draws |
 |---|---|
 | `rail` | ballast bed, concrete or timber sleepers every 0.6 m with their fastenings, and steel rails with their real profile; tram tracks lie in paving; rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
-| `structures` | road bridges: a cornice and a concrete barrier with a steel rail (railings on footbridges), beams under the deck where there is 5 m of room, end walls, and round piers under a cross beam about every 28 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Piers move up to 11 m along the bridge, or are left out, to keep clear of the streets and tracks below. Road tunnels: a headwall with coping, wing walls and an arched bore that gets dark. |
+| `structures` | road bridges: a cornice and a concrete barrier with a steel rail (railings on footbridges), beams under the deck where there is 5 m of room, end walls, and round piers under a cross beam about every 28 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Bridges that the map lists with the buildings (table `bridges`) bring their own deck; those of stone or brick are arched, with half-round buttresses. Piers move up to 11 m along the bridge, or are left out, to keep clear of the streets and tracks below. Road tunnels: a headwall with coping, wing walls and an arched bore that gets dark. |
 | `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
 | `stations` | railway platforms with their roofs, shelters, benches, screens and name signs, signals, buffer stops, kilometre posts, and trains parked on sidings, see below |
 | `motorway` | direction signs and gantries with real names, exits, kilometre and SOS posts, guard rails, noise barriers, toll plazas and petrol stations, see below |
@@ -38,7 +38,7 @@ tile has a simple version for afar and a full one that replaces it within about 
 | `greenhouses` | greenhouse farmland (`landuse=greenhouse_horticulture`) as rows of 8 m plastic tunnels, 3.5 m high, along the field's long axis, following the ground. Greenhouse buildings as film walls with arched roof bays and steel gutters. |
 | `energy` | solar fields as tables of modules tilted 25° to the south on posts, 9 m apart, cut to the area, with a perimeter fence (a plant with mapped arrays draws only the arrays, and panels on a mapped building are rooftop panels, left out). Wind turbines: tapered tower, nacelle and three blades (`hub_height`, `rotor:diameter`, else 80 m and 90 m). Substations: gravel pad, fence, transformers and (45 kV and up) steel gantries with insulators. |
 
-| `masts` | communication towers and masts, chimneys and water towers (`man_made=*`, table `osm_masts`), and the warning lights of tall buildings. Lattice towers with four braced legs, guyed masts, poles, all with panel antennas and dishes; tapered chimneys. Masts mapped on a building are left out. |
+| `masts` | communication towers and masts, chimneys and water towers (`man_made=*`, table `osm_masts`), and the warning lights of tall buildings. Lattice towers with four braced legs, guyed masts, poles, all with panel antennas and dishes; tapered chimneys, as wide as mapped. Masts on a building are left out, chimneys and water towers that are one are not ([false objects](false-objects.md)). |
 
 **Dams, piers and breakwaters** (`tiler waterworks`, build tables `osm_waterworks` and `osm_waterworks_areas`):
 
@@ -173,7 +173,7 @@ taxiways with a `ref`; windsocks. Posts and signs keep clear of roads, railways 
 **Airports in full detail (optional).** The buildings and aprons can be made with Blender, like the detailed districts:
 
 ```powershell
-.\run_pipeline.ps1 -Aoi regions\es\examples\sevilla_airport_aoi.geojson -Name sevilla -Buildings blender -District regions\es\districts\sevilla_airport.json
+.\run_pipeline.ps1 -Aoi regions\es\examples\sevilla_airport_aoi.geojson -Name sevilla -District regions\es\districts\sevilla_airport.json
 ```
 
 A district file with `"kind": "airport"` makes the whole airport of the workspace ([tools/airport.py](../../tools/airport.py)): terminals with their halls behind

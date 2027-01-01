@@ -13,6 +13,8 @@ writes (an area's, a layer's, the world's). Tilesets made before the number exis
 | The query layer | `query/`, with a version of its own: `contract/query.md` |
 | The sea's colours and the floods | `sea/sea.json`, `flood/flood.json` (only where there are any): `docs/guide/water.md` |
 | What moves | `extras.motion`, `extras.motion_values`: `docs/guide/moving.md` |
+| What places are called | `names/`, with a version of its own: `contract/names.md` |
+| False objects that were found | `report/objects.geojson` and `objects.md` (`tools/check_objects.py`); for people, no client needs it |
 | Who made it | `asset.generator`: `tiler <version>` |
 
 **When the number changes.** Raise `kTilesetFormat` (`tiler/src/common.hpp`) and `contract/tileset.json` together when a

@@ -192,7 +192,9 @@ MASTS = {"mast", "tower", "communications_tower", "chimney", "water_tower"}
 
 def mast_row(tags: dict):
     kind = tags.get("man_made")
-    if kind not in MASTS or tags.get("building", "no") != "no":
+    if tags.get("building", "no") != "no" and kind in ("tower", "mast"):
+        return None         # (a building with a mast on it; of the others the building goes: step forms)
+    if kind not in MASTS:
         return None
     if kind in ("tower", "mast") and tags.get("tower:type", "communication") not in ("communication", "radio", "radar"):
         return None
@@ -417,6 +419,7 @@ def _int_or_nan(v):
 
 
 def run(ws, log) -> dict:
+    from . import forms     # (it writes its tables with write_layer above)
     pbfs = sorted(ws.p("raw", "osm").glob("*.osm.pbf"))
     folder = ws.p("raw", "overture")
     if pbfs:
@@ -515,6 +518,8 @@ def run(ws, log) -> dict:
         for k, v in row.items():
             ma[k].append(v)
 
+    to_geom, to = [], {k: [] for k in forms.TOWER_FIELDS}
+
     def add_energy(g, oid, row):
         en_geom.append(shapely.to_wkb(g))
         en["osm_id"].append(oid)
@@ -555,6 +560,10 @@ def run(ws, log) -> dict:
         mrow = mast_row(tags)
         if mrow:
             add_mast(shapely.centroid(g), oid, mrow)
+        if trow := forms.tower_row(tags):
+            to_geom.append(shapely.to_wkb(g))
+            for k, v in {"osm_id": oid, **trow}.items():
+                to[k].append(v)
         if ikind := industry_kind(tags):  # (one that is a building too stays one: the tiler draws only the tank)
             add_industry("MultiPolygon", g, oid, ikind, tags)
         if tkind := transport_kind(tags):
@@ -882,6 +891,8 @@ def run(ws, log) -> dict:
                 {k: np.array(v, dtype=float if k in num else object) for k, v in ep.items()}, "Point", ws.crs)
     write_layer(db, "osm_masts", ma_geom, {k: np.array(v, dtype=float if k == "height" else object) for k, v in ma.items()},
                 "Point", ws.crs)
+    write_layer(db, "osm_towers", to_geom, {k: np.array(v, dtype=float if k in ("height", "roof_height") else object) for k, v in to.items()},
+                "MultiPolygon", ws.crs)
     write_layer(db, "osm_greenhouses", gh_geom,
                 {k: np.array(v, dtype=float if k in ("height", "area_m2") else object) for k, v in gh.items()},
                 "MultiPolygon", ws.crs)
@@ -910,7 +921,7 @@ def run(ws, log) -> dict:
               "street_furniture": len(f_geom), "aeroway_lines": len(ae_geom), "aeroway_areas": len(a_geom),
               "aeroway_points": len(ap_geom), "power_lines": len(pw_geom), "power_supports": len(ps_geom),
               "turn_restrictions": len(tr), "railways": len(rl_geom), "barriers": len(ba_geom), "pools": len(sp_geom), "greenhouses": len(gh_geom),
-              "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom),
+              "energy_areas": len(en_geom), "energy_points": len(ep_geom), "masts": len(ma_geom), "towers": len(to_geom),
               "waterworks": len(wl_geom) + len(wa_geom),
               "industry": sum(len(g) for g, _ in industry.values()), "transport": sum(len(g) for g, _ in transport.values()),
               "grounds": sum(len(g) for g, _ in grounds.values()),

@@ -14,7 +14,8 @@ base map) that shows what the project holds:
   extent, and on demand the chunk grid coloured by download state (done, partial, missing, failed: the sea chunks
   the elevation and imagery services do not cover show as failed);
 * per workspace: chunks fetched per source, build steps done, the tiler layers written (with their object counts),
-  the validator result, the database contents, and a link to the tileset's 3D viewer (served by atlas);
+  the validator result, the database contents, a link to the tileset's 3D viewer (served by atlas), and
+  the [false objects](false-objects.md) that were found in it, on the map;
 * the building zones, the landmarks, the airports and power lines of all workspace databases, and the hand-drawn
   aeroway overrides.
 
@@ -58,7 +59,7 @@ workspace, the map colours every building with the type it will get, while the s
 
 ![The Area types tab: two zones and the buildings of their transition](../images/atlas_area_types.jpg)
 
-**Simple or detailed buildings.** "New area" and "Update / rebuild"
-offer both: the simple ones made by the tiler, or a district made in Blender with simple ones around it. The spot of the
-district is marked on the map, and is the middle of the area otherwise. Two sliders set its radius (up to 1 km) and the ring
-around it.
+**Simple or detailed buildings.** [Detailed](detailed-buildings.md) is the default: every zone drawn under "Area types" is made in Blender. The card
+of a zone can choose the simple buildings instead, for that zone alone; "New area" and "Update / rebuild" can choose them for the whole area,
+or one round district around a spot marked on the map, with two sliders for its radius (up to 1 km) and the ring
+around it. The page says what the choice comes to in blocks of 100 m, which is what the time depends on.

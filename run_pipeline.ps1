@@ -4,8 +4,9 @@
 # .\run_pipeline.ps1 [-Country es] [-Aoi regions\es\examples\test_aoi.geojson] [-Name manzanares]
 #                    [-Compress] [-NoPack] [-Sidewalks] [-BuildingProfile metropolis] [-LeafLevel 17] [-PhotoRes 0.5] [-RawPhoto]
 #                    [-LowRes [-Exclude manzanares,huelva]]                 background terrain for large areas
-#                    [-Buildings blender [-District regions\es\districts\madrid_latina.json] [-Blender blender.exe]
-#                                        [-UpdateGenerator]]                detailed districts; the version of the generator
+#                    [-Buildings simple]                                    no detailed districts: no Blender, much faster
+#                    [-District regions\es\districts\madrid_latina.json] [-Blender blender.exe] [-UpdateGenerator]
+#                                        the detailed districts (default: the zones drawn in atlas); the version of the generator
 #                                        recorded in this repository, or with -UpdateGenerator the newest one
 #                                        (-PinnedGenerator: the one that is checked out, whatever it is)
 #                    [-Only terrain,buildings] [-Only changed]              just these layers, or those that are out of date
@@ -28,7 +29,7 @@ param(
     [switch]$Sidewalks,
     [switch]$RawPhoto,
     [switch]$Resume,
-    [ValidateSet("simple", "blender")][string]$Buildings = "simple",
+    [ValidateSet("", "detailed", "simple", "blender")][string]$Buildings = "",
     [string[]]$District = @(),
     [string]$Blender = "",
     [switch]$PinnedGenerator,
@@ -39,7 +40,8 @@ $ErrorActionPreference = "Stop"
 # $IsLinux does not exist in Windows PowerShell 5: empty there
 $python = Join-Path $PSScriptRoot $(if ($IsLinux) { ".venv/bin/python" } else { ".venv\Scripts\python.exe" })
 if (-not (Test-Path $python)) { throw "no Python environment in .venv: see docs\getting-started.md" }
-$list = @((Join-Path $PSScriptRoot "tools/pipeline.py"), "--country", $Country, "--name", $Name, "--buildings", $Buildings)
+$list = @((Join-Path $PSScriptRoot "tools/pipeline.py"), "--country", $Country, "--name", $Name)
+if ($Buildings) { $list += @("--buildings", $Buildings) }
 if ($Aoi) { $list += @("--aoi", $Aoi) }
 if ($LeafLevel) { $list += @("--leaf-level", $LeafLevel) }
 if ($PhotoRes) { $list += @("--photo-res", $PhotoRes.ToString([cultureinfo]::InvariantCulture)) }
