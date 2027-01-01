@@ -172,7 +172,7 @@ taxiways with a `ref`; windsocks. Posts and signs keep clear of roads, railways 
 **Airports in full detail (optional).** The buildings and aprons can be made with Blender, like the detailed districts:
 
 ```powershell
-.\run_pipeline.ps1 -Aoi regions\es\examples\sevilla_airport_aoi.geojson -Name sevilla -Buildings blender -District regions\es\districts\sevilla_airport.json
+.\run_pipeline.ps1 -Aoi regions\es\examples\sevilla_airport_aoi.geojson -Name sevilla -District regions\es\districts\sevilla_airport.json
 ```
 
 A district file with `"kind": "airport"` makes the whole airport of the workspace ([tools/airport.py](../../tools/airport.py)): terminals with their halls behind

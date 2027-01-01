@@ -22,10 +22,12 @@ tiler/build.sh deps test                              # installs the libraries, 
 (cd tools && npm ci --ignore-scripts && npm rebuild sharp)
 ```
 
+The detailed buildings, which are the default, also need [Blender 5.3](https://www.blender.org/download/); with `-Buildings simple` it goes without.
+
 ## Make a tileset
 
 ```powershell
-.\run_pipeline.ps1                                    # the test area: Manzanares el Real, reservoir, town, rocks, forest
+.\run_pipeline.ps1 -Buildings simple                  # the test area: Manzanares el Real, reservoir, town, rocks, forest
 .\run_pipeline.ps1 -Aoi my_area.geojson -Name my_area # any polygon in WGS84, in peninsular Spain or the Balearics
 python -m http.server 8000 --directory tiles\manzanares   # then http://localhost:8000/viewer/
 ```
@@ -45,7 +47,9 @@ python -m http.server 8000 --directory tiles\manzanares   # then http://localhos
 | `-BuildingProfile metropolis` | `--building-profile metropolis` | the look of the buildings outside the [zones](buildings.md) |
 | `-Horizon 200` | `--horizon 200` | km of [land around the area](low-resolution.md), 0: none |
 | `-LowRes -Exclude a,b` | `--low-res --exclude a,b` | [background terrain](low-resolution.md) |
-| `-Buildings blender -District f.json` | `--buildings blender --district f.json` | [detailed districts](detailed-buildings.md) |
+| `-Buildings simple` | `--buildings simple` | no [detailed districts](detailed-buildings.md): needs no Blender and is much faster |
+| `-District f.json` | `--district f.json` | this detailed district instead of the zones drawn on the map |
+| `-Blender blender.exe` | `--blender /opt/blender/blender` | where Blender is, when it is not found |
 | `-UpdateGenerator` | `--generator newest` | the newest Blender generator instead of the recorded one |
 | `-Only terrain,roads` | `--only terrain,roads` | just these steps |
 | `-Only changed` | `--only changed` | the layers that are out of date |

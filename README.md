@@ -35,11 +35,11 @@ crossing, a bus shelter and traffic signs placed from OSM.*
 Install as in [Getting started](docs/guide/getting-started.md), then:
 
 ```powershell
-.\run_pipeline.ps1                                     # Windows; on Linux: .venv/bin/python tools/pipeline.py
+.\run_pipeline.ps1 -Buildings simple                   # Windows; on Linux: .venv/bin/python tools/pipeline.py --buildings simple
 python -m http.server 8000 --directory tiles\manzanares # then http://localhost:8000/viewer/
 ```
 
-This makes the test area, Manzanares el Real. For your own, give a GeoJSON polygon (`-Aoi my_area.geojson -Name my_area`), or draw
+This makes the test area, Manzanares el Real, with the simple buildings. The [detailed ones](docs/guide/detailed-buildings.md) are the default and need Blender. For your own, give a GeoJSON polygon (`-Aoi my_area.geojson -Name my_area`), or draw
 it on the map of [atlas](docs/guide/atlas.md).
 
 ## Guide
