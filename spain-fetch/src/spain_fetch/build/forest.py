@@ -36,14 +36,12 @@ from rasterio.windows import Window
 from .. import config
 from .native_trees import Palette, native, stand as stand_mix
 from fetch_core.build.rasters import workspace_grid, write_cog
+from fetch_core.canopy import CANOPY_CREDIT, CHM_URL, quadkey, quadkeys_for  # noqa: F401
 
 RES = 2.0
 NODATA = 255
-CANOPY_CREDIT = "Canopy height: Meta and World Resources Institute, global canopy height map v2, CC BY 4.0"
 MFE_CREDIT = "Forest stands: Mapa Forestal de España 1:25.000 (MFE25), MITECO, CC BY 4.0"
 TREE_CLASSES = {"forest", "shrub"}  # land-cover overrides of any other class clear the canopy
-CHM_URL = "s3://dataforgood-fb-data/forests/v2/global/dinov3_global_chm_v2_ml3/chm/{qk}.tif"
-CHM_LEVEL = 10
 
 # Species groups (band 2), from the MFE25 species code (SP1; the last two digits are the base species).
 # id: (name, model group, height range m)
@@ -89,22 +87,6 @@ def species_group(code) -> int:
     if b == 69:
         return 9
     return 10
-
-
-def quadkey(tx: int, ty: int, z: int) -> str:
-    return "".join(str((1 if tx >> (i - 1) & 1 else 0) + (2 if ty >> (i - 1) & 1 else 0)) for i in range(z, 0, -1))
-
-
-def quadkeys_for(lon0, lat0, lon1, lat1, z=CHM_LEVEL) -> list[str]:
-    def tile(lon, lat):
-        x = (lon + 180) / 360
-        s = math.sin(math.radians(lat))
-        y = 0.5 - math.log((1 + s) / (1 - s)) / (4 * math.pi)
-        n = 2 ** z
-        return int(x * n), int(y * n)
-    ax, ay = tile(lon0, lat1)
-    bx, by = tile(lon1, lat0)
-    return [quadkey(x, y, z) for y in range(ay, by + 1) for x in range(ax, bx + 1)]
 
 
 def mfe_dir() -> Path:

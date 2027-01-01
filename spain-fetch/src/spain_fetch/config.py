@@ -33,7 +33,7 @@ PNOA_DEFAULT_RES_M = 0.25               # what the flights have since 2017; coar
 # "lowres": a cheap background for large areas: terrain only, MDT25 elevation, 4 m imagery and land cover from
 # ESA WorldCover at 10 m (no OSM, no SIOSE). The tiler builds it with --leaf-level 14 --geom-level 12.
 ALL_SOURCES = ["mdt", "pnoa", "osm", "siose", "sigpac", "mfe", "city_trees", "city_roofs", "worldcover", "geoid", "coastline", "catastro", "parcels",
-               "hydro", "transport", "gsw", "bathymetry", "lidar_grids", "sentinel2", "names", "horizon", "floods"]
+               "hydro", "transport", "gsw", "bathymetry", "lidar_grids", "sentinel2", "names", "horizon", "around", "floods"]
 # only on request (fetch --only overture): used by the build step osm when there is no Geofabrik extract
 EXTRA_SOURCES = ["overture"]
 # lidar measures ground, buildings and trees where there are point clouds (fetch_core/build/lidar.py), lidar_streets the decks;
@@ -46,7 +46,7 @@ EXTRA_SOURCES = ["overture"]
 # crops reads the farmland off the orthophoto (after the streets, the water and the canopy heights);
 # industry places tanks, cranes and container stacks between all of that, so it comes after them;
 # clean_photo takes the shadows and cars out of the photo (it computes the shadows from buildings and trees; landcover says what is paved);
-# horizon fits the land around the area to its ground and photo;
+# horizon fits the land around the area to its ground and photo; around puts towns and woods on it;
 # stations places platforms, signals and parked trains, motorway the signs, tolls and petrol stations: both between all of that too;
 # plots closes the plots (walls, fences) clear of everything above, and places the pools;
 # names gathers what places and streets are called, and the house numbers;
@@ -55,7 +55,7 @@ EXTRA_SOURCES = ["overture"]
 # what reads those; floods makes the surfaces of the 10, 100 and 500 year floods
 ALL_BUILD_STEPS = ["sea", "dem", "ortho", "osm", "catastro", "lidar", "forms", "city_roofs", "airport", "landmarks", "grounds", "roadnet", "lidar_streets",
                    "hydro", "landcover", "heights", "roofs", "clean_photo", "forest", "crops", "industry", "stations",
-                   "motorway", "plots", "countryside", "places", "names", "seasons", "horizon", "shore", "floods"]
+                   "motorway", "plots", "countryside", "places", "names", "seasons", "horizon", "around", "shore", "floods"]
 PROFILES = {
     "full": {"pnoa_res_m": 0.25, "dem_res_m": 5.0, "landcover_res_m": 1.0,
              "sources": ALL_SOURCES, "build_steps": ALL_BUILD_STEPS},

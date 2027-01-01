@@ -7,7 +7,9 @@
 #include <fstream>
 
 #include "district.hpp"
+#include "commands.hpp"
 #include "gltf.hpp"
+#include "invented.hpp"
 #include "landmarks.hpp"
 #include "workspace.hpp"
 
@@ -163,4 +165,67 @@ TEST(District, MaterialOfAPieceForShadowsOnly) {
     json bark = leaves;
     bark["alphaMode"] = "OPAQUE";
     EXPECT_FALSE(st::shadowMaterial(bark)["pbrMetallicRoughness"].contains("baseColorTexture"));  // a solid shadow needs no picture
+}
+
+// A tree far away: cards with its part of the picture that all trees share. It gets its own pictures from all sides, one of its cards
+// the corners of the one that turns to the camera, and it stays an instance, however few there are.
+TEST(District, FarTreesCarryTheirPicturesFromAllSides) {
+    using namespace st::invented;
+    GDALAllRegister();
+    const fs::path ws = fs::temp_directory_path() / "tiler_test_district_views", out = ws.string() + "_out", dir = ws / "detail" / "wood";
+    makeWorkspace(ws, out);
+    fs::create_directories(dir / "blocks");
+    fs::create_directories(dir / "tree_views");
+    const auto picture = [](const fs::path& p, int bands, const char* driver) {
+        GDALDataset* m = GetGDALDriverManager()->GetDriverByName("MEM")->Create("", 16, 16, bands, GDT_Byte, nullptr);
+        for (int b = 1; b <= bands; ++b) m->GetRasterBand(b)->Fill(40 * b);
+        GDALClose(GetGDALDriverManager()->GetDriverByName(driver)->CreateCopy(p.string().c_str(), m, false, nullptr, nullptr, nullptr));
+        GDALClose(m);
+    };
+    picture(dir / "blocks" / "far.png", 4, "PNG");
+    for (const char* what : {"colour", "normal"}) picture(dir / "tree_views" / ("oak_1_" + std::string(what) + ".jpg"), 3, "JPEG");
+    for (const char* what : {"cover", "height"}) picture(dir / "tree_views" / ("oak_1_" + std::string(what) + ".jpg"), 1, "JPEG");
+    std::ofstream(dir / "tree_views" / "views.json") << json{{"grid", 8}, {"trees", {
+        {{"name", "plane_0"}, {"at", {0.1, 0.9}}, {"centre", {0, 6, 0}}, {"radius", 6}}, {{"name", "oak_1"}, {"at", {0.5, 0.7}}, {"centre", {0, 5, 0}}, {"radius", 5.5}}}}};
+    {
+        st::GltfBuilder g;
+        // two upright cards, x and then z along them (y up); the picture's middle is at (0.5, 0.7), v upwards
+        const std::vector<float> pos{-4, 0, 0, 4, 0, 0, 4, 10, 0, -4, 10, 0, 0, 0, 4, 0, 0, -4, 0, 10, -4, 0, 10, 4};
+        const std::vector<float> nrm{0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0};
+        const std::vector<float> uv{.4f, .4f, .6f, .4f, .6f, .2f, .4f, .2f, .7f, .4f, .9f, .4f, .9f, .2f, .7f, .2f};
+        const int image = g.addImageUri("far.png"), texture = g.addTexture(image, g.addSampler(9729, 9987));
+        const int m = g.addMaterial({{"name", "Foliage_Far"}, {"alphaMode", "MASK"}, {"pbrMetallicRoughness", {{"baseColorTexture", {{"index", texture}}}}}});
+        const int mesh = g.addMesh({{"primitives", {{{"attributes", {{"POSITION", g.addVec3(pos, true)}, {"NORMAL", g.addVec3(nrm, false)}, {"TEXCOORD_0", g.addVec2(uv)}}},
+                                                       {"indices", g.addIndices({0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7}, 8)}, {"material", m}}}}});
+        for (int i = 0; i < 2; ++i) g.addNode({{"name", "T"}, {"mesh", mesh}, {"translation", {10 + 9 * i, 0, 4}}, {"extras", {{"lod_group", "Trees"}, {"lod", 0}}}});
+        const auto bytes = g.toGlb();
+        std::ofstream(dir / "blocks" / "b.glb", std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+    }
+    const double x = X0 + 400, y = Y0 + 400;
+    const json ring = {{x, y}, {x + 100, y}, {x + 100, y + 100}, {x, y + 100}};
+    std::ofstream(dir / "district.json") << json{{"contract", 3}, {"name", "wood"}, {"crs", "EPSG:25832"}, {"replaces", json::array()}, {"footprints", {ring}}, {"origin", {x, y, 0}},
+        {"buildings", json::array()}, {"lod_ranges", {{"Trees", {{0, 1000}}}}}, {"blocks", {{{"id", "b"}, {"uri", "blocks/b.glb"}, {"box", {x, y, x + 100, y + 100}}}}}};
+    const Names all({"all"});
+    st::DistrictOptions o;
+    o.ws = ws;
+    o.out = out;
+    ASSERT_EQ(st::runDistrict(o), 0);
+    fs::path tile;
+    for (auto& e : fs::recursive_directory_iterator(out / "district")) if (e.path().extension() == ".glb") tile = e.path();
+    const st::GlbFile f = st::GlbFile::read(tile);
+    ASSERT_EQ(f.doc["materials"].size(), 2u);  // (the plain one, and the tree's own)
+    const json &m = f.doc["materials"][1], &views = m["extras"]["tree_views"];
+    EXPECT_EQ(m["name"], "Foliage_Far_oak_1");
+    EXPECT_EQ(views["radius"], 5.5);
+    for (const char* what : {"colour", "normal"}) {
+        const json& t = f.doc["textures"][views[what].get<int>()];
+        const int image = t.contains("source") ? t["source"].get<int>() : t["extensions"]["KHR_texture_basisu"]["source"].get<int>();
+        EXPECT_TRUE(fs::exists(tile.parent_path() / f.doc["images"][image]["uri"].get<std::string>())) << what;
+    }
+    const json& node = f.doc["nodes"][0];
+    EXPECT_TRUE(node["extensions"].contains("EXT_mesh_gpu_instancing"));
+    const json& at = f.doc["meshes"][node["mesh"].get<int>()]["primitives"][0]["attributes"];
+    EXPECT_EQ(f.floats(at["TEXCOORD_1"], 2), (std::vector<float>{-1, -1, 1, -1, 1, 1, -1, 1, 9, 9, 9, 9, 9, 9, 9, 9}));
+    fs::remove_all(ws);
+    fs::remove_all(out);
 }

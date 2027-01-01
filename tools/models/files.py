@@ -43,6 +43,7 @@ def write_level(path: Path, parts: dict, normal_mapped, turn=TURN):
             t = tangents(d); arrays.append(("TANGENT", np.concatenate([t[:, :3] @ turn.T, t[:, 3:]], 1).astype("<f4")))
         if d.get("c") is not None:
             c = np.concatenate([np.clip(d["c"], 0, 1), np.ones((len(p), 1))], 1); arrays.append(("COLOR_0", (c * 255 + .5).astype(np.uint8)))
+        if d.get("uv2") is not None: arrays.append(("TEXCOORD_1", d["uv2"].astype("<f4")))
         for k, a in arrays + [("indices", d["tri"].astype("<u2" if small else "<u4"))]:
             blob += b"\0" * (-len(blob) % 4); e["offsets"][k] = len(blob); blob += a.tobytes()
         prims.append(e)

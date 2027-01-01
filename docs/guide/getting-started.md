@@ -47,6 +47,7 @@ python -m http.server 8000 --directory tiles\manzanares   # then http://localhos
 | `-Sidewalks` | `--sidewalks` | raised pavements along town streets |
 | `-BuildingProfile metropolis` | `--building-profile metropolis` | the look of the buildings outside the [zones](buildings.md) |
 | `-Horizon 200` | `--horizon 200` | km of [land around the area](low-resolution.md), 0: none |
+| `-Around 25` | `--around 25` | km of [towns and woods on that land](low-resolution.md#towns-and-woods-around-the-area), 0: none |
 | `-LowRes -Exclude a,b` | `--low-res --exclude a,b` | [background terrain](low-resolution.md) |
 | `-Buildings simple` | `--buildings simple` | no [detailed districts](detailed-buildings.md): needs no Blender and is much faster |
 | `-District f.json` | `--district f.json` | this detailed district instead of the zones drawn on the map |
@@ -84,8 +85,8 @@ The pipeline calls these; the [list of steps](../../tiler/layers.json) has the o
 
 ```
 spain-fetch init   --aoi regions/es/examples/test_aoi.geojson --buffer 1000 --ws ws/manzanares
-spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,mfe,city_trees,city_roofs,worldcover,geoid,coastline,catastro,parcels,hydro,transport,gsw,bathymetry,lidar_grids,sentinel2,names,horizon,floods]
-spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,forms,city_roofs,airport,landmarks,grounds,roadnet,lidar_streets,hydro,landcover,heights,roofs,clean_photo,forest,crops,industry,stations,motorway,plots,countryside,places,names,seasons,horizon,shore,floods] [--landmarks regions/es/landmarks/landmarks.yaml]
+spain-fetch fetch  --ws ws/manzanares [--only mdt,pnoa,osm,siose,sigpac,mfe,city_trees,city_roofs,worldcover,geoid,coastline,catastro,parcels,hydro,transport,gsw,bathymetry,lidar_grids,sentinel2,names,horizon,around,floods]
+spain-fetch build  --ws ws/manzanares [--steps sea,dem,ortho,osm,catastro,lidar,forms,city_roofs,airport,landmarks,grounds,roadnet,lidar_streets,hydro,landcover,heights,roofs,clean_photo,forest,crops,industry,stations,motorway,plots,countryside,places,names,seasons,horizon,around,shore,floods] [--landmarks regions/es/landmarks/landmarks.yaml]
 spain-fetch status --ws ws/manzanares
 spain-fetch upgrade --ws ws/manzanares   # a workspace written by an older fetcher -> the current contract (2.x)
 
@@ -102,6 +103,9 @@ tiler power     --ws ws/huelva --out tiles/huelva [--view-error 80]
 tiler waterside --ws ws/huelva --out tiles/huelva [--assets assets/waterside]
 tiler horizon   --ws ws/huelva --out tiles/huelva [--exclude <polygon or ws>]
 tiler horizon_water --ws ws/huelva --out tiles/huelva [--exclude <polygon or ws>]
+tiler horizon_towns --ws ws/huelva --out tiles/huelva [--exclude <polygon or ws>]
+tiler horizon_trees --ws ws/huelva --out tiles/huelva [--exclude <polygon or ws>]
+tiler horizon_woods --ws ws/huelva --out tiles/huelva [--exclude <polygon or ws>]
 tiler waterworks --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--detail-error 18]
 tiler plots     --ws ws/huelva --out tiles/huelva [--textures assets/textures] [--view-error 50] [--detail-error 5]
 tiler pools     --ws ws/huelva --out tiles/huelva [--textures assets/textures]   (then terrain: it is cut out over the pools)

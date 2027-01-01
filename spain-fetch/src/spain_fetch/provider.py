@@ -49,6 +49,7 @@ FOLLOWUPS = [
     (("ortho",), ("crops",), "the orthophoto changed"),
     (("ortho", "dem", "osm", "catastro", "lidar", "city_roofs", "landcover"), ("clean_photo",), "the photo, or what throws the shadows in it, changed"),
     (("dem", "lidar", "airport", "landmarks", "ortho"), ("horizon",), "the horizon joins the area's ground and photo"),
+    (("horizon",), ("around",), "towns and woods stand on the horizon's ground"),
     (("osm", "forms", "landmarks"), ("names",), "the names come from the map"),
     (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "stations", "motorway", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
     (("sea", "dem", "osm", "landmarks", "grounds", "countryside"), ("places",), "what tombs, parasols and lifts keep off or stand on has changed"),

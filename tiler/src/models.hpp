@@ -68,8 +68,9 @@ struct Features {
 // One tile. prefix: from the tile to <layer>/assets/.
 // extras.motion and extras.motion_values of a glTF material (docs/guide/moving.md). motion: [kind, numbers...]
 void setMotion(json& material, const json& motion);
+// distant: a tile that is only seen from some 400 m on; the trees' materials are then called <name>_distant.
 std::vector<uint8_t> glb(const Library& lib, const std::vector<Copy>& list, int level, const std::string& prefix, Shadows shadows,
-                         const Features* features = nullptr);
+                         const Features* features = nullptr, bool distant = false);
 Region region(const Library& lib, const std::vector<Copy>& list);
 
 struct Options {

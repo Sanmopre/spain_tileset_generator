@@ -136,4 +136,44 @@ std::vector<uint8_t> rgbaToKtx2(const std::filesystem::path& png, float cutoff) 
     return encodeKtx2(px, w, h, 4, true, true, 128, cutoff);
 }
 
+// --- a colour picture and a grey one, as red, green, blue and alpha ---------------------------------------------------
+namespace {
+std::vector<uint8_t> joint(const std::filesystem::path& rgb, const std::filesystem::path& alpha, int& w, int& h) {
+    const auto open = [](const std::filesystem::path& p, int bands) {
+        GDALDatasetUniquePtr d(GDALDataset::FromHandle(GDALOpen(p.string().c_str(), GA_ReadOnly)));
+        if (!d || d->GetRasterCount() != bands) throw std::runtime_error("cannot read image " + p.string() + " of " + std::to_string(bands) + " band(s)");
+        return d;
+    };
+    const auto a = open(rgb, 3), b = open(alpha, 1);
+    w = a->GetRasterXSize();
+    h = a->GetRasterYSize();
+    if (b->GetRasterXSize() != w || b->GetRasterYSize() != h) throw std::runtime_error(alpha.string() + " is not as large as " + rgb.string());
+    std::vector<uint8_t> px(size_t(w) * size_t(h) * 4);
+    int three[3] = {1, 2, 3}, one[1] = {1};
+    if (a->RasterIO(GF_Read, 0, 0, w, h, px.data(), w, h, GDT_Byte, 3, three, 4, 4 * w, 1, nullptr) != CE_None ||
+        b->RasterIO(GF_Read, 0, 0, w, h, px.data() + 3, w, h, GDT_Byte, 1, one, 4, 4 * w, 1, nullptr) != CE_None)
+        throw std::runtime_error("cannot read " + rgb.string());
+    return px;
+}
+}  // namespace
+
+std::vector<uint8_t> jointToKtx2(const std::filesystem::path& rgb, const std::filesystem::path& alpha, bool srgb, float cutoff) {
+    int w = 0, h = 0;
+    const std::vector<uint8_t> px = joint(rgb, alpha, w, h);
+    return encodeKtx2(px, w, h, 4, srgb, true, 128, cutoff);
+}
+
+void jointToPng(const std::filesystem::path& rgb, const std::filesystem::path& alpha, const std::filesystem::path& to) {
+    int w = 0, h = 0;
+    std::vector<uint8_t> px = joint(rgb, alpha, w, h);
+    GDALDatasetUniquePtr mem(GetGDALDriverManager()->GetDriverByName("MEM")->Create("", w, h, 4, GDT_Byte, nullptr));
+    int bands[4] = {1, 2, 3, 4};
+    if (!mem || mem->RasterIO(GF_Write, 0, 0, w, h, px.data(), w, h, GDT_Byte, 4, bands, 4, 4 * w, 1, nullptr) != CE_None) throw std::runtime_error("cannot write " + to.string());
+    mem->GetRasterBand(4)->SetColorInterpretation(GCI_AlphaBand);
+    CPLStringList options;
+    options.AddNameValue("ZLEVEL", "6");
+    GDALDatasetUniquePtr out(GetGDALDriverManager()->GetDriverByName("PNG")->CreateCopy(to.string().c_str(), mem.get(), FALSE, options.List(), nullptr, nullptr));
+    if (!out) throw std::runtime_error("cannot write " + to.string());
+}
+
 }  // namespace st

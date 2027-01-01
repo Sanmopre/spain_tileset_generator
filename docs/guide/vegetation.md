@@ -40,6 +40,24 @@ How `tiler trees` uses `forest.tif` (turn it off with `--no-canopy`):
 
 In Bernabéu, 115,800 of the 128,554 trees came from the canopy map.
 
+### Trees at a distance
+
+From about 100 to 170 m on a tree is a picture. `tools/make_tree_assets.py` takes 64 of them, from all over the upper half of the sky
+(hemi-octahedral, `scripts/tree_views.py` in the Blender generator): colour and cover in one file, and in another which way the leaves face and
+how far they stand out. Iris draws a single card that turns to the camera, blends the three pictures nearest to its direction, and lights
+them with the sun of the moment (its node `TreeViews`). For this a material has `extras.tree_views` and the card's corners in `TEXCOORD_1`:
+
+| Key | Meaning |
+|---|---|
+| `grid` | pictures along a side (8) |
+| `centre`, `radius` | the ball that every picture shows, in the coordinates of the model (glTF, Y up) |
+| `colour`, `normal` | indices of the two textures; alpha of `colour`: how much the tree covers; `normal`: normals in the model's axes, alpha: height over the middle |
+
+Other programs ignore that and show what the mesh is: three crossed cards with one of the pictures each.
+
+In tiles that are only seen from 400 m on these materials are called `..._distant`: Iris then leaves out the exact depth of each tree, which
+would cost much in a wood where hundreds of cards stand behind each other.
+
 ### Trees counted one by one
 
 Madrid publishes each of the 800,000 trees of its streets and parks with place, species and height (source `city_trees`, a table of 75 MB

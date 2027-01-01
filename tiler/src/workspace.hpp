@@ -67,6 +67,7 @@ struct Workspace {
     json classesDoc;
     std::vector<LandClass> classes;
     MultiPolygon aoi, aoiBuffered;  // lon/lat
+    MultiPolygon aoiNear;           // norm/around only: the part of the ring next to the area
 
     static Workspace load(const fs::path& root);
     fs::path dem() const { return root / "norm" / "dem_ellipsoidal.tif"; }
