@@ -1,5 +1,5 @@
 {
   "about": "What this repository and the Blender generator (external/blender_procedural_generation) agree on: the version of its request.json and district.json, for each kind of request. Read by tools/district.py, tools/airport.py and the tiler. The generator keeps its own numbers (scripts/district.py, scripts/airport.py) and prints them with --contract; when the two differ nothing is built.",
-  "district": 2,
+  "district": 3,
   "airport": 1
 }

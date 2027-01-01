@@ -36,7 +36,9 @@ pip install -c constraints.txt -e "fetch-core[lidar]"
 spain-fetch build --ws ws/<name> --steps lidar
 ```
 
-and the tiler's layers again. Any other cloud works that is LAS or LAZ in the CRS of the workspace, with heights above sea level and ASPRS
+and the tiler's layers again. Instead of the points you can put the two 50 cm grids made from them there, as they come (`MDT50cm-….tif`, the ground,
+and `MDS50cm-….tif`, the surface with buildings and trees): they are smaller, need no extra package, and give the same things but for bridge decks. Both
+are in the same download centre, behind the same button. Any other cloud works that is LAS or LAZ in the CRS of the workspace, with heights above sea level and ASPRS
 classes; one with ellipsoidal heights is refused. To go back to the map: take the files (and `raw/lidar_grids`) away and run `--steps dem,osm`.
 
 Not measured: kerbs, thin fences, lamps, facades, species. Buildings newer than the flight keep the values of the map. The exported
