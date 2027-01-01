@@ -75,6 +75,7 @@ def test_a_beach_gets_a_floor_wet_sand_and_the_colour_of_its_water(tmp_path, mon
     monkeypatch.setattr(shore, "plane_grid", lambda ws, cell, around=0.0: Plane(crs, Affine(cell, 0, -450, 0, -cell, 450), int(900 / cell), int(900 / cell), [lon, lat], [900.0, 900.0]))
     sea = np.arange(120) < 60       # rows of 5 m from the north
     ground = np.repeat(np.where(sea, -6.0, 1.5)[:, None], 120, axis=1).astype("float32")
+    ground[60, 20] = -3.0           # a cell on the coastline, mixed of beach and sea: no pit may stay
     ws.put("dem_orthometric.tif", ground, 5.0, nodata=-9999.0)
     ws.put("dem_ellipsoidal.tif", ground + 50, 5.0, nodata=-9999.0)
     ws.put("landcover.tif", np.repeat(np.repeat(np.where(sea, 1, 10).astype("uint8")[:, None], 120, axis=1), 1, axis=0), 5.0)
@@ -87,7 +88,8 @@ def test_a_beach_gets_a_floor_wet_sand_and_the_colour_of_its_water(tmp_path, mon
     assert report["sea"] and report["painted"] >= 1 and report["bared_ha"] > 2
     floor, ell = ws.read("dem_orthometric.tif")[0], ws.read("dem_ellipsoidal.tif")[0]
     assert (floor[sea][:, 60] <= 1.5).all() and -1.2 < floor[49, 60] < -0.8      # 50 m off the beach, 1 m deep
-    assert np.abs(ell - floor - 50).max() < 0.01 and (floor[~sea] == 1.5).all()
+    assert np.abs(ell - floor - 50).max() < 0.01 and (floor[61:] == 1.5).all()
+    assert floor[60, 20] > -0.5
     after = ws.read("ortho.tif").astype(int)
     assert after[0, 560, 600] > 130 and after[0, 50, 600] < 70                 # wet sand near the beach, water further out
     assert np.abs(after[:, 900, 600] - [205, 185, 150]).max() < 8

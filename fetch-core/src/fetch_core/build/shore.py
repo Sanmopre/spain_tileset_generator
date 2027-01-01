@@ -100,6 +100,8 @@ def _floor(ws, sea, log) -> tuple[dict, np.ndarray]:
     known = (orth != NODATA) & (ell != NODATA)
     wet = rasterize(((g, 1) for g in sea), out_shape=orth.shape, transform=transform, dtype="uint8") > 0
     wet &= known
+    # cells on the coastline that lie half way down to the sea's flat floor: left alone they are pits along the old water line
+    wet |= known & (orth < -0.3) & ndimage.binary_dilation(wet, iterations=2)
     land = known & ~wet
     if not land.any():
         return {"coast": 0}, wet
