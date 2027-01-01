@@ -183,3 +183,67 @@ TEST(Horizon, GoesAroundTheArea) {
     EXPECT_NE(water.find("coastline"), std::string::npos);  // one sea with the layer water
     EXPECT_GT(fs::file_size(r.out / "horizon_water" / "tileset.json"), 100u);
 }
+
+// Houses and woods in a ring of 1.5 km around an area of 1 km, without anything in the area or in another one that is left out.
+TEST(Horizon, TownsAndWoodsStandAround) {
+    const River r("around");
+    const fs::path ws = r.ws / "norm" / "around";
+    AroundOptions o;
+    o.ws = r.ws;
+    o.out = r.out;
+    o.textures = "";
+    o.assets = fs::path(ASSETS_DIR) / "trees";
+    ASSERT_EQ(runHorizonTowns(o) + runHorizonTrees(o) + runHorizonWoods(o), 0);  // an older workspace: no layers
+    EXPECT_FALSE(fs::exists(r.out / "horizon_towns" / "tileset.json"));
+
+    makeWorkspace(ws, r.out);
+    const auto ring = [](double in, double reach) {  // metres around the area's 1000 x 1000
+        const Projector proj("EPSG:25832");
+        json rings = json::array();
+        for (const double d : {reach, in}) {
+            json points = json::array();
+            for (const auto& [x, y] : {std::pair{0, 0}, {1, 0}, {1, 1}, {0, 1}, {0, 0}}) {
+                double lon = X0 + (x ? 1000 + d : -d), lat = Y0 + (y ? 1000 + d : -d);
+                EXPECT_TRUE(proj.toGeo(lon, lat));
+                points.push_back({lon, lat});
+            }
+            rings.push_back(points);
+        }
+        return json{{"type", "Polygon"}, {"coordinates", rings}};
+    };
+    json features = json::array();
+    for (const auto& [role, reach] : {std::pair{"buffered", 1500.0}, {"near", 300.0}}) features.push_back({{"type", "Feature"}, {"properties", {{"role", role}}}, {"geometry", ring(0, reach)}});
+    std::ofstream(ws / "aoi.geojson") << json{{"type", "FeatureCollection"}, {"features", features}};
+    json manifest = json::parse(std::ifstream(ws / "manifest.json"));
+    manifest["build"]["forest"]["species_groups"] = {{"1", {{"name", "pine"}, {"model_group", "conifer"}, {"height_range_m", {8, 18}}, {"species", {{"pinus halepensis", 1.0}}}}}};
+    std::ofstream(ws / "manifest.json") << manifest;
+    raster<float>(ws / "norm" / "dem_ellipsoidal.tif", 200, 1, [](int, double x, double) { return 100 + 0.1 * x; }, X0 - 2000, Y0 - 2000, 5000, 25832, true);
+    raster<uint8_t>(ws / "norm" / "landcover.tif", 200, 1, [](int, double, double) { return 0; }, X0 - 2000, Y0 - 2000, 5000);
+    raster<uint8_t>(ws / "norm" / "forest.tif", 1000, 3, [](int band, double x, double) { return band == 1 ? (x < 2500 ? 12 : 0) : band == 2 ? 1 : 255; }, X0 - 2000, Y0 - 2000, 5000);  // the western half
+    const fs::path db = Workspace::load(ws).db();
+    fs::create_directories(db.parent_path());
+    GDALDataset* d = GetGDALDriverManager()->GetDriverByName("GPKG")->Create(db.string().c_str(), 0, 0, 0, GDT_Unknown, nullptr);
+    std::map<std::string, std::string> house = {{"osm_id", "ov1"}, {"building", "house"}, {"ground_min", "50"}, {"height", "7"}, {"area_m2", "400"}};
+    addLayer(d, "osm_buildings", {{house, "POLYGON" + box(-800, 500, -780, 520)}});
+    GDALClose(d);
+
+    testing::internal::CaptureStdout();
+    ASSERT_EQ(runHorizonTowns(o) + runHorizonTrees(o) + runHorizonWoods(o), 0);
+    const std::string said = testing::internal::GetCapturedStdout();
+    EXPECT_NE(said.find("buildings: 1 footprints"), std::string::npos) << said;
+    EXPECT_FALSE(fs::exists(r.out / "buildings"));  // (its own folder)
+    const auto instances = [&](const char* layer) { return json::parse(std::ifstream(r.out / layer / "tileset.json"))["asset"]["extras"]["instances"].get<double>(); };
+    // about 2.5 km x 4 km without the area and its first 300 m, 24 m each
+    const double pieces = (2500 * 4000 - 800 * 1600) * 0.8 / (24 * 24);
+    EXPECT_NEAR(instances("horizon_woods"), pieces, 0.35 * pieces) << said;
+    EXPECT_GT(instances("horizon_trees"), 500) << said;
+    const std::string woods = glbText(r.out / "horizon_woods");
+    EXPECT_NE(woods.find("\"tree_views\""), std::string::npos);
+    EXPECT_NE(woods.find("grove_pine"), std::string::npos);  // what grows there
+    EXPECT_EQ(woods.find("grove_oak"), std::string::npos);
+
+    std::ofstream(r.ws / "other.geojson") << json{{"type", "FeatureCollection"}, {"features", json::array({{{"type", "Feature"}, {"properties", json::object()}, {"geometry", ring(-400, 2000)}}})}};
+    o.exclude = {r.ws / "other.geojson"};
+    ASSERT_EQ(runHorizonWoods(o), 0);
+    EXPECT_FALSE(fs::exists(r.out / "horizon_woods" / "tileset.json"));
+}

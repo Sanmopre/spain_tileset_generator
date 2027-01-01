@@ -74,6 +74,10 @@ struct BuildingsOptions {
     // contentLevel - 1, buildings to contentLevel + 1), so no single tile stalls loading. 0 = no limit.
     size_t tileMaxTris = 150000;
     unsigned threads = 0;
+    // The towns around the area (horizon.cpp: horizon_towns): the same buildings without what is only seen close up, in this folder.
+    std::string folder = "buildings";
+    bool plain = false;
+    std::vector<std::filesystem::path> exclude;  // no building there: other areas next to this one
 };
 
 struct TreesOptions {
@@ -104,6 +108,10 @@ struct TreesOptions {
     // Levels below this one (and the far level) do not cast shadows (material extras.cast_shadows = false):
     // at 2 km and beyond a tree's shadow is a few shadow-map texels, and they were ~1/3 of the shadow pass.
     int shadowMinLevel = 14;
+    // The single trees just outside of the area (horizon_trees): their own folder, as far as the ring "near" of aoi.geojson goes.
+    std::string folder = "trees";
+    bool nearOnly = false;
+    std::vector<std::filesystem::path> exclude;  // no tree there: other areas next to this one
 };
 
 // Farmland from the build step crops: trees, vine rows, hedges, arable fields (crops.cpp has the levels).
@@ -145,12 +153,26 @@ struct HorizonOptions {
     int lakeLevel = 9;           // lakes and reservoirs are water from this level on; in coarser tiles they are photo
     int riverLevel = 12;         // and rivers from this one on, near the area
     double surfaceOffset = 0.3;  // as WaterOptions
+    double townsM = 26000.0;     // the ground is exact enough for houses this far from the area
     std::filesystem::path clip;  // what terrain and water keep, and is cut out here (default: the buffered AOI)
     std::vector<std::filesystem::path> exclude;  // cut out too: other areas next to this one
     unsigned threads = 0;
 };
 int runHorizon(const HorizonOptions& o);
 int runHorizonWater(const HorizonOptions& o);
+// Towns and woods on that land (around.cpp), from the build step around: a small workspace of its own in norm/around.
+struct AroundOptions {
+    std::filesystem::path ws, out;
+    std::filesystem::path textures = "assets/textures", profiles;  // towns
+    std::filesystem::path assets = "assets/trees";                 // trees and woods
+    std::filesystem::path clip;                                    // (as for horizon; not used: the build step leaves the area out)
+    std::vector<std::filesystem::path> exclude;                    // nothing there: other areas next to this one
+    unsigned seed = 1;
+    unsigned threads = 0;
+};
+int runHorizonTowns(const AroundOptions& o);
+int runHorizonTrees(const AroundOptions& o);
+int runHorizonWoods(const AroundOptions& o);
 
 struct RoadsOptions {
     std::filesystem::path ws, out;
