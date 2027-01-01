@@ -37,7 +37,7 @@ SAME = 0.5                     # how much of each other two outlines have to cov
 TOWER_AREA = (6.0, 220.0)      # m2 of a church's part that can be its tower
 MAPPED_AREA = (2.5, 450.0)     # m2 of a tower that the map names
 SLENDER, OVER = 1.25, 1.18     # a tower is this much higher than wide, and than the middle of its church
-CHIMNEY_WIDTH, CHIMNEY_HEIGHT, CHIMNEY_SLENDER = (1.5, 9.0), 14.0, 3.5
+CHIMNEY_WIDTH, CHIMNEY_HEIGHT, CHIMNEY_SLENDER = (1.5, 12.0), 14.0, 3.5
 
 
 def tower_row(tags: dict) -> dict | None:
