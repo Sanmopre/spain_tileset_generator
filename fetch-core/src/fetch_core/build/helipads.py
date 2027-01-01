@@ -122,6 +122,12 @@ def platforms(ws) -> list[dict]:
     return out
 
 
+def helideck(p: dict) -> tuple[float, float]:
+    """from the middle of a platform to that of its helideck (as in tiler/src/helipads.cpp)"""
+    a, d = math.radians(p["heading"]), p["length"] / 2 - 4
+    return d * math.sin(a), d * math.cos(a)
+
+
 def run(ws, log) -> dict:
     from .osm import write_layer
     db = ws.db_path
@@ -142,7 +148,14 @@ def run(ws, log) -> dict:
             pads[k].append(row.get(k, half if k == "half" else ""))
         count[row["place"]] = count.get(row["place"], 0) + 1
 
+    sea = platforms(ws)
     for g, r in _rows(db, "osm_helipads"):
+        at_sea = min((p for p in sea if math.hypot(p["x"] - g.centroid.x, p["y"] - g.centroid.y) < 250), default=None,
+                     key=lambda p: math.hypot(p["x"] - g.centroid.x, p["y"] - g.centroid.y))
+        if at_sea:                               # the map has the helideck of a platform: that is where it stands
+            dx, dy = helideck(at_sea)
+            at_sea["x"], at_sea["y"] = g.centroid.x - dx, g.centroid.y - dy
+            continue
         tags = json.loads(r["tags"])
         below = [i for i in tree.query(g, predicate="intersects")]
         place = "roof" if r["roof"] and below else "field" if r["surface"] in NATURAL or "landing_site" in (tags.get("emergency") or "") else "ground"
@@ -166,7 +179,6 @@ def run(ws, log) -> dict:
             deck=roof + DECK if place == "roof" else math.nan, roof=roof if place == "roof" else math.nan, hospital=int(r["hospital"]), lit=int(lit))
         if place != "roof":
             areas.append(shape.buffer(max(3.0, 0.25 * 2 * inner)))      # the safety area
-    sea = platforms(ws)
     if sea:
         write_layer(db, "sea_platforms", [shapely.to_wkb(shapely.Point(p["x"], p["y"])) for p in sea],
                     {**{k: np.array([p[k] for p in sea], dtype=object) for k in ("id", "name")},

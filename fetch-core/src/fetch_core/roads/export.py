@@ -46,10 +46,11 @@ class Names:
 class Heights:
     """Height of every street: the ground, straight decks on bridges, tunnels and their ramps (tunnels.py). ground(xy array) -> metres"""
 
-    def __init__(self, net: Net, ground, buildings=()):
+    def __init__(self, net: Net, ground, buildings=(), measured=None):
+        """measured: the ground with the dents of the ramps, where `ground` has them closed"""
         self.net, self.ground = net, ground
         g = net.graph
-        self.tunnels = tunnels.solve(net, ground, buildings)
+        self.tunnels = tunnels.solve(net, ground, buildings, measured)
         above = {i: bool(g.roads[i].bridge) for i in net.line}
         below = {i: i in self.tunnels.roads for i in net.line}
         J = net.junctions

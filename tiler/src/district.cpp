@@ -46,6 +46,7 @@
 #include "gltf.hpp"
 #include "ktx2.hpp"
 #include "materials.hpp"
+#include "tunnels.hpp"
 #include "workspace.hpp"
 
 namespace st {
@@ -651,6 +652,112 @@ Soup rayVolumes(const json& building, const json& origin, double inset) {
     return out;
 }
 
+// Places in the frame of the district (x, z) where its ground is open: the ramps of road tunnels, which the layers roads and tunnels draw.
+struct Openings {
+    struct Place { std::vector<Ring2> rings; double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300; };
+    std::vector<Place> places;
+    void add(const std::vector<Ring2>& polygon, double e0, double n0) {
+        Place p;
+        for (size_t k = 0; k < polygon.size(); ++k) {
+            Ring2 r = tunnels::movedOut(polygon[k], 0.15, k > 0);
+            if (r.size() < 3) continue;
+            for (auto& q : r) {
+                q = {q[0] - e0, n0 - q[1]};
+                p.x0 = std::min(p.x0, q[0]); p.x1 = std::max(p.x1, q[0]);
+                p.z0 = std::min(p.z0, q[1]); p.z1 = std::max(p.z1, q[1]);
+            }
+            p.rings.push_back(std::move(r));
+        }
+        if (!p.rings.empty()) places.push_back(std::move(p));
+    }
+    bool has(double x, double z) const {
+        for (const Place& p : places)
+            if (x > p.x0 && x < p.x1 && z > p.z0 && z < p.z1 && inRings(p.rings, x, z)) return true;
+        return false;
+    }
+};
+
+// Cuts them out of the ground: triangles that an edge of an opening crosses are split along it, and the pieces inside are left out.
+void cutOut(std::map<int, Soup>& soups, const Openings& open) {
+    using V = std::array<float, 8>;  // place, normal, texture
+    using Piece = std::vector<V>;
+    for (auto& [_, s] : soups) {
+        std::vector<uint32_t> kept;
+        const size_t was = s.idx.size();
+        for (size_t i = 0; i + 2 < was; i += 3) {
+            const uint32_t t[3] = {s.idx[i], s.idx[i + 1], s.idx[i + 2]};
+            double x0 = 1e300, z0 = 1e300, x1 = -1e300, z1 = -1e300;
+            Piece whole;
+            for (uint32_t v : t) {
+                whole.push_back({s.pos[3 * v], s.pos[3 * v + 1], s.pos[3 * v + 2], s.nrm[3 * v], s.nrm[3 * v + 1], s.nrm[3 * v + 2], s.uv[2 * v], s.uv[2 * v + 1]});
+                x0 = std::min<double>(x0, s.pos[3 * v]); x1 = std::max<double>(x1, s.pos[3 * v]);
+                z0 = std::min<double>(z0, s.pos[3 * v + 2]); z1 = std::max<double>(z1, s.pos[3 * v + 2]);
+            }
+            std::vector<Piece> pieces{whole};
+            bool near = false;
+            for (const auto& p : open.places) {
+                if (p.x0 > x1 || p.x1 < x0 || p.z0 > z1 || p.z1 < z0) continue;
+                near = true;
+                for (const Ring2& r : p.rings)
+                    for (size_t k = 0; k < r.size(); ++k) {
+                        const auto &a = r[k], &b = r[(k + 1) % r.size()];
+                        if (std::max(a[0], b[0]) < x0 || std::min(a[0], b[0]) > x1 || std::max(a[1], b[1]) < z0 || std::min(a[1], b[1]) > z1) continue;
+                        const double dx = b[0] - a[0], dz = b[1] - a[1], len = std::hypot(dx, dz);
+                        if (len < 1e-6) continue;
+                        std::vector<Piece> next;
+                        for (Piece& q : pieces) {
+                            std::vector<double> off, along;
+                            for (const V& v : q) {
+                                off.push_back((dx * (v[2] - a[1]) - dz * (v[0] - a[0])) / len);
+                                along.push_back((dx * (v[0] - a[0]) + dz * (v[2] - a[1])) / len);
+                            }
+                            const auto [lo, hi] = std::minmax_element(off.begin(), off.end());
+                            double from = 1e300, to = -1e300;  // where the line of the edge runs through the piece
+                            for (size_t m = 0; m < q.size(); ++m) {
+                                const size_t n = (m + 1) % q.size();
+                                if ((off[m] > 0) == (off[n] > 0)) continue;
+                                const double at = along[m] + (along[n] - along[m]) * off[m] / (off[m] - off[n]);
+                                from = std::min(from, at); to = std::max(to, at);
+                            }
+                            if (*lo > -1e-4 || *hi < 1e-4 || to < 0 || from > len) { next.push_back(std::move(q)); continue; }
+                            Piece half[2];
+                            for (size_t m = 0; m < q.size(); ++m) {
+                                const size_t n = (m + 1) % q.size();
+                                half[off[m] > 0].push_back(q[m]);
+                                if ((off[m] > 0) == (off[n] > 0)) continue;
+                                const float u = float(off[m] / (off[m] - off[n]));
+                                V v;
+                                for (size_t c = 0; c < v.size(); ++c) v[c] = q[m][c] + (q[n][c] - q[m][c]) * u;
+                                half[0].push_back(v); half[1].push_back(v);
+                            }
+                            for (Piece& h : half) if (h.size() >= 3) next.push_back(std::move(h));
+                        }
+                        pieces = std::move(next);
+                    }
+            }
+            if (!near) { kept.insert(kept.end(), t, t + 3); continue; }
+            std::vector<const Piece*> stay;
+            for (const Piece& q : pieces) {
+                double x = 0, z = 0;
+                for (const V& v : q) { x += v[0]; z += v[2]; }
+                if (!open.has(x / double(q.size()), z / double(q.size()))) stay.push_back(&q);
+            }
+            if (stay.size() == pieces.size()) { kept.insert(kept.end(), t, t + 3); continue; }
+            for (const Piece* q : stay) {
+                const uint32_t first = uint32_t(s.pos.size() / 3);
+                for (const V& v : *q) {
+                    s.pos.insert(s.pos.end(), v.begin(), v.begin() + 3);
+                    const Vec3 n = normalize(Vec3{v[3], v[4], v[5]});
+                    for (int c = 0; c < 3; ++c) s.nrm.push_back(float(n[c]));
+                    s.uv.insert(s.uv.end(), v.begin() + 6, v.end());
+                }
+                for (uint32_t m = 1; m + 1 < q->size(); ++m) kept.insert(kept.end(), {first, first + m, first + m + 1});
+            }
+        }
+        s.idx = std::move(kept);
+    }
+}
+
 // Walls down the outer edge of the ground: its open edges that lie on the outline of the district (segments x0, z0, x1, z1).
 void groundSkirt(std::map<int, Soup>& soups, const std::vector<std::array<double, 4>>& outline, double depth) {
     constexpr double tol = 0.02;
@@ -845,6 +952,7 @@ int runDistrict(const DistrictOptions& o) {
     const Projector proj(ws);
     Sampler sampler(ws);
     DemCache dem(sampler);
+    const tunnels::Places ramps = tunnels::Places::load(ws);
     Assets assets(out / "assets");
     json roots = json::array(), credits = json::array(), about = json::array(), index = json::array();
     Region total;
@@ -886,6 +994,10 @@ int runDistrict(const DistrictOptions& o) {
                 rect.add(Vec3{p[0] - e0, 0, n0 - p[1]});
                 if (p != q) outline.push_back({p[0] - e0, n0 - p[1], q[0] - e0, n0 - q[1]});
             }
+
+        Openings open;
+        for (const auto* list : {&ramps.open, &ramps.lid})
+            for (const auto& p : *list) open.add(p, e0, n0);
 
         // distances at which the levels change, by family: the largest of the generator's groups in it
         double range[kFamilies][kLevels] = {};
@@ -980,6 +1092,7 @@ int runDistrict(const DistrictOptions& o) {
                 for (const Cell& c : cells) {
                     TileWriter w{b, assets, {}, {}, {}, {}, nullptr, {}};
                     for (const Item& i : b.ground) w.bake(i, [&](const Vec3& p) { return cellAt(p, 1) == c; });
+                    if (!open.places.empty()) cutOut(w.soups, open);
                     std::erase_if(w.soups, [](const auto& s) { return s.second.idx.empty(); });
                     if (w.empty()) continue;
                     groundSkirt(w.soups, outline, o.skirt);
@@ -1003,6 +1116,7 @@ int runDistrict(const DistrictOptions& o) {
                     for (const Item& i : b.items[fam][lod]) {
                         const Box box = i.building >= 0 ? b.buildings[i.building] : b.meshes[i.mesh].box.moved(i.m);
                         const Vec3 mid = (box.lo + box.hi) * 0.5;
+                        if (fam != kBuildings && open.has(mid[0], mid[2])) continue;  // nothing stands over a ramp
                         cells[lod][cellAt(mid, lod)].push_back(&i);
                         for (int l = lod; l <= last; ++l) used[l].insert(cellAt(mid, l));
                     }

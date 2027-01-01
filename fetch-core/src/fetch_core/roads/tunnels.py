@@ -29,15 +29,15 @@ SAME = 1.2                # metres: two roads beside each other are in one tunne
 
 @dataclass
 class Kind:
-    """What a class of street needs: clear height, the least it can do with, slopes (wished for, and the steepest ones to try)"""
+    """What a class of street needs: clear height (the asphalt is drawn 0.36 m over the profile), the least it can do with, slopes (wished for, and the steepest ones to try)"""
     clear: float
     least: float
     slope: float
     steep: tuple
 
 
-ROAD = Kind(5.0, 4.5, 0.06, (0.08, 0.11, 0.15, 0.2, 0.26))
-SERVICE = Kind(3.6, 2.8, 0.12, (0.14, 0.17, 0.21, 0.26, 0.3))
+ROAD = Kind(5.3, 4.8, 0.06, (0.08, 0.11, 0.15, 0.2, 0.26))
+SERVICE = Kind(3.9, 3.1, 0.12, (0.14, 0.17, 0.21, 0.26, 0.3))
 
 
 def kind_of(r) -> Kind:
@@ -83,8 +83,8 @@ def _under_buildings(line, buildings, tree) -> float:
 
 
 class Solver:
-    def __init__(self, net, ground, buildings=()):
-        self.net, self.ground = net, ground
+    def __init__(self, net, ground, buildings=(), measured=None):
+        self.net, self.ground, self.measured = net, ground, measured
         g = net.graph
         self.tree = shapely.STRtree(buildings) if len(buildings) else None
         self.buildings = buildings
@@ -172,11 +172,15 @@ class Solver:
         for a, b, d in links:
             self.near[a].append((b, d)), self.near[b].append((a, d))
         self.g = self.ground(self.xy)
+        # no road lies higher than what was measured in the cutting of its ramp; a few centimetres of difference say nothing
+        dent = np.maximum(self.g - self.measured(self.xy), 0) if self.measured is not None else np.zeros(n)
+        u = np.clip((dent - 0.1) / 0.5, 0, 1)
+        self.bed = self.g - np.where(self.fixed, 0, dent * u * u * (3 - 2 * u))
         # a mouth in the elevation model is a dent of the ramp outside: what the tunnel passes under is the ground around it
         high = self.g.copy()
         for _ in range(3):
             last = high.copy()
-            for a in np.flatnonzero(self.under):
+            for a in np.flatnonzero(self.under) if self.measured is None else ():
                 high[a] = max([last[a]] + [last[b] for b, _ in self.near[a] if self.under[b]])
         self.high = high
         self.part = self._parts()
@@ -266,7 +270,7 @@ class Solver:
         steep = {0: np.array([(SERVICE if c == SERVICE.clear else ROAD).steep for c in self.clear])}[0]
         for _ in range(steps + 6):
             slope = np.array([steep[a, level[p]] for a, p in enumerate(self.part)])
-            wished = np.minimum(self._spread(cap, self.slope, 1), self.g)
+            wished = np.minimum(self._spread(np.minimum(cap, self.bed), self.slope, 1), self.g)
             floor = self._spread(np.where(self.fixed, self.g, -np.inf), slope, -1)
             z = np.minimum(np.maximum(wished, floor), np.where(self.under, np.inf, self.g))
             z = np.minimum(z, self.g)
@@ -335,8 +339,39 @@ class Solver:
                            "passages on the ground": len(out.skipped)})
 
 
-def solve(net, ground, buildings=()) -> Tunnels:
-    return Solver(net, ground, buildings).out
+def solve(net, ground, buildings=(), measured=None) -> Tunnels:
+    return Solver(net, ground, buildings, measured).out
+
+
+def dents(net, ground, buildings=()) -> list:
+    """Where the measured ground shows a tunnel's ramps or openings: pieces of its streets that lie below the ground on both sides,
+    with a steep edge on one side at least (the slopes of a cutting through a hill are ground like any other)."""
+    s = Solver(net, ground, buildings)
+    out = []
+    if not s.deep:
+        return out
+    low = defaultdict(list)
+    for i in s.used:
+        r, line = net.graph.roads[i], net.line[i]
+        p = geom.at(line, s.s[i])
+        L = geom.length(line)
+        n = geom.normals(p)
+        z = ground(p)
+        side = []
+        for sign, half in ((1, r.side(True)), (-1, r.side(False))):
+            side.append(np.array([ground(p + n * sign * (half + d)) - z for d in (5.0, 9.0, 14.0, 20.0)]))
+        rise = np.minimum(side[0].max(axis=0), side[1].max(axis=0))
+        dent = (rise > 0.35) & (np.maximum(side[0][0], side[1][0]) > 0.6 * rise)
+        for a in range(len(p) - 1):
+            if dent[a] or dent[a + 1]:
+                out.append(shapely.make_valid(geom.ribbon(geom.cut(line, s.s[i][a], min(s.s[i][a + 1], L)), r.side(True) + VERGE, r.side(False) + VERGE)))
+        for e in (0, 1):
+            low[net.at[i, e]].append(bool(dent[0 if e == 0 else -1]))
+    for k, d in low.items():
+        o = net.junctions[k].outline
+        if any(d) and k not in s.anchor and o is not None and not o.is_empty:
+            out.append(o)
+    return out
 
 
 # --------------------------------------------------------------------------------------------- what is built

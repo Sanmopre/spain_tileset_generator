@@ -249,32 +249,17 @@ struct Underground {
         return false;
     }
 };
-// A ring moved outwards (holes: inwards) by d metres.
-Ring2 movedOut(const Ring2& r, double d, bool hole) {
-    Ring2 out;
-    const double turn = (ringArea(r) > 0) != hole ? 1 : -1;
-    for (size_t i = 0; i < r.size(); ++i) {
-        const Pt2 &a = r[(i + r.size() - 1) % r.size()], &b = r[i], &c = r[(i + 1) % r.size()];
-        const double l1 = std::hypot(b[0] - a[0], b[1] - a[1]), l2 = std::hypot(c[0] - b[0], c[1] - b[1]);
-        if (l1 < 1e-6 || l2 < 1e-6) continue;
-        const Pt2 n1{(b[1] - a[1]) / l1, (a[0] - b[0]) / l1}, n2{(c[1] - b[1]) / l2, (b[0] - c[0]) / l2};
-        Pt2 n{n1[0] + n2[0], n1[1] + n2[1]};
-        const double q = std::max(0.5, n[0] * n[0] + n[1] * n[1]) / 2;
-        out.push_back({b[0] + n[0] / q * d * turn, b[1] + n[1] / q * d * turn});
-    }
-    return out;
-}
 Underground undergroundOf(const Workspace& ws, std::vector<Pit>& pits) {
     Underground out;
     Projector proj(ws);
     const tunnels::Places all = tunnels::Places::load(ws);
-    for (const auto* list : {&all.open, &all.covered})
+    for (const auto* list : {&all.open, &all.lid, &all.covered})
         for (const auto& polygon : *list) {
             Sunk s;
             Pit pit{{}, {1e300, 1e300, -1e300, -1e300}, 4};
             std::vector<std::vector<std::array<double, 2>>> rings;
             for (size_t k = 0; k < polygon.size(); ++k) {
-                Ring2 cut = movedOut(polygon[k], 0.15, k > 0), wide = movedOut(polygon[k], 0.6, k > 0);
+                Ring2 cut = tunnels::movedOut(polygon[k], 0.15, k > 0), wide = tunnels::movedOut(polygon[k], 0.6, k > 0);
                 if (cut.size() < 3 || wide.size() < 3) continue;
                 for (auto& q : cut) {
                     proj.toGeo(q[0], q[1]);
@@ -289,7 +274,7 @@ Underground undergroundOf(const Workspace& ws, std::vector<Pit>& pits) {
             if (rings.empty()) continue;
             out.places.push_back(std::move(s));
             pit.hole.polys.push_back({rings});
-            if (list == &all.open) pits.push_back(pit);
+            if (list != &all.covered) pits.push_back(pit);  // (a slab that stands out of the ground: the ground would hang into the tunnel)
             out.holes.push_back(std::move(pit));
         }
     return out;

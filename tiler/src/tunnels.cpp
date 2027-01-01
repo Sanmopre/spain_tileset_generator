@@ -72,12 +72,28 @@ double sunkHeight(double ground, double middle, double deck) {
     return ground * (1 - deep) + deck * deep;
 }
 
+// A ring moved outwards (holes: inwards) by d metres.
+Ring2 movedOut(const Ring2& r, double d, bool hole) {
+    Ring2 out;
+    const double turn = (ringArea(r) > 0) != hole ? 1 : -1;
+    for (size_t i = 0; i < r.size(); ++i) {
+        const Pt2 &a = r[(i + r.size() - 1) % r.size()], &b = r[i], &c = r[(i + 1) % r.size()];
+        const double l1 = std::hypot(b[0] - a[0], b[1] - a[1]), l2 = std::hypot(c[0] - b[0], c[1] - b[1]);
+        if (l1 < 1e-6 || l2 < 1e-6) continue;
+        const Pt2 n1{(b[1] - a[1]) / l1, (a[0] - b[0]) / l1}, n2{(c[1] - b[1]) / l2, (b[0] - c[0]) / l2};
+        Pt2 n{n1[0] + n2[0], n1[1] + n2[1]};
+        const double q = std::max(0.5, n[0] * n[0] + n[1] * n[1]) / 2;
+        out.push_back({b[0] + n[0] / q * d * turn, b[1] + n[1] / q * d * turn});
+    }
+    return out;
+}
+
 Places Places::load(const Workspace& ws) {
     Places out;
     VectorFile(ws.db()).each("tunnel_areas", [&](const OGRFeature* f, const OGRGeometry* g) {
         const std::string kind = text(f, "kind");
         if (kind == "ceiling") return;
-        eachPolygon(g, [&](const OGRPolygon* p) { (kind == "covered" ? out.covered : out.open).push_back(ringsOf(p)); });
+        eachPolygon(g, [&](const OGRPolygon* p) { (kind == "covered" ? out.covered : kind == "lid" ? out.lid : out.open).push_back(ringsOf(p)); });
     });
     return out;
 }
@@ -339,7 +355,7 @@ int runTunnels(const ObjectLayerOptions& o) {
     Sampler sampler(ws);
     DemCache dem(sampler);
     std::vector<Item> items;
-    // what opens to the sky inside a detailed district belongs to the district's own ground
+    // (inside a detailed district too: its ground is cut open over the ramps)
     const LandmarkFootprints districts = LandmarkFootprints::load(ws, "tunnels");
     {
         const VectorFile db(ws.db());

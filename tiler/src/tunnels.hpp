@@ -36,9 +36,12 @@ Field fieldOf(const std::string& text);
 // ellipsoidal; ground: under the point itself, middle: under the middle of the street, deck: of the street.
 double sunkHeight(double ground, double middle, double deck);
 
+// A ring moved outwards (hole: inwards) by d metres.
+Ring2 movedOut(const Ring2& r, double d, bool hole);
+
 // Places of a workspace: open to the sky (cuttings, and tunnels whose slab stands out of the ground), and the covered rest.
 struct Places {
-    std::vector<std::vector<Ring2>> open, covered;
+    std::vector<std::vector<Ring2>> open, covered, lid;
     static Places load(const Workspace& ws);
 };
 

@@ -282,9 +282,14 @@ void padLamps(std::vector<lights::Lamp>& out, const Pad& pad) {
     const V3 sock = sockPlace(pad);
     const double top = sock[2] + (pad.place == "roof" || pad.place == "sea" ? 5.2 : 6.0);
     lights::Light green{"helipad_perimeter", lights::kGreen, lights::strengthOf(lights::kGreen), pad.group() + "/perimeter"};
+    green.hours = "night";
+    green.intensity = 0.06;  // some 30 cd: a runway lamp has hundreds
     if (pad.lit)
         for (const Pt& q : along(inset(pad.outline, -0.12), 4.6)) out.push_back({p.at(q[0], q[1], pad.at(q[0], q[1]) + 0.16), 0.08, green});
-    if (pad.lit) out.push_back({p.at(sock[0], sock[1], top + 0.55), 0.07, {"windsock_light", lights::kWhite, 3.0, pad.group() + "/windsock"}});
+    lights::Light white{"windsock_light", lights::kWhite, 3.0, pad.group() + "/windsock"};
+    white.hours = "night";
+    white.intensity = 0.06;
+    if (pad.lit) out.push_back({p.at(sock[0], sock[1], top + 0.55), 0.07, white});
     if (pad.place == "roof" || pad.place == "sea") out.push_back({p.at(sock[0], sock[1], top + 0.75), 0.1, lights::warningMiddle("helipad")});
 }
 

@@ -18,6 +18,7 @@ import shapely
 
 from ..roads import export, graph, layout, rings, tunnels
 from ..workspace import now_iso
+from . import ramps
 from .heights import NODATA, bilinear
 from .osm import write_layer
 
@@ -123,6 +124,7 @@ def run(ws, log) -> dict:
             crossings.append((g.x, g.y, t.get("crossing") == "traffic_signals"))
     turns = [(*map(tuple, shapely.get_coordinates(g)), r["kind"]) for g, r in _rows(db, "osm_turn_restrictions", ["kind"])]
     drop(db, LAYERS)
+    ramps.undo(ws)
     folder = ws.p("roads")
     folder.mkdir(exist_ok=True)
     if not ways:
@@ -130,7 +132,15 @@ def run(ws, log) -> dict:
     net = curate(ways, buildings, points, crossings, turns, log)
     if not net.line:
         return {"roads": 0}
-    z = export.Heights(net, ground_of(ws), buildings)
+    measured = ground_of(ws)
+    z = export.Heights(net, measured, buildings)
+    if z.tunnels.roads:
+        places = tunnels.Builder(net, z.tunnels, measured).areas
+        open_, covered = ([a for kind, a, _ in places if kind == k] for k in ("open", "covered"))
+        n = ramps.fill(ws, open_ + tunnels.dents(net, measured, buildings), covered)
+        if n:
+            log(f"  the ground beside the ramps of tunnels: {n} cells of the elevation model raised")
+            z = export.Heights(net, ground_of(ws), buildings, measured)
     if z.tunnels.report:
         log(f"  tunnels: {z.tunnels.report}")
     aoi = json.loads(ws.p("aoi.geojson").read_text(encoding="utf-8"))

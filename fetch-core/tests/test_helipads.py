@@ -68,3 +68,12 @@ def test_outlines():
 def test_platforms_of_the_region():
     doc = json.loads((Path(__file__).parents[2] / "regions/es/overrides/platforms/spain.json").read_text(encoding="utf-8"))
     assert all({"id", "name", "lon", "lat", "heading", "length", "width", "deck", "pad"} <= set(p) for p in doc["platforms"])
+
+
+def test_the_map_has_the_helideck(ws, monkeypatch):
+    p = {"id": "a", "name": "A", "heading": 90, "length": 52, "width": 30, "deck": 18, "pad": 11.0, "x": 300, "y": 540}
+    monkeypatch.setattr(h, "platforms", lambda ws: [p])
+    found = h.run(ws, print)
+    assert found["platforms"] == 1 and "field" not in found["helipads"]       # n3 is its helideck
+    (g, _), = _rows(ws.db_path, "sea_platforms")
+    assert (g.x, g.y) == pytest.approx((300 - 22, 300))

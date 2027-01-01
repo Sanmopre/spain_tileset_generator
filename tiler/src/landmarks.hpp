@@ -16,6 +16,7 @@ public:
     // those of the detailed districts in use (district.hpp), which bring their own version of every layer.
     static LandmarkFootprints load(const Workspace& ws, const std::string& layer);
     void add(std::vector<std::vector<Pt>> rings);  // one polygon, exterior first
+    void leaveOpen(std::vector<std::vector<Pt>> rings);  // never covered, whatever lies over it
     bool empty() const { return polys_.empty(); }
     size_t size() const { return polys_.size(); }
     bool covers(Pt p) const;
@@ -29,7 +30,10 @@ private:
         std::vector<std::vector<Pt>> rings;
         double x0, y0, x1, y1;
     };
+    static void put(std::vector<Poly>& to, std::vector<std::vector<Pt>> rings);
+    static bool within(const std::vector<Poly>& polys, Pt p);
     std::vector<Poly> polys_;
+    std::vector<Poly> openings_;  // holes in all of them: ramps of road tunnels in a detailed district
 };
 
 }  // namespace st

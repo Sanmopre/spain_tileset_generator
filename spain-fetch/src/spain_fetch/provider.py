@@ -29,7 +29,7 @@ FOLLOWUPS = [
     (("dem",), ("airport", "landmarks", "grounds"), "dem is rebuilt"),
     (("osm",), ("catastro", "landmarks", "grounds", "roadnet", "hydro", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "osm rebuilds the database"),
     (("catastro",), ("grounds", "roadnet", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "catastro changed the buildings"),
-    (("roadnet",), ("lidar_streets", "landcover", "stations", "motorway", "plots"), "the streets changed"),
+    (("roadnet",), ("lidar_streets", "landcover", "heights", "stations", "motorway", "plots"), "the streets changed"),
     (("dem", "lidar"), ("hydro",), "the water's surfaces and beds are measured from the ground"),
     (("sea", "hydro", "ortho"), ("industry", "stations", "motorway", "plots"), "the water or the photo changed"),
     (("industry",), ("stations", "motorway", "plots"), "nothing stands on tanks, yards and cranes"),

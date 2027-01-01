@@ -2,8 +2,12 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstring>
+
+#include <meshoptimizer.h>
 
 #include "commands.hpp"
+#include "district.hpp"
 #include "invented.hpp"
 #include "landmarks.hpp"
 #include "tunnels.hpp"
@@ -38,6 +42,77 @@ TEST(Tunnels, HeightsAlongAStreetAndOfAJunction) {
     EXPECT_NEAR(f.at({0, 0}), 10, 1e-6);
     EXPECT_NEAR(f.at({20, 0}), 12, 1e-6);
     EXPECT_NEAR(f.at({10, 0}), 11, 1e-6);
+}
+
+// A detailed district over a ramp: its ground is cut open there, along the edge, and the layers roads and tunnels are at home in the opening.
+TEST(Tunnels, ADistrictIsOpenOverTheRamps) {
+    GDALAllRegister();
+    const fs::path ws = fs::temp_directory_path() / "tiler_test_tunnel_district", out = fs::temp_directory_path() / "tiler_test_tunnel_district_out";
+    GDALDataset* db = database(ws, out);
+    addLayer(db, "tunnel_areas", {{{{"kind", "open"}, {"heights", ""}}, "POLYGON" + box(20, 196, 80, 204)}, {{{"kind", "covered"}, {"heights", ""}}, "POLYGON" + box(80, 196, 120, 204)}});
+    GDALClose(db);
+    const fs::path dir = ws / "detail" / "town";
+    fs::create_directories(dir);
+    json g = {{"asset", {{"version", "2.0"}}}, {"scene", 0}, {"scenes", {{{"nodes", {0}}}}}, {"nodes", {{{"mesh", 0}, {"name", "ground"}}}},
+              {"materials", {{{"name", "asphalt"}}}},
+              {"accessors", {{{"bufferView", 0}, {"componentType", 5126}, {"count", 4}, {"type", "VEC3"}, {"min", {0, 0, -100}}, {"max", {100, 0, 0}}},
+                             {{"bufferView", 1}, {"componentType", 5126}, {"count", 4}, {"type", "VEC3"}}, {{"bufferView", 2}, {"componentType", 5125}, {"count", 6}, {"type", "SCALAR"}}}},
+              {"bufferViews", {{{"buffer", 0}, {"byteOffset", 0}, {"byteLength", 48}}, {{"buffer", 0}, {"byteOffset", 48}, {"byteLength", 48}}, {{"buffer", 0}, {"byteOffset", 96}, {"byteLength", 24}}}},
+              {"buffers", {{{"byteLength", 120}}}}};
+    g["meshes"] = json::array({{{"primitives", json::array({{{"attributes", {{"POSITION", 0}, {"NORMAL", 1}}}, {"indices", 2}, {"material", 0}}})}}});
+    const std::vector<float> v{0, 0, 0, 100, 0, 0, 100, 0, -100, 0, 0, -100, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+    const std::vector<uint32_t> tri{0, 1, 2, 0, 2, 3};
+    std::string text = g.dump();
+    while (text.size() % 4) text += ' ';
+    std::ofstream f(dir / "b.glb", std::ios::binary);
+    auto u32 = [&](uint32_t n) { f.write(reinterpret_cast<const char*>(&n), 4); };
+    u32(0x46546C67); u32(2); u32(uint32_t(12 + 8 + text.size() + 8 + 120)); u32(uint32_t(text.size())); u32(0x4E4F534A);
+    f << text;
+    u32(120); u32(0x004E4942);
+    f.write(reinterpret_cast<const char*>(v.data()), 96);
+    f.write(reinterpret_cast<const char*>(tri.data()), 24);
+    f.close();
+    const double x = X0, y = Y0 + 150;
+    std::ofstream(dir / "district.json") << json{{"contract", 2}, {"name", "town"}, {"crs", "EPSG:25832"}, {"origin", {x, y, 3.0}}, {"lod_ranges", json::object()}, {"buildings", json::array()},
+        {"footprints", {{{x, y}, {x + 100, y}, {x + 100, y + 100}, {x, y + 100}}}}, {"blocks", {{{"id", "a"}, {"uri", "b.glb"}, {"box", {x, y, x + 100, y + 100}}}}}}.dump();
+    struct Names { Names() { Detail::names = {"all"}; } ~Names() { Detail::names.clear(); } } all;
+    {
+        const Workspace w = Workspace::load(ws);
+        const auto roads = LandmarkFootprints::load(w, "roads"), trees = LandmarkFootprints::load(w, "trees");
+        EXPECT_FALSE(roads.covers({X0 + 50, Y0 + 200}));
+        EXPECT_TRUE(roads.covers({X0 + 50, Y0 + 210}) && roads.covers({X0 + 90, Y0 + 200}) && trees.covers({X0 + 50, Y0 + 200}));
+    }
+    DistrictOptions o;
+    o.ws = ws;
+    o.out = out;
+    ASSERT_EQ(runDistrict(o), 0);
+    double area = 0;
+    for (const auto& e : fs::recursive_directory_iterator(out / "district")) {
+        if (e.path().extension() != ".glb" || e.path().filename().string().find("ground") == std::string::npos) continue;
+        const GlbFile q = GlbFile::read(e.path());
+        for (const json& p : q.doc["meshes"][0]["primitives"]) {
+            auto packed = [&](int accessor) {  // (the tiles of districts are always compressed)
+                const json &c = q.doc["accessors"][accessor], &v = q.doc["bufferViews"][c["bufferView"].get<int>()]["extensions"]["EXT_meshopt_compression"];
+                const size_t count = v["count"], stride = v["byteStride"];
+                std::vector<uint8_t> raw(count * stride);
+                const uint8_t* from = q.bin.data() + v.value("byteOffset", 0);
+                EXPECT_EQ(v["mode"] == "ATTRIBUTES" ? meshopt_decodeVertexBuffer(raw.data(), count, stride, from, v["byteLength"])
+                                                    : meshopt_decodeIndexBuffer(raw.data(), count, stride, from, v["byteLength"]), 0);
+                if (v.value("filter", "") == "EXPONENTIAL") meshopt_decodeFilterExp(raw.data(), count, stride);
+                return std::pair{raw, stride};
+            };
+            const auto raw = packed(p["attributes"]["POSITION"]).first;
+            const float* pos = reinterpret_cast<const float*>(raw.data());
+            const auto [list, wide] = packed(p["indices"]);
+            std::vector<uint32_t> idx(list.size() / wide);
+            for (size_t i = 0; i < idx.size(); ++i) std::memcpy(&idx[i], &list[i * wide], wide);
+            for (size_t i = 0; i + 2 < idx.size(); i += 3) {
+                const float *A = pos + 3 * size_t(idx[i]), *B = pos + 3 * size_t(idx[i + 1]), *C = pos + 3 * size_t(idx[i + 2]);
+                area += std::abs((B[0] - A[0]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[0] - A[0])) / 2;
+            }
+        }
+    }
+    EXPECT_NEAR(area, 100 * 100 - 60.3 * 8.3, 1.0);
 }
 
 TEST(Tunnels, TheLayerAndTheHolesInTheGround) {

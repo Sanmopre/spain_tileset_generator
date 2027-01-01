@@ -208,8 +208,11 @@ def read_network(gpkg, box):
     yes = lambda v: bool(v) and v == v
     rings = lambda p: [points(r) for r in (p.exterior, *p.interiors)]
     below = {r["road"] for r, _ in rows(gpkg, "road_segments", box) if yes(r["tunnel"])}
+    have = set(pyogrio.list_layers(gpkg)[:, 0])
+    ramps = shapely.union_all([g for r, g in rows(gpkg, "tunnel_areas", box) if r["kind"] == "open"]) if "tunnel_areas" in have else shapely.Point()
+    parks = lambda r, g: [r["park_left"], r["park_right"]] if g.intersection(ramps).length < 3 else [0.0, 0.0]      # nobody parks on the ramp of a tunnel
     return {"streets": [{"id": r["road"], "pts": points(g), "highway": r["highway"], "oneway": yes(r["oneway"]), "lanes": int(r["lanes"]), "lane_width": round(r["lane_width"], 2),
-                         "width": round(r["width"], 2), "park": [r["park_left"], r["park_right"]], "bridge": yes(r["bridge"]), "tunnel": yes(r["tunnel"])}
+                         "width": round(r["width"], 2), "park": parks(r, g), "bridge": yes(r["bridge"]), "tunnel": yes(r["tunnel"])}
                         for r, g in rows(gpkg, "road_segments", box)],
             "junctions": [{"id": r["junction"], "kind": r["kind"], "highway": r["highway"], "xy": [round(r["x"], 3), round(r["y"], 3)], "rings": rings(p), "bridge": yes(r["bridge"])}
                           for r, g in rows(gpkg, "road_junctions", box) if not yes(r["tunnel"]) for p in polygons(g)],
