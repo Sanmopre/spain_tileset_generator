@@ -12,9 +12,9 @@ from ..workspace import now_iso
 
 def core_steps() -> dict:
     """The generic build steps, by name."""
-    from . import airport, city_roofs, cleanphoto, countryside, forms, grounds, heights, horizon, industry, landmarks, lidar, motorway, names, osm, places, plots, roadnet, roofs, sea, seasons, shore, stations
+    from . import airport, city_roofs, cleanphoto, countryside, forms, grounds, heights, helipads, horizon, industry, landmarks, lidar, motorway, names, osm, places, plots, roadnet, roofs, sea, seasons, shore, stations
     return {"sea": sea.run, "osm": osm.run, "airport": airport.run, "landmarks": landmarks.run, "grounds": grounds.run,
-            "roadnet": roadnet.run, "forms": forms.run, "heights": heights.run, "roofs": roofs.run, "lidar": lidar.run, "city_roofs": city_roofs.run, "lidar_streets": lidar.run_streets,
+            "roadnet": roadnet.run, "forms": forms.run, "heights": heights.run, "roofs": roofs.run, "helipads": helipads.run, "lidar": lidar.run, "city_roofs": city_roofs.run, "lidar_streets": lidar.run_streets,
             "industry": industry.run, "stations": stations.run, "motorway": motorway.run, "plots": plots.run,
             "countryside": countryside.run, "places": places.run, "clean_photo": cleanphoto.run,
             "names": names.run, "seasons": seasons.run, "horizon": horizon.run, "shore": shore.run}

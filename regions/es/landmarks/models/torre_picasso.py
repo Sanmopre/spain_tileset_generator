@@ -30,6 +30,5 @@ def make(m):
     w = Window(8.4, 11.0, "round", depth=2.2, bars=(4, 5), bar="steel", reveal="skin", trim=(0.7, 0.3), sill=False)
     for a, b in zip(r, r[1:]):
         m.front("skin", a, b, 0, 13.5, [(0, w, 3, 2.0)] if math.dist(a, b) > 30 else [])
-    for x, y, s in ((-4, 6, 9), (5, -6, 12)):
-        m.box("concrete", x, y, top, s, 7, 3.2)
-    m.tube("steel", [(0, 0, top), (0, 0, top + 14)], [0.25, 0.08])
+    for x, y, s in ((-4, 6, 9), (5, -6, 12)):              # (the helicopter deck of the map stands over them: tiler helipads)
+        m.box("concrete", x, y, top, s, 7, 2.4)

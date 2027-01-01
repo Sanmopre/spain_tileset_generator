@@ -10,7 +10,7 @@ Reads raw/pnoa (or another photo of the provider: raw/<photo source>/*.tif) as i
                  building; role: slope, flat, gable (upright, from the walls up to the roof), under (what hangs out, seen from below); kind, rgb
 
 Whether a roof slopes: as lidar points measured it, else as the map says, else by what it is covered with: tiles and slates slope, and so does a steel
-roof over a hall. The lines of the roof come from the outline (rooflines.py): eaves on the streets and yards, party walls and gables upright.
+roof over a hall. Under a helicopter deck (osm_helipads) it is flat. The lines of the roof come from the outline (rooflines.py): eaves on the streets and yards, party walls and gables upright.
 """
 from __future__ import annotations
 
@@ -305,6 +305,17 @@ def eave_height(height, source, rise, measured) -> float:
     return max(height - .6, 2.0)        # so many floors, and what the tiler adds for a parapet
 
 
+def under_pads(db, buildings) -> np.ndarray:
+    """which buildings carry a place where helicopters land: no roof slopes up through its deck"""
+    _, _, wkb, (roof,) = R.read(db, layer="osm_helipads", columns=["roof"])
+    pads = shapely.from_wkb(wkb)[np.asarray(roof) > 0]
+    pads = np.where(shapely.area(pads) > 0, pads, shapely.buffer(pads, 9.0))       # (the map has only a point of some)
+    out = np.zeros(len(buildings), bool)
+    if len(pads):
+        out[shapely.STRtree(buildings).query(pads, predicate="intersects")[1]] = True
+    return out
+
+
 def run(ws, log) -> dict:
     db = ws.db_path
     files = photo_files(ws)
@@ -324,11 +335,12 @@ def run(ws, log) -> dict:
     h = np.where(np.isfinite(height), height, np.where(np.isfinite(levels), 3 * levels + 1, 7.0))
     ground = np.nan_to_num(num("ground_mean"))
     points = np.isfinite(num("roof_pitch"))             # lidar points saw the shape; grids did not
+    flat = under_pads(db, g) if "osm_helipads" in layers else np.zeros(n, bool)
     b = shapely.bounds(g)
     c = np.column_stack([(b[:, 0] + b[:, 2]) / 2, (b[:, 1] + b[:, 3]) / 2])
     x0, y0 = math.floor(b[:, 0].min() / BLOCK) * BLOCK, math.floor(b[:, 1].min() / BLOCK) * BLOCK
-    rows = [(i, wkb[i], float(ground[i] + h[i]), float(h[i]), text("building", i), text("roof_shape", i).lower(),
-             float(mapped_rise[i]) if np.isfinite(mapped_rise[i]) else 0.0, "points" if points[i] else str(source[i]), {"roof_material": text("roof_material", i).lower(), "form": text("form", i)}) for i in range(n)]
+    rows = [(i, wkb[i], float(ground[i] + h[i]), float(h[i]), text("building", i), "flat" if flat[i] else text("roof_shape", i).lower(),
+             float(mapped_rise[i]) if np.isfinite(mapped_rise[i]) and not flat[i] else 0.0, "points" if points[i] else str(source[i]), {"roof_material": text("roof_material", i).lower(), "form": text("form", i)}) for i in range(n)]
     jobs = []
     for j in range(int((b[:, 3].max() - y0) // BLOCK) + 1):
         for i in range(int((b[:, 2].max() - x0) // BLOCK) + 1):

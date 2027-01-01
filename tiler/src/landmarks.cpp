@@ -20,6 +20,7 @@
 #include "common.hpp"
 #include "district.hpp"
 #include "mask.hpp"
+#include "tunnels.hpp"
 #include "vectors.hpp"
 #include "workspace.hpp"
 
@@ -32,6 +33,14 @@ LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::stri
     for (const District& d : districts)
         for (const auto& ring : d.footprints) out.add({ring});
     if (!districts.empty()) std::printf("%s: leaving out what lies in %zu detailed district(s)\n", layer.c_str(), districts.size());
+    if (!districts.empty() && (layer == "roads" || layer == "tunnels")) {  // the ramps of tunnels: a district has them cut out of its ground
+        tunnels::Places t = tunnels::Places::load(ws);
+        for (auto* list : {&t.open, &t.lid})
+            for (auto& p : *list) {
+                for (size_t k = 0; k < p.size(); ++k) p[k] = tunnels::movedOut(p[k], 0.4, k > 0);  // (walls and mouths stand on its edge)
+                out.leaveOpen(std::move(p));
+            }
+    }
     const VectorFile db(ws.db());
     auto addFrom = [&](const char* table) {
         const size_t before = out.size();
@@ -45,29 +54,42 @@ LandmarkFootprints LandmarkFootprints::load(const Workspace& ws, const std::stri
         std::printf("%s: leaving out what lies in %zu place(s) of ports and industry\n", layer.c_str(), n);
     if (const size_t n = addFrom("station_areas")) std::printf("%s: leaving out what lies in %zu platform(s)\n", layer.c_str(), n);
     if (const size_t n = addFrom("motorway_areas")) std::printf("%s: leaving out what lies in %zu toll plaza(s) and petrol station(s)\n", layer.c_str(), n);
+    if (const size_t n = addFrom("helipad_areas")) std::printf("%s: leaving out what lies in %zu safety area(s) of helipads\n", layer.c_str(), n);
     if (const size_t n = addFrom("place_areas")) std::printf("%s: leaving out what lies in %zu place(s) with models of their own\n", layer.c_str(), n);
     if (const size_t n = addFrom("grounds_areas"))  // courts, playgrounds, bullrings, building sites (tiler sports, sites)
         std::printf("%s: leaving out what lies in %zu sports ground(s) and building site(s)\n", layer.c_str(), n);
+    if (layer != "roads" && layer != "tunnels") {  // over the ramps and cuttings of road tunnels there is nothing but the sky
+        const size_t before = out.size();
+        tunnels::Places t = tunnels::Places::load(ws);
+        for (auto* list : {&t.open, &t.lid})
+            for (auto& p : *list) out.add(std::move(p));
+        if (out.size() > before) std::printf("%s: leaving out what lies in %zu cutting(s) of road tunnels\n", layer.c_str(), out.size() - before);
+    }
     return out;
 }
 
-void LandmarkFootprints::add(std::vector<std::vector<Pt>> rings) {
+void LandmarkFootprints::add(std::vector<std::vector<Pt>> rings) { put(polys_, std::move(rings)); }
+void LandmarkFootprints::leaveOpen(std::vector<std::vector<Pt>> rings) { put(openings_, std::move(rings)); }
+
+void LandmarkFootprints::put(std::vector<Poly>& to, std::vector<std::vector<Pt>> rings) {
     if (rings.empty() || rings[0].size() < 3) return;
     Poly p{std::move(rings), 1e300, 1e300, -1e300, -1e300};
     for (const Pt& q : p.rings[0]) {
         p.x0 = std::min(p.x0, q[0]); p.y0 = std::min(p.y0, q[1]);
         p.x1 = std::max(p.x1, q[0]); p.y1 = std::max(p.y1, q[1]);
     }
-    polys_.push_back(std::move(p));
+    to.push_back(std::move(p));
 }
 
-bool LandmarkFootprints::covers(Pt p) const {
-    for (const Poly& poly : polys_) {
+bool LandmarkFootprints::within(const std::vector<Poly>& polys, Pt p) {
+    for (const Poly& poly : polys) {
         if (p[0] < poly.x0 || p[0] > poly.x1 || p[1] < poly.y0 || p[1] > poly.y1) continue;
         if (inRings(poly.rings, p)) return true;
     }
     return false;
 }
+
+bool LandmarkFootprints::covers(Pt p) const { return within(polys_, p) && !within(openings_, p); }
 
 bool LandmarkFootprints::coversMost(const std::vector<Pt>& ring) const {
     if (empty()) return false;

@@ -21,7 +21,7 @@ in tiles, and in a model as it stands before it is turned.
 | `hang` | how easily it swings (1: a power line), how much it flutters, 1: every point swings on its own | wires, washing, bunting | `TEXCOORD_0`: metres below the line between its ends, and a number of its own, 0 to 1, that sets its rhythm |
 | `on_wire` | | balls and spacers on a wire | the instance is scaled by `1 + 0.001 x` depth in x and `1 + 0.01 x` rhythm in y, the two numbers of the wire at that place |
 | `flag` | how long it is (m) | a flag on a pole | the pole is the y axis of the model, the cloth lies along x |
-| `windsock` | | the sock of an aerodrome | `TEXCOORD_0`: metres east and north of the pole |
+| `windsock` | | the sock of an aerodrome or a helicopter pad | `TEXCOORD_0`: metres east and north of the pole |
 | `jet` | height of the jet (m) | falling and rising water | |
 | `ripples` | | water in a basin | |
 | `signal` | 0 red, 1 amber, 2 green, 3 do not walk, 4 walk | a lamp of a traffic light | |
@@ -33,7 +33,7 @@ Where they come from:
 - **Shared models**: `assets/models` (made by `tools/make_model_assets.py`): fountains, flags, traffic lights, tall chimneys, and
   the turbine, wire balls and spacers, whose words are in `MOTION` of that script.
 - **Meshes of the tiler**: a part whose name has `#wire`, `#smoke` or `#steam` gets the motion and keeps its texture coordinates as they
-  are (`objmesh.hpp`), one with `#afloat` or `#gangway` the motion `afloat` (jetties; ships, when most in the layer lie at sea): power lines, industrial chimneys, fan and natural-draught cooling towers. The windsock is in `airport.cpp`.
+  are (`objmesh.hpp`), one with `#afloat` or `#gangway` the motion `afloat` (jetties; ships, when most in the layer lie at sea): power lines, industrial chimneys, fan and natural-draught cooling towers. The windsocks are in `airport.cpp` and `helipads.cpp`.
 - **Detailed districts**: the generator marks its Blender materials (`blender/materials.py`): washing, garlands, wires over the
   street, balcony flags, fountains, traffic lights, chimneys of homes.
 

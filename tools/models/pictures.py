@@ -56,7 +56,7 @@ MATERIALS = {
     "concrete_far": _m("concrete", (168, 165, 158), .9),
     "granite": _m("stone", (236, 234, 230), .72, 0, "granite", 1.1), "tiles": _m("roof_tile", (255, 255, 255), .85, 0, "tiles", 2.0),
     "water": _m("glass", (30, 58, 60), .04, 0), "bitumen": _m("asphalt", (70, 70, 72), .9, 0, "concrete", 2.0),
-    "print": _m("painted_metal", (255, 255, 255), .45, 0, "print"), "screen": _m("glass", (255, 255, 255), .12, 0, "print"),
+    "print": _m("painted_metal", (255, 255, 255), .45, 0, "print"), "signs": _m("painted_metal", (255, 255, 255), .45, 0, "signs"), "screen": _m("glass", (255, 255, 255), .12, 0, "print"),
     "cells": _m("solar_panel", (255, 255, 255), .16, .15, "cells", 1.0), "sheet": _m("metal_sheet", (214, 216, 214), .45, .3, "sheet", 1.2),
     "brick": _m("brick", (226, 218, 210), .9, 0, "brick", 1.5), "gravel": _m("gravel", (150, 146, 138), .95),
     "render": _m("plaster", (226, 219, 204), .93, 0, "grain", .9), "render_dark": _m("plaster", (150, 146, 138), .93, 0, "grain", .9), "brass": _m("steel", (170, 140, 80), .35, .9), "conservator": _paint(150, 156, 154), "radome": _plastic(206, 208, 206, rough=.45),
@@ -248,11 +248,12 @@ def print_atlas(out: Path | None):
 def save(used, out: Path):
     """pictures of the materials that the models use -> entries of models.json"""
     out.mkdir(parents=True, exist_ok=True); pics = {MATERIALS[m]["picture"] for m in used if MATERIALS[m]["picture"]}; normal = {}
-    for p in sorted(pics - {"print"}):
+    for p in sorted(pics - {"print", "signs"}):
         c, n = tile(p); Image.fromarray((c * 255 + .5).astype(np.uint8)).save(out / f"{p}.jpg", quality=90)
         if n is not None: Image.fromarray((n * 255 + .5).astype(np.uint8)).save(out / f"{p}_n.jpg", quality=90)
         normal[p] = n is not None
     if "print" in pics: print_atlas(out / "print.jpg")
+    if "signs" in pics: __import__("signs").atlas(out / "signs.jpg")
     doc = {}
     for m in sorted(used):
         s = MATERIALS[m]; e = doc[m] = {"surface": s["surface"], "factor": s["factor"], "roughness": s["rough"], "metallic": s["metal"]}

@@ -221,7 +221,7 @@ void Mesh::wall(const std::string& mat, const std::vector<Pt>& line, const std::
 std::string motionOf(const std::string& name) {
     const auto at = name.find('#');
     const std::string end = at == std::string::npos ? "" : name.substr(at + 1);
-    return end == "wire" ? "hang" : end == "gangway" ? "afloat" : end == "smoke" || end == "steam" ? end : "";
+    return end == "wire" ? "hang" : end == "gangway" ? "afloat" : end == "smoke" || end == "steam" || end == "windsock" ? end : "";
 }
 
 // The material that something afloat is made of.

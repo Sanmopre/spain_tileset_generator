@@ -27,6 +27,8 @@ tile has a simple version for afar and a full one that replaces it within about 
 |---|---|
 | `rail` | ballast bed, concrete or timber sleepers every 0.6 m with their fastenings, and steel rails with their real profile; tram tracks lie in paving; rails at the tagged gauge (Iberian 1668 mm by default for `railway=rail`), one track per `tracks=*`, 4.3 m apart. Electrified lines get the contact wire and catenary with masts and cantilevers every 50 m. Bridges are straight decks with piers. Tunnels get portals at their ends. Underground subway lines are left out. |
 | `structures` | road bridges: a cornice and a concrete barrier with a steel rail (railings on footbridges), beams under the deck where there is 5 m of room, end walls, and round piers under a cross beam about every 28 m where the deck is 2.5 m above the ground (the deck itself stays in `roads`). Bridges that the map lists with the buildings (table `bridges`) bring their own deck; those of stone or brick are arched, with half-round buttresses. Piers move up to 11 m along the bridge, or are left out, to keep clear of the streets and tracks below. Road tunnels: a headwall with coping, wing walls and an arched bore that gets dark. |
+| `tunnels` | road tunnels to drive through: walls, ceilings, lamps, signs, emergency exits, and the walls of their ramps, see below |
+| `helipads` | roof decks, slabs, clearings and platforms at sea where helicopters land, see below |
 | `waterworks` | dams, weirs, piers, breakwaters, groynes and quays (OSM, plus the crest heights and missing dams of the national hydrography), see below |
 | `stations` | railway platforms with their roofs, shelters, benches, screens and name signs, signals, buffer stops, kilometre posts, and trains parked on sidings, see below |
 | `motorway` | direction signs and gantries with real names, exits, kilometre and SOS posts, guard rails, noise barriers, toll plazas and petrol stations, see below |
@@ -152,6 +154,42 @@ A tunnel way only gets a portal at an end where it leaves the ground. That means
 underground stations are not portals. Bernabéu: 101 railway ways (46 portals), 64 road bridges and 163 road tunnel
 portals, 2,635 barriers (0.97 M triangles), 1 solar field (23 rooftop arrays skipped) and 5 substations.
 
+## Road tunnels
+
+The map says where a tunnel starts and ends, not how deep it runs. The build step `roadnet` works that out
+([roads/tunnels.py](../../fetch-core/src/fetch_core/roads/tunnels.py)): a tunnel lies deep enough to pass under the ground, the streets and
+the tunnels above it with 4.8 to 5.3 m of room (garages and service roads 3.1 to 3.9 m), and climbs to its mouths at 6 %, steeper only
+where a crossing would be cut open otherwise. The same heights are in `roads.xml` and in the SUMO network, so traffic runs on the road that is drawn.
+
+* An elevation model shows a ramp as a dent with soft edges. The step closes the dent ([build/ramps.py](../../fetch-core/src/fetch_core/build/ramps.py)),
+  so that pavements and streets beside a ramp are level up to its wall. The road keeps the depth that was measured in the dent.
+* `tiler tunnels` draws walls, ceilings, lamps every 9 m, fans, exit signs, SOS posts, emergency doors, the face over each mouth with its height sign,
+  and retaining walls with a parapet along the ramps. `tiler terrain` cuts the ground open over the ramps; no other layer puts anything there.
+  The ground of a detailed district is cut open in the same way.
+* Lamps burn day and night (`tunnel/lamps`). The roads stay empty.
+* A short "tunnel" under a house on ground level stays a passage on the ground.
+* Heights (query layer): from a point in a tunnel the surface below is its road, from above it is the street on top.
+* Limits: inclination, depth and fittings are estimates, not surveyed. Where two levels cross in too little room a ramp can come out steep or a street open;
+  the report of the step counts these ("open under streets or houses").
+
+## Helicopter landing places
+
+The build step `helipads` takes every `aeroway=helipad` and `heliport` of the map and decides what it is: a deck on a **roof** (raised, with safety net, stairs,
+green lights round the edge, windsock), a **slab** on the ground, or a **field** in the country (a cleared circle with white stones). Pads of hospitals get
+the white cross with the red H. Sizes and markings follow the European rules for heliports (CS-HPT-DSN): lights at most 5 m apart, a white edge of 30 cm,
+the yellow touchdown circle, a windsock of 2.4 m. Platforms at **sea** are listed in `regions/<country>/overrides/platforms/*.json`, because the map does not
+have them: for Spain Casablanca and Gaviota, both drawn in one generic shape.
+
+## What a city has listed
+
+Madrid publishes its traffic signs, street lamps, traffic lights, benches, bins, drinking fountains, picnic tables and bicycle stands with their exact place (datos.madrid.es, CC BY 4.0).
+The fetcher `city_objects` reads them inside the area, and the build step `osm` puts them into `osm_street_furniture` with `listed` = `city`; objects of the map that are
+the same one are marked `twice` and left out. `tiler furniture` draws them where they stand: signs with their own plate (70 kinds), lamps with the kind and colour of
+light that is listed. Anything that would stand in a carriageway is moved to its edge. Other cities: a fetcher that writes the same columns is enough.
+Cycle lanes come from OpenStreetMap: the city's file is on a server that refuses programs.
+
+Wind turbines: `build/turbines.py` gives a turbine its rotor and hub height from its model, its power or its neighbours where the map has no size.
+
 ## Airports
 
 Where OSM maps an airport (`aeroway=*`), a full run adds an `airport` layer: runways, taxiways (with curved fillets at junctions) and aprons as
@@ -227,6 +265,9 @@ Groups are paths, and switching one switches everything under it:
 | group | lamps |
 |---|---|
 | `airport/<code>/<runway>/papi`, `edge`, `threshold`, `approach`, `centreline`, `touchdown` | one runway, e.g. `airport/SVQ/09-27/papi`. The code is the aerodrome's `ref`, or `airport` when OSM has none |
+| `tunnel/lamps` | the lamps of road tunnels, day and night |
+| `heliport/<code>/perimeter`, `heliport/<code>/windsock` | the green lights round a helicopter pad, the lamp at its windsock |
+| `platform/<code>/lights` | lamps of a platform at sea |
 | `airport/<code>/taxiway`, `airport/<code>/apron` | the rest of the airport |
 | `industry/flares` | the flames of refinery flares |
 | `industry/plant`, `industry/apron` | lamps on platforms of refinery units (they only glow), and the floodlights that light the ground there |
