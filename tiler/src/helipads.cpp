@@ -9,10 +9,12 @@
 #include <numbers>
 
 #include "commands.hpp"
+#include "district.hpp"
 #include "industry_pen.hpp"
 #include "lights.hpp"
 #include "objmesh.hpp"
 #include "plots.hpp"
+#include "tunnels.hpp"
 #include "vectors.hpp"
 
 namespace st {
@@ -421,6 +423,7 @@ int runHelipads(const ObjectLayerOptions& o) {
     const Workspace ws = Workspace::load(o.ws);
     Sampler sampler(ws);
     DemCache dem(sampler);
+    const std::vector<District> districts = loadDistricts(ws);
     std::vector<Pad> pads;
     std::vector<Platform> platforms;
     const VectorFile db(ws.db());
@@ -449,6 +452,17 @@ int runHelipads(const ObjectLayerOptions& o) {
         if (ringArea(a.outline) < 0) std::reverse(a.outline.begin(), a.outline.end());
         if (a.place == "roof") {
             if (!std::isfinite(a.deck)) return;
+            if (!districts.empty()) {  // the houses of a detailed district are as high as it built them: over what stands on their roofs
+                Ring2 ring;
+                eachPolygon(g, [&](const OGRPolygon* q) { if (ring.empty()) ring = ringsOf(q)[0]; });
+                const Built b = builtUnder(districts, tunnels::movedOut(ring, 1.5, false));
+                if (const double geoid = b.share > 0 ? dem.undulation(b.origin[0], b.origin[1]) : NAN; std::isfinite(geoid)) {
+                    const double over = a.deck - a.roof, was = a.roof;
+                    if (b.share > 0.5) a.roof = b.roof + geoid;
+                    a.deck = std::max(a.roof + over, b.top + geoid + 1.1);  // (its beams are 1 m deep)
+                    if (b.share < 0.95) a.deck = std::max(a.deck, was + over);  // part of it is over houses that are not in the district
+                }
+            }
             a.plane = {0, 0, a.deck};
             a.low = a.roof;
         } else {

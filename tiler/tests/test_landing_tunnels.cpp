@@ -53,11 +53,16 @@ TEST(Tunnels, ADistrictIsOpenOverTheRamps) {
     GDALClose(db);
     const fs::path dir = ws / "detail" / "town";
     fs::create_directories(dir);
-    json g = {{"asset", {{"version", "2.0"}}}, {"scene", 0}, {"scenes", {{{"nodes", {0, 1, 2}}}}},
+    json g = {{"asset", {{"version", "2.0"}}}, {"scene", 0}, {"scenes", {{{"nodes", {0, 1, 2, 3, 4}}}}},
               // the ground, and two things of 4 x 4 m: one reaches half a metre over the ramp, one stands beside it
               {"nodes", {{{"mesh", 0}, {"name", "ground"}},
                          {{"mesh", 0}, {"name", "near"}, {"scale", {0.04, 1, 0.04}}, {"translation", {48, 0, -53.5}}, {"extras", {{"lod_group", "Vehicles"}, {"lod", 0}}}},
-                         {{"mesh", 0}, {"name", "clear"}, {"scale", {0.04, 1, 0.04}}, {"translation", {48, 0, -58}}, {"extras", {{"lod_group", "Vehicles"}, {"lod", 0}}}}}},
+                         {{"mesh", 0}, {"name", "clear"}, {"scale", {0.04, 1, 0.04}}, {"translation", {48, 0, -58}}, {"extras", {{"lod_group", "Vehicles"}, {"lod", 0}}}},
+                         // a house: its roof of 20 x 20 m 12 m up, a hut of 2 x 2 m that is 3 m higher, and what is left of it after a fire
+                         {{"name", "B_w1"}, {"children", {5, 6}}},
+                         {{"mesh", 0}, {"name", "B_w1_collapsed"}, {"scale", {0.2, 1, 0.2}}, {"translation", {10, 30, -5}}, {"extras", {{"lod_group", "Buildings"}, {"lod", 0}, {"state", "collapsed"}}}},
+                         {{"mesh", 0}, {"scale", {0.2, 1, 0.2}}, {"translation", {10, 12, -5}}, {"extras", {{"lod_group", "Buildings"}, {"lod", 0}}}},
+                         {{"mesh", 0}, {"scale", {0.02, 1, 0.02}}, {"translation", {15, 15, -10}}, {"extras", {{"lod_group", "Buildings"}, {"lod", 0}}}}}},
               {"materials", {{{"name", "asphalt"}}}},
               {"accessors", {{{"bufferView", 0}, {"componentType", 5126}, {"count", 4}, {"type", "VEC3"}, {"min", {0, 0, -100}}, {"max", {100, 0, 0}}},
                              {{"bufferView", 1}, {"componentType", 5126}, {"count", 4}, {"type", "VEC3"}}, {{"bufferView", 2}, {"componentType", 5125}, {"count", 6}, {"type", "SCALAR"}}}},
@@ -86,6 +91,15 @@ TEST(Tunnels, ADistrictIsOpenOverTheRamps) {
         EXPECT_FALSE(roads.covers({X0 + 50, Y0 + 200}));
         EXPECT_TRUE(roads.covers({X0 + 50, Y0 + 210}) && roads.covers({X0 + 90, Y0 + 200}) && trees.covers({X0 + 50, Y0 + 200}));
     }
+    {   // how high a deck over that house has to be
+        const auto districts = loadDistricts(Workspace::load(ws));
+        const Built on = builtUnder(districts, {{x + 12, y + 7}, {x + 22, y + 7}, {x + 22, y + 17}, {x + 12, y + 17}});
+        EXPECT_NEAR(on.roof, 15, 1e-3);
+        EXPECT_NEAR(on.top, 18, 1e-3);
+        EXPECT_NEAR(on.share, 1, 1e-6);
+        EXPECT_NEAR(builtUnder(districts, {{x + 25, y + 7}, {x + 35, y + 7}, {x + 35, y + 17}, {x + 25, y + 17}}).share, 0.5, 0.05);
+        EXPECT_EQ(builtUnder(districts, {{x + 60, y + 7}, {x + 70, y + 7}, {x + 70, y + 17}, {x + 60, y + 17}}).share, 0);
+    }
     DistrictOptions o;
     o.ws = ws;
     o.out = out;
@@ -94,6 +108,7 @@ TEST(Tunnels, ADistrictIsOpenOverTheRamps) {
     for (const auto& e : fs::recursive_directory_iterator(out / "district")) {
         if (e.path().extension() != ".glb") continue;
         double& sum = e.path().filename().string().find("ground") == std::string::npos ? things : area;
+        if (e.path().string().find("building") != std::string::npos) continue;
         const GlbFile q = GlbFile::read(e.path());
         for (const json& p : q.doc["meshes"][0]["primitives"]) {
             auto packed = [&](int accessor) {  // (the tiles of districts are always compressed)

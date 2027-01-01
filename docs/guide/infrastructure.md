@@ -180,7 +180,8 @@ green lights round the edge, windsock), a **slab** on the ground, or a **field**
 the white cross with the red H. Sizes and markings follow the European rules for heliports (CS-HPT-DSN): lights at most 5 m apart, a white edge of 30 cm,
 the yellow touchdown circle, a windsock of 2.4 m. Platforms at **sea** are listed in `regions/<country>/overrides/platforms/*.json`, because the map does not
 have them: for Spain Casablanca and Gaviota, both drawn in one generic shape. Detailed districts have them too: `tools/district.py` tells the
-generator to leave the ground of a slab and its safety area free.
+generator to leave the ground of a slab and its safety area free and to give a house under a deck a flat roof, and `tiler helipads` measures that house: the deck
+stands over everything on its roof.
 
 ## What a city has listed
 
