@@ -192,6 +192,45 @@
     "flatten": true,
     "use": "flat roofs, precast panels"
    },
+   "terracotta_floor_tiles": {
+    "url": "https://polyhaven.com/a/terracotta_floor_tiles",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.25,
+    "colour": 0.6,
+    "contrast": 0.8,
+    "flatten": true,
+    "roughness": 0.85,
+    "use": "paved roof terraces (azoteas)"
+   },
+   "withered_grass": {
+    "url": "https://polyhaven.com/a/withered_grass",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.15,
+    "colour": 0.9,
+    "contrast": 1.5,
+    "use": "the dry grass of farm tracks"
+   },
+   "dirt_floor": {
+    "url": "https://polyhaven.com/a/dirt_floor",
+    "size_m": [
+     2.0,
+     2.0
+    ],
+    "polyhaven": true,
+    "mean": 0.235,
+    "colour": 0.6,
+    "contrast": 0.8,
+    "flatten": true,
+    "use": "the wheel ruts of farm tracks"
+   },
    "Concrete034": {
     "url": "https://ambientcg.com/a/Concrete034",
     "size_m": [
@@ -2393,5 +2432,137 @@
    1.0,
    1.0
   ]
+ },
+ "photo_roofs": {
+  "clay_tile": {
+   "normal_file": "roofs/clay_tile_n.jpg",
+   "roughness_file": "roofs/clay_tile_r.jpg",
+   "file": "roofs/photo_clay_tile.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "clay_roof_tiles_02",
+   "shapes": [
+    "hipped",
+    "gabled",
+    "gabled"
+   ],
+   "pitch_deg": 24,
+   "max_rise_m": 5.0,
+   "avg_color_linear": [
+    0.4372,
+    0.4444,
+    0.4482
+   ],
+   "surface": "roof_tile"
+  },
+  "slate": {
+   "normal_file": "roofs/slate_n.jpg",
+   "roughness_file": "roofs/slate_r.jpg",
+   "file": "roofs/photo_slate.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "grey_roof_tiles_02",
+   "shapes": [
+    "hipped",
+    "hipped",
+    "gabled"
+   ],
+   "pitch_deg": 38,
+   "max_rise_m": 6.0,
+   "avg_color_linear": [
+    0.4853,
+    0.4836,
+    0.4752
+   ],
+   "surface": "roof_tile"
+  },
+  "metal_sheet": {
+   "normal_file": "roofs/metal_sheet_n.jpg",
+   "roughness_file": "roofs/metal_sheet_r.jpg",
+   "file": "roofs/photo_metal_sheet.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "corrugated_iron_02",
+   "shapes": [
+    "gabled"
+   ],
+   "pitch_deg": 10,
+   "max_rise_m": 3.0,
+   "avg_color_linear": [
+    0.718,
+    0.7183,
+    0.7185
+   ],
+   "surface": "metal_sheet"
+  },
+  "gravel": {
+   "normal_file": "roofs/gravel_flat_n.jpg",
+   "roughness_file": "roofs/gravel_flat_r.jpg",
+   "file": "roofs/photo_gravel.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "tarred_gravel",
+   "shapes": [
+    "flat"
+   ],
+   "pitch_deg": 0,
+   "max_rise_m": 0.0,
+   "avg_color_linear": [
+    0.5419,
+    0.542,
+    0.5434
+   ],
+   "surface": "gravel"
+  },
+  "concrete": {
+   "normal_file": "roofs/concrete_flat_n.jpg",
+   "roughness_file": "roofs/concrete_flat_r.jpg",
+   "file": "roofs/photo_concrete.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "concrete_floor_02",
+   "shapes": [
+    "flat"
+   ],
+   "pitch_deg": 0,
+   "max_rise_m": 0.0,
+   "avg_color_linear": [
+    0.7582,
+    0.7576,
+    0.7532
+   ],
+   "surface": "concrete"
+  },
+  "red_terrace": {
+   "file": "roofs/photo_red_terrace.jpg",
+   "size_m": [
+    4.0,
+    4.0
+   ],
+   "material": "terracotta_floor_tiles",
+   "avg_color_linear": [
+    0.6495,
+    0.6554,
+    0.6571
+   ],
+   "normal_file": "roofs/photo_red_terrace_n.jpg",
+   "roughness_file": "roofs/photo_red_terrace_r.jpg",
+   "surface": "brick",
+   "shapes": [
+    "flat"
+   ],
+   "pitch_deg": 0,
+   "max_rise_m": 0.0
+  }
  }
 }

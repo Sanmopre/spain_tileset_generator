@@ -25,6 +25,8 @@ REGION = {
 # A rebuilt step makes these stale (they run again after it if the workspace had them), in this order.
 FOLLOWUPS = [
     (("dem", "osm", "catastro"), ("lidar",), "what the points correct is rebuilt"),
+    (("osm", "catastro", "lidar", "dem"), ("city_roofs",), "the measured roofs divide the buildings again"),
+    (("city_roofs",), ("landmarks", "grounds", "heights", "plots"), "the buildings are divided at the levels of their roofs"),
     (("lidar",), ("airport", "landmarks", "grounds", "roadnet", "landcover", "heights", "forest", "crops"), "the points changed the ground, buildings and trees"),
     (("dem",), ("airport", "landmarks", "grounds"), "dem is rebuilt"),
     (("osm",), ("catastro", "landmarks", "grounds", "roadnet", "hydro", "landcover", "heights", "forest", "crops", "industry", "stations", "motorway", "plots"), "osm rebuilds the database"),
@@ -40,9 +42,10 @@ FOLLOWUPS = [
     (("landmarks",), ("grounds", "landcover", "heights"), "landmarks changed"),
     (("ortho",), ("grounds",), "courts take their colour from the photo"),
     (("grounds",), ("landcover", "heights", "stations", "motorway", "plots"), "the ground under courts is levelled, and walls keep off them"),
+    (("heights", "ortho"), ("roofs",), "the buildings or the photo changed"),
     (("hydro", "sea"), ("hydro", "landcover"), "the water changed"),
     (("ortho",), ("crops",), "the orthophoto changed"),
-    (("ortho", "dem", "osm", "catastro", "lidar", "landcover"), ("clean_photo",), "the photo, or what throws the shadows in it, changed"),
+    (("ortho", "dem", "osm", "catastro", "lidar", "city_roofs", "landcover"), ("clean_photo",), "the photo, or what throws the shadows in it, changed"),
     (("dem", "lidar", "airport", "landmarks", "ortho"), ("horizon",), "the horizon joins the area's ground and photo"),
     (("osm", "catastro", "lidar", "roadnet", "hydro", "crops", "industry", "stations", "motorway", "plots"), ("countryside",), "what fences, heaps and machines keep off has changed"),
     (("sea", "dem", "osm", "landmarks", "grounds", "countryside"), ("places",), "what tombs, parasols and lifts keep off or stand on has changed"),
